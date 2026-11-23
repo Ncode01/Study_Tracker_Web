@@ -1,0 +1,25 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) {
+      let owner = 'STUDYFORGE_OWNER_UID_REQUIRED';
+      return owner != 'STUDYFORGE_OWNER_UID_REQUIRED'
+        && request.auth != null
+        && request.auth.uid == owner
+        && uid == owner;
+    }
+
+    match /users/{uid}/records/{recordId} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && request.resource.data.id == recordId
+        && request.resource.data.created is string
+        && request.resource.data.track in ['al-2028', 'ai-olympiads']
+        && request.resource.data.kind in [
+          'subject', 'topic', 'session', 'task', 'block', 'event',
+          'assessment', 'problem', 'attempt', 'mistake', 'retest',
+          'note', 'deck', 'card', 'review', 'goal'
+        ];
+    }
+  }
+}
