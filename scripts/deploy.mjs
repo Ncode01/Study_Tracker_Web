@@ -49,7 +49,7 @@ try {
       resolve("node_modules/firebase-tools/lib/bin/firebase.js"),
       "deploy",
       "--only",
-      "firestore:rules,firestore:indexes,hosting",
+      "auth,firestore:rules,firestore:indexes,hosting",
       "--project",
       project,
     ],

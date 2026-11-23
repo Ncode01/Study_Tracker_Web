@@ -1,4 +1,16 @@
 {
+  "auth": {
+    "providers": {
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "StudyForge",
+        "supportEmail": "nadulanisith1.0@gmail.com",
+        "authorizedRedirectUris": [
+          "https://study-tracker-abdb2.firebaseapp.com/__/auth/handler",
+          "https://study-tracker-abdb2.web.app/__/auth/handler"
+        ]
+      }
+    }
+  },
   "firestore": {
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"

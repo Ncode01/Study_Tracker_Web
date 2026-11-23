@@ -2,6 +2,8 @@
 
 A personal web study lab for Sri Lankan A/L Physical Science and AI Olympiad preparation. The dashboard reflects the records you enter. A fresh workspace contains editable subject/category names and no study activity.
 
+Live app: [study-tracker-abdb2.web.app](https://study-tracker-abdb2.web.app)
+
 ## Local development
 
 Use Node.js 22.12 or newer.

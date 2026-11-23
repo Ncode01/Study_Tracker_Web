@@ -1,8 +1,16 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
+
+async function openLocalDemo(page: Page, path = "/") {
+  await page.goto(path);
+  const button = page.getByRole("button", { name: "Open local demo" });
+  await button.waitFor({ state: "visible" });
+  await button.click();
+}
+
 test("records real academic work in the local demo and exports it", async ({
   page,
 }) => {
-  await page.goto("/");
+  await openLocalDemo(page);
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
   const nav = page.getByRole("navigation");
   await nav.getByRole("link", { name: "A/L 2028" }).click();
@@ -25,6 +33,7 @@ test("records real academic work in the local demo and exports it", async ({
     page.locator(".record").getByText("Pure Mathematics", { exact: true }),
   ).toBeVisible();
   await page.reload();
+  await page.getByRole("button", { name: "Open local demo" }).click();
   await expect(
     page.locator(".record").getByText("Pure Mathematics", { exact: true }),
   ).toBeVisible();
@@ -74,7 +83,7 @@ test("records real academic work in the local demo and exports it", async ({
 });
 test("dashboard fits a narrow browser and theme persists", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await openLocalDemo(page);
   await expect(
     page.getByRole("heading", { name: "Forge your focus." }),
   ).toBeVisible();
@@ -90,7 +99,7 @@ test("dashboard fits a narrow browser and theme persists", async ({ page }) => {
 test("review a flashcard and restore a backup without duplicating existing records", async ({
   page,
 }) => {
-  await page.goto("/flashcards");
+  await openLocalDemo(page, "/flashcards");
   await page.getByRole("button", { name: "Add flashcard deck" }).click();
   await page.getByLabel("Title").fill("Definitions");
   await page.getByRole("button", { name: "Save flashcard deck" }).click();

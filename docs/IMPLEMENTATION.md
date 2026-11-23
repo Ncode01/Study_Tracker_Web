@@ -25,4 +25,4 @@ The planner is a day/week agenda. A month-grid calendar and recurring tasks rema
 
 ### Deployment
 
-The Hosting manifest, Firestore rules and indexes, public web configuration template, and guarded deploy command are included. This workspace did not provide a target Firebase project and owner UID. Live deployment, Google sign-in, Firestore live persistence, and verification of a live URL remain pending. The emulator verifies access rules independently of live authentication.
+The app is deployed at <https://study-tracker-abdb2.web.app> on the Spark-plan `study-tracker-abdb2` project. Google Sign-In, the owner account, the Mumbai Standard/free-tier Firestore database, owner-only rules, indexes, SPA Hosting rewrites, and response headers are configured. The guarded deploy command publishes Authentication, Firestore rules/indexes, and Hosting together. Local and production builds use the ignored Firebase configuration in `.env.local`; no credentials or study activity are committed.
