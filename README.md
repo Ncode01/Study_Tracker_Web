@@ -28,3 +28,5 @@ npm run test:rules
 Set `STUDYFORGE_CHROMIUM` to the executable path to use system Chromium. Rules tests require Java 21 and access to download the Firestore emulator on the first run.
 
 See [Firebase setup](docs/FIREBASE_SETUP.md), [deployment](docs/DEPLOYMENT.md), [architecture](docs/ARCHITECTURE.md), and the [implementation status](docs/IMPLEMENTATION.md).
+
+For a detailed guide to current workflows and their limits, see the [feature guide](docs/FEATURES.md).
