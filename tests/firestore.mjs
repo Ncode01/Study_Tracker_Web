@@ -130,6 +130,54 @@ test("only valid A/L records can use the new kinds", async () => {
     }),
   );
 });
+test("planning ranges, owner, fixed IDs and commitments", async () => {
+  const db = env.authenticatedContext("owner-test", password).firestore();
+  const write = (data) =>
+    setDoc(doc(db, "users", "owner-test", "records", data.id), data);
+  const task = {
+    ...value,
+    date: "2026-12-13",
+    startMinute: 1430,
+    slotMinutes: 10,
+  };
+  const block = {
+    ...value,
+    date: task.date,
+    kind: "block",
+    category: "meal",
+    time: "08:05",
+    minutes: 30,
+  };
+  const day = {
+    ...value,
+    kind: "plannerDay",
+    date: task.date,
+    id: "planner-day-" + task.date,
+    startMinute: 400,
+    endMinute: 800,
+    focusBudgetMinutes: 300,
+    blockMinutes: 60,
+    breakMinutes: 5,
+  };
+  const goal = { ...value, kind: "milestone", date: task.date, topicIds: [] };
+  for (const data of [task, block, day, goal])
+    await assertSucceeds(write(data));
+  for (const data of [
+    { ...task, slotMinutes: 11 },
+    { ...value, startMinute: 0 },
+    { ...value, locked: true },
+    { ...block, topic: "abc" },
+    { ...block, time: "23:50" },
+    { ...day, id: "bad" },
+    { ...day, focusBudgetMinutes: 401 },
+    { ...goal, topicIds: ["abc"] },
+  ])
+    await assertFails(write(data));
+  await assertFails(setDoc(target(db, "second-test"), task));
+  await assertFails(
+    setDoc(target(env.unauthenticatedContext().firestore()), block),
+  );
+});
 test("unconfigured rules deny even the placeholder account", async () => {
   const unconfigured = await initializeTestEnvironment({
     projectId: "demo-studyforge",

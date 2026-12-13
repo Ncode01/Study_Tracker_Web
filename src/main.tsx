@@ -1,3 +1,6 @@
+import { Planner } from "./planner";
+import { Notebook } from "./notebook";
+import { Masthead } from "./notebook-ui";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -36,6 +39,12 @@ import "@fontsource-variable/dm-sans";
 import "@fontsource-variable/space-grotesk";
 import "@fontsource/ibm-plex-mono/latin-500.css";
 import "./styles.css";
+import "@fontsource-variable/lora";
+import "@fontsource-variable/lora/wght-italic.css";
+import "@fontsource-variable/caveat";
+import "./notebook.css";
+import { Binding } from "./notebook-ui";
+import { profileFor } from "./pilot";
 
 const navigation = [
   ["/", "Today", LayoutGrid],
@@ -47,17 +56,25 @@ function OldSyllabus() {
   const { subject } = useParams();
   return (
     <Navigate
-      to={subject ? "/syllabus/" + encodeURIComponent(subject) : "/syllabus"}
+      to={
+        (subject ? "/syllabus/" + encodeURIComponent(subject) : "/syllabus") +
+        useLocation().search
+      }
       replace
     />
   );
 }
 function Progress() {
+  const pilot = profileFor(useWorkspace().username);
   const tab = new URLSearchParams(useLocation().search).get("tab");
   return (
     <>
+      {pilot && (
+        <Masthead title="My Notebook" note="The record of the journey." />
+      )}
       <nav className="sf-tabs" aria-label="Progress views">
-        <Link to="/progress">Overview</Link>
+        <Link to="/progress">{pilot ? "Month" : "Overview"}</Link>
+        {pilot && <Link to="/progress?tab=insights">Insights</Link>}
         <Link to="/progress?tab=history">Study history</Link>
         <Link to="/progress?tab=assessments">Assessments</Link>
       </nav>
@@ -65,20 +82,42 @@ function Progress() {
         <Records kind="session" />
       ) : tab === "assessments" ? (
         <Records kind="assessment" />
+      ) : pilot && tab !== "insights" ? (
+        <Notebook />
       ) : (
         <Analytics />
       )}
     </>
   );
 }
-function Shell({
-  theme,
-  setTheme,
-}: {
-  theme: Theme;
-  setTheme: (theme: Theme) => void;
-}) {
-  const { username, useTimer, sync, invalid } = useWorkspace();
+function Shell() {
+  const { username } = useWorkspace();
+  const [choice, setChoice] = useState<Theme | null>(() => {
+    const value = localStorage.getItem("studyforge-theme");
+    return value === "system" || value === "light" || value === "dark"
+      ? value
+      : null;
+  });
+  const theme = choice ?? (profileFor(username) ? "light" : "dark");
+  const setTheme = (v: Theme) => {
+    localStorage.setItem("studyforge-theme", v);
+    setChoice(v);
+  };
+  useEffect(() => {
+    const match = window.matchMedia("(prefers-color-scheme: dark)");
+    const update = () => {
+      document.documentElement.dataset.theme =
+        theme === "system" ? (match.matches ? "dark" : "light") : theme;
+    };
+    update();
+    match.addEventListener("change", update);
+    return () => {
+      match.removeEventListener("change", update);
+      delete document.documentElement.dataset.theme;
+    };
+  }, [theme]);
+  const { useTimer, sync, invalid } = useWorkspace();
+  const pilot = profileFor(username);
   const running = useTimer((s) => s.active?.track === "al-2028");
   const [collapsed, setCollapsed] = useState(false),
     [menu, setMenu] = useState(false);
@@ -91,6 +130,12 @@ function Shell({
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, [menu]);
+  function redirect(path: string) {
+    const url = new URL(path, window.location.origin);
+    for (const [key, value] of new URLSearchParams(location.search))
+      if (!url.searchParams.has(key)) url.searchParams.append(key, value);
+    return url.pathname + url.search + url.hash;
+  }
   const page =
     navigation.find(
       ([path]) =>
@@ -98,110 +143,121 @@ function Shell({
         (path !== "/" && location.pathname.startsWith(path + "/")),
     )?.[1] ?? "Settings";
   return (
-    <div className={"app " + (collapsed ? "collapsed" : "")}>
+    <div
+      data-workspace={pilot ? username : undefined}
+      className={"app " + (collapsed ? "collapsed" : "")}
+    >
       <TimerDriver />
-      {menu && (
-        <button
-          className="mobile-backdrop"
-          aria-label="Close navigation"
-          onClick={() => setMenu(false)}
-        />
-      )}
-      <aside className={"sidebar " + (menu ? "open" : "")}>
-        <div className="brand-row">
-          <Link to="/" className="brand" onClick={() => setMenu(false)}>
-            <span className="brand-mark">
-              <Gem size={23} />
-            </span>
-            <span className="brand-text">
-              <strong>StudyForge</strong>
-            </span>
-          </Link>
-          <button
-            className="icon-button collapse-button"
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            onClick={() => setCollapsed(!collapsed)}
-          >
-            <PanelLeftClose size={16} />
-          </button>
-          <button
-            className="icon-button mobile-close"
-            aria-label="Close navigation"
-            onClick={() => setMenu(false)}
-          >
-            <X size={17} />
-          </button>
-        </div>
-        <nav aria-label="Main navigation">
-          <div className="nav-group">
-            {navigation.map(([path, label, Icon]) => (
-              <NavLink
-                key={path}
-                to={path}
-                end={path === "/"}
-                title={label}
+      {pilot ? (
+        <Binding profile={pilot} />
+      ) : (
+        <>
+          {menu && (
+            <button
+              className="mobile-backdrop"
+              aria-label="Close navigation"
+              onClick={() => setMenu(false)}
+            />
+          )}
+          <aside className={"sidebar " + (menu ? "open" : "")}>
+            <div className="brand-row">
+              <Link to="/" className="brand" onClick={() => setMenu(false)}>
+                <span className="brand-mark">
+                  <Gem size={23} />
+                </span>
+                <span className="brand-text">
+                  <strong>StudyForge</strong>
+                </span>
+              </Link>
+              <button
+                className="icon-button collapse-button"
+                aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                onClick={() => setCollapsed(!collapsed)}
+              >
+                <PanelLeftClose size={16} />
+              </button>
+              <button
+                className="icon-button mobile-close"
+                aria-label="Close navigation"
                 onClick={() => setMenu(false)}
               >
-                <Icon size={16} />
-                <span>{label}</span>
-                {path === "/timer" && running && <i />}
-              </NavLink>
-            ))}
-          </div>
-        </nav>
-        <div className="sidebar-footer">
-          <NavLink
-            to="/settings"
-            title="Settings"
-            onClick={() => setMenu(false)}
-          >
-            <Settings2 size={17} />
-            <span>Settings</span>
-          </NavLink>
-          <Link
-            to="/settings"
-            className="profile"
-            onClick={() => setMenu(false)}
-          >
-            <span className="profile-icon">
-              <FlaskConical size={17} />
-            </span>
-            <span className="profile-text">
-              <strong>{username}</strong>
-              <small>Private cloud</small>
-            </span>
-            <ChevronDown size={14} />
-          </Link>
-        </div>
-      </aside>
-      <div className="main-shell">
-        <div className="topbar">
-          <div className="breadcrumbs">
-            <button
-              className="icon-button mobile-menu"
-              aria-label="Open navigation"
-              onClick={() => setMenu(true)}
-            >
-              <Menu size={20} />
-            </button>
-            {collapsed && (
-              <button
-                className="icon-button desktop-expand"
-                aria-label="Expand sidebar"
-                onClick={() => setCollapsed(false)}
-              >
-                <PanelLeftClose size={17} />
+                <X size={17} />
               </button>
-            )}
-            <span className="crumb-root">Workspace</span>
-            <span className="crumb-root">/</span>
-            <strong>{page}</strong>
+            </div>
+            <nav aria-label="Main navigation">
+              <div className="nav-group">
+                {navigation.map(([path, label, Icon]) => (
+                  <NavLink
+                    key={path}
+                    to={path}
+                    end={path === "/"}
+                    title={label}
+                    onClick={() => setMenu(false)}
+                  >
+                    <Icon size={16} />
+                    <span>{label}</span>
+                    {path === "/timer" && running && <i />}
+                  </NavLink>
+                ))}
+              </div>
+            </nav>
+            <div className="sidebar-footer">
+              <NavLink
+                to="/settings"
+                title="Settings"
+                onClick={() => setMenu(false)}
+              >
+                <Settings2 size={17} />
+                <span>Settings</span>
+              </NavLink>
+              <Link
+                to="/settings"
+                className="profile"
+                onClick={() => setMenu(false)}
+              >
+                <span className="profile-icon">
+                  <FlaskConical size={17} />
+                </span>
+                <span className="profile-text">
+                  <strong>{username}</strong>
+                  <small>Private cloud</small>
+                </span>
+                <ChevronDown size={14} />
+              </Link>
+            </div>
+          </aside>
+        </>
+      )}
+      <div className="main-shell">
+        {!pilot && (
+          <div className="topbar">
+            <div className="breadcrumbs">
+              <button
+                className="icon-button mobile-menu"
+                aria-label="Open navigation"
+                onClick={() => setMenu(true)}
+              >
+                <Menu size={20} />
+              </button>
+              {collapsed && (
+                <button
+                  className="icon-button desktop-expand"
+                  aria-label="Expand sidebar"
+                  onClick={() => setCollapsed(false)}
+                >
+                  <PanelLeftClose size={17} />
+                </button>
+              )}
+              <span className="crumb-root">Workspace</span>
+              <span className="crumb-root">/</span>
+              <strong>{page}</strong>
+            </div>
+            <Link className="connection" to="/settings">
+              <i />
+              {sync}
+            </Link>
           </div>
-          <Link className="connection" to="/settings">
-            <i />
-            {sync}
-          </Link>
-        </div>
+        )}
         <main key={location.pathname} className="content">
           {invalid.length > 0 && location.pathname !== "/settings" && (
             <p role="status">
@@ -221,17 +277,29 @@ function Shell({
                 <Route
                   key={path}
                   path={path}
-                  element={<Navigate to="/settings#legacy" replace />}
+                  element={
+                    <Navigate to={redirect("/settings#legacy")} replace />
+                  }
                 />
               ),
             )}
-            {["/planner", "/tasks", "/events"].map((path) => (
+            {pilot && <Route path="/planner" element={<Planner />} />}
+            {(pilot
+              ? ["/tasks", "/events"]
+              : ["/planner", "/tasks", "/events"]
+            ).map((path) => (
               <Route
                 key={path}
                 path={path}
                 element={
                   <Navigate
-                    to={path === "/events" ? "/#deadlines" : "/#plan"}
+                    to={redirect(
+                      path === "/events"
+                        ? "/#deadlines"
+                        : pilot
+                          ? "/planner"
+                          : "/#plan",
+                    )}
                     replace
                   />
                 }
@@ -239,65 +307,75 @@ function Shell({
             ))}
             <Route
               path="/history"
-              element={<Navigate to="/progress?tab=history" replace />}
+              element={
+                <Navigate to={redirect("/progress?tab=history")} replace />
+              }
             />
             <Route
               path="/analytics"
-              element={<Navigate to="/progress" replace />}
+              element={
+                <Navigate
+                  to={redirect(pilot ? "/progress?tab=insights" : "/progress")}
+                  replace
+                />
+              }
             />
             <Route
               path="/assessments"
-              element={<Navigate to="/progress?tab=assessments" replace />}
+              element={
+                <Navigate to={redirect("/progress?tab=assessments")} replace />
+              }
             />
             <Route
               path="/mistakes"
-              element={<Navigate to="/syllabus?context=mistakes" replace />}
+              element={
+                <Navigate to={redirect("/syllabus?context=mistakes")} replace />
+              }
             />
             <Route
               path="/notes"
-              element={<Navigate to="/syllabus?context=notes" replace />}
+              element={
+                <Navigate to={redirect("/syllabus?context=notes")} replace />
+              }
             />
             <Route
               path="/goals"
-              element={<Navigate to="/settings" replace />}
+              element={
+                <Navigate
+                  to={redirect(pilot ? "/planner?view=goals" : "/settings")}
+                  replace
+                />
+              }
             />
             <Route
               path="/settings"
-              element={<Settings theme={theme} setTheme={setTheme} />}
+              element={
+                <>
+                  {pilot && <Link to="/planner">Planner availability</Link>}
+                  <Settings theme={theme} setTheme={setTheme} />
+                </>
+              }
             />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
-          <footer className="main-footer">
-            <Activity size={14} /> StudyForge{" "}
-            <span>Asia/Colombo · 24-hour time</span>
-          </footer>
+          {!pilot && (
+            <footer className="main-footer">
+              <Activity size={14} /> StudyForge{" "}
+              <span>Asia/Colombo · 24-hour time</span>
+            </footer>
+          )}
         </main>
       </div>
     </div>
   );
 }
 function App() {
-  const [theme, setTheme] = useState<Theme>(() => {
-    const value = localStorage.getItem("studyforge-theme");
-    return value === "light" || value === "system" ? value : "dark";
-  });
-  useEffect(() => {
-    localStorage.setItem("studyforge-theme", theme);
-    const match = window.matchMedia("(prefers-color-scheme: dark)");
-    const update = () => {
-      document.documentElement.dataset.theme =
-        theme === "system" ? (match.matches ? "dark" : "light") : theme;
-    };
-    update();
-    match.addEventListener("change", update);
-    return () => match.removeEventListener("change", update);
-  }, [theme]);
   return (
     <BrowserRouter>
       <WorkspaceProvider
         editor={(draft, close) => <Editor draft={draft} close={close} />}
       >
-        <Shell theme={theme} setTheme={setTheme} />
+        <Shell />
       </WorkspaceProvider>
     </BrowserRouter>
   );

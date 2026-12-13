@@ -56,6 +56,7 @@ export interface Repository {
   batch(items: Item[], insertOnly?: boolean): Promise<void>;
   remove(ids: string[]): Promise<void>;
   archiveTopics(ids: string[]): Promise<void>;
+  applyPlan(changes: Item<"task">[], baselines: Item[]): Promise<void>;
   orderPlan(ordered: Item<"task">[]): Promise<void>;
   catchUp(lessons: string[], topicId: string, done: boolean): Promise<void>;
   commitReview(input: ReviewInput): Promise<void>;
@@ -116,7 +117,7 @@ const firestore = app
 
 if (env.MODE === "test" && auth && firestore) {
   connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
-  connectFirestoreEmulator(firestore, "127.0.0.1", 8080);
+  connectFirestoreEmulator(firestore, "127.0.0.1", 8180);
 }
 
 export const cloudRepository = (uid: string): Repository => {
@@ -254,6 +255,28 @@ export const cloudRepository = (uid: string): Repository => {
       const batch = writeBatch(db);
       for (const id of ids) batch.delete(ref(id));
       await batch.commit();
+    },
+    async applyPlan(changes, baselines) {
+      const expected = new Map(baselines.map((b) => [b.id, clean(b)]));
+      const next = new Map(changes.map((t) => [t.id, clean(t)]));
+      const ids = [...new Set([...expected.keys(), ...next.keys()])];
+      if (changes.length > 100 || ids.length + changes.length > 400)
+        throw Error("Too many records for one preview.");
+      await runTransaction(db, async (tx) => {
+        const docs = await Promise.all(ids.map((id) => tx.get(ref(id))));
+        const current = docs.map((d) =>
+          d.exists() ? clean(itemSchema.parse(d.data())) : undefined,
+        );
+        if (
+          ids.every((id, i) =>
+            equal(current[i], next.get(id) ?? expected.get(id)),
+          )
+        )
+          return;
+        if (!ids.every((id, i) => equal(current[i], expected.get(id))))
+          throw Error(stale);
+        next.forEach((data, id) => tx.set(ref(id), data));
+      });
     },
     async orderPlan(ordered) {
       if (ordered.length > 400)

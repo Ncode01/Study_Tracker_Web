@@ -1,3 +1,4 @@
+import { validatePlanChanges, checkCollision } from "./planning";
 import {
   createContext,
   useContext,
@@ -74,6 +75,7 @@ type Workspace = {
   correctTopicReview: (input: Correction) => Promise<void>;
   undoEnrollment: (topic: Item<"topic">) => Promise<void>;
   archiveTopics: (ids: string[]) => Promise<void>;
+  applyPlan: (changes: Item<"task">[], baselines: Item[]) => Promise<void>;
   orderPlan: (ordered: Item<"task">[]) => Promise<void>;
   remove: (ids: string[]) => Promise<void>;
   importItems: (items: Item[]) => Promise<void>;
@@ -339,6 +341,17 @@ function SignedInWorkspace({
           }
         : item;
     validateSave(candidate, allRecords);
+    if (
+      username === "nadula" &&
+      ((item.kind === "task" &&
+        item.startMinute !== undefined &&
+        (baseline?.kind !== "task" ||
+          baseline.startMinute !== item.startMinute ||
+          baseline.slotMinutes !== item.slotMinutes ||
+          baseline.date !== item.date)) ||
+        (item.kind === "block" && item.category))
+    )
+      checkCollision(items, item);
     await repo.put(item, baseline ?? undefined);
   };
   const submitTopicReview: Workspace["submitTopicReview"] = async (input) => {
@@ -413,6 +426,13 @@ function SignedInWorkspace({
         throw new Error("This topic has study history. Archive it instead.");
       validateGraph(remaining, [], allRecords);
       await repo.remove(ids);
+    },
+    applyPlan: async (changes, baselines) => {
+      ensureWritable();
+      if (useTimer.getState().active)
+        throw Error("Finish your timer before applying a plan.");
+      validatePlanChanges(items, changes, baselines, new Date());
+      await repo.applyPlan(changes, baselines);
     },
     orderPlan: async (ordered) => {
       ensureWritable();

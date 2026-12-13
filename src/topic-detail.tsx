@@ -1,3 +1,5 @@
+import { profileFor } from "./pilot";
+import { useEffect } from "react";
 import { useRef, useState, type FormEvent } from "react";
 import ReactMarkdown from "react-markdown";
 import {
@@ -186,6 +188,15 @@ export function TopicDetail({
   close: () => void;
 }) {
   const workspace = useWorkspace();
+  const [wide, setWide] = useState(
+    () => matchMedia("(min-width:1200px)").matches,
+  );
+  useEffect(() => {
+    const query = matchMedia("(min-width:1200px)");
+    const update = () => setWide(query.matches);
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
   const { items, topics, lessons, prefs, save, edit, useTimer } = workspace;
   const running = useTimer((state) => Boolean(state.active));
   const today = useToday();
@@ -296,358 +307,365 @@ export function TopicDetail({
       });
     }
   }
-  return (
-    <StudyDialog title={topic.title} close={close} busy={busy}>
-      <div className="sf-stack">
-        <p className="muted">{breadcrumb(topic.id, topics)}</p>
-        {topic.archived && (
-          <p>
-            Archived topic. Study history and saved references are retained.
-          </p>
-        )}
-        {!inactive && (
-          <>
-            <label>
-              My learning
-              <select
-                value={learningOf(topic)}
-                disabled={busy}
-                onChange={(event) => {
-                  const learning = event.target
-                    .value as (typeof LEARNING)[number];
-                  void run(() => workspace.saveTopicLearning(topic, learning));
+  const detail = (
+    <div className="sf-stack">
+      <p className="muted">{breadcrumb(topic.id, topics)}</p>
+      {topic.archived && (
+        <p>Archived topic. Study history and saved references are retained.</p>
+      )}
+      {!inactive && (
+        <>
+          <label>
+            My learning
+            <select
+              value={learningOf(topic)}
+              disabled={busy}
+              onChange={(event) => {
+                const learning = event.target
+                  .value as (typeof LEARNING)[number];
+                void run(() => workspace.saveTopicLearning(topic, learning));
+              }}
+            >
+              {LEARNING.map((value) => (
+                <option key={value}>{value}</option>
+              ))}
+            </select>
+          </label>
+          <div className="actions">
+            {running ? (
+              <button
+                className="primary"
+                onClick={() => {
+                  close();
+                  focus();
                 }}
               >
-                {LEARNING.map((value) => (
-                  <option key={value}>{value}</option>
-                ))}
-              </select>
-            </label>
+                Resume focus
+              </button>
+            ) : (
+              (["Learning", "Practicing", "Revising"] as const).map(
+                (purpose, i) => (
+                  <button
+                    key={purpose}
+                    className={i === 0 ? "primary" : "secondary"}
+                    disabled={busy || (i === 2 && !schedule)}
+                    onClick={() => {
+                      close();
+                      focus({
+                        subject: topic.subject,
+                        topic: topic.id,
+                        purpose,
+                      });
+                    }}
+                  >
+                    {["Study", "Practice", "Revise"][i]}
+                  </button>
+                ),
+              )
+            )}
+          </div>
+          <div>
+            {schedule ? (
+              <p>
+                Next review <strong>{schedule.due}</strong>
+              </p>
+            ) : (
+              <p>Review schedule starts when you mark this topic as learned.</p>
+            )}
             <div className="actions">
-              {running ? (
+              {!schedule && (
                 <button
-                  className="primary"
+                  className="secondary"
+                  disabled={busy}
                   onClick={() => {
-                    close();
-                    focus();
+                    const eventId = (operationId.current ??= makeBase().id);
+                    void run(
+                      () =>
+                        workspace.enrollTopic({
+                          topicId: topic.id,
+                          expected: topic.revisionSeq ?? 0,
+                          eventId,
+                          date: today,
+                          intervals: prefs.intervals,
+                        }),
+                      "Enrolled for review.",
+                    );
                   }}
                 >
-                  Resume focus
+                  Mark as learned
                 </button>
-              ) : (
-                (["Learning", "Practicing", "Revising"] as const).map(
-                  (purpose, i) => (
-                    <button
-                      key={purpose}
-                      className={i === 0 ? "primary" : "secondary"}
-                      disabled={busy || (i === 2 && !schedule)}
-                      onClick={() => {
-                        close();
-                        focus({
-                          subject: topic.subject,
-                          topic: topic.id,
-                          purpose,
-                        });
-                      }}
-                    >
-                      {["Study", "Practice", "Revise"][i]}
-                    </button>
-                  ),
-                )
               )}
-            </div>
-            <div>
-              {schedule ? (
-                <p>
-                  Next review <strong>{schedule.due}</strong>
-                </p>
-              ) : (
-                <p>
-                  Review schedule starts when you mark this topic as learned.
-                </p>
+              {schedule && (
+                <button
+                  className="secondary"
+                  disabled={
+                    busy ||
+                    today <= (schedule.lastReviewed ?? schedule.enrolled)
+                  }
+                  onClick={() => setupReview("normal")}
+                >
+                  Log review
+                </button>
               )}
-              <div className="actions">
-                {!schedule && (
-                  <button
-                    className="secondary"
-                    disabled={busy}
-                    onClick={() => {
-                      const eventId = (operationId.current ??= makeBase().id);
-                      void run(
-                        () =>
-                          workspace.enrollTopic({
-                            topicId: topic.id,
-                            expected: topic.revisionSeq ?? 0,
-                            eventId,
-                            date: today,
-                            intervals: prefs.intervals,
-                          }),
-                        "Enrolled for review.",
-                      );
-                    }}
-                  >
-                    Mark as learned
-                  </button>
-                )}
-                {schedule && (
-                  <button
-                    className="secondary"
-                    disabled={
-                      busy ||
-                      today <= (schedule.lastReviewed ?? schedule.enrolled)
-                    }
-                    onClick={() => setupReview("normal")}
-                  >
-                    Log review
-                  </button>
-                )}
-                {schedule && history[0]?.outcome === "Learned" && (
-                  <button
-                    className="secondary"
-                    disabled={busy}
-                    onClick={() => {
-                      if (
-                        confirm(
-                          "Undo enrollment and remove the initial schedule?",
-                        )
+              {schedule && history[0]?.outcome === "Learned" && (
+                <button
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => {
+                    if (
+                      confirm(
+                        "Undo enrollment and remove the initial schedule?",
                       )
-                        void run(() => workspace.undoEnrollment(topic));
-                    }}
-                  >
-                    Undo enrollment
-                  </button>
-                )}
-              </div>
+                    )
+                      void run(() => workspace.undoEnrollment(topic));
+                  }}
+                >
+                  Undo enrollment
+                </button>
+              )}
             </div>
-            {sources.map((source) => (
-              <div key={source}>
-                {coverage[source].missed.length > 0 && (
-                  <p>
-                    {sourceLabels[source]} · {coverage[source].missed.length}{" "}
-                    outstanding missed lesson(s){" "}
+          </div>
+          {sources.map((source) => (
+            <div key={source}>
+              {coverage[source].missed.length > 0 && (
+                <p>
+                  {sourceLabels[source]} · {coverage[source].missed.length}{" "}
+                  outstanding missed lesson(s){" "}
+                  <button
+                    className="secondary"
+                    disabled={busy}
+                    onClick={() =>
+                      void run(() =>
+                        workspace.markCatchUp(
+                          coverage[source].missed.map((lesson) => lesson.id),
+                          topic.id,
+                          true,
+                        ),
+                      )
+                    }
+                  >
+                    Mark {sourceLabels[source]} caught up
+                  </button>
+                </p>
+              )}
+              {coverage[source].observations
+                .filter((lesson) => lesson.caughtUpTopicIds.includes(topic.id))
+                .map((lesson) => (
+                  <p key={lesson.id}>
+                    {sourceLabels[source]} · {lesson.date} · Caught up{" "}
                     <button
                       className="secondary"
                       disabled={busy}
                       onClick={() =>
                         void run(() =>
-                          workspace.markCatchUp(
-                            coverage[source].missed.map((lesson) => lesson.id),
-                            topic.id,
-                            true,
-                          ),
+                          workspace.markCatchUp([lesson.id], topic.id, false),
                         )
                       }
                     >
-                      Mark {sourceLabels[source]} caught up
+                      Clear catch-up
                     </button>
                   </p>
-                )}
-                {coverage[source].observations
-                  .filter((lesson) =>
-                    lesson.caughtUpTopicIds.includes(topic.id),
-                  )
-                  .map((lesson) => (
-                    <p key={lesson.id}>
-                      {sourceLabels[source]} · {lesson.date} · Caught up{" "}
-                      <button
-                        className="secondary"
-                        disabled={busy}
-                        onClick={() =>
-                          void run(() =>
-                            workspace.markCatchUp([lesson.id], topic.id, false),
-                          )
-                        }
-                      >
-                        Clear catch-up
-                      </button>
-                    </p>
-                  ))}
-              </div>
-            ))}
-            {review && (
-              <form className="sf-form sf-box" onSubmit={submitReview}>
-                <label>
-                  Review outcome
-                  <select
-                    name="outcome"
-                    defaultValue={
-                      review === "correct" ? history[0]?.outcome : ""
-                    }
-                    required
-                  >
-                    <option value="" disabled>
-                      Choose outcome
-                    </option>
-                    {REVIEW_OUTCOMES.map((result) => (
-                      <option key={result}>{result}</option>
-                    ))}
-                  </select>
-                </label>
-                {review === "normal" && (
-                  <>
-                    <label>
-                      Review minutes
-                      <input type="number" min={1} max={1440} name="minutes" />
-                    </label>
-                    <label>
-                      Review note
-                      <textarea name="note" maxLength={500} />
-                    </label>
-                  </>
-                )}
-                <div className="actions">
-                  <button className="primary" disabled={busy}>
-                    {" "}
-                    {review === "correct" ? "Save correction" : "Save review"}
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={busy}
-                    onClick={() => setupReview(undefined)}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            )}
-            <details>
-              <summary>Study note and practice reference</summary>
-              <form
-                className="sf-form"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const data = new FormData(event.currentTarget);
-                  void run(async () => {
-                    const updated = {
-                      ...studyDraft.current,
-                      studyNote:
-                        String(data.get("studyNote") || "") || undefined,
-                      practiceReference:
-                        String(data.get("practiceReference") || "") ||
-                        undefined,
-                      reviewMinutes:
-                        Number(data.get("reviewMinutes")) || undefined,
-                    };
-                    await save(updated, studyDraft.current);
-                    studyDraft.current = updated;
-                  }, "Topic details saved.");
-                }}
-              >
-                <label>
-                  Study note
-                  <textarea
-                    name="studyNote"
-                    maxLength={2000}
-                    defaultValue={studyDraft.current.studyNote}
-                  />
-                </label>
-                <label>
-                  Practice reference
-                  <input
-                    name="practiceReference"
-                    maxLength={500}
-                    defaultValue={studyDraft.current.practiceReference}
-                  />
-                </label>
-                {topic.practiceReference &&
-                  /^https?:\/\//i.test(topic.practiceReference) && (
-                    <a
-                      href={topic.practiceReference}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Open practice reference
-                    </a>
-                  )}
-                <label>
-                  Review estimate in minutes
-                  <input
-                    type="number"
-                    name="reviewMinutes"
-                    min={1}
-                    max={120}
-                    defaultValue={studyDraft.current.reviewMinutes}
-                  />
-                </label>
-                <button className="secondary" disabled={busy}>
-                  Save topic details
-                </button>
-              </form>
-            </details>
-          </>
-        )}
-        <ContextRecords
-          subject={topic.subject}
-          topic={topic.id}
-          close={close}
-          readOnly={inactive}
-        />
-        <details>
-          <summary>Recent study and review history</summary>
-          {!history.length && !sessions.length && <p>No history yet.</p>}
-          {sessions.map((session) => (
-            <p key={session.id}>
-              {session.started.slice(0, 10)} · {formatDuration(session.seconds)}{" "}
-              · {session.purpose ?? "Focus"}
-              {session.notes && " · " + session.notes}
-            </p>
-          ))}
-          {history.map((event) => (
-            <p key={event.id}>
-              {event.date} · {event.outcome} · Next {event.after.due}
-              {event.note && " · " + event.note}
-            </p>
-          ))}
-          {!inactive &&
-            history.length > 0 &&
-            history[0].outcome !== "Learned" && (
-              <button
-                className="secondary"
-                disabled={busy}
-                onClick={() => setupReview("correct")}
-              >
-                Correct latest review
-              </button>
-            )}
-        </details>
-        {!topic.archived && (
-          <details>
-            <summary>More topic actions</summary>
-            <div className="actions">
-              <button
-                className="secondary"
-                disabled={busy}
-                onClick={() => {
-                  close();
-                  edit("topic", defaults, topic);
-                }}
-              >
-                Edit topic
-              </button>
-              <button
-                className="secondary"
-                disabled={busy}
-                onClick={() => {
-                  close();
-                  edit("topic", { ...defaults, parent: topic.id });
-                }}
-              >
-                Add subtopic
-              </button>
-              <button
-                className="secondary"
-                disabled={busy}
-                onClick={archiveOrDelete}
-              >
-                Archive or delete topic
-              </button>
+                ))}
             </div>
+          ))}
+          {review && (
+            <form className="sf-form sf-box" onSubmit={submitReview}>
+              <label>
+                Review outcome
+                <select
+                  name="outcome"
+                  defaultValue={review === "correct" ? history[0]?.outcome : ""}
+                  required
+                >
+                  <option value="" disabled>
+                    Choose outcome
+                  </option>
+                  {REVIEW_OUTCOMES.map((result) => (
+                    <option key={result}>{result}</option>
+                  ))}
+                </select>
+              </label>
+              {review === "normal" && (
+                <>
+                  <label>
+                    Review minutes
+                    <input type="number" min={1} max={1440} name="minutes" />
+                  </label>
+                  <label>
+                    Review note
+                    <textarea name="note" maxLength={500} />
+                  </label>
+                </>
+              )}
+              <div className="actions">
+                <button className="primary" disabled={busy}>
+                  {" "}
+                  {review === "correct" ? "Save correction" : "Save review"}
+                </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => setupReview(undefined)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          )}
+          <details>
+            <summary>Study note and practice reference</summary>
+            <form
+              className="sf-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const data = new FormData(event.currentTarget);
+                void run(async () => {
+                  const updated = {
+                    ...studyDraft.current,
+                    studyNote: String(data.get("studyNote") || "") || undefined,
+                    practiceReference:
+                      String(data.get("practiceReference") || "") || undefined,
+                    reviewMinutes:
+                      Number(data.get("reviewMinutes")) || undefined,
+                  };
+                  await save(updated, studyDraft.current);
+                  studyDraft.current = updated;
+                }, "Topic details saved.");
+              }}
+            >
+              <label>
+                Study note
+                <textarea
+                  name="studyNote"
+                  maxLength={2000}
+                  defaultValue={studyDraft.current.studyNote}
+                />
+              </label>
+              <label>
+                Practice reference
+                <input
+                  name="practiceReference"
+                  maxLength={500}
+                  defaultValue={studyDraft.current.practiceReference}
+                />
+              </label>
+              {topic.practiceReference &&
+                /^https?:\/\//i.test(topic.practiceReference) && (
+                  <a
+                    href={topic.practiceReference}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open practice reference
+                  </a>
+                )}
+              <label>
+                Review estimate in minutes
+                <input
+                  type="number"
+                  name="reviewMinutes"
+                  min={1}
+                  max={120}
+                  defaultValue={studyDraft.current.reviewMinutes}
+                />
+              </label>
+              <button className="secondary" disabled={busy}>
+                Save topic details
+              </button>
+            </form>
           </details>
-        )}
-        {error && <p role="alert">{error}</p>}
-        {message && <p role="status">{message}</p>}
+        </>
+      )}
+      <ContextRecords
+        subject={topic.subject}
+        topic={topic.id}
+        close={close}
+        readOnly={inactive}
+      />
+      <details>
+        <summary>Recent study and review history</summary>
+        {!history.length && !sessions.length && <p>No history yet.</p>}
+        {sessions.map((session) => (
+          <p key={session.id}>
+            {session.started.slice(0, 10)} · {formatDuration(session.seconds)} ·{" "}
+            {session.purpose ?? "Focus"}
+            {session.notes && " · " + session.notes}
+          </p>
+        ))}
+        {history.map((event) => (
+          <p key={event.id}>
+            {event.date} · {event.outcome} · Next {event.after.due}
+            {event.note && " · " + event.note}
+          </p>
+        ))}
+        {!inactive &&
+          history.length > 0 &&
+          history[0].outcome !== "Learned" && (
+            <button
+              className="secondary"
+              disabled={busy}
+              onClick={() => setupReview("correct")}
+            >
+              Correct latest review
+            </button>
+          )}
+      </details>
+      {!topic.archived && (
+        <details>
+          <summary>More topic actions</summary>
+          <div className="actions">
+            <button
+              className="secondary"
+              disabled={busy}
+              onClick={() => {
+                close();
+                edit("topic", defaults, topic);
+              }}
+            >
+              Edit topic
+            </button>
+            <button
+              className="secondary"
+              disabled={busy}
+              onClick={() => {
+                close();
+                edit("topic", { ...defaults, parent: topic.id });
+              }}
+            >
+              Add subtopic
+            </button>
+            <button
+              className="secondary"
+              disabled={busy}
+              onClick={archiveOrDelete}
+            >
+              Archive or delete topic
+            </button>
+          </div>
+        </details>
+      )}
+      {error && <p role="alert">{error}</p>}
+      {message && <p role="status">{message}</p>}
+    </div>
+  );
+  return wide && profileFor(workspace.username) ? (
+    <aside
+      role="dialog"
+      aria-label={topic.title}
+      className="topicSide sf-stack"
+    >
+      <div className="sf-row">
+        <h2>{topic.title}</h2>
+        <button className="secondary" disabled={busy} onClick={close}>
+          Close
+        </button>
       </div>
+      {detail}
+    </aside>
+  ) : (
+    <StudyDialog title={topic.title} close={close} busy={busy}>
+      {detail}
     </StudyDialog>
   );
 }

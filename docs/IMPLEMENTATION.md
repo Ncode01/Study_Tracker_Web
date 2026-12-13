@@ -13,3 +13,9 @@ Run `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build`. The ru
 ## Deployment
 
 Hosting uses the existing `studyforge-web-spyem6` Spark project. See [deployment](DEPLOYMENT.md) for its guarded workflow and prerequisites.
+
+## Phase 2 verification
+
+Run the rules and browser suites sequentially. They use the demo Firebase project, Firestore on 8180 and Auth on 9099 for browser tests. Set STUDYFORGE_CHROMIUM to an installed Chromium executable if needed. The paper layout test writes viewport captures and a monthly printout under test-results. These files contain emulator fixtures only.
+
+Ship the updated owner-configured rules alongside the UI. Backup version 2 remains current and version 1 is still accepted. Older clients may reject new planner records or drop optional fields. Export a backup before switching versions.

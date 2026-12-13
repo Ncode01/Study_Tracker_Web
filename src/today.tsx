@@ -1,3 +1,7 @@
+import { TodayLead } from "./pilot-today";
+import { Agenda } from "./planner";
+import { profileFor, palette } from "./pilot";
+import { subjectGroup } from "./notebook-data";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
@@ -18,7 +22,9 @@ import { useFocusLink, useToday } from "./study-ui";
 import { useWorkspace } from "./workspace";
 
 export function Today() {
-  const { items, topics, lessons, prefs, user, useTimer } = useWorkspace();
+  const { items, topics, lessons, prefs, user, useTimer, username } =
+    useWorkspace();
+  const pilot = profileFor(username);
   const today = useToday();
   const focus = useFocusLink();
   const hash = useLocation().hash;
@@ -108,174 +114,197 @@ export function Today() {
       /* In-memory dismissal still applies. */
     }
   }
-  return (
+  const priorities = (
     <>
-      <PageHeader
-        title="Today"
-        description={new Intl.DateTimeFormat("en-GB", {
-          weekday: "long",
-          day: "numeric",
-          month: "long",
-          timeZone: "Asia/Colombo",
-        }).format(new Date(today + "T00:00:00Z"))}
-      >
-        <button className="primary" onClick={() => focus()}>
-          {running ? "Resume focus" : "Start focus"}
-        </button>
-      </PageHeader>
-      <div className="sf-summary panel inset">
-        <div>
-          <strong>{formatDuration(focusToday)}</strong>
-          <small>Focus today</small>
-        </div>
-        <div>
-          <strong>{due.length}</strong>
-          <small>Reviews remaining</small>
-        </div>
-        <div>
-          <strong>
-            {plan.filter((entry) => entry.completed).length}/{plan.length}
-          </strong>
-          <small>Plan done</small>
-        </div>
-        {prefs.dailyTargetMinutes > 0 && (
-          <div>
-            <label>
-              Daily target · {prefs.dailyTargetMinutes} min
-              <progress
-                max={prefs.dailyTargetMinutes * 60}
-                value={Math.min(focusToday, prefs.dailyTargetMinutes * 60)}
-              />
-            </label>
-          </div>
-        )}
-      </div>
-      <div className="sf-layout">
-        <div className="sf-stack">
-          <section className="panel inset sf-stack">
-            <h2>Continue studying</h2>
-            {!topics.leaves.length ? (
-              <Link className="secondary" to="/syllabus">
-                Set up syllabus
+      {!needs.length && <p>No study priorities right now.</p>}
+      {needs
+        .slice(0, allNeeds ? undefined : 3)
+        .map(({ topic, reason, reasons, exam, purpose }) => (
+          <article className="sf-row" key={topic.id}>
+            <div>
+              <Link
+                to={
+                  "/syllabus/" +
+                  topic.subject +
+                  "?topic=" +
+                  encodeURIComponent(topic.id)
+                }
+              >
+                {topic.title}
               </Link>
-            ) : next ? (
-              <div className="sf-row">
-                <Link
-                  to={
-                    "/syllabus/" +
-                    next.subject +
-                    "?topic=" +
-                    encodeURIComponent(next.id)
-                  }
-                >
-                  {next.title}
-                </Link>
-                <button
-                  className="secondary"
-                  onClick={() =>
-                    focus({
-                      subject: next.subject,
-                      topic: next.id,
-                      purpose:
-                        learningOf(next) === "Practicing"
-                          ? "Practicing"
-                          : "Learning",
-                    })
-                  }
-                >
-                  {running ? "Resume focus" : "Continue"}
-                </button>
-              </div>
-            ) : (
-              <p>Start a topic from your syllabus.</p>
-            )}
-          </section>
-          <section className="panel inset sf-stack">
-            <h2>Needs attention</h2>
-            {!needs.length && <p>No study priorities right now.</p>}
-            {needs
-              .slice(0, allNeeds ? undefined : 3)
-              .map(({ topic, reason, reasons, exam, purpose }) => (
-                <article className="sf-row" key={topic.id}>
-                  <div>
-                    <Link
-                      to={
-                        "/syllabus/" +
-                        topic.subject +
-                        "?topic=" +
-                        encodeURIComponent(topic.id)
-                      }
-                    >
-                      {topic.title}
-                    </Link>
-                    <p>
-                      {gapLabels[reason]}
-                      {reason.startsWith("exam") &&
-                        exam &&
-                        " · " +
-                          (exam.scopeStatus === "confirmed"
-                            ? "Confirmed"
-                            : "Tentative") +
-                          " · " +
-                          exam.title}
-                    </p>
-                    {dueIds.has(topic.id) && (
-                      <small>Also in the review queue</small>
-                    )}
-                    {reasons.some(
-                      (gap) => gap !== reason && gap !== "review-due",
-                    ) && (
-                      <details>
-                        <summary>Other reasons</summary>
-                        <p>
-                          {reasons
-                            .filter(
-                              (gap) => gap !== reason && gap !== "review-due",
-                            )
-                            .map((gap) => gapLabels[gap])
-                            .join(" · ")}
-                        </p>
-                      </details>
-                    )}
-                  </div>
-                  <div className="actions">
-                    <button
-                      className="secondary"
-                      onClick={() =>
-                        focus({
-                          subject: topic.subject,
-                          topic: topic.id,
-                          purpose,
-                        })
-                      }
-                    >
-                      {running
-                        ? "Resume focus"
-                        : purpose === "Revising"
-                          ? "Review"
-                          : "Study"}
-                    </button>
-                    <button
-                      className="secondary"
-                      onClick={() => dismiss(topic.id)}
-                      aria-label={"Dismiss " + topic.title + " for today"}
-                    >
-                      Dismiss
-                    </button>
-                  </div>
-                </article>
-              ))}
-            {needs.length > 3 && (
+              <p>
+                {gapLabels[reason]}
+                {reason.startsWith("exam") &&
+                  exam &&
+                  " · " +
+                    (exam.scopeStatus === "confirmed"
+                      ? "Confirmed"
+                      : "Tentative") +
+                    " · " +
+                    exam.title}
+              </p>
+              {dueIds.has(topic.id) && <small>Also in the review queue</small>}
+              {reasons.some(
+                (gap) => gap !== reason && gap !== "review-due",
+              ) && (
+                <details>
+                  <summary>Other reasons</summary>
+                  <p>
+                    {reasons
+                      .filter((gap) => gap !== reason && gap !== "review-due")
+                      .map((gap) => gapLabels[gap])
+                      .join(" · ")}
+                  </p>
+                </details>
+              )}
+            </div>
+            <div className="actions">
               <button
                 className="secondary"
-                onClick={() => setAllNeeds(!allNeeds)}
+                onClick={() =>
+                  focus({
+                    subject: topic.subject,
+                    topic: topic.id,
+                    purpose,
+                  })
+                }
               >
-                {allNeeds ? "Show top three" : "View all priorities"}
+                {running
+                  ? "Resume focus"
+                  : purpose === "Revising"
+                    ? "Review"
+                    : "Study"}
               </button>
+              <button
+                className="secondary"
+                onClick={() => dismiss(topic.id)}
+                aria-label={"Dismiss " + topic.title + " for today"}
+              >
+                Dismiss
+              </button>
+            </div>
+          </article>
+        ))}
+      {needs.length > 3 && (
+        <button className="secondary" onClick={() => setAllNeeds(!allNeeds)}>
+          {allNeeds ? "Show top three" : "View all priorities"}
+        </button>
+      )}
+    </>
+  );
+  return (
+    <>
+      {!pilot && (
+        <>
+          <PageHeader
+            title="Today"
+            description={new Intl.DateTimeFormat("en-GB", {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+              timeZone: "Asia/Colombo",
+            }).format(new Date(today + "T00:00:00Z"))}
+          >
+            <button className="primary" onClick={() => focus()}>
+              {running ? "Resume focus" : "Start focus"}
+            </button>
+          </PageHeader>
+          <div className="sf-summary panel inset">
+            <div>
+              <strong>{formatDuration(focusToday)}</strong>
+              <small>Focus today</small>
+            </div>
+            <div>
+              <strong>{due.length}</strong>
+              <small>Reviews remaining</small>
+            </div>
+            <div>
+              <strong>
+                {plan.filter((entry) => entry.completed).length}/{plan.length}
+              </strong>
+              <small>Plan done</small>
+            </div>
+            {prefs.dailyTargetMinutes > 0 && (
+              <div>
+                <label>
+                  Daily target · {prefs.dailyTargetMinutes} min
+                  <progress
+                    max={prefs.dailyTargetMinutes * 60}
+                    value={Math.min(focusToday, prefs.dailyTargetMinutes * 60)}
+                  />
+                </label>
+              </div>
             )}
-          </section>
-          <section className="panel inset sf-stack">
-            <h2>Review queue</h2>
+          </div>
+        </>
+      )}
+      <div className={pilot ? "todayPage" : "sf-layout"}>
+        <div className={pilot ? "todayLeft" : "sf-stack"}>
+          {pilot ? (
+            <TodayLead
+              date={today}
+              latest={next}
+              ranked={ranked.filter(
+                (r) => !dismissed[today + "/" + r.topic.id],
+              )}
+            />
+          ) : (
+            <section className="panel inset sf-stack">
+              <h2>Continue studying</h2>
+              {!topics.leaves.length ? (
+                <Link className="secondary" to="/syllabus">
+                  Set up syllabus
+                </Link>
+              ) : next ? (
+                <div className="sf-row">
+                  <Link
+                    to={
+                      "/syllabus/" +
+                      next.subject +
+                      "?topic=" +
+                      encodeURIComponent(next.id)
+                    }
+                  >
+                    {next.title}
+                  </Link>
+                  <button
+                    className="secondary"
+                    onClick={() =>
+                      focus({
+                        subject: next.subject,
+                        topic: next.id,
+                        purpose:
+                          learningOf(next) === "Practicing"
+                            ? "Practicing"
+                            : "Learning",
+                      })
+                    }
+                  >
+                    {running ? "Resume focus" : "Continue"}
+                  </button>
+                </div>
+              ) : (
+                <p>Start a topic from your syllabus.</p>
+              )}
+            </section>
+          )}
+          {pilot ? (
+            <details className="priorities">
+              <summary>Needs attention · {needs.length}</summary>
+              <div className="sf-stack">{priorities}</div>
+            </details>
+          ) : (
+            <section className="panel inset sf-stack">
+              <h2>Needs attention</h2>
+              {priorities}
+            </section>
+          )}
+          <section
+            className={
+              pilot ? "panel inset sf-stack queue" : "panel inset sf-stack"
+            }
+          >
+            <h2>{pilot ? "Due for revision" : "Review queue"}</h2>
             <p>
               {due.length
                 ? due.length +
@@ -308,6 +337,16 @@ export function Today() {
             {queue.slice(0, allDue ? undefined : 4).map((topic) => (
               <div className="sf-row" key={topic.id}>
                 <div>
+                  {pilot && (
+                    <small
+                      className="marker"
+                      style={{
+                        background: palette[subjectGroup(topic.subject)],
+                      }}
+                    >
+                      {subjectGroup(topic.subject)}
+                    </small>
+                  )}
                   <Link
                     to={
                       "/syllabus/" +
@@ -323,6 +362,7 @@ export function Today() {
                       topic.schedule!.due < today ? "sf-overdue" : undefined
                     }
                   >
+                    {pilot && topic.schedule!.due < today && "Overdue · "}
                     {topic.schedule!.due} · {reviewEstimate(topic, prefs)} min
                     {suggested.has(topic.id) && " · Suggested"}
                   </p>
@@ -352,7 +392,11 @@ export function Today() {
           </section>
         </div>
         <div className="sf-stack">
-          <MyPlan key={today} today={today} />
+          {pilot ? (
+            <Agenda date={today} compact />
+          ) : (
+            <MyPlan key={today} today={today} />
+          )}
           <section className="panel inset sf-stack" id="deadlines">
             <div className="sf-row">
               <h2>Upcoming exams and deadlines</h2>

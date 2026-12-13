@@ -1,3 +1,4 @@
+import { profileFor } from "./pilot";
 import { useEffect, useState } from "react";
 import { PageHeader } from "./dashboard";
 import { breadcrumb, learningOf } from "./al";
@@ -35,6 +36,7 @@ export function TimerDriver() {
 export function Focus() {
   const workspace = useWorkspace();
   const { items, topics, prefs, save, user, useTimer, sync } = workspace;
+  const pilot = profileFor(workspace.username);
   const timer = useTimer();
   const { active, config, recovered, finish } = timer;
   const [clock, setClock] = useState(0),
@@ -128,7 +130,7 @@ export function Focus() {
       task: usable ? config.task : undefined,
       planId: usable ? config.planId : undefined,
       block: usable ? config.block : undefined,
-      goal: "",
+      goal: pilot ? config.goal : "",
     });
     setClock(performance.now());
     timer.start(user.uid);
@@ -217,6 +219,7 @@ export function Focus() {
         }
       }
       timer.clear();
+      if (pilot) timer.setConfig({ goal: "" });
       setMessage(
         archived ? "Session saved in the legacy archive." : "Session saved.",
       );
@@ -232,6 +235,7 @@ export function Focus() {
       <section className="panel inset sf-focus sf-stack">
         {active && (
           <div>
+            {pilot && active.goal && <p className="scribble">{active.goal}</p>}
             <strong>
               {archived
                 ? "Legacy timer"
@@ -307,6 +311,17 @@ export function Focus() {
                 </select>
               </label>
             </div>
+            {pilot && (
+              <label>
+                Intention (optional)
+                <input
+                  maxLength={160}
+                  placeholder="What would you like to work on?"
+                  value={config.goal}
+                  onChange={(e) => timer.setConfig({ goal: e.target.value })}
+                />
+              </label>
+            )}
             <button className="primary" onClick={start} disabled={!subject}>
               Start focus
             </button>
@@ -494,6 +509,7 @@ export function Focus() {
                 )
               ) {
                 timer.clear();
+                if (pilot) timer.setConfig({ goal: "" });
                 setError("");
               }
             }}

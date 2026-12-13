@@ -1,3 +1,7 @@
+import { Check, CircleHelp, Flag, CircleDashed, Minus } from "lucide-react";
+import { Masthead } from "./notebook-ui";
+import { profileFor, palette } from "./pilot";
+import { subjectGroup } from "./notebook-data";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -27,6 +31,23 @@ import { StudyDialog, useToday } from "./study-ui";
 import { ContextRecords, TopicDetail } from "./topic-detail";
 import { useWorkspace } from "./workspace";
 
+function StatusMark({ text }: { text: string }) {
+  const Icon =
+    text === "Unknown"
+      ? CircleHelp
+      : text === "Confirmed" || text === "Tentative"
+        ? Flag
+        : text.startsWith("Covered") || text === "Confident"
+          ? Check
+          : text === "Not applicable" || text === "Outside scope"
+            ? Minus
+            : text === "Learning" || text === "Practicing"
+              ? CircleDashed
+              : null;
+  return Icon ? (
+    <Icon aria-hidden size={15} style={{ display: "inline", marginRight: 3 }} />
+  ) : null;
+}
 const coverageLabels = {
   unknown: "Unknown",
   covered: "Covered",
@@ -69,7 +90,35 @@ export function Syllabus() {
     () => new Set(dueRevisions(topics, today).map((topic) => topic.id)),
     [topics, today],
   );
-  if (selected) return <SubjectMap key={selected.id} subject={selected} />;
+  const pilot = profileFor(useWorkspace().username);
+  const header = pilot ? (
+    <Masthead title="My Studies" note="A/L 2028 · Physical Science" art="pen" />
+  ) : null;
+  if (selected)
+    return (
+      <>
+        {header}
+        {pilot && (
+          <nav className="subjectTabs" aria-label="Subjects">
+            {subjects.map((s) => (
+              <Link
+                key={s.id}
+                aria-current={selected.id === s.id ? "page" : undefined}
+                style={
+                  {
+                    "--marker": palette[subjectGroup(s.id)],
+                  } as React.CSSProperties
+                }
+                to={"/syllabus/" + s.id}
+              >
+                {s.title}
+              </Link>
+            ))}
+          </nav>
+        )}
+        <SubjectMap key={selected.id} subject={selected} />
+      </>
+    );
   const grouped = subjects.map((subject) => {
     const leaves = topics.under(subject.id);
     return {
@@ -93,11 +142,20 @@ export function Syllabus() {
   );
   return (
     <>
-      <PageHeader title="Syllabus" description="A/L 2028 Physical Science" />
+      {header ?? (
+        <PageHeader title="Syllabus" description="A/L 2028 Physical Science" />
+      )}
       <div className="sf-stack">
         {grouped.map(({ subject, leaves, confident, school, tuition, due }) => (
           <Link
             className="panel inset sf-subject"
+            style={
+              pilot
+                ? ({
+                    "--marker": palette[subjectGroup(subject.id)],
+                  } as React.CSSProperties)
+                : undefined
+            }
             key={subject.id}
             to={
               "/syllabus/" +
@@ -142,6 +200,8 @@ function SubjectMap({ subject }: { subject: Item<"subject"> }) {
     importItems,
     remove,
   } = workspace;
+  const pilot = profileFor(workspace.username);
+  const [chapter, setChapter] = useState("");
   const today = useToday();
   const [params, setParams] = useSearchParams();
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -279,7 +339,16 @@ function SubjectMap({ subject }: { subject: Item<"subject"> }) {
           <div className="sf-branch-inner">
             <button
               className="secondary"
-              onClick={() => setDialog({ kind: "topic", id: topic.id })}
+              onClick={() =>
+                pilot
+                  ? setParams(
+                      new URLSearchParams({
+                        ...Object.fromEntries(params),
+                        topic: topic.id,
+                      }),
+                    )
+                  : setDialog({ kind: "topic", id: topic.id })
+              }
             >
               Open {topic.title}
             </button>
@@ -337,18 +406,31 @@ function SubjectMap({ subject }: { subject: Item<"subject"> }) {
       <article
         key={topic.id}
         className="sf-map-row"
+        data-selected={selectedTopic?.id === topic.id}
         style={{ "--sf-depth": Math.min(depth, 4) } as React.CSSProperties}
       >
         <button
           className="bare sf-topic-name"
-          onClick={() => setDialog({ kind: "topic", id: topic.id })}
+          onClick={() =>
+            pilot
+              ? setParams(
+                  new URLSearchParams({
+                    ...Object.fromEntries(params),
+                    topic: topic.id,
+                  }),
+                )
+              : setDialog({ kind: "topic", id: topic.id })
+          }
         >
           {topic.title}
         </button>
         {statuses.map(({ label, className, text }) => (
           <div className={className} key={label}>
             <small>{label}</small>
-            <span>{text}</span>
+            <span title={label + " · " + text}>
+              {pilot && <StatusMark text={text} />}
+              {text}
+            </span>
           </div>
         ))}
         {row.gaps.some((gap) => gap.startsWith("ahead")) && (
@@ -397,7 +479,11 @@ function SubjectMap({ subject }: { subject: Item<"subject"> }) {
       setError(String(failure));
     }
   }
+  const chapters = (topics.children.get(subject.id) ?? []).filter(
+    (t) => !t.archived && topics.children.has(t.id),
+  );
   const rendered = (topics.children.get(subject.id) ?? [])
+    .filter((t) => !chapter || chapter === t.id)
     .map((topic) => renderTopic(topic, 0))
     .filter(Boolean);
   return (
@@ -511,49 +597,87 @@ function SubjectMap({ subject }: { subject: Item<"subject"> }) {
           )}
         </section>
       </div>
-      <section className="panel inset sf-stack">
-        <h2>Syllabus map</h2>
-        <div className="actions">
-          <label>
-            Search topics
-            <input
-              type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-          </label>
-          <label>
-            Show
-            <select
-              value={filter}
-              onChange={(event) => setFilter(event.target.value as Filter)}
-            >
-              {filters.map((entry) => (
-                <option key={entry}>{entry}</option>
-              ))}
-            </select>
-          </label>
-          <button className="secondary" onClick={() => setExpanded(!expanded)}>
-            {expanded ? "Collapse chapters" : "Expand chapters"}
-          </button>
-        </div>
-        <div className="sf-map">
-          {rendered.length ? (
-            rendered
-          ) : (
-            <p>
-              {ownTopics.length
-                ? "No topics match this view."
-                : "Add your first topic or load an editable outline."}
-            </p>
-          )}
-        </div>
-        {!ownTopics.length && (
-          <button className="secondary" onClick={showStart}>
-            Load starter outline
-          </button>
+      <div className={pilot ? "studySpread" : "contents"}>
+        {pilot && chapters.length > 0 && (
+          <nav className="chapterList" aria-label="Chapters">
+            <b>Chapters</b>
+            <button aria-pressed={!chapter} onClick={() => setChapter("")}>
+              All topics
+            </button>
+            {chapters.map((t) => (
+              <button
+                aria-pressed={chapter === t.id}
+                key={t.id}
+                onClick={() => setChapter(t.id)}
+              >
+                {t.title}
+              </button>
+            ))}
+          </nav>
         )}
-      </section>
+        <section className="panel inset sf-stack mapPanel">
+          <h2>Syllabus map</h2>
+          <div className="actions">
+            <label>
+              Search topics
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            </label>
+            <label>
+              Show
+              <select
+                value={filter}
+                onChange={(event) => setFilter(event.target.value as Filter)}
+              >
+                {filters.map((entry) => (
+                  <option key={entry}>{entry}</option>
+                ))}
+              </select>
+            </label>
+            <button
+              className="secondary"
+              onClick={() => setExpanded(!expanded)}
+            >
+              {expanded ? "Collapse chapters" : "Expand chapters"}
+            </button>
+          </div>
+          {pilot && (
+            <div className="mapHead">
+              {["Topic", "School", "Class", "Me", "Exam", "Revision"].map(
+                (s) => (
+                  <b key={s}>{s}</b>
+                ),
+              )}
+            </div>
+          )}
+          <div className="sf-map">
+            {rendered.length ? (
+              rendered
+            ) : (
+              <p>
+                {ownTopics.length
+                  ? "No topics match this view."
+                  : "Add your first topic or load an editable outline."}
+              </p>
+            )}
+          </div>
+          {!ownTopics.length && (
+            <button className="secondary" onClick={showStart}>
+              Load starter outline
+            </button>
+          )}
+        </section>
+        {selectedTopic && (
+          <TopicDetail
+            key={selectedTopic.id}
+            topic={selectedTopic}
+            close={close}
+          />
+        )}
+      </div>
       <details
         className="panel inset sf-stack"
         open={params.has("context") || undefined}
@@ -675,7 +799,16 @@ function SubjectMap({ subject }: { subject: Item<"subject"> }) {
                 <p key={topic.id}>
                   <button
                     className="secondary"
-                    onClick={() => setDialog({ kind: "topic", id: topic.id })}
+                    onClick={() =>
+                      pilot
+                        ? setParams(
+                            new URLSearchParams({
+                              ...Object.fromEntries(params),
+                              topic: topic.id,
+                            }),
+                          )
+                        : setDialog({ kind: "topic", id: topic.id })
+                    }
                   >
                     {topic.title}
                   </button>
@@ -696,7 +829,7 @@ function SubjectMap({ subject }: { subject: Item<"subject"> }) {
           saved={chosen}
         />
       )}
-      {selectedTopic && <TopicDetail topic={selectedTopic} close={close} />}
+
       {dialog?.kind === "import" && (
         <StudyDialog
           title={

@@ -137,7 +137,8 @@ export function Settings({
         <h2>Backups</h2>
         <p>
           Version 2 exports include all valid records, including legacy history.
-          Imports skip existing record IDs.
+          Imports skip existing record IDs. Older builds may not recognise
+          planner records.
         </p>
         <div className="actions">
           <button

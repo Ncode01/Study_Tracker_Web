@@ -2,6 +2,8 @@
 
 A personal web workspace for Sri Lankan A/L 2028 Physical Science. Today, Syllabus, Focus, and Progress draw from your recorded study, school and tuition coverage, exam scopes, and topic reviews. A fresh workspace starts with four subjects and an empty syllabus.
 
+The Trululu pilot provides Today, Studies, Planner and Notebook for the configured pilot account. See [pilot features](docs/FEATURES.md#trululu-pilot) and [verification notes](docs/IMPLEMENTATION.md#phase-2-verification). Deploy the updated owner-only rules with the UI.
+
 Live app: [studyforge-web-spyem6.web.app](https://studyforge-web-spyem6.web.app)
 
 ## Local development

@@ -467,5 +467,8 @@ export function recommendations(
 export const movePlan = (task: Item<"task">, date: string): Item<"task"> => ({
   ...task,
   date,
+  ...(date !== task.date
+    ? { startMinute: undefined, slotMinutes: undefined, locked: undefined }
+    : {}),
   carriedFrom: task.carriedFrom ?? task.date,
 });

@@ -21,3 +21,11 @@ Mark a topic as learned to schedule the first review for tomorrow. Forgot resets
 Progress shows actual focus by day and subject, consistency, topic confidence, review outcomes, and assessment scores. Its history and assessment views include CSV exports.
 
 Settings has theme, study target, review budget, review estimates, class tracking, and backups. Version 2 exports include legacy AI Olympiads, flashcards, and goals. Both version 1 and version 2 backups can be previewed before importing. The legacy archive is read-only.
+
+## Trululu pilot
+
+Use Studies for syllabus coverage, exam scope and topic history. Start studying opens Focus. Leaving Focus keeps the timer accessible across pages. Reviews require a saved outcome.
+
+In Planner, select a day and set availability, including a focus budget in minutes. Enter fixed commitments separately. Give study tasks estimates and lock any times that must stay put. Preview the remaining day, check partial and unscheduled work, then apply or cancel. Move older work explicitly. Long term holds manually completed milestones.
+
+Notebook displays saved focus in fractional squares. Pure and Applied Mathematics share one colour and total. Change the square size or print the selected month. History, Assessments and Insights retain the existing record tools.

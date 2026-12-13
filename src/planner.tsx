@@ -1,0 +1,1134 @@
+import { useState, useEffect, type FormEvent } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Play,
+  ArrowUp,
+  ArrowDown,
+  Pencil,
+  RefreshCw,
+} from "lucide-react";
+import {
+  itemSchema,
+  itemsOf,
+  makeBase,
+  categories,
+  PURPOSES,
+  type Item,
+} from "./domain";
+import { movePlan, recommendations, upcomingExams } from "./al";
+import {
+  weekStart,
+  shiftDay,
+  secondsForDay,
+  formatDuration,
+} from "./calculations";
+import {
+  agendaForDay,
+  dayAvailability,
+  clock,
+  minute,
+  proposeReplan,
+  planBaselines,
+  remainingTaskMinutes,
+  overlaps,
+} from "./planning";
+import { StudyDialog, TopicPicker, useFocusLink, useToday } from "./study-ui";
+import { Masthead } from "./notebook-ui";
+import { useWorkspace } from "./workspace";
+import { subjectGroup, monthDays } from "./notebook-data";
+import { palette } from "./pilot";
+
+type Entry = Item<"task" | "block" | "milestone" | "plannerDay">;
+type Draft = { kind: Entry["kind"]; entry?: Entry; seed?: Item<"milestone"> };
+const labels = {
+  task: "study",
+  block: "commitment",
+  milestone: "milestone",
+  plannerDay: "availability",
+};
+const duration = (m: number) => formatDuration(60 * m).replace("h 0m", "h");
+const pretty = (
+  date: string,
+  options: Intl.DateTimeFormatOptions = {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  },
+) =>
+  new Date(date).toLocaleDateString("en-GB", { ...options, timeZone: "UTC" });
+export function focusPlan(item: Item<"task" | "block">, items: Item[]) {
+  const task =
+    item.kind === "task"
+      ? item
+      : itemsOf(items, "task").find((t) => t.id === item.task);
+  return {
+    subject: item.subject ?? task?.subject,
+    topic: item.topic ?? task?.topic,
+    planId: task?.id,
+    task: task?.id,
+    block: item.kind === "block" ? item.id : undefined,
+    purpose: task?.purpose ?? ("Learning" as const),
+  };
+}
+function EntryForm({
+  draft,
+  date,
+  close,
+}: {
+  draft: Draft;
+  date: string;
+  close: () => void;
+}) {
+  const { items, save, remove, prefs, topics } = useWorkspace();
+  const { entry, kind, seed } = draft;
+  const day = entry?.kind === "plannerDay" ? entry : undefined;
+  const task = entry?.kind === "task" ? entry : undefined;
+  const goal = entry?.kind === "milestone" ? entry : undefined;
+  const block = entry?.kind === "block" ? entry : undefined;
+  const [subject, setSubject] = useState(
+    day?.prioritySubject ??
+      task?.subject ??
+      goal?.subject ??
+      seed?.subject ??
+      "",
+  );
+  const [selected, setSelected] = useState(goal?.topicIds ?? []);
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const [base] = useState(makeBase);
+  // The transaction can resolve before the shared listener publishes its snapshot.
+  const [receipt, setReceipt] = useState<Item>();
+  useEffect(() => {
+    if (!receipt) return;
+    const current = items.find((item) => item.id === receipt.id);
+    if (current && JSON.stringify(current) === JSON.stringify(receipt)) close();
+  }, [receipt, items, close]);
+
+  const [copy, setCopy] = useState(day);
+  const previous = dayAvailability(items, shiftDay(date, -1));
+  const [chosen, setChosen] = useState(entry ? (entry.date ?? "") : date);
+  const moved = task && chosen !== (task.date ?? "");
+  const linked =
+    task && itemsOf(items, "block").some((b) => b.task === task.id);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy) return;
+    const data = new FormData(e.currentTarget);
+    const str = (key: string) => String(data.get(key) ?? "").trim();
+    const num = (key: string) => Number(str(key));
+    const common = { ...base, track: "al-2028" as const };
+    const title = str("title");
+    const start = str("start");
+    setBusy(true);
+    setError("");
+    try {
+      let item: Entry;
+      if (kind === "plannerDay") {
+        const window = minute(str("end")) - minute(start);
+        if (window <= 0 || num("budget") > window)
+          throw Error(
+            "End must follow start and the budget must fit inside your available hours.",
+          );
+        item = {
+          ...common,
+          ...day,
+          kind,
+          id: "planner-day-" + date,
+          date,
+          startMinute: minute(start),
+          endMinute: str("end") === "24:00" ? 1440 : minute(str("end")),
+          focusBudgetMinutes: num("budget"),
+          blockMinutes: num("length"),
+          breakMinutes: num("break"),
+          prioritySubject: subject || undefined,
+        };
+      } else if (kind === "block") {
+        const end = minute(str("end"));
+        if (end <= minute(start))
+          throw Error("Choose an end after the start. Use 24:00 for midnight.");
+        item = {
+          ...common,
+          ...block,
+          title,
+          kind,
+          date: chosen,
+          time: start,
+          minutes: end - minute(start),
+          category: str("category") as Item<"block">["category"],
+        };
+      } else if (kind === "milestone") {
+        item = {
+          ...common,
+          ...goal,
+          title,
+          kind,
+          date: chosen,
+          subject: subject || undefined,
+          topicIds: selected,
+          notes: str("notes") || undefined,
+        };
+      } else {
+        if (
+          moved &&
+          !confirm("Move this task and clear its old time and lock?")
+        )
+          return;
+        if (start && (!chosen || minute(start) + num("slot") > 1440))
+          throw Error("Choose a date and a slot ending by midnight.");
+        if (data.has("locked") && !start)
+          throw Error("Set a time before locking a task.");
+        if (Boolean(start) !== Boolean(str("slot")))
+          throw Error("Enter both start and slot minutes or leave both blank.");
+        item = {
+          ...common,
+          ...(task && moved ? movePlan(task, chosen) : task),
+          title,
+          kind,
+          date: chosen || undefined,
+          subject: subject || undefined,
+          topic: str("topic") || undefined,
+          priority: str("priority") as Item<"task">["priority"],
+          minutes: num("estimate") || undefined,
+          purpose: str("purpose") as Item<"task">["purpose"],
+          startMinute: start ? minute(start) : undefined,
+          slotMinutes: num("slot") || undefined,
+          locked: data.has("locked"),
+        };
+      }
+      await save(item, entry ?? null);
+      setReceipt(itemSchema.parse(item));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const endField = (end?: number) => (
+    <label>
+      End (HH:mm)
+      <input
+        name="end"
+        required
+        pattern="([01][0-9]|2[0-3]):[0-5][0-9]|24:00"
+        placeholder="24:00"
+        defaultValue={end ? clock(end) : ""}
+      />
+    </label>
+  );
+  return (
+    <StudyDialog
+      title={(entry ? "Edit " : "Add ") + labels[kind]}
+      close={close}
+      busy={busy}
+    >
+      {receipt ? (
+        <p role="status">Saved. Waiting for the updated agenda…</p>
+      ) : (
+        <form className="sf-form" onSubmit={submit}>
+          {kind !== "plannerDay" && (
+            <>
+              <label>
+                {kind === "task" ? "Study title" : "Title"}
+                <input
+                  name="title"
+                  required
+                  maxLength={200}
+                  defaultValue={
+                    task?.title ?? block?.title ?? goal?.title ?? seed?.title
+                  }
+                />
+              </label>
+              <label>
+                Date {kind === "task" && "(optional)"}
+                <input
+                  type="date"
+                  required={kind !== "task"}
+                  value={chosen}
+                  disabled={!!linked}
+                  onChange={(e) => setChosen(e.target.value)}
+                />
+              </label>
+            </>
+          )}
+          {kind === "plannerDay" && (
+            <>
+              <p>
+                {pretty(date)} · Set a window and a focus budget. Use zero for a
+                rest day.
+              </p>
+              {previous && (
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => {
+                    setCopy(previous);
+                    setSubject(previous.prioritySubject ?? "");
+                  }}
+                >
+                  Copy previous day's availability
+                </button>
+              )}
+              <div className="sf-fields" key={copy?.id}>
+                <label>
+                  Start
+                  <input
+                    type="time"
+                    name="start"
+                    required
+                    defaultValue={clock(copy?.startMinute ?? 360)}
+                  />
+                </label>
+                {endField(copy?.endMinute ?? 1350)}
+                <label>
+                  Focus budget (min)
+                  <input
+                    type="number"
+                    name="budget"
+                    required
+                    min={0}
+                    max={1440}
+                    defaultValue={
+                      copy?.focusBudgetMinutes ??
+                      (Math.min(prefs.dailyTargetMinutes, 990) || "")
+                    }
+                  />
+                </label>
+                <label>
+                  Block length (min)
+                  <input
+                    type="number"
+                    name="length"
+                    required
+                    min={15}
+                    max={120}
+                    defaultValue={copy?.blockMinutes ?? 60}
+                  />
+                </label>
+                <label>
+                  Break (min)
+                  <input
+                    type="number"
+                    name="break"
+                    required
+                    min={0}
+                    max={30}
+                    defaultValue={copy?.breakMinutes ?? 5}
+                  />
+                </label>
+              </div>
+            </>
+          )}
+          {kind !== "block" && (
+            <label>
+              {kind === "plannerDay" ? "Priority subject" : "Subject"}
+              <select
+                value={subject}
+                onChange={(e) => {
+                  setSubject(e.target.value);
+                  setSelected([]);
+                }}
+              >
+                <option value="">None</option>
+                {itemsOf(items, "subject").map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {kind === "milestone" && (
+            <>
+              {subject && (
+                <TopicPicker
+                  subject={subject}
+                  topics={topics}
+                  selected={selected}
+                  setSelected={setSelected}
+                />
+              )}
+              <label>
+                Notes
+                <textarea
+                  name="notes"
+                  maxLength={500}
+                  defaultValue={goal?.notes}
+                />
+              </label>
+            </>
+          )}
+          {kind === "block" && (
+            <div className="sf-fields">
+              <label>
+                Category
+                <select
+                  name="category"
+                  defaultValue={block?.category ?? (block ? "study" : "school")}
+                >
+                  {categories.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Start
+                <input
+                  type="time"
+                  name="start"
+                  required
+                  defaultValue={block?.time}
+                />
+              </label>
+              {endField(block ? minute(block.time) + block.minutes : undefined)}
+            </div>
+          )}
+          {kind === "task" && (
+            <>
+              {subject && (
+                <label>
+                  Topic
+                  <select name="topic" key={subject} defaultValue={task?.topic}>
+                    <option value="">None</option>
+                    {topics.under(subject).map((t) => (
+                      <option value={t.id} key={t.id}>
+                        {t.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <div className="sf-fields">
+                <label>
+                  Estimate (min)
+                  <input
+                    type="number"
+                    name="estimate"
+                    min={1}
+                    max={1440}
+                    defaultValue={task?.minutes}
+                  />
+                </label>
+                <label>
+                  Purpose
+                  <select name="purpose" defaultValue={task?.purpose}>
+                    {PURPOSES.map((p) => (
+                      <option key={p}>{p}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Priority
+                  <select
+                    name="priority"
+                    defaultValue={task?.priority ?? "Normal"}
+                  >
+                    {["High", "Normal", "Low"].map((p) => (
+                      <option key={p}>{p}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              {linked ? (
+                <p>Time is set by the linked commitment.</p>
+              ) : (
+                <div className="sf-fields" key={String(moved)}>
+                  <label>
+                    Start (optional)
+                    <input
+                      type="time"
+                      name="start"
+                      defaultValue={
+                        !moved && task?.startMinute !== undefined
+                          ? clock(task.startMinute)
+                          : ""
+                      }
+                    />
+                  </label>
+                  <label>
+                    Slot minutes
+                    <input
+                      name="slot"
+                      type="number"
+                      min={1}
+                      max={1440}
+                      defaultValue={moved ? "" : task?.slotMinutes}
+                    />
+                  </label>
+                  <label className="sf-inline">
+                    <input
+                      name="locked"
+                      type="checkbox"
+                      defaultChecked={!moved && task?.locked}
+                    />
+                    Lock time
+                  </label>
+                </div>
+              )}
+            </>
+          )}
+          {error && <p role="alert">{error}</p>}
+          <div className="actions">
+            <button className="primary" disabled={busy}>
+              {busy ? "Saving…" : "Save " + labels[kind]}
+            </button>
+            {entry && (
+              <button
+                type="button"
+                disabled={busy || !!linked}
+                className="secondary"
+                onClick={async () => {
+                  if (!confirm("Remove this " + labels[kind] + "?")) return;
+                  setBusy(true);
+                  try {
+                    await remove([entry.id]);
+                    close();
+                  } catch (e) {
+                    setError(String(e));
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Remove
+              </button>
+            )}
+          </div>
+        </form>
+      )}
+    </StudyDialog>
+  );
+}
+function Preview({ date, close }: { date: string; close: () => void }) {
+  const { items, applyPlan, topics, lessons, prefs, sync, useTimer } =
+    useWorkspace();
+  const active = useTimer((s) => s.active);
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const [include, setInclude] = useState(true);
+  const [excluded, setExcluded] = useState<string[]>([]);
+  function generate(suggest: boolean, skip: string[]) {
+    const ranked = suggest
+      ? recommendations(topics, lessons, prefs, itemsOf(items, "exam"), date)
+      : [];
+    const proposal = proposeReplan({
+      date,
+      now: new Date(),
+      items,
+      ranked,
+      excluded: skip,
+      activeId: active?.planId ?? active?.task,
+    });
+    return {
+      ...proposal,
+      changes: proposal.rows.map((r) =>
+        r.reason ? { ...r.task, ...makeBase() } : r.task,
+      ),
+      baselines: planBaselines(
+        items,
+        date,
+        proposal.rows.map((r) => r.task),
+      ),
+    };
+  }
+  const [plan, setPlan] = useState(() => generate(true, []));
+  function refresh(suggest = include, skip = excluded) {
+    try {
+      setPlan(generate(suggest, skip));
+      setError("");
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+  return (
+    <StudyDialog title="Preview your day" close={close} busy={busy}>
+      <div className="sf-stack">
+        <p>
+          {plan.actual} min studied · {plan.protectedMinutes} min fixed study ·{" "}
+          {plan.capacity} min free
+        </p>
+        <label className="sf-inline">
+          <input
+            type="checkbox"
+            checked={include}
+            onChange={(e) => {
+              setInclude(e.target.checked);
+              setExcluded([]);
+              refresh(e.target.checked, []);
+            }}
+          />
+          Include suggested study
+        </label>
+        {plan.warnings.map((w, i) => (
+          <p key={i}>{w}</p>
+        ))}
+        {plan.rows.map(({ task, reason, before, partial }) => (
+          <div className="sf-row ruled" key={task.id}>
+            <div>
+              <strong>{task.title}</strong>
+              <p>
+                {reason ??
+                  (before === undefined ? "Unscheduled" : clock(before))}{" "}
+                →{" "}
+                {task.startMinute === undefined
+                  ? "Unscheduled"
+                  : clock(task.startMinute) + " · " + task.slotMinutes + " min"}
+                {partial && " · Partial"}
+              </p>
+            </div>
+            {reason && (
+              <button
+                className="secondary"
+                onClick={() => {
+                  const next = [...excluded, task.id];
+                  setExcluded(next);
+                  refresh(include, next);
+                }}
+              >
+                Exclude
+              </button>
+            )}
+          </div>
+        ))}
+        <p>
+          {plan.changes.length} changes ·{" "}
+          {plan.changes.reduce((n, c) => n + (c.slotMinutes ?? 0), 0)} min in
+          changed slots · {plan.budget} min budget left
+        </p>
+        {plan.unscheduled.length > 0 && (
+          <details>
+            <summary>Unscheduled ({plan.unscheduled.length})</summary>
+            {plan.unscheduled.map((s, i) => (
+              <p key={i}>{s}</p>
+            ))}
+          </details>
+        )}
+        {active && (
+          <Link to="/timer">Finish your current session before applying</Link>
+        )}
+        {sync !== "Synced" && <p>Preview only until your workspace syncs.</p>}
+        {error && <p role="alert">{error}</p>}
+        <div className="actions">
+          <button className="secondary" disabled={busy} onClick={close}>
+            Cancel
+          </button>
+          <button
+            className="secondary"
+            disabled={busy}
+            onClick={() => refresh()}
+          >
+            Regenerate
+          </button>
+          <button
+            className="primary"
+            disabled={
+              busy || !!active || !plan.changes.length || sync !== "Synced"
+            }
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await applyPlan(plan.changes, plan.baselines);
+                close();
+              } catch (e) {
+                setError(String(e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Apply plan
+          </button>
+        </div>
+      </div>
+    </StudyDialog>
+  );
+}
+export function Agenda({
+  date,
+  compact = false,
+}: {
+  date: string;
+  compact?: boolean;
+}) {
+  const { items, save, orderPlan } = useWorkspace();
+  const today = useToday();
+  const focus = useFocusLink();
+  const [draft, edit] = useState<Draft>(),
+    [preview, setPreview] = useState(false),
+    [error, setError] = useState("");
+  const rows = agendaForDay(items, date);
+  const tasks = itemsOf(items, "task");
+  const sessions = itemsOf(items, "session");
+  const fixed = itemsOf(items, "block");
+  const backlog = tasks.filter(
+    (t) =>
+      !t.completed &&
+      (!t.date || t.date < date) &&
+      !fixed.some((b) => b.task === t.id),
+  );
+  const availability = dayAvailability(items, date);
+  const planned = rows.reduce(
+    (n, r) => n + (r.study && r.slot ? r.slot.end - r.slot.start : 0),
+    0,
+  );
+  const actual = secondsForDay(sessions, date);
+  const allocations = rows
+    .filter((r) => r.study && r.slot)
+    .map((r) => ({
+      name: subjectGroup(focusPlan(r.item, items).subject),
+      minutes: r.slot!.end - r.slot!.start,
+    }));
+  const untimed = rows.flatMap((r) =>
+    r.item.kind === "task" && !r.slot ? [r.item] : [],
+  );
+  function reorder(index: number, step: number) {
+    const ordered = [...untimed];
+    ordered.splice(index + step, 0, ...ordered.splice(index, 1));
+    orderPlan(ordered).catch((e) => setError(String(e)));
+  }
+  function row({ item, slot, study }: (typeof rows)[number]) {
+    const task =
+      item.kind === "task" ? item : tasks.find((t) => t.id === item.task);
+    const subject = itemsOf(items, "subject").find(
+      (s) => s.id === (item.subject ?? task?.subject),
+    );
+    const color = study ? palette[subjectGroup(subject?.id)] : "#91AB91";
+    const conflict =
+      slot &&
+      (slot.end > 1440 ||
+        rows.some((r) => r.item !== item && r.slot && overlaps(slot, r.slot)) ||
+        (item.kind === "block" && item.task && task?.date !== date));
+    const index = task ? untimed.indexOf(task) : -1;
+    const remaining = task && remainingTaskMinutes(task, sessions);
+    return (
+      <article
+        className="agendaLine"
+        key={item.id}
+        style={{ "--marker": color } as React.CSSProperties}
+      >
+        <span>
+          {slot
+            ? clock(slot.start) + " – " + clock(slot.end)
+            : task?.minutes
+              ? duration(task.minutes)
+              : "Any time"}
+        </span>
+        <div className="highlight">
+          {task && (
+            <input
+              aria-label={task.title}
+              type="checkbox"
+              checked={!!task.completed}
+              onChange={() =>
+                save(
+                  {
+                    ...task,
+                    completed: task.completed
+                      ? undefined
+                      : new Date().toISOString(),
+                  },
+                  task,
+                ).catch((e) => setError(String(e)))
+              }
+            />
+          )}
+          <div>
+            <strong>
+              {subject?.title ??
+                (study
+                  ? (task?.purpose ?? "Study")
+                  : item.kind === "block"
+                    ? item.category
+                    : "")}
+            </strong>
+            <p className={task?.completed ? "line-through" : ""}>
+              {item.title}
+            </p>
+            {conflict && <small>Check conflicting time or link</small>}
+            {task?.locked && <small>Locked · </small>}
+            {task?.purpose === "Revising" && subject && (
+              <small>Revision · </small>
+            )}
+            {remaining === 0 && !task?.completed && (
+              <small>Estimate reached · review task</small>
+            )}
+            {task?.carriedFrom && <small>From {task.carriedFrom}</small>}
+          </div>
+          {study && !task?.completed && (
+            <button
+              aria-label={"Study " + item.title}
+              onClick={() => focus(focusPlan(item, items))}
+            >
+              <Play size={16} />
+            </button>
+          )}
+          {!compact && (
+            <button
+              aria-label={"Edit " + item.title}
+              onClick={() => edit({ kind: item.kind, entry: item })}
+            >
+              <Pencil size={16} />
+            </button>
+          )}
+          {!compact && index >= 0 && untimed.length > 1 && (
+            <div>
+              <button
+                aria-label="Move up"
+                disabled={!index}
+                onClick={() => reorder(index, -1)}
+              >
+                <ArrowUp size={15} />
+              </button>
+              <button
+                aria-label="Move down"
+                disabled={index === untimed.length - 1}
+                onClick={() => reorder(index, 1)}
+              >
+                <ArrowDown size={15} />
+              </button>
+            </div>
+          )}
+        </div>
+      </article>
+    );
+  }
+  return (
+    <div id="plan" className={compact ? "" : "planColumns"}>
+      <section className="sf-stack">
+        <div className="sf-row">
+          <h2>{compact ? "Today’s agenda" : pretty(date)}</h2>
+          {compact ? (
+            <Link to="/planner">Edit plan</Link>
+          ) : (
+            <b>{duration(planned)} planned</b>
+          )}
+        </div>
+        {rows.filter((r) => r.slot).map(row)}
+        {!rows.some((r) => r.slot) && (
+          <p>No timed plans yet. Add study or reserve time for a break.</p>
+        )}
+        {untimed.length > 0 && (
+          <>
+            <h3>Unscheduled</h3>
+            {rows.filter((r) => !r.slot).map(row)}
+          </>
+        )}
+        <div className="actions">
+          <button className="secondary" onClick={() => edit({ kind: "task" })}>
+            Add study
+          </button>
+          {!compact && (
+            <button
+              className="secondary"
+              onClick={() => edit({ kind: "block" })}
+            >
+              Add commitment
+            </button>
+          )}
+        </div>
+        {!compact && backlog.length > 0 && (
+          <details>
+            <summary>Undated &amp; carry-over ({backlog.length})</summary>
+            {backlog.map((t) => (
+              <div className="sf-row ruled" key={t.id}>
+                <span>
+                  {t.date ?? "Undated"} · {t.title}
+                </span>
+                <button
+                  className="secondary"
+                  onClick={() => edit({ kind: "task", entry: t })}
+                >
+                  Edit / move
+                </button>
+                <button
+                  className="secondary"
+                  onClick={() => {
+                    if (
+                      confirm(
+                        "Move to " + date + " and clear any old slot and lock?",
+                      )
+                    )
+                      save(movePlan(t, date), t).catch((e) =>
+                        setError(String(e)),
+                      );
+                  }}
+                >
+                  Move here
+                </button>
+              </div>
+            ))}
+          </details>
+        )}
+      </section>
+      <section className="budget sf-stack">
+        <h2>{compact ? "Today’s focus budget" : "Daily focus budget"}</h2>
+        <p>
+          {duration(planned)} planned · {formatDuration(Math.round(actual))}{" "}
+          studied
+        </p>
+        {!compact && planned > 0 && (
+          <>
+            <div className="allocation">
+              {allocations.map(({ name, minutes }, i) => (
+                <span
+                  key={i}
+                  style={{
+                    width: (minutes / planned) * 100 + "%",
+                    background: palette[name],
+                  }}
+                />
+              ))}
+            </div>
+            {[...new Set(allocations.map((a) => a.name))].map((name) => (
+              <div className="sf-row" key={name}>
+                <span>
+                  <i className="chip" style={{ background: palette[name] }} />
+                  {name}
+                </span>
+                <b>
+                  {duration(
+                    allocations
+                      .filter((a) => a.name === name)
+                      .reduce((n, a) => n + a.minutes, 0),
+                  )}
+                </b>
+              </div>
+            ))}
+          </>
+        )}
+        {availability ? (
+          <>
+            <strong>
+              {duration(availability.focusBudgetMinutes)} budget ·{" "}
+              {clock(availability.startMinute)} –{" "}
+              {clock(availability.endMinute)}
+            </strong>
+            {availability.focusBudgetMinutes > 0 && (
+              <progress
+                value={Math.min(actual, availability.focusBudgetMinutes * 60)}
+                max={availability.focusBudgetMinutes * 60}
+              />
+            )}
+            <small>
+              {availability.blockMinutes} min blocks ·{" "}
+              {availability.breakMinutes} min breaks
+            </small>
+          </>
+        ) : (
+          <p>Confirm your available hours to get a plan that fits.</p>
+        )}
+        <div className="actions">
+          <button
+            className="secondary"
+            onClick={() => edit({ kind: "plannerDay", entry: availability })}
+          >
+            {availability ? "Edit availability" : "Set availability"}
+          </button>
+          {date >= today && (
+            <button
+              disabled={!availability}
+              className="secondary"
+              onClick={() => setPreview(true)}
+            >
+              <RefreshCw size={15} />
+              Replan {date === today ? "today" : "day"}
+            </button>
+          )}
+        </div>
+        {!compact && (
+          <>
+            <h2>Upcoming exams</h2>
+            {upcomingExams(itemsOf(items, "exam"), today).map((e) => (
+              <Link key={e.id} to={"/syllabus/" + e.subject + "?exam=" + e.id}>
+                {e.title} · {e.date ?? "Date unknown"}
+              </Link>
+            ))}
+            <Link to="/syllabus">Manage exam scope</Link>
+          </>
+        )}
+      </section>
+      {error && <p role="alert">{error}</p>}
+      {draft && (
+        <EntryForm draft={draft} date={date} close={() => edit(undefined)} />
+      )}
+      {preview && <Preview date={date} close={() => setPreview(false)} />}
+    </div>
+  );
+}
+function Milestones({ date, days }: { date: string; days?: string[] }) {
+  const { items, save, topics } = useWorkspace();
+  const [draft, edit] = useState<Draft>(),
+    [error, setError] = useState("");
+  const goals = itemsOf(items, "milestone")
+    .filter((g) => !days || days.includes(g.date))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  return (
+    <section className="sf-stack ruled">
+      <div className="sf-row">
+        <h2>Milestones</h2>
+        <button
+          className="secondary"
+          onClick={() => edit({ kind: "milestone" })}
+        >
+          Add milestone
+        </button>
+      </div>
+      {!goals.length && <p>No milestones {days ? "in this period" : "yet"}.</p>}
+      {goals.map((g) => (
+        <div key={g.id} className="sf-row ruled">
+          <div>
+            <strong>{g.title}</strong> · {g.date}
+            <p>{g.notes}</p>
+            {g.topicIds.map((id) => (
+              <small key={id}>
+                {topics.byId.get(id)?.title ?? id}
+                {!topics.leafIds.has(id)
+                  ? " (archived or unavailable)"
+                  : ""}{" "}
+                ·{" "}
+              </small>
+            ))}
+          </div>
+          <div className="actions">
+            <button
+              className="secondary"
+              onClick={() =>
+                save(
+                  {
+                    ...g,
+                    completed: g.completed
+                      ? undefined
+                      : new Date().toISOString(),
+                  },
+                  g,
+                ).catch((e) => setError(String(e)))
+              }
+            >
+              {g.completed ? "Reopen" : "Complete"}
+            </button>
+            <button
+              className="secondary"
+              onClick={() => edit({ kind: "milestone", entry: g })}
+            >
+              Edit
+            </button>
+            <button
+              className="secondary"
+              onClick={() => edit({ kind: "task", seed: g })}
+            >
+              Plan study
+            </button>
+          </div>
+        </div>
+      ))}
+      {!days &&
+        itemsOf(items, "goal").map((g) => (
+          <p key={g.id}>
+            Previous goal · {g.metric} · {g.target}
+          </p>
+        ))}
+      {error && <p role="alert">{error}</p>}
+      {draft && (
+        <EntryForm draft={draft} date={date} close={() => edit(undefined)} />
+      )}
+    </section>
+  );
+}
+export function Planner() {
+  const today = useToday(),
+    { items } = useWorkspace();
+  const [params, setParams] = useSearchParams();
+  const view = params.get("view") ?? "week";
+  const [selected, setDate] = useState<string>();
+  const date = selected ?? today;
+  const month = view === "month";
+  const days = month
+    ? monthDays(date.slice(0, 7))
+    : Array.from({ length: 7 }, (_, i) => shiftDay(weekStart(date), i));
+  const jump = (n: number) =>
+    setDate(
+      month
+        ? shiftDay(n < 0 ? days[0] : days.at(-1)!, n)
+        : shiftDay(date, 7 * n),
+    );
+  return (
+    <>
+      <Masthead
+        title="Planner"
+        note="Plan, adapt, and stay consistent."
+        art="laptop"
+      />
+      <div className="sf-row">
+        <div className="switcher">
+          {["week", "month", "goals"].map((v) => (
+            <button
+              key={v}
+              aria-pressed={view === v}
+              onClick={() => setParams({ view: v })}
+            >
+              {v === "goals" ? "Long term" : v}
+            </button>
+          ))}
+        </div>
+        {view !== "goals" && (
+          <div className="actions">
+            <button
+              className="secondary"
+              aria-label="Previous"
+              onClick={() => jump(-1)}
+            >
+              <ChevronLeft size={17} />
+            </button>
+            <b>{pretty(date, { month: "long", year: "numeric" })}</b>
+            <button
+              className="secondary"
+              aria-label="Next"
+              onClick={() => jump(1)}
+            >
+              <ChevronRight size={17} />
+            </button>
+            <button className="secondary" onClick={() => setDate(today)}>
+              Today
+            </button>
+          </div>
+        )}
+      </div>
+      {view !== "goals" && (
+        <>
+          <div className={month ? "dates month" : "dates"}>
+            {days.map((d, i) => {
+              const mins = agendaForDay(items, d).reduce(
+                (n, r) =>
+                  n + (r.study && r.slot ? r.slot.end - r.slot.start : 0),
+                0,
+              );
+              return (
+                <button
+                  style={
+                    month && !i
+                      ? {
+                          gridColumnStart:
+                            1 + ((new Date(d).getUTCDay() + 6) % 7),
+                        }
+                      : undefined
+                  }
+                  key={d}
+                  onClick={() => setDate(d)}
+                  aria-pressed={date === d}
+                  aria-label={pretty(d)}
+                >
+                  <span>{pretty(d, { weekday: "short" })}</span>
+                  <strong>{+d.slice(-2)}</strong>
+                  <small>{mins ? duration(mins) : "–"}</small>
+                </button>
+              );
+            })}
+          </div>
+          <Agenda key={date} date={date} />
+        </>
+      )}
+      <Milestones date={date} days={view === "goals" ? undefined : days} />
+    </>
+  );
+}

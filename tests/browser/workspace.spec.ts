@@ -71,7 +71,7 @@ function dueTopic(
 }
 test.beforeEach(async ({ request }) => {
   const cleared = await request.delete(
-    "http://127.0.0.1:8080/emulator/v1/projects/demo-studyforge/databases/(default)/documents",
+    "http://127.0.0.1:8180/emulator/v1/projects/demo-studyforge/databases/(default)/documents",
   );
   expect(cleared.ok()).toBe(true);
 });
@@ -130,6 +130,9 @@ test("configured accounts have isolated workspaces", async ({ page }) => {
     page.getByRole("button", { name: "Load starter outline" }),
   ).toBeVisible();
   await expect(page.getByText("Private topic")).toHaveCount(0);
+  await expect(nav(page).getByRole("link", { name: "Syllabus" })).toBeVisible();
+  await page.goto("/planner");
+  await expect(page).toHaveURL(/#plan$/);
 });
 
 test("creates syllabus, logs attendance and scope, and studies a topic", async ({
@@ -137,9 +140,9 @@ test("creates syllabus, logs attendance and scope, and studies a topic", async (
 }) => {
   await openWorkspace(page);
   await expect(
-    page.getByRole("heading", { name: "Today", exact: true }),
+    page.getByRole("heading", { name: /Good .*Nadu/ }),
   ).toBeVisible();
-  await nav(page).getByRole("link", { name: "Syllabus" }).click();
+  await nav(page).getByRole("link", { name: "Studies" }).click();
   await expect(page.getByRole("heading", { level: 2 })).toHaveCount(5);
   await page.getByRole("link", { name: /Pure Mathematics/ }).click();
   await page.getByRole("button", { name: "Add topic", exact: true }).click();
@@ -184,7 +187,7 @@ test("creates syllabus, logs attendance and scope, and studies a topic", async (
 
   await nav(page).getByRole("link", { name: "Today" }).click();
   await expect(
-    page.getByText(/Exam scope needs study · Confirmed/),
+    page.locator(".nextSheet").getByText(/Exam scope needs study · Confirmed/),
   ).toBeVisible();
   await page.getByRole("button", { name: "Add study" }).click();
   await page.getByLabel("Study title").fill("Practice derivatives");
@@ -252,6 +255,7 @@ test("due reviews support timer, manual entry, and current cross-tab state", asy
   ]);
   await openWorkspace(page);
   const graphs = page
+    .locator(".queue")
     .getByText("Graphs", { exact: true })
     .locator("..")
     .locator("..");
@@ -379,16 +383,17 @@ test("mobile map fits, themes persist, and routes redirect", async ({
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
   );
-  await page.getByRole("button", { name: "Open navigation" }).click();
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Open navigation" }).click();
+  await expect(nav(page).getByRole("link")).toHaveCount(4);
+  await nav(page).getByRole("link", { name: "Planner" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/planner$/);
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Light", exact: true }).click();
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await page.goto("/planner");
-  await expect(page).toHaveURL(/#plan$/);
-  await expect(page.getByRole("heading", { name: "My plan" })).toBeVisible();
+  await page.goto("/tasks");
+  await expect(page).toHaveURL(/planner$/);
+  await expect(page.getByRole("heading", { name: "Planner" })).toBeVisible();
 });
 
 test("legacy records stay off active pages and survive backup preview", async ({
@@ -415,5 +420,291 @@ test("legacy records stay off active pages and survive backup preview", async ({
   await page.getByLabel("Choose backup").setInputFiles(path);
   await expect(
     page.getByText("0 new records · 6 duplicates skipped"),
+  ).toBeVisible();
+});
+
+test("paper layouts and printable actual time", async ({ page }, info) => {
+  test.setTimeout(100000);
+  const subjects = defaultSubjects();
+  const data: Item[] = [
+    ...subjects,
+    baseTopic("trig", "Trigonometry"),
+    ...dueTopic("angles", "Compound angles"),
+    ...dueTopic("identity", "Basic identities"),
+    { ...baseTopic("triple", "Triple angle formulas"), parent: "trig" },
+  ];
+  for (const t of data) if (t.kind === "topic" && t.schedule) t.parent = "trig";
+  const entries = [
+    "Trigonometry practice",
+    "Breakfast & break",
+    "Mechanics exercises",
+    "Bonding and structure",
+    "Vectors and components",
+  ];
+  entries.forEach((title, i) =>
+    data.push(
+      i === 1
+        ? {
+            kind: "block",
+            track,
+            created,
+            title,
+            date: today,
+            id: "meal",
+            category: "meal",
+            time: "08:00",
+            minutes: 30,
+          }
+        : {
+            kind: "task",
+            id: "t" + i,
+            track,
+            created,
+            title,
+            date: today,
+            priority: "Normal",
+            subject: subjects[[0, 0, 2, 3, 1][i]].id,
+            startMinute: [390, 480, 510, 615, 840][i],
+            slotMinutes: 60,
+            minutes: 60,
+          },
+    ),
+  );
+  data.push({
+    kind: "plannerDay",
+    date: today,
+    track,
+    created,
+    id: "planner-day-" + today,
+    startMinute: 360,
+    endMinute: 1350,
+    blockMinutes: 60,
+    breakMinutes: 5,
+    focusBudgetMinutes: 360,
+  });
+  for (let i = 0; i < 10; i++) {
+    const date = shiftDay(today, -i);
+    data.push({
+      kind: "session",
+      track,
+      id: "s" + i,
+      created,
+      started: date + "T00:00:00Z",
+      ended: date + "T02:00:00Z",
+      paused: 0,
+      seconds: 2700 + i * 420,
+      subject: subjects[i % 4].id,
+      mode: "Manual",
+    });
+  }
+  await fixture(data);
+  await openWorkspace(page);
+  for (const theme of ["light", "dark"]) {
+    if (theme === "dark") {
+      await page.goto("/settings");
+      await page.getByRole("button", { name: "Dark", exact: true }).click();
+    }
+    for (const [name, path] of [
+      ["today", "/"],
+      ["studies", subjectPath + "?topic=triple"],
+      ["planner", "/planner"],
+      ["notebook", "/progress"],
+      ["focus", "/timer"],
+    ]) {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(path);
+      await expect(
+        page.getByRole("link", { name: "Synced", exact: true }),
+      ).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      for (const [width, height] of [
+        [1440, 900],
+        [1280, 800],
+        [390, 844],
+        [320, 700],
+      ]) {
+        await page.setViewportSize({ width, height });
+        if (name === "studies" && width === 390) {
+          await expect(page.locator("dialog[open]")).toBeVisible();
+          await page.keyboard.press("Escape");
+          await expect(page.getByRole("dialog")).toHaveCount(0);
+        }
+        await page.evaluate(() => document.fonts.ready);
+        if (width !== 1280)
+          await page.screenshot({
+            path: info.outputPath(theme + "-" + name + "-" + width + ".png"),
+            animations: "disabled",
+          });
+        expect
+          .soft(
+            await page.evaluate(() => document.documentElement.scrollWidth),
+            name + " " + width + " " + theme,
+          )
+          .toBe(width);
+      }
+      if (name === "notebook" && theme === "light") {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.pdf({
+          path: info.outputPath("monthly.pdf"),
+          preferCSSPageSize: true,
+          printBackground: true,
+        });
+      }
+    }
+  }
+});
+test("plan preview cancels, applies once, protects fixed time and survives reload", async ({
+  page,
+}) => {
+  await openWorkspace(page, "/planner");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await page.getByText("Set availability").click();
+  await page.getByLabel("Focus budget").fill("180");
+  await page.getByText("Save availability").click();
+  await page.getByText("Add commitment").click();
+  await page.getByLabel("Title", { exact: true }).fill("School");
+  await page.getByLabel("Start", { exact: true }).fill("06:00");
+  await page.getByLabel("End (HH:mm)").fill("08:00");
+  await page.getByText("Save commitment").click();
+  await expect(
+    page.locator(".agendaLine").getByRole("button", { name: "Study School" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Add study" }).click();
+  await page.getByLabel("Study title").fill("Practice vectors");
+  await page.getByLabel("Estimate (min)").fill("90");
+  await page.getByText("Save study").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page.getByRole("checkbox", { name: "Practice vectors" }),
+  ).toBeVisible();
+  await page.getByText("Replan day").click();
+  await expect(page.getByText(/08:00 · 60 min · Partial/)).toBeVisible();
+  await page.getByText("Cancel").click();
+  await expect(page.getByText("Unscheduled")).toBeVisible();
+  await page.getByText("Replan day").click();
+  await page.getByText("Apply plan").click();
+  await expect(page.getByText("08:00 – 09:00")).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByText("08:00 – 09:00")).toBeVisible();
+  const check = page.getByRole("checkbox", { name: "Practice vectors" });
+  await expect(
+    page.getByRole("link", { name: "Synced", exact: true }),
+  ).toBeVisible();
+  await check.click();
+  await expect(check).toBeChecked();
+  await check.click();
+  await expect(check).not.toBeChecked();
+  await expect(page.getByText("06:00 – 08:00")).toBeVisible();
+  await page.getByRole("button", { name: "Study Practice vectors" }).click();
+  await page.getByText("Start focus").click();
+  await nav(page).getByText("Notebook").click();
+  await page.locator(".inkButton").click();
+  await expect(page.getByText("Pause", { exact: true })).toBeVisible();
+});
+test("a stale plan cannot partially apply and exact retries are safe", async ({
+  page,
+}) => {
+  const day: Item<"plannerDay"> = {
+    kind: "plannerDay",
+    track,
+    created,
+    id: "planner-day-" + today,
+    date: today,
+    startMinute: 420,
+    endMinute: 1200,
+    focusBudgetMinutes: 120,
+    blockMinutes: 60,
+    breakMinutes: 5,
+  };
+  const task: Item<"task"> = {
+    kind: "task",
+    track,
+    id: "plan-a",
+    created,
+    title: "Vectors",
+    priority: "Normal",
+    date: today,
+    minutes: 40,
+  };
+  await fixture([...defaultSubjects(), day, task]);
+  await openWorkspace(page, "/settings");
+  const stale = await page.evaluate(
+    async ({ uid, day, task }) => {
+      const url = "/src/store.ts";
+      const { cloudRepository } = (await import(
+        url
+      )) as typeof import("../../src/store");
+      const repo = cloudRepository(uid);
+      const slot = { ...task, startMinute: 420, slotMinutes: 40 };
+      const fresh = { ...slot, id: "plan-b", startMinute: 480 };
+      await repo.applyPlan([slot, fresh], [day, task]);
+      await repo.applyPlan([slot, fresh], [day, task]);
+      await repo.put({ ...day, focusBudgetMinutes: 80 }, day);
+      try {
+        await repo.applyPlan(
+          [
+            { ...slot, startMinute: 600 },
+            { ...fresh, startMinute: 660 },
+          ],
+          [day, slot, fresh],
+        );
+        return false;
+      } catch {
+        return true;
+      }
+    },
+    { uid, day, task },
+  );
+  expect(stale).toBe(true);
+  const { backup } = await exportBackup(page);
+  expect(
+    backup.records
+      .flatMap((i) => (i.kind === "task" ? [i.startMinute] : []))
+      .sort(),
+  ).toEqual([420, 480]);
+});
+test("offline timer keeps a frozen finish and saves when reconnected", async ({
+  page,
+  context,
+}) => {
+  await openWorkspace(page, "/timer");
+  await page.getByText("Start focus").click();
+  await context.setOffline(true);
+  await expect(page.getByRole("link", { name: "Offline" })).toBeVisible();
+  await expect(page.getByLabel("Focus time")).not.toHaveText("00:00:00");
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  const frozen = await page.getByLabel("Focus time").textContent();
+  const save = page.getByRole("button", { name: "Save session" });
+  await expect(save).toBeDisabled();
+  await nav(page).getByText("Today").click();
+  await expect(page.locator(".inkButton")).toContainText(frozen!);
+  await page.locator(".inkButton").click();
+  await context.setOffline(false);
+  await expect(save).toBeEnabled({ timeout: 15000 });
+  await save.click();
+  await expect(page.getByText("Session saved.")).toBeVisible();
+});
+test("milestones can be completed, reopened and backed up", async ({
+  page,
+}) => {
+  await openWorkspace(page, "/goals");
+  await page.getByText("Add milestone", { exact: true }).first().click();
+  await page.getByLabel("Title", { exact: true }).fill("Finish mechanics");
+  await page.getByText("Save milestone").click();
+  await page.getByRole("button", { name: "Complete", exact: true }).click();
+  await page.getByRole("button", { name: "Reopen" }).click();
+  await expect(
+    page.getByRole("button", { name: "Complete", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  const { path, backup } = await exportBackup(page);
+  expect(backup.records.find((r) => r.kind === "milestone")).toMatchObject({
+    title: "Finish mechanics",
+    topicIds: [],
+  });
+  await page.getByLabel("Choose backup").setInputFiles(path);
+  await expect(
+    page.getByText("0 new records · 5 duplicates skipped"),
   ).toBeVisible();
 });

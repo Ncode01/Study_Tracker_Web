@@ -93,6 +93,17 @@ const topicIds = (max: number, min = 0) =>
       "Topic selections must be unique.",
     );
 const shortNote = z.string().max(500);
+export const categories = [
+  "study",
+  "school",
+  "tuition",
+  "commute",
+  "meal",
+  "rest",
+  "personal",
+  "sleep",
+] as const;
+const startMinute = z.number().int().min(0).max(1439);
 export const models = {
   subject: named,
   topic: named.extend({
@@ -130,7 +141,30 @@ export const models = {
     planId: id.optional(),
     reviewId: id.optional(),
   }),
+  plannerDay: base.extend({
+    track: alTrack,
+    date,
+    startMinute,
+    endMinute: minutes,
+    focusBudgetMinutes: z.number().int().min(0).max(1440),
+    blockMinutes: z.number().int().min(15).max(120),
+    breakMinutes: z.number().int().min(0).max(30),
+    prioritySubject: id.optional(),
+  }),
+  milestone: base.extend({
+    track: alTrack,
+    title,
+    date,
+    subject: id.optional(),
+    topicIds: topicIds(300),
+    notes: shortNote.optional(),
+    completed: moment.optional(),
+  }),
   task: named.extend({
+    startMinute: startMinute.optional(),
+    slotMinutes: minutes.optional(),
+    purpose: z.enum(PURPOSES).optional(),
+    locked: z.boolean().optional(),
     description: body.optional(),
     date: date.optional(),
     priority: z.enum(["Low", "Normal", "High"]),
@@ -140,6 +174,7 @@ export const models = {
     order: z.number().int().nonnegative().optional(),
   }),
   block: named.extend({
+    category: z.enum(categories).optional(),
     date,
     time: z.iso.time().length(5),
     minutes,
@@ -294,7 +329,7 @@ export const models = {
 export type Kind = keyof typeof models;
 export type EditorKind = Exclude<
   Kind,
-  "lesson" | "exam" | "topicReview" | "preferences"
+  "lesson" | "exam" | "topicReview" | "preferences" | "plannerDay" | "milestone"
 >;
 type RecordUnion = {
   [P in Kind]: z.infer<(typeof models)[P]> & { kind: P };
@@ -321,9 +356,48 @@ export const itemSchema = z
     models.lesson.extend({ kind: z.literal("lesson") }),
     models.exam.extend({ kind: z.literal("exam") }),
     models.topicReview.extend({ kind: z.literal("topicReview") }),
+    models.plannerDay.extend({ kind: z.literal("plannerDay") }),
+    models.milestone.extend({ kind: z.literal("milestone") }),
     models.preferences.extend({ kind: z.literal("preferences") }),
   ])
   .superRefine((item, ctx) => {
+    const reject = (message: string) =>
+      ctx.addIssue({ code: "custom", message });
+    if (
+      item.kind === "plannerDay" &&
+      (item.id !== "planner-day-" + item.date ||
+        item.endMinute <= item.startMinute ||
+        item.focusBudgetMinutes > item.endMinute - item.startMinute)
+    )
+      reject("Check availability and focus budget.");
+    if (item.kind === "milestone" && !item.subject && item.topicIds.length)
+      reject("Choose a subject for these topics.");
+    if (item.kind === "task") {
+      if (
+        (item.startMinute !== undefined) !== (item.slotMinutes !== undefined) ||
+        (item.locked && item.startMinute === undefined) ||
+        (item.startMinute !== undefined &&
+          (!item.date || item.startMinute + (item.slotMinutes ?? 0) > 1440))
+      )
+        reject("Choose a dated slot ending by midnight.");
+      if (
+        item.track !== "al-2028" &&
+        [item.startMinute, item.locked, item.purpose].some(
+          (v) => v !== undefined,
+        )
+      )
+        reject("Planning is available for A/L only.");
+    }
+    if (item.kind === "block" && item.category) {
+      const [h, m] = item.time.split(":").map(Number);
+      if (item.track !== "al-2028" || h * 60 + m + item.minutes > 1440)
+        reject("Commitments must end by midnight.");
+      if (
+        item.category !== "study" &&
+        (item.task || item.subject || item.topic)
+      )
+        reject("Personal time cannot link to study.");
+    }
     if (
       item.kind === "lesson" &&
       item.caughtUpTopicIds.some((id) => !item.topicIds.includes(id))
@@ -542,7 +616,53 @@ export function validateGraph(
         );
       }
     }
+    if (item.kind === "plannerDay" && item.prioritySubject) {
+      const subject = byId.get(item.prioritySubject);
+      if (subject?.kind !== "subject" || subject.track !== item.track)
+        throw new Error("Choose an A/L priority subject.");
+    }
+    if (
+      item.kind === "block" &&
+      item.task &&
+      item.track === "al-2028" &&
+      (!importing || item.category)
+    ) {
+      const task = byId.get(item.task);
+      if (
+        (old?.kind !== "block" ||
+          old.task !== item.task ||
+          old.date !== item.date) &&
+        (task?.kind !== "task" ||
+          task.track !== item.track ||
+          task.date !== item.date ||
+          task.startMinute !== undefined)
+      )
+        throw new Error("Link an untimed task for this date.");
+    }
+    if (
+      item.kind === "task" &&
+      item.track === "al-2028" &&
+      !importing &&
+      (old?.kind !== "task" ||
+        old.date !== item.date ||
+        old.startMinute !== item.startMinute) &&
+      records.some(
+        (x) =>
+          x.kind === "block" &&
+          x.task === item.id &&
+          (item.startMinute !== undefined || x.date !== item.date),
+      )
+    )
+      throw new Error("Edit the linked fixed block first.");
     const modern =
+      (item.kind === "milestone" && !!item.subject) ||
+      (item.kind === "task" &&
+        !!(item.subject || item.topic) &&
+        !importing &&
+        item.track === "al-2028" &&
+        (old?.kind !== "task" ||
+          old.subject !== item.subject ||
+          old.topic !== item.topic)) ||
       item.kind === "lesson" ||
       item.kind === "exam" ||
       item.kind === "topicReview" ||
