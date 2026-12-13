@@ -1,0 +1,231 @@
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useNavigate } from "react-router-dom";
+import { dayKey } from "./calculations";
+import {
+  breadcrumb,
+  orderedTopicIds,
+  scopeSelection,
+  type TopicIndex,
+} from "./al";
+import { initialTimer, type TimerConfig } from "./timer";
+import { useWorkspace } from "./workspace";
+
+export function useToday() {
+  const [today, setToday] = useState(dayKey);
+  useEffect(() => {
+    const update = () => setToday(dayKey());
+    const timer = window.setInterval(update, 60000);
+    window.addEventListener("focus", update);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", update);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, []);
+  return today;
+}
+export function StudyDialog({
+  title,
+  children,
+  close,
+  busy = false,
+}: {
+  title: string;
+  children: ReactNode;
+  close: () => void;
+  busy?: boolean;
+}) {
+  const ref = useRef<HTMLDialogElement>(null),
+    heading = useId();
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className="dialog sf-dialog"
+      aria-labelledby={heading}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!busy) close();
+      }}
+    >
+      <header>
+        <h2 id={heading}>{title}</h2>
+        <button
+          type="button"
+          className="secondary"
+          onClick={close}
+          disabled={busy}
+        >
+          Close
+        </button>
+      </header>
+      {children}
+    </dialog>
+  );
+}
+export function TopicPicker({
+  subject,
+  topics,
+  selected,
+  setSelected,
+}: {
+  subject: string;
+  topics: TopicIndex;
+  selected: string[];
+  setSelected: (ids: string[]) => void;
+}) {
+  const [root, setRoot] = useState(""),
+    [cutoff, setCutoff] = useState("");
+  const leaves = topics.under(root || subject);
+  const branches = [...topics.byId.values()].filter(
+    (topic) =>
+      topic.subject === subject &&
+      !topic.archived &&
+      topics.children.has(topic.id) &&
+      topics.under(topic.id).length > 0,
+  );
+  const checked = new Set(selected);
+  const apply = (ids: string[]) =>
+    setSelected(orderedTopicIds(subject, topics, [...selected, ...ids]));
+  return (
+    <fieldset className="sf-picker">
+      <legend>Topics</legend>
+      <div className="actions">
+        <label>
+          Chapter
+          <select
+            value={root}
+            onChange={(event) => {
+              setRoot(event.target.value);
+              setCutoff("");
+            }}
+          >
+            <option value="">All chapters</option>
+            {branches.map((topic) => (
+              <option value={topic.id} key={topic.id}>
+                {topic.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => apply(leaves.map((topic) => topic.id))}
+          disabled={!leaves.length}
+        >
+          Select chapter
+        </button>
+        <label>
+          Through topic
+          <select
+            value={cutoff}
+            onChange={(event) => setCutoff(event.target.value)}
+          >
+            <option value="">Choose a topic</option>
+            {leaves.map((topic) => (
+              <option key={topic.id} value={topic.id}>
+                {topic.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          className="secondary"
+          disabled={!cutoff}
+          onClick={() =>
+            apply(
+              scopeSelection(
+                { subject, rootId: root || undefined, throughId: cutoff },
+                topics,
+              ),
+            )
+          }
+        >
+          Mark up to here
+        </button>
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => setSelected([])}
+        >
+          Clear selection
+        </button>
+      </div>
+      <div className="sf-checklist">
+        {leaves.map((topic) => (
+          <label key={topic.id}>
+            <input
+              type="checkbox"
+              checked={checked.has(topic.id)}
+              onChange={(event) =>
+                event.target.checked
+                  ? apply([topic.id])
+                  : setSelected(selected.filter((id) => id !== topic.id))
+              }
+            />
+            {breadcrumb(topic.id, topics)}
+          </label>
+        ))}
+        {selected
+          .filter((id) => !topics.leafIds.has(id))
+          .map((id) => (
+            <label key={id}>
+              <input
+                type="checkbox"
+                checked
+                onChange={() =>
+                  setSelected(selected.filter((value) => value !== id))
+                }
+              />
+              {topics.byId.get(id)?.title ?? id} (archived or unavailable)
+            </label>
+          ))}
+        {!leaves.length && !selected.length && (
+          <p>No selectable topics. Add a topic to the syllabus first.</p>
+        )}
+      </div>
+      <details>
+        <summary>{selected.length} selected · Preview</summary>
+        <ul>
+          {selected.map((id) => (
+            <li key={id}>{breadcrumb(id, topics) || id}</li>
+          ))}
+        </ul>
+      </details>
+    </fieldset>
+  );
+}
+export function useFocusLink() {
+  const { useTimer, items } = useWorkspace();
+  const navigate = useNavigate();
+  return (selection?: Partial<TimerConfig>) => {
+    if (selection && !useTimer.getState().active) {
+      const subject =
+        selection.subject ??
+        items.find(
+          (item) => item.kind === "subject" && item.id === initialTimer.subject,
+        )?.id ??
+        initialTimer.subject;
+      useTimer
+        .getState()
+        .setConfig({
+          ...initialTimer,
+          topic: undefined,
+          task: undefined,
+          block: undefined,
+          planId: undefined,
+          purpose: "Learning",
+          ...selection,
+          subject,
+        });
+    }
+    void navigate("/timer");
+  };
+}

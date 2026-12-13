@@ -1,14 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { X } from "lucide-react";
-import {
-  itemsOf,
-  itemSchema,
-  makeBase,
-  tracks,
-  type Kind,
-  type Track,
-} from "./domain";
+import { itemsOf, itemSchema, makeBase, type EditorKind } from "./domain";
 import { colomboTime, dayKey } from "./calculations";
 import { useWorkspace, type Draft } from "./workspace";
 
@@ -30,7 +23,7 @@ const minutes = num("minutes", "Minutes"),
   url = ["reference", "Reference URL", "url"] as Field;
 const priority = select("priority", "Priority", "Normal", "Low", "High");
 const difficulty = select("difficulty", "Difficulty", "Medium", "Easy", "Hard");
-export const labels: Record<Kind, string> = {
+export const labels: Record<EditorKind, string> = {
   subject: "subject or category",
   topic: "syllabus topic",
   session: "study session",
@@ -48,42 +41,18 @@ export const labels: Record<Kind, string> = {
   review: "review",
   goal: "goal",
 };
-const forms: Record<Kind, Field[]> = {
+const forms: Record<EditorKind, Field[]> = {
   subject: [],
   topic: [
     ["parent", "Parent topic", "reference"],
     description,
-    select(
-      "status",
-      "Status",
-      "Not started",
-      "Learning",
-      "Practicing",
-      "Revision needed",
-      "Completed",
-    ),
-    select(
-      "mastery",
-      "Mastery",
-      "Untested",
-      "Weak",
-      "Developing",
-      "Competent",
-      "Strong",
-    ),
     difficulty,
     minutes,
     num("order", "Display order"),
     ["revised", "Last revised", "date"],
     url,
   ],
-  session: [
-    date(),
-    ["time", "Start time (Colombo)", "time"],
-    minutes,
-    num("rating", "Focus rating (1–5)"),
-    notes,
-  ],
+  session: [date(), ["time", "Start time (Colombo)", "time"], minutes, notes],
   task: [description, date("Due date"), priority, minutes],
   block: [
     date(),
@@ -101,13 +70,11 @@ const forms: Record<Kind, Field[]> = {
   assessment: [
     date(),
     source,
-    num("year", "Paper year"),
+
     num("score", "Score"),
     num("maximum", "Maximum score"),
     minutes,
-    num("correct", "Correct answers"),
-    num("incorrect", "Incorrect answers"),
-    num("unanswered", "Unanswered questions"),
+
     notes,
   ],
   problem: [
@@ -189,9 +156,10 @@ const forms: Record<Kind, Field[]> = {
   ],
 };
 export function Editor({ draft, close }: { draft: Draft; close: () => void }) {
-  const { items, save, user } = useWorkspace();
+  const { items, save, topics, user } = useWorkspace();
   const { kind, record, defaults } = draft;
   const ref = useRef<HTMLDialogElement>(null);
+  const base = useRef<ReturnType<typeof makeBase> | null>(null);
   const noteDraftKey =
     kind === "note"
       ? "studyforge-note-draft:" +
@@ -226,22 +194,14 @@ export function Editor({ draft, close }: { draft: Draft; close: () => void }) {
       }).format(new Date(savedSession.started))
     : "16:00";
   const defaultValues: Record<string, unknown> = {
-    track:
-      kind === "problem" || kind === "attempt" ? "ai-olympiads" : "al-2028",
-    date: [
-      "session",
-      "block",
-      "event",
-      "assessment",
-      "attempt",
-      "retest",
-    ].includes(kind)
+    track: "al-2028",
+    date: ["session", "block", "attempt", "retest"].includes(kind)
       ? sessionDate
       : "",
     time: kind === "event" ? "" : sessionTime,
-    minutes: ["session", "block", "attempt"].includes(kind) ? 30 : "",
+    minutes: ["block", "attempt"].includes(kind) ? 30 : "",
     order: itemsOf(items, "topic").length,
-    maximum: 100,
+    ...(kind === "topic" ? { status: "Not started", mastery: "Untested" } : {}),
     content: "",
     pinned: false,
     ...Object.fromEntries(
@@ -256,8 +216,7 @@ export function Editor({ draft, close }: { draft: Draft; close: () => void }) {
     useForm({
       defaultValues,
     });
-  const track = watch("track") as Track,
-    subject = watch("subject") as string;
+  const subject = watch("subject") as string;
   useEffect(() => {
     ref.current?.showModal();
   }, []);
@@ -287,9 +246,6 @@ export function Editor({ draft, close }: { draft: Draft; close: () => void }) {
   const fields: Field[] = [
     ...(!["session", "attempt", "retest", "card"].includes(kind)
       ? [text("title", "Title")]
-      : []),
-    ...(!["problem", "attempt", "retest", "card"].includes(kind)
-      ? [["track", "Track", "select", Object.keys(tracks)] as Field]
       : []),
     ...(!["subject", "retest", "card"].includes(kind)
       ? [["subject", "Subject or category", "reference"] as Field]
@@ -330,14 +286,17 @@ export function Editor({ draft, close }: { draft: Draft; close: () => void }) {
           mode: savedSession?.mode ?? "Manual",
         });
       }
-      const result = itemSchema.safeParse({ ...makeBase(), ...data, kind });
+      base.current ??= makeBase();
+      if (kind === "assessment" && data.topic && !data.topicIds)
+        data.topicIds = [data.topic];
+      const result = itemSchema.safeParse({ ...base.current, ...data, kind });
       if (!result.success)
         throw new Error(
           result.error.issues
             .map((x) => x.path.join(" ") + " · " + x.message)
             .join("\n"),
         );
-      await save(result.data);
+      await save(result.data, record ?? null);
       if (noteDraftKey) localStorage.removeItem(noteDraftKey);
       close();
     } catch (e) {
@@ -345,16 +304,33 @@ export function Editor({ draft, close }: { draft: Draft; close: () => void }) {
     }
   });
   const references: Record<string, { id: string; title: string }[]> = {
-    subject: itemsOf(items, "subject").filter((x) => x.track === track),
-    topic: itemsOf(items, "topic").filter((x) => x.subject === subject),
+    subject: itemsOf(items, "subject").sort((a, b) => a.id.localeCompare(b.id)),
+    topic: topics
+      .under(subject)
+      .concat(
+        record &&
+          "topic" in record &&
+          record.topic &&
+          record.subject === subject
+          ? itemsOf(items, "topic").filter(
+              (topic) =>
+                topic.id === record.topic &&
+                !topics.under(subject).some((row) => row.id === topic.id),
+            )
+          : [],
+      ),
     parent: itemsOf(items, "topic").filter(
-      (x) => x.subject === subject && x.id !== record?.id,
+      (x) => x.subject === subject && x.id !== record?.id && !x.archived,
     ),
-    task: itemsOf(items, "task").filter((x) => x.track === track),
+    task: itemsOf(items, "task").filter(
+      (x) => !x.subject || x.subject === subject,
+    ),
     problem: itemsOf(items, "problem"),
     mistake: itemsOf(items, "mistake"),
     deck: itemsOf(items, "deck"),
-    assessment: itemsOf(items, "assessment").filter((x) => x.track === track),
+    assessment: itemsOf(items, "assessment").filter(
+      (x) => !subject || x.subject === subject,
+    ),
   };
   return (
     <dialog ref={ref} onCancel={close} className="dialog">
@@ -376,62 +352,52 @@ export function Editor({ draft, close }: { draft: Draft; close: () => void }) {
           </button>
         </header>
         <div className="form-grid">
-          {fields
-            .filter(
-              ([id]) =>
-                !(
-                  track === "al-2028" &&
-                  ["correct", "incorrect", "unanswered"].includes(id)
-                ),
-            )
-            .map(([id, label, type, values]) => {
-              const field = register(id, { valueAsNumber: type === "number" });
-              return (
-                <label key={id} className={type === "textarea" ? "wide" : ""}>
-                  {label}
-                  {type === "textarea" ? (
-                    <textarea {...field} rows={3} />
-                  ) : type === "select" || type === "reference" ? (
-                    <select
-                      {...field}
-                      onChange={(e) => {
-                        void field.onChange(e);
-                        if (id === "track") {
-                          setValue("subject", "");
-                          setValue("topic", "");
-                          setValue("parent", "");
-                        }
-                        if (id === "subject") {
-                          setValue("topic", "");
-                          setValue("parent", "");
-                        }
-                      }}
-                    >
-                      {type === "reference" && (
-                        <option value="">Select…</option>
-                      )}
-                      {type === "reference"
-                        ? references[id]?.map((x) => (
-                            <option key={x.id} value={x.id}>
-                              {x.title}
-                            </option>
-                          ))
-                        : values?.map((v) => (
-                            <option key={v} value={v}>
-                              {id === "track" ? tracks[v as Track] : v}
-                            </option>
-                          ))}
-                    </select>
-                  ) : (
-                    <input
-                      {...field}
-                      type={type ?? "text"}
-                      step={type === "number" ? "any" : undefined}
-                    />
-                  )}
-                </label>
-              );
-            })}
+          {fields.map(([id, label, type, values]) => {
+            const field = register(id, { valueAsNumber: type === "number" });
+            return (
+              <label key={id} className={type === "textarea" ? "wide" : ""}>
+                {label}
+                {type === "textarea" ? (
+                  <textarea {...field} rows={3} />
+                ) : type === "select" || type === "reference" ? (
+                  <select
+                    {...field}
+                    onChange={(e) => {
+                      void field.onChange(e);
+                      if (id === "subject") {
+                        setValue("topic", "");
+                        setValue("parent", "");
+                        setValue("topicIds", undefined);
+                        setValue("task", "");
+                        setValue("assessment", "");
+                      }
+                      if (id === "topic" && kind === "assessment")
+                        setValue("topicIds", undefined);
+                    }}
+                  >
+                    {type === "reference" && <option value="">Select…</option>}
+                    {type === "reference"
+                      ? references[id]?.map((x) => (
+                          <option key={x.id} value={x.id}>
+                            {x.title}
+                          </option>
+                        ))
+                      : values?.map((v) => (
+                          <option key={v} value={v}>
+                            {v}
+                          </option>
+                        ))}
+                  </select>
+                ) : (
+                  <input
+                    {...field}
+                    type={type ?? "text"}
+                    step={type === "number" ? "any" : undefined}
+                  />
+                )}
+              </label>
+            );
+          })}
         </div>
         {error && (
           <p className="error" role="alert">

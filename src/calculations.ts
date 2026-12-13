@@ -109,8 +109,10 @@ export function goalProgress(
   const matching = items.filter(
     (x) =>
       x.track === goal.track &&
-      (!goal.subject || x.subject === goal.subject) &&
-      (!goal.topic || x.topic === goal.topic || x.id === goal.topic),
+      (!goal.subject || ("subject" in x && x.subject === goal.subject)) &&
+      (!goal.topic ||
+        ("topic" in x && x.topic === goal.topic) ||
+        x.id === goal.topic),
   );
   const sessions = itemsOf(matching, "session");
   switch (goal.metric) {

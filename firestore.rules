@@ -11,17 +11,83 @@ service cloud.firestore {
         && uid != 'STUDYFORGE_HESARA_UID_REQUIRED';
     }
 
+    function date(value) {
+      return value is string && value.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}');
+    }
+    function bounded(value, low, high) {
+      return value is int && value >= low && value <= high;
+    }
+    function id(value) {
+      return value is string && value.matches('[a-zA-Z0-9_-]{1,100}');
+    }
+    function schedule(s) {
+      return s is map && bounded(s.stage, 0, 6) && date(s.enrolled)
+        && date(s.due) && id(s.lastEventId)
+        && (!('lastReviewed' in s) || date(s.lastReviewed));
+    }
+    function intervals(days) {
+      return days is list && days.size() == 7 && days[0] == 1
+        && bounded(days[1], 2, 365) && bounded(days[2], 3, 365)
+        && bounded(days[3], 4, 365) && bounded(days[4], 5, 365)
+        && bounded(days[5], 6, 365) && bounded(days[6], 7, 365)
+        && days[1] < days[2] && days[2] < days[3] && days[3] < days[4]
+        && days[4] < days[5] && days[5] < days[6];
+    }
+    function lesson(d) {
+      return id(d.subject) && date(d.date) && d.source in ['school', 'tuition']
+        && d.attendance in ['attended', 'missed', 'unknown']
+        && d.topicIds is list && d.topicIds.size() > 0 && d.topicIds.size() <= 300
+        && d.topicIds.toSet().size() == d.topicIds.size()
+        && d.caughtUpTopicIds is list && d.caughtUpTopicIds.size() <= 300
+        && d.caughtUpTopicIds.toSet().size() == d.caughtUpTopicIds.size()
+        && d.caughtUpTopicIds.hasOnly(d.topicIds);
+    }
+    function exam(d) {
+      return id(d.subject) && d.title is string && d.title.size() > 0 && d.title.size() <= 200
+        && (!('date' in d) || date(d.date))
+        && (!('time' in d) || (d.time is string && d.time.matches('([01][0-9]|2[0-3]):[0-5][0-9]')))
+        && d.scopeStatus in ['unknown', 'tentative', 'confirmed']
+        && d.topicIds is list && d.topicIds.size() <= 500
+        && d.topicIds.toSet().size() == d.topicIds.size()
+        && ((d.scopeStatus == 'unknown') == (d.topicIds.size() == 0));
+    }
+    function topicReview(d) {
+      return id(d.subject) && id(d.topic) && date(d.date)
+        && d.outcome in ['Learned', 'Forgot', 'Struggled', 'Confident']
+        && d.sequence is int && d.sequence > 0 && bounded(d.intervalDays, 1, 365)
+        && schedule(d.after) && d.after.lastEventId == d.id
+        && (!('before' in d) || schedule(d.before))
+        && (!('intervalsUsed' in d) || intervals(d.intervalsUsed));
+    }
+    function preferences(d) {
+      return d.id == 'al-preferences' && bounded(d.dailyTargetMinutes, 0, 1440)
+        && bounded(d.reviewBudgetMinutes, 0, 240) && bounded(d.reviewEstimateMinutes, 1, 120)
+        && intervals(d.intervals) && d.tuitionEnabled is map;
+    }
+    function valid(d) {
+      let legacy = ['subject', 'topic', 'session', 'task', 'block', 'event', 'assessment',
+        'problem', 'attempt', 'mistake', 'retest', 'note', 'deck', 'card', 'review', 'goal'];
+      return (d.kind in legacy
+        && (!('learning' in d) || d.learning in ['Not started', 'Learning', 'Practicing', 'Confident'])
+        && (!('revisionSeq' in d) || (d.revisionSeq is int && d.revisionSeq >= 0))
+        && (!('schedule' in d) || schedule(d.schedule))
+        && (!('purpose' in d) || d.purpose in ['Learning', 'Practicing', 'Revising']))
+        || (d.track == 'al-2028' && (
+          (d.kind == 'lesson' && lesson(d)) ||
+          (d.kind == 'exam' && exam(d)) ||
+          (d.kind == 'topicReview' && topicReview(d)) ||
+          (d.kind == 'preferences' && preferences(d))
+        ));
+    }
+
     match /users/{uid}/records/{recordId} {
       allow read, delete: if isOwner(uid);
       allow create, update: if isOwner(uid)
         && request.resource.data.id == recordId
         && request.resource.data.created is string
         && request.resource.data.track in ['al-2028', 'ai-olympiads']
-        && request.resource.data.kind in [
-          'subject', 'topic', 'session', 'task', 'block', 'event',
-          'assessment', 'problem', 'attempt', 'mistake', 'retest',
-          'note', 'deck', 'card', 'review', 'goal'
-        ];
+        && id(recordId)
+        && valid(request.resource.data);
     }
   }
 }

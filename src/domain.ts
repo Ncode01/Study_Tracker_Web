@@ -52,6 +52,47 @@ const academic = base.extend({
   topic: id.optional(),
 });
 const named = academic.extend({ title });
+export const LEARNING = [
+  "Not started",
+  "Learning",
+  "Practicing",
+  "Confident",
+] as const;
+export const REVIEW_OUTCOMES = ["Forgot", "Struggled", "Confident"] as const;
+export const DEFAULT_INTERVALS = [1, 3, 7, 14, 30, 60, 90] as const;
+export const PURPOSES = ["Learning", "Practicing", "Revising"] as const;
+const alTrack = z.literal("al-2028");
+const interval = z.number().int().min(1).max(365);
+export const intervalsSchema = z
+  .tuple([interval, interval, interval, interval, interval, interval, interval])
+  .refine(
+    (days) => days[0] === 1 && days.slice(1).every((day, i) => day > days[i]),
+    "Intervals must start at 1 and increase strictly.",
+  );
+export const scheduleSchema = z
+  .object({
+    stage: z.number().int().min(0).max(6),
+    due: date,
+    enrolled: date,
+    lastEventId: id,
+    lastReviewed: date.optional(),
+  })
+  .refine(
+    (schedule) =>
+      schedule.due >= schedule.enrolled &&
+      (!schedule.lastReviewed || schedule.lastReviewed >= schedule.enrolled),
+    "Schedule dates must be on or after enrollment.",
+  );
+const topicIds = (max: number, min = 0) =>
+  z
+    .array(id)
+    .min(min)
+    .max(max)
+    .refine(
+      (ids) => new Set(ids).size === ids.length,
+      "Topic selections must be unique.",
+    );
+const shortNote = z.string().max(500);
 export const models = {
   subject: named,
   topic: named.extend({
@@ -65,6 +106,14 @@ export const models = {
     order: z.number().int().min(0),
     revised: date.optional(),
     reference: z.url({ protocol: /^https?$/ }).optional(),
+    learning: z.enum(LEARNING).optional(),
+    studyNote: z.string().max(2000).optional(),
+    practiceReference: shortNote.optional(),
+    revisionSeq: z.number().int().nonnegative().optional(),
+    schedule: scheduleSchema.optional(),
+    curriculumKey: z.string().max(100).optional(),
+    archived: z.boolean().optional(),
+    reviewMinutes: z.number().int().min(1).max(120).optional(),
   }),
   session: academic.extend({
     subject: id,
@@ -77,6 +126,9 @@ export const models = {
     mode: z.enum(["Stopwatch", "Countdown", "Pomodoro", "Manual"]),
     rating: z.number().int().min(1).max(5).optional(),
     notes: body.optional(),
+    purpose: z.enum(PURPOSES).optional(),
+    planId: id.optional(),
+    reviewId: id.optional(),
   }),
   task: named.extend({
     description: body.optional(),
@@ -84,6 +136,8 @@ export const models = {
     priority: z.enum(["Low", "Normal", "High"]),
     minutes: minutes.optional(),
     completed: moment.optional(),
+    carriedFrom: date.optional(),
+    order: z.number().int().nonnegative().optional(),
   }),
   block: named.extend({
     date,
@@ -108,6 +162,7 @@ export const models = {
     correct: z.number().int().nonnegative().optional(),
     incorrect: z.number().int().nonnegative().optional(),
     unanswered: z.number().int().nonnegative().optional(),
+    topicIds: topicIds(300).optional(),
     notes: body.optional(),
   }),
   problem: named.extend({
@@ -189,8 +244,58 @@ export const models = {
     ]),
     target: z.number().int().positive(),
   }),
+  lesson: academic.omit({ topic: true }).extend({
+    track: alTrack,
+    subject: id,
+    source: z.enum(["school", "tuition"]),
+    date,
+    topicIds: topicIds(300, 1),
+    attendance: z.enum(["attended", "missed", "unknown"]),
+    caughtUpTopicIds: topicIds(300),
+    notes: shortNote.optional(),
+  }),
+  exam: named.omit({ topic: true }).extend({
+    track: alTrack,
+    subject: id,
+    series: z.string().max(100).optional(),
+    date: date.optional(),
+    time: z.iso.time().length(5).optional(),
+    scopeStatus: z.enum(["unknown", "tentative", "confirmed"]),
+    topicIds: topicIds(500),
+    notes: shortNote.optional(),
+    archived: z.boolean().optional(),
+  }),
+  topicReview: academic.extend({
+    track: alTrack,
+    subject: id,
+    topic: id,
+    date,
+    outcome: z.enum(["Learned", ...REVIEW_OUTCOMES]),
+    sequence: z.number().int().positive(),
+    before: scheduleSchema.optional(),
+    after: scheduleSchema,
+    intervalDays: interval,
+    intervalsUsed: intervalsSchema.optional(),
+    minutes: minutes.optional(),
+    sessionId: id.optional(),
+    note: shortNote.optional(),
+    correctionId: id.optional(),
+  }),
+  preferences: base.extend({
+    track: alTrack,
+    id: z.literal("al-preferences"),
+    dailyTargetMinutes: z.number().int().min(0).max(1440),
+    reviewBudgetMinutes: z.number().int().min(0).max(240),
+    reviewEstimateMinutes: z.number().int().min(1).max(120),
+    tuitionEnabled: z.record(id, z.boolean()),
+    intervals: intervalsSchema,
+  }),
 };
 export type Kind = keyof typeof models;
+export type EditorKind = Exclude<
+  Kind,
+  "lesson" | "exam" | "topicReview" | "preferences"
+>;
 type RecordUnion = {
   [P in Kind]: z.infer<(typeof models)[P]> & { kind: P };
 }[Kind];
@@ -213,8 +318,30 @@ export const itemSchema = z
     models.card.extend({ kind: z.literal("card") }),
     models.review.extend({ kind: z.literal("review") }),
     models.goal.extend({ kind: z.literal("goal") }),
+    models.lesson.extend({ kind: z.literal("lesson") }),
+    models.exam.extend({ kind: z.literal("exam") }),
+    models.topicReview.extend({ kind: z.literal("topicReview") }),
+    models.preferences.extend({ kind: z.literal("preferences") }),
   ])
   .superRefine((item, ctx) => {
+    if (
+      item.kind === "lesson" &&
+      item.caughtUpTopicIds.some((id) => !item.topicIds.includes(id))
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["caughtUpTopicIds"],
+        message: "Catch-up topics must be covered by the lesson.",
+      });
+    if (
+      item.kind === "exam" &&
+      (item.scopeStatus === "unknown") !== (item.topicIds.length === 0)
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["topicIds"],
+        message: "Select topics for a tentative or confirmed scope.",
+      });
     if (item.kind === "assessment" && item.score > item.maximum)
       ctx.addIssue({
         code: "custom",
@@ -238,10 +365,11 @@ export const itemSchema = z
         message: "Problems belong to AI Olympiads.",
       });
   });
-export const backupSchema = z.object({
-  version: z.literal(1),
-  records: z.array(itemSchema).max(20000),
-});
+const backupRecords = z.array(itemSchema).max(20000);
+export const backupSchema = z.discriminatedUnion("version", [
+  z.object({ version: z.literal(1), records: backupRecords }),
+  z.object({ version: z.literal(2), records: backupRecords }),
+]);
 export const itemsOf = <K extends Kind>(items: Item[], kind: K): Item<K>[] =>
   items.filter((item): item is Item<K> => item.kind === kind);
 export const makeBase = () => ({
@@ -249,15 +377,13 @@ export const makeBase = () => ({
   created: new Date().toISOString(),
 });
 export const defaultSubjects = (): Item<"subject">[] =>
-  Object.entries(seedSubjects).flatMap(([track, names]) =>
-    names.map((title, index) => ({
-      kind: "subject",
-      track: track as Track,
-      title,
-      id: track + "-subject-" + index,
-      created: "2000-01-01T00:00:00.000Z",
-    })),
-  );
+  seedSubjects["al-2028"].map((title, index) => ({
+    kind: "subject",
+    track: "al-2028",
+    title,
+    id: "al-2028-subject-" + index,
+    created: "2000-01-01T00:00:00.000Z",
+  }));
 export function validateHierarchy(records: Item[]) {
   const subjects = new Map(itemsOf(records, "subject").map((x) => [x.id, x]));
   const topics = new Map(itemsOf(records, "topic").map((x) => [x.id, x]));
@@ -291,13 +417,239 @@ export function prepareImport(input: unknown, existing: Item[]) {
     return true;
   });
   const merged = [...existing, ...fresh];
-  validateHierarchy(merged);
+  validateGraph(merged, fresh, existing, true);
   const sessions = itemsOf(merged, "session").sort((a, b) =>
     a.started.localeCompare(b.started),
   );
-  for (let i = 1; i < sessions.length; i++) {
-    if (sessions[i].started < sessions[i - 1].ended)
+  const newIds = new Set(fresh.map((item) => item.id));
+  let lastEnd = "",
+    lastImportedEnd = "";
+  for (const session of sessions) {
+    const imported = newIds.has(session.id);
+    if (session.started < (imported ? lastEnd : lastImportedEnd))
       throw new Error("Backup contains overlapping study sessions.");
+    if (session.ended > lastEnd) lastEnd = session.ended;
+    if (imported && session.ended > lastImportedEnd)
+      lastImportedEnd = session.ended;
   }
-  return { fresh, duplicates: records.length - fresh.length };
+  const linked = new Map<string, Item[]>();
+  const independent: Item[] = [];
+  const reviewIds = new Map(
+    itemsOf(merged, "topicReview").map((event) => [event.id, event.topic]),
+  );
+  for (const item of fresh) {
+    const key =
+      item.kind === "topicReview"
+        ? item.topic
+        : item.kind === "topic" && item.schedule
+          ? item.id
+          : item.kind === "session" && item.reviewId
+            ? reviewIds.get(item.reviewId)
+            : undefined;
+    if (!key) {
+      independent.push(item);
+      continue;
+    }
+    const group = linked.get(key) ?? [];
+    group.push(item);
+    linked.set(key, group);
+  }
+  if ([...linked.values()].some((group) => group.length > 400))
+    throw new Error(
+      "A linked review history exceeds the 400-record import limit.",
+    );
+  const groups = [...linked.values()];
+  const subjects = independent.filter((item) => item.kind === "subject");
+  const topics = itemsOf(independent, "topic");
+  const depth = (topic: Item<"topic">): number =>
+    topic.parent
+      ? 1 +
+        (topicById.has(topic.parent) ? depth(topicById.get(topic.parent)!) : 0)
+      : 0;
+  const topicById = new Map(
+    itemsOf(merged, "topic").map((topic) => [topic.id, topic]),
+  );
+  topics.sort((a, b) => depth(a) - depth(b));
+  const rest = independent.filter(
+    (item) => item.kind !== "subject" && item.kind !== "topic",
+  );
+  const batch = (items: Item[]) =>
+    Array.from({ length: Math.ceil(items.length / 400) }, (_, index) =>
+      items.slice(index * 400, (index + 1) * 400),
+    );
+  return {
+    fresh,
+    duplicates: records.length - fresh.length,
+    groups: [...batch([...subjects, ...topics]), ...groups, ...batch(rest)],
+  };
+}
+export const topicReferences = (item: Item): string[] => [
+  ...("topic" in item && item.topic ? [item.topic] : []),
+  ...("topicIds" in item ? (item.topicIds ?? []) : []),
+];
+
+export function sameSchedule(
+  a: Item<"topic">["schedule"],
+  b: Item<"topic">["schedule"],
+) {
+  return (
+    a?.stage === b?.stage &&
+    a?.due === b?.due &&
+    a?.enrolled === b?.enrolled &&
+    a?.lastEventId === b?.lastEventId &&
+    a?.lastReviewed === b?.lastReviewed
+  );
+}
+
+export function validateGraph(
+  records: Item[],
+  changes: Item[],
+  previous: Item[],
+  importing = false,
+) {
+  validateHierarchy(records);
+  const byId = new Map(records.map((item) => [item.id, item]));
+  const oldById = new Map(previous.map((item) => [item.id, item]));
+  const parents = new Set<string>();
+  const oldTracked = new Set(previous.flatMap(topicReferences));
+  for (const topic of itemsOf(records, "topic")) {
+    if (topic.parent) parents.add(topic.parent);
+    if (topic.parent && !topic.archived) {
+      const parent = byId.get(topic.parent);
+      if (parent?.kind === "topic" && parent.archived)
+        throw new Error(
+          "Archive the entire chapter, including its descendants.",
+        );
+    }
+  }
+  for (const item of changes) {
+    const old = oldById.get(item.id);
+    if (
+      item.kind === "topic" &&
+      item.parent &&
+      (old?.kind !== "topic" || old.parent !== item.parent)
+    ) {
+      const parent = oldById.get(item.parent);
+      if (
+        parent?.kind === "topic" &&
+        (parent.schedule || oldTracked.has(parent.id)) &&
+        !previous.some(
+          (record) => record.kind === "topic" && record.parent === parent.id,
+        )
+      ) {
+        throw new Error(
+          "This topic already has study history. Create a sibling or add a subtopic elsewhere.",
+        );
+      }
+    }
+    const modern =
+      item.kind === "lesson" ||
+      item.kind === "exam" ||
+      item.kind === "topicReview" ||
+      (item.kind === "assessment" && item.topicIds !== undefined) ||
+      (item.kind === "session" && Boolean(item.purpose || item.reviewId));
+    if (
+      item.kind === "preferences" &&
+      Object.keys(item.tuitionEnabled).some((id) => {
+        const subject = byId.get(id);
+        return subject?.kind !== "subject" || subject.track !== item.track;
+      })
+    )
+      throw new Error("Class preferences must refer to A/L subjects.");
+    if (!modern || !("subject" in item)) continue;
+    const subject = byId.get(item.subject ?? "");
+    if (subject?.kind !== "subject" || subject.track !== item.track)
+      throw new Error("Choose a subject in the same academic track.");
+    const oldRefs = old ? topicReferences(old) : [];
+    for (const id of topicReferences(item)) {
+      const topic = byId.get(id);
+      const historical =
+        importing ||
+        (oldRefs.includes(id) &&
+          "subject" in old! &&
+          old.subject === item.subject);
+      if (
+        topic?.kind !== "topic" ||
+        topic.subject !== subject.id ||
+        (parents.has(id) && (importing || !historical)) ||
+        (!historical && topic.archived)
+      )
+        throw new Error(
+          "Choose a topic in this subject that has no subtopics.",
+        );
+    }
+  }
+
+  const events = new Map<string, Item<"topicReview">[]>();
+  for (const event of itemsOf(records, "topicReview")) {
+    const topic = byId.get(event.topic);
+    const session = event.sessionId ? byId.get(event.sessionId) : undefined;
+    if (
+      topic?.kind !== "topic" ||
+      topic.subject !== event.subject ||
+      topic.track !== event.track ||
+      event.after.lastEventId !== event.id ||
+      parents.has(event.topic) ||
+      (event.sessionId &&
+        (session?.kind !== "session" ||
+          session.reviewId !== event.id ||
+          session.topic !== topic.id ||
+          session.subject !== topic.subject ||
+          session.track !== topic.track ||
+          session.purpose !== "Revising"))
+    )
+      throw new Error(
+        "The backup has an incompatible topic review or session link.",
+      );
+    const group = events.get(topic.id) ?? [];
+    group.push(event);
+    events.set(topic.id, group);
+  }
+  for (const topic of itemsOf(records, "topic")) {
+    const group = (events.get(topic.id) ?? []).sort(
+      (a, b) => a.sequence - b.sequence,
+    );
+    const last = group.at(-1);
+    if (!topic.schedule && !last) continue;
+    if (
+      !last ||
+      !sameSchedule(topic.schedule, last.after) ||
+      topic.revisionSeq !== last.sequence
+    )
+      throw new Error("The topic schedule conflicts with its review history.");
+    let prior: Item<"topicReview"> | undefined;
+    for (const event of group) {
+      const expectedStage =
+        event.outcome === "Confident"
+          ? Math.min(6, (prior?.after.stage ?? 0) + 1)
+          : event.outcome === "Struggled"
+            ? Math.max(0, (prior?.after.stage ?? 0) - 1)
+            : 0;
+      const expectedDue = new Date(
+        Date.parse(event.date) + event.intervalDays * 86400000,
+      )
+        .toISOString()
+        .slice(0, 10);
+      if (
+        (event.outcome === "Learned") !== !prior ||
+        !sameSchedule(event.before, prior?.after) ||
+        (prior &&
+          (event.date <= prior.date || event.sequence <= prior.sequence)) ||
+        event.after.enrolled !== (prior?.after.enrolled ?? event.date) ||
+        event.after.lastReviewed !== (prior ? event.date : undefined) ||
+        event.after.stage !== expectedStage ||
+        event.after.due !== expectedDue ||
+        event.intervalDays !==
+          (event.intervalsUsed ?? DEFAULT_INTERVALS)[expectedStage]
+      )
+        throw new Error("The backup has inconsistent review history.");
+      prior = event;
+    }
+  }
+  for (const session of itemsOf(records, "session")) {
+    if (!session.reviewId) continue;
+    const event = byId.get(session.reviewId);
+    if (event?.kind !== "topicReview" || event.sessionId !== session.id)
+      throw new Error("The backup has a session without its review.");
+  }
 }

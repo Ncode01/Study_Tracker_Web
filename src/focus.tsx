@@ -1,16 +1,15 @@
-import { useEffect, useRef, useState } from "react";
-import {
-  Check,
-  Maximize,
-  Pause,
-  Play,
-  RotateCcw,
-  Timer,
-  Trash2,
-} from "lucide-react";
+import { useEffect, useState } from "react";
 import { PageHeader } from "./dashboard";
-import { itemsOf, tracks, type Track } from "./domain";
-import { cap, elapsed, initialTimer, type Mode } from "./timer";
+import { breadcrumb, learningOf } from "./al";
+import { dayKey } from "./calculations";
+import {
+  itemsOf,
+  LEARNING,
+  PURPOSES,
+  REVIEW_OUTCOMES,
+  type Item,
+} from "./domain";
+import { cap, elapsed } from "./timer";
 import { useWorkspace } from "./workspace";
 
 export function TimerDriver() {
@@ -32,284 +31,245 @@ export function TimerDriver() {
   }, [useTimer]);
   return null;
 }
+
 export function Focus() {
-  const { items, save, user, useTimer } = useWorkspace(),
-    timer = useTimer();
-  const { active, config, recovered } = timer;
+  const workspace = useWorkspace();
+  const { items, topics, prefs, save, user, useTimer, sync } = workspace;
+  const timer = useTimer();
+  const { active, config, recovered, finish } = timer;
   const [clock, setClock] = useState(0),
-    [wall, setWall] = useState(0),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
-    [notes, setNotes] = useState(""),
-    [rating, setRating] = useState("");
-  const ref = useRef<HTMLElement>(null);
+    [busy, setBusy] = useState(false);
+  const [error, setError] = useState(""),
+    [message, setMessage] = useState("");
   useEffect(() => {
-    const update = () => {
-      setClock(performance.now());
-      setWall(Date.now());
-    };
-    update();
-    const handle = setInterval(update, 200);
-    return () => clearInterval(handle);
-  }, []);
-  const subjects = itemsOf(items, "subject").filter(
-    (s) => s.track === config.track,
+    if (!active || finish || recovered || active.runMono === null) return;
+    const id = window.setInterval(() => setClock(performance.now()), 200);
+    return () => window.clearInterval(id);
+  }, [active, finish, recovered]);
+  const subjects = itemsOf(items, "subject").sort((a, b) =>
+    a.id.localeCompare(b.id),
   );
-  const tasks = itemsOf(items, "task").filter(
-    (s) =>
-      s.track === config.track &&
-      !s.completed &&
-      (!s.subject || s.subject === config.subject),
-  );
-  const focus = active
+  const subject =
+    subjects.find((item) => item.id === config.subject) ?? subjects[0];
+  const selected = topics.byId.get(config.topic ?? "");
+  const leaf =
+    selected &&
+    subject?.id === selected.subject &&
+    !selected.archived &&
+    !topics.children.has(selected.id)
+      ? selected
+      : undefined;
+  const purpose =
+    config.track === "al-2028" ? (config.purpose ?? "Learning") : "Learning";
+  const activeTopic = topics.byId.get(active?.topic ?? "");
+  const archived = active?.track === "ai-olympiads";
+  const focusMs = active
     ? active.phase === "focus" && !recovered
       ? cap(active, elapsed(active, clock))
       : active.accumulated
     : 0;
-  const display =
-    active?.phase === "break"
-      ? Math.max(
-          0,
-          active.rest * 60000 -
-            (active.runMono === null ? 0 : Math.max(0, clock - active.runMono)),
-        )
-      : (active?.mode ?? config.mode) === "Stopwatch"
-        ? focus
-        : Math.max(
-            0,
-            (active?.focus ?? config.focus) * 60000 -
-              (focus - (active?.roundStart ?? 0)),
-          );
-  const t = Math.floor(display / 1000);
-  const time = [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60]
-    .map((x) => String(x).padStart(2, "0"))
+  const seconds =
+    finish?.seconds ??
+    Math.floor(
+      (active?.phase === "break"
+        ? Math.max(0, active.rest * 60000 - (clock - (active.runMono ?? clock)))
+        : active && active.mode !== "Stopwatch"
+          ? Math.max(0, active.focus * 60000 - (focusMs - active.roundStart))
+          : focusMs) / 1000,
+    );
+  const time = [
+    Math.floor(seconds / 3600),
+    Math.floor(seconds / 60) % 60,
+    seconds % 60,
+  ]
+    .map((value) => String(value).padStart(2, "0"))
     .join(":");
-  async function finish() {
-    const current = useTimer.getState().active;
-    if (!current || busy) return;
-    if (current.workspace !== user.uid) {
+  const topicCanChange =
+    activeTopic &&
+    !activeTopic.archived &&
+    !topics.children.has(activeTopic.id);
+  const revising =
+    !archived && active?.purpose === "Revising" && !finish?.practice;
+  const reviewError =
+    revising &&
+    (!topicCanChange ||
+      !activeTopic?.schedule ||
+      dayKey() <=
+        (activeTopic.schedule.lastReviewed ?? activeTopic.schedule.enrolled) ||
+      (active?.revisionExpected !== undefined &&
+        active.revisionExpected !== (activeTopic.revisionSeq ?? 0)));
+  const plan = itemsOf(items, "task").find(
+    (task) => task.id === (active?.planId ?? active?.task),
+  );
+  const activeSubject = subjects.find((item) => item.id === active?.subject);
+  const activePath = activeTopic && breadcrumb(activeTopic.id, topics);
+  function start() {
+    setMessage("");
+    setError("");
+    if (
+      purpose === "Revising" &&
+      (!leaf?.schedule ||
+        dayKey() <= (leaf.schedule.lastReviewed ?? leaf.schedule.enrolled))
+    ) {
       setError(
-        "This timer belongs to another workspace. Switch back to save it.",
+        "Choose an enrolled topic that has not been reviewed or enrolled today.",
       );
       return;
     }
+    if (!subject) return;
+    const usable = config.track === "al-2028" && config.subject === subject.id;
+    timer.setConfig({
+      track: "al-2028",
+      subject: subject.id,
+      topic: leaf?.id,
+      purpose,
+      mode: "Stopwatch",
+      revisionExpected: leaf?.revisionSeq ?? 0,
+      task: usable ? config.task : undefined,
+      planId: usable ? config.planId : undefined,
+      block: usable ? config.block : undefined,
+      goal: "",
+    });
+    setClock(performance.now());
+    timer.start(user.uid);
+  }
+  async function saveFinish() {
+    if (!active || !finish || busy) return;
     setBusy(true);
     setError("");
+    const draft = {
+      ...finish,
+      saveStarted: true,
+      reviewDate: finish.reviewDate ?? dayKey(),
+      intervals: finish.intervals ?? prefs.intervals,
+    };
+    timer.updateFinish(draft);
     try {
-      const mono = performance.now();
-      const seconds = Math.floor(
-        (current.phase === "focus"
-          ? cap(current, elapsed(current, mono))
-          : current.accumulated) / 1000,
-      );
-      if (seconds < 1)
-        throw new Error("Focus for at least one second before saving.");
-      const pauseMs =
-        current.paused +
-        (current.pauseWall === null
-          ? 0
-          : Math.max(0, Date.now() - current.pauseWall)) +
-        (current.phase === "break" && current.runMono !== null
-          ? Math.max(0, mono - current.runMono)
-          : 0);
-      const paused = Math.floor(pauseMs / 1000);
-      const started = new Date(current.started).toISOString();
-      const ended = new Date(
-        Math.max(Date.now(), current.started + (seconds + paused) * 1000),
-      ).toISOString();
-      await save({
-        kind: "session",
-        id: current.id,
+      const started = new Date(active.started).toISOString();
+      const session: Item<"session"> = {
+        id: active.id,
         created: started,
-        track: current.track,
-        subject: current.subject,
-        topic: current.topic,
-        task: current.task,
-        block: current.block,
+        kind: "session",
+        track: active.track,
+        subject: active.subject,
+        topic: archived || activeTopic ? active.topic : undefined,
+        task: active.task,
+        block: active.block,
+        planId: active.planId,
+        purpose: archived
+          ? undefined
+          : draft.practice
+            ? "Practicing"
+            : active.purpose,
         started,
-        ended,
-        seconds,
-        paused,
-        mode: current.mode,
-        notes: [current.goal, notes].filter(Boolean).join("\n") || undefined,
-        rating: rating ? Number(rating) : undefined,
-      });
+        ended: draft.ended,
+        seconds: draft.seconds,
+        paused: draft.paused,
+        mode: active.mode,
+        notes:
+          [active.goal, draft.notes].filter(Boolean).join("\n") || undefined,
+      };
+      if (revising) {
+        if (!draft.outcome || !active.topic)
+          throw new Error("Choose a review outcome or save as practice.");
+        await workspace.submitTopicReview({
+          topicId: active.topic,
+          eventId: active.id + "-review",
+          expected: active.revisionExpected ?? activeTopic?.revisionSeq ?? 0,
+          outcome: draft.outcome,
+          date: draft.reviewDate,
+          intervals: draft.intervals,
+          session,
+          note: draft.notes,
+        });
+      } else {
+        await save(session, null);
+        try {
+          if (topicCanChange && !archived) {
+            if (draft.learned && !activeTopic.schedule)
+              await workspace.enrollTopic({
+                topicId: activeTopic.id,
+                eventId: active.id + "-learned",
+                expected: activeTopic.revisionSeq ?? 0,
+                date: dayKey(),
+                intervals: draft.intervals,
+              });
+            else if (
+              !draft.learned &&
+              draft.learning &&
+              learningOf(activeTopic) !== draft.learning
+            )
+              await workspace.saveTopicLearning(activeTopic, draft.learning);
+          }
+        } catch (failure) {
+          throw new Error(
+            "Focus saved. Retry the topic update. " + String(failure),
+          );
+        }
+      }
+      if (draft.completePlan && plan && !plan.completed) {
+        try {
+          await save({ ...plan, completed: draft.ended }, plan);
+        } catch (failure) {
+          throw new Error(
+            "Focus saved. Retry completing the plan. " + String(failure),
+          );
+        }
+      }
       timer.clear();
-      setNotes("");
-      setRating("");
-      setError("Session saved.");
-    } catch (e) {
-      setError(String(e));
+      setMessage(
+        archived ? "Session saved in the legacy archive." : "Session saved.",
+      );
+    } catch (failure) {
+      setError(String(failure));
     } finally {
       setBusy(false);
     }
   }
   return (
     <>
-      <PageHeader
-        eyebrow="THE FOCUS LAB"
-        title="Focus timer"
-        description="Choose what to work on, then give it your full attention."
-      />
-      <section ref={ref} className="panel timer-card">
-        <div className="section-head">
-          <div className="eyebrow">
-            <Timer size={16} />{" "}
-            {active?.phase === "break"
-              ? "SHORT BREAK"
-              : active
-                ? "FOCUS SESSION"
-                : "SESSION SETUP"}
-          </div>
-          <button
-            className="icon-button"
-            aria-label="Fullscreen"
-            onClick={() =>
-              void (
-                document.fullscreenElement
-                  ? document.exitFullscreen()
-                  : ref.current?.requestFullscreen()
-              )?.catch((e) => setError(String(e)))
-            }
-          >
-            <Maximize size={17} />
-          </button>
-        </div>
-        <div className="segmented">
-          {(["Stopwatch", "Countdown", "Pomodoro"] as Mode[]).map((mode) => (
-            <button
-              key={mode}
-              disabled={!!active}
-              className={config.mode === mode ? "selected" : ""}
-              onClick={() => timer.setConfig({ mode })}
-            >
-              {mode}
-            </button>
-          ))}
-        </div>
-        <div className="timer-display">{time}</div>
-        <p className="timer-caption">
-          {active
-            ? active.runMono === null
-              ? "Paused"
-              : active.phase === "break"
-                ? "Rest your attention"
-                : "Stay with the work"
-            : "Ready when you are"}
-        </p>
-        {recovered && active ? (
-          <div className="recovery">
+      <PageHeader title="Focus" />
+      <section className="panel inset sf-focus sf-stack">
+        {active && (
+          <div>
+            <strong>
+              {archived
+                ? "Legacy timer"
+                : (activeSubject?.title ?? "Focus session")}
+            </strong>
             <p>
-              Include {formatDurationSafe(wall - (active.runWall ?? wall))}{" "}
-              since the last recorded start or resume? Confirm only time you
-              spent focused.
+              {activePath ||
+                active.purpose ||
+                (active.mode === "Stopwatch" ? "Study session" : active.mode)}
             </p>
-            <button className="primary" onClick={() => timer.resolve(true)}>
-              Include time
-            </button>{" "}
-            <button className="secondary" onClick={() => timer.resolve(false)}>
-              Keep confirmed time
-            </button>
           </div>
-        ) : active ? (
+        )}
+        <div className="sf-clock" aria-label="Focus time">
+          {time}
+        </div>
+        {!active && (
           <>
-            <div className="actions centered">
-              <button
-                className="secondary"
-                disabled={busy}
-                onClick={active.runMono === null ? timer.resume : timer.pause}
-              >
-                {active.runMono === null ? (
-                  <Play size={16} />
-                ) : (
-                  <Pause size={16} />
-                )}{" "}
-                {active.runMono === null ? "Resume" : "Pause"}
-              </button>
-              <button
-                className="primary"
-                disabled={busy}
-                onClick={() => void finish()}
-              >
-                <Check size={16} /> {busy ? "Saving…" : "Finish & save"}
-              </button>
-              <button
-                className="icon-button"
-                aria-label="Discard session"
-                disabled={busy}
-                onClick={() => {
-                  if (confirm("Discard this unsaved session?")) timer.clear();
-                }}
-              >
-                <Trash2 size={17} />
-              </button>
-            </div>
-            <div className="form-grid timer-form">
+            <div className="sf-fields">
               <label>
-                Session notes
-                <input
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                />
-              </label>
-              <label>
-                Focus rating
+                Subject
                 <select
-                  value={rating}
-                  onChange={(e) => setRating(e.target.value)}
-                >
-                  <option value="">Optional</option>
-                  {[1, 2, 3, 4, 5].map((n) => (
-                    <option key={n}>{n}</option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="form-grid timer-form">
-              <label>
-                Academic track
-                <select
-                  value={config.track}
-                  onChange={(e) => {
-                    const track = e.target.value as Track;
+                  value={subject?.id ?? ""}
+                  onChange={(event) =>
                     timer.setConfig({
-                      track,
-                      subject:
-                        itemsOf(items, "subject").find((s) => s.track === track)
-                          ?.id ?? "",
+                      subject: event.target.value,
                       topic: undefined,
-                      task: undefined,
-                      block: undefined,
-                    });
-                  }}
-                >
-                  {Object.entries(tracks).map(([id, title]) => (
-                    <option value={id} key={id}>
-                      {title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Subject or category
-                <select
-                  value={config.subject}
-                  onChange={(e) =>
-                    timer.setConfig({
-                      subject: e.target.value,
-                      topic: undefined,
+                      planId: undefined,
                       task: undefined,
                       block: undefined,
                     })
                   }
                 >
-                  <option value="">Select a subject…</option>
-                  {subjects.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.title}
+                  {!subjects.length && (
+                    <option value="">No subject available</option>
+                  )}
+                  {subjects.map((row) => (
+                    <option key={row.id} value={row.id}>
+                      {row.title}
                     </option>
                   ))}
                 </select>
@@ -317,121 +277,233 @@ export function Focus() {
               <label>
                 Topic
                 <select
-                  value={config.topic ?? ""}
-                  onChange={(e) =>
-                    timer.setConfig({ topic: e.target.value || undefined })
+                  value={leaf?.id ?? ""}
+                  onChange={(event) =>
+                    timer.setConfig({ topic: event.target.value || undefined })
                   }
                 >
-                  <option value="">Optional</option>
-                  {itemsOf(items, "topic")
-                    .filter((s) => s.subject === config.subject)
-                    .map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.title}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <label>
-                Task
-                <select
-                  value={config.task ?? ""}
-                  onChange={(e) =>
-                    timer.setConfig({ task: e.target.value || undefined })
-                  }
-                >
-                  <option value="">Optional</option>
-                  {tasks.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.title}
+                  <option value="">General subject study</option>
+                  {(subject ? topics.under(subject.id) : []).map((topic) => (
+                    <option value={topic.id} key={topic.id}>
+                      {breadcrumb(topic.id, topics)}
                     </option>
                   ))}
                 </select>
               </label>
-              <label className="wide">
-                Session goal
-                <input
-                  placeholder="What will you work on?"
-                  value={config.goal}
-                  onChange={(e) => timer.setConfig({ goal: e.target.value })}
-                />
+              <label>
+                Purpose
+                <select
+                  value={purpose}
+                  onChange={(event) =>
+                    timer.setConfig({
+                      track: "al-2028",
+                      purpose: event.target.value as typeof purpose,
+                    })
+                  }
+                >
+                  {PURPOSES.map((value) => (
+                    <option key={value}>{value}</option>
+                  ))}
+                </select>
               </label>
-              {config.mode !== "Stopwatch" && (
-                <label>
-                  Focus minutes
-                  <input
-                    type="number"
-                    min={1}
-                    max={1440}
-                    value={config.focus}
-                    onChange={(e) =>
-                      timer.setConfig({ focus: Number(e.target.value) })
-                    }
-                  />
-                </label>
-              )}
-              {config.mode === "Pomodoro" && (
-                <label>
-                  Break minutes
-                  <input
-                    type="number"
-                    min={1}
-                    max={120}
-                    value={config.rest}
-                    onChange={(e) =>
-                      timer.setConfig({ rest: Number(e.target.value) })
-                    }
-                  />
-                </label>
-              )}
             </div>
-            <div className="actions centered">
-              <button
-                className="secondary"
-                onClick={() =>
-                  timer.setConfig({
-                    ...initialTimer,
-                    topic: undefined,
-                    task: undefined,
-                    block: undefined,
-                  })
-                }
-              >
-                <RotateCcw size={15} /> Reset
-              </button>
-              <button
-                className="primary"
-                disabled={
-                  !subjects.some((s) => s.id === config.subject) ||
-                  config.focus < 1 ||
-                  config.focus > 1440 ||
-                  config.rest < 1 ||
-                  config.rest > 120
-                }
-                onClick={() => {
-                  setError("");
-                  timer.start(user.uid);
-                }}
-              >
-                <Play size={16} /> Start timer
-              </button>
-            </div>
+            <button className="primary" onClick={start} disabled={!subject}>
+              Start focus
+            </button>
           </>
         )}
-        {error && (
-          <p role="status" className="timer-caption">
-            {error}
-          </p>
+        {active && recovered && (
+          <div className="recovery sf-stack">
+            <p>
+              The timer was interrupted. Count the elapsed time since the last
+              checkpoint?
+            </p>
+            <div className="actions">
+              <button className="secondary" onClick={() => timer.resolve(true)}>
+                Count elapsed time
+              </button>
+              <button
+                className="secondary"
+                onClick={() => timer.resolve(false)}
+              >
+                Keep previous time
+              </button>
+            </div>
+          </div>
         )}
+        {active && !finish && !recovered && (
+          <div className="actions">
+            <button
+              className="secondary"
+              onClick={() => {
+                setClock(performance.now());
+                if (active.runMono === null) timer.resume();
+                else timer.pause();
+              }}
+            >
+              {active.runMono === null ? "Resume" : "Pause"}
+            </button>
+            <button
+              className="primary"
+              onClick={() => {
+                setError("");
+                try {
+                  timer.freeze();
+                } catch (failure) {
+                  setError(String(failure));
+                }
+              }}
+            >
+              Finish
+            </button>
+          </div>
+        )}
+        {finish && (
+          <div className="sf-form">
+            {revising && !reviewError && (
+              <label>
+                Review outcome
+                <select
+                  value={finish.outcome ?? ""}
+                  disabled={busy || finish.saveStarted}
+                  onChange={(event) =>
+                    timer.updateFinish({
+                      outcome: event.target.value as typeof finish.outcome,
+                    })
+                  }
+                >
+                  <option value="" disabled>
+                    Choose outcome
+                  </option>
+                  {REVIEW_OUTCOMES.map((outcome) => (
+                    <option key={outcome}>{outcome}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {reviewError && (
+              <p>
+                Review is unavailable because this topic changed, was reviewed
+                today, or is no longer active.
+              </p>
+            )}
+            {revising &&
+              !workspace.allRecords.some((item) => item.id === active?.id) && (
+                <button
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => {
+                    timer.updateFinish({ practice: true, saveStarted: false });
+                    setError("");
+                  }}
+                >
+                  Save as practice instead
+                </button>
+              )}
+            <label>
+              Session note
+              <textarea
+                maxLength={500}
+                value={finish.notes ?? ""}
+                disabled={busy || finish.saveStarted}
+                onChange={(event) =>
+                  timer.updateFinish({ notes: event.target.value })
+                }
+              />
+            </label>
+            {!revising && !archived && topicCanChange && (
+              <>
+                {!activeTopic.schedule && (
+                  <label className="sf-inline">
+                    <input
+                      type="checkbox"
+                      checked={!!finish.learned}
+                      disabled={busy}
+                      onChange={(event) =>
+                        timer.updateFinish({
+                          learned: event.target.checked,
+                          learning: undefined,
+                        })
+                      }
+                    />{" "}
+                    Mark as learned
+                  </label>
+                )}
+                {!finish.learned && (
+                  <label>
+                    Update learning
+                    <select
+                      value={finish.learning ?? ""}
+                      disabled={busy}
+                      onChange={(event) =>
+                        timer.updateFinish({
+                          learning: (event.target.value ||
+                            undefined) as typeof finish.learning,
+                        })
+                      }
+                    >
+                      <option value="">Keep current status</option>
+                      {LEARNING.map((status) => (
+                        <option key={status}>{status}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </>
+            )}
+            {plan && !plan.completed && (
+              <label className="sf-inline">
+                <input
+                  type="checkbox"
+                  checked={!!finish.completePlan}
+                  disabled={busy}
+                  onChange={(event) =>
+                    timer.updateFinish({ completePlan: event.target.checked })
+                  }
+                />{" "}
+                Mark plan entry done
+              </label>
+            )}
+            {(sync === "Offline" || sync === "Cached") && (
+              <p>Timer saved on this device. Connect to save the session.</p>
+            )}
+            <button
+              className="primary"
+              disabled={
+                busy ||
+                (revising && !finish.outcome) ||
+                sync === "Offline" ||
+                sync === "Cached"
+              }
+              onClick={() => void saveFinish()}
+            >
+              {busy ? "Saving…" : "Save session"}
+            </button>
+          </div>
+        )}
+        {active && (
+          <button
+            className="secondary"
+            disabled={busy}
+            onClick={() => {
+              if (
+                confirm(
+                  finish?.saveStarted
+                    ? "Clear this local timer draft? Any saved session will remain."
+                    : "Discard this timer?",
+                )
+              ) {
+                timer.clear();
+                setError("");
+              }
+            }}
+          >
+            {finish?.saveStarted ? "Clear timer draft" : "Discard timer"}
+          </button>
+        )}
+        {error && <p role="alert">{error}</p>}
+        {message && <p role="status">{message}</p>}
       </section>
     </>
-  );
-}
-function formatDurationSafe(ms: number) {
-  return (
-    Math.floor(Math.max(0, ms) / 60000) +
-    "m " +
-    (Math.floor(Math.max(0, ms) / 1000) % 60) +
-    "s"
   );
 }

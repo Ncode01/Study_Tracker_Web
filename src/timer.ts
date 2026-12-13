@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { makeBase, type Track } from "./domain";
+import { makeBase, type Track, type Item } from "./domain";
 
 export type Mode = "Stopwatch" | "Countdown" | "Pomodoro";
 export type TimerConfig = {
@@ -10,6 +10,9 @@ export type TimerConfig = {
   task?: string;
   block?: string;
   goal: string;
+  purpose?: Item<"session">["purpose"];
+  planId?: string;
+  revisionExpected?: number;
   mode: Mode;
   focus: number;
   rest: number;
@@ -70,7 +73,55 @@ export const recover = (
   };
 };
 
+export type FinishDraft = {
+  sessionId: string;
+  ended: string;
+  seconds: number;
+  paused: number;
+  notes?: string;
+  outcome?: "Forgot" | "Struggled" | "Confident";
+  learned?: boolean;
+  learning?: Item<"topic">["learning"];
+  completePlan?: boolean;
+  practice?: boolean;
+  saveStarted?: boolean;
+  reviewDate?: string;
+  intervals?: Item<"preferences">["intervals"];
+};
+export function freezeSession(
+  active: Active,
+  wall: number,
+  mono: number,
+): FinishDraft {
+  const seconds = Math.floor(
+    (active.phase === "focus"
+      ? cap(active, elapsed(active, mono))
+      : active.accumulated) / 1000,
+  );
+  if (seconds < 1)
+    throw new Error("Focus for at least one second before finishing.");
+  const paused = Math.floor(
+    (active.paused +
+      (active.pauseWall === null ? 0 : Math.max(0, wall - active.pauseWall)) +
+      (active.phase === "break" && active.runMono !== null
+        ? Math.max(0, mono - active.runMono)
+        : 0)) /
+      1000,
+  );
+  return {
+    sessionId: active.id,
+    seconds,
+    paused,
+    ended: new Date(
+      Math.max(wall, active.started + (seconds + paused) * 1000),
+    ).toISOString(),
+  };
+}
+
 type TimerState = {
+  finish: FinishDraft | null;
+  freeze: () => void;
+  updateFinish: (patch: Partial<FinishDraft>) => void;
   config: TimerConfig;
   active: Active | null;
   recovered: boolean;
@@ -90,6 +141,18 @@ export const createTimer = (workspace: string) =>
         config: initialTimer,
         active: null,
         recovered: false,
+        finish: null,
+        freeze: () => {
+          const { active, recovered, finish } = get();
+          if (!active || recovered || finish) return;
+          const draft = freezeSession(active, Date.now(), performance.now());
+          get().pause();
+          set({ finish: draft });
+        },
+        updateFinish: (patch) =>
+          set((state) => ({
+            finish: state.finish ? { ...state.finish, ...patch } : null,
+          })),
         setConfig: (v) => set((s) => ({ config: { ...s.config, ...v } })),
         start: (workspace) => {
           const { config, active } = get();
@@ -135,7 +198,7 @@ export const createTimer = (workspace: string) =>
         },
         resume: () => {
           const a = get().active;
-          if (!a || a.runMono !== null) return;
+          if (!a || get().finish || a.runMono !== null) return;
           const now = Date.now();
           set({
             active: {
@@ -149,7 +212,7 @@ export const createTimer = (workspace: string) =>
             },
           });
         },
-        clear: () => set({ active: null, recovered: false }),
+        clear: () => set({ active: null, recovered: false, finish: null }),
         resolve: (accept) => {
           const a = get().active;
           if (a)
@@ -222,10 +285,14 @@ export const createTimer = (workspace: string) =>
       }),
       {
         name: "studyforge-timer-" + workspace,
-        partialize: (s) => ({ config: s.config, active: s.active }),
+        partialize: (s) => ({
+          config: s.config,
+          active: s.active,
+          finish: s.finish,
+        }),
         merge: (stored, current) => {
           let previous = stored as
-            Pick<TimerState, "config" | "active"> | undefined;
+            Pick<TimerState, "config" | "active" | "finish"> | undefined;
           if (!previous && typeof localStorage !== "undefined") {
             try {
               const legacy = JSON.parse(
@@ -239,7 +306,11 @@ export const createTimer = (workspace: string) =>
           return {
             ...current,
             ...previous,
-            recovered: previous?.active?.runWall != null,
+            finish:
+              previous?.finish?.sessionId === previous?.active?.id
+                ? (previous?.finish ?? null)
+                : null,
+            recovered: !previous?.finish && previous?.active?.runWall != null,
           };
         },
       },
