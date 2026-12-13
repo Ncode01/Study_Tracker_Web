@@ -11,12 +11,16 @@ import { join, resolve } from "node:path";
 import { loadEnv } from "vite";
 
 const env = loadEnv("production", process.cwd(), "VITE_FIREBASE_");
-const uid = env.VITE_FIREBASE_OWNER_UID;
+const uids = [env.VITE_FIREBASE_NADULA_UID, env.VITE_FIREBASE_HESARA_UID];
 const project = env.VITE_FIREBASE_PROJECT_ID;
 if (
-  !uid ||
-  !/^[A-Za-z0-9_-]{1,128}$/.test(uid) ||
-  uid === "STUDYFORGE_OWNER_UID_REQUIRED" ||
+  uids.some(
+    (uid) =>
+      !uid ||
+      !/^[A-Za-z0-9_-]{1,128}$/.test(uid) ||
+      /^STUDYFORGE_(NADULA|HESARA)_UID_REQUIRED$/.test(uid),
+  ) ||
+  uids[0] === uids[1] ||
   !project ||
   !/^[a-z][a-z0-9-]+$/.test(project) ||
   !env.VITE_FIREBASE_API_KEY ||
@@ -24,7 +28,7 @@ if (
   !env.VITE_FIREBASE_APP_ID
 ) {
   throw new Error(
-    "Set all Firebase web configuration values and a real Owner UID before deploying.",
+    "Set all Firebase web configuration values and two distinct account UIDs before deploying.",
   );
 }
 if (process.argv[2] !== project)
@@ -38,10 +42,9 @@ try {
   const template = readFileSync("firestore.rules", "utf8");
   writeFileSync(
     join(temp, "firestore.rules"),
-    template.replace(
-      "let owner = 'STUDYFORGE_OWNER_UID_REQUIRED';",
-      "let owner = '" + uid + "';",
-    ),
+    template
+      .replace("STUDYFORGE_NADULA_UID_REQUIRED", uids[0])
+      .replace("STUDYFORGE_HESARA_UID_REQUIRED", uids[1]),
   );
   const result = spawnSync(
     process.execPath,

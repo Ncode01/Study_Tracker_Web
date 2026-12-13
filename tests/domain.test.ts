@@ -17,7 +17,9 @@ import {
   validateHierarchy,
   type Item,
 } from "../src/domain";
-import { elapsed, recover, useTimer } from "../src/timer";
+import { createTimer, elapsed, recover } from "../src/timer";
+
+const useTimer = createTimer("test");
 import { validateSave } from "../src/store";
 
 const created = "2026-01-01T00:00:00.000Z";

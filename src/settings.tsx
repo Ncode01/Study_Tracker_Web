@@ -5,7 +5,6 @@ import { dayKey } from "./calculations";
 import { download } from "./records";
 import { PageHeader } from "./dashboard";
 import { useOnline, useWorkspace } from "./workspace";
-import { auth } from "./store";
 
 export type Theme = "dark" | "light" | "system";
 export function Settings({
@@ -15,7 +14,7 @@ export function Settings({
   theme: Theme;
   setTheme: (theme: Theme) => void;
 }) {
-  const { items, cloud, user, logout, importItems } = useWorkspace();
+  const { items, username, logout, importItems } = useWorkspace();
   const online = useOnline();
   const [preview, setPreview] = useState<{
       fresh: Item[];
@@ -54,23 +53,19 @@ export function Settings({
             <div>
               <h2>Storage & account</h2>
               <p>
-                {cloud
-                  ? online
-                    ? "Firestore · Browser online"
-                    : "Firestore · Browser offline"
-                  : "Local demo · Stored in this browser"}
+                {online
+                  ? "Firestore · Browser online"
+                  : "Firestore · Browser offline"}
               </p>
             </div>
           </div>
-          {cloud && <p>{user?.email}</p>}
-          {auth && (
-            <button
-              className="secondary"
-              onClick={() => void logout().catch((e) => setMessage(String(e)))}
-            >
-              {cloud ? "Sign out" : "Return to cloud sign-in"}
-            </button>
-          )}
+          <p>{username}</p>
+          <button
+            className="secondary"
+            onClick={() => void logout().catch((e) => setMessage(String(e)))}
+          >
+            Sign out
+          </button>
         </section>
       </div>
       <section className="panel inset">

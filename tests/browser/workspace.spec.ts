@@ -1,16 +1,42 @@
 import { test, expect, type Page } from "@playwright/test";
 
-async function openLocalDemo(page: Page, path = "/") {
-  await page.goto(path);
-  const button = page.getByRole("button", { name: "Open local demo" });
-  await button.waitFor({ state: "visible" });
-  await button.click();
+test.beforeEach(async ({ request }) => {
+  const cleared = await request.delete(
+    "http://127.0.0.1:8080/emulator/v1/projects/demo-studyforge/databases/(default)/documents",
+  );
+  expect(cleared.ok()).toBe(true);
+});
+
+async function signIn(page: Page, username: string) {
+  await page.getByLabel("Username").fill(username);
+  await page.getByLabel("Password").fill("emulator-fixture");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
 }
 
-test("records real academic work in the local demo and exports it", async ({
+async function openWorkspace(page: Page, path = "/") {
+  await page.goto(path);
+  await signIn(page, "nadula");
+}
+
+test("only the two provisioned usernames can open their own workspace", async ({
   page,
 }) => {
-  await openLocalDemo(page);
+  await page.goto("/settings");
+  await signIn(page, "unknown");
+  await expect(page.getByRole("alert")).toHaveText(
+    "Incorrect username or password.",
+  );
+  await signIn(page, "nadula");
+  await expect(page.locator(".profile-text strong")).toHaveText("nadula");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await signIn(page, "hesara");
+  await expect(page.locator(".profile-text strong")).toHaveText("hesara");
+});
+
+test("records real academic work in the workspace and exports it", async ({
+  page,
+}) => {
+  await openWorkspace(page);
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
   const nav = page.getByRole("navigation");
   await nav.getByRole("link", { name: "A/L 2028" }).click();
@@ -33,7 +59,6 @@ test("records real academic work in the local demo and exports it", async ({
     page.locator(".record").getByText("Pure Mathematics", { exact: true }),
   ).toBeVisible();
   await page.reload();
-  await page.getByRole("button", { name: "Open local demo" }).click();
   await expect(
     page.locator(".record").getByText("Pure Mathematics", { exact: true }),
   ).toBeVisible();
@@ -83,7 +108,7 @@ test("records real academic work in the local demo and exports it", async ({
 });
 test("dashboard fits a narrow browser and theme persists", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await openLocalDemo(page);
+  await openWorkspace(page);
   await expect(
     page.getByRole("heading", { name: "Forge your focus." }),
   ).toBeVisible();
@@ -99,7 +124,7 @@ test("dashboard fits a narrow browser and theme persists", async ({ page }) => {
 test("review a flashcard and restore a backup without duplicating existing records", async ({
   page,
 }) => {
-  await openLocalDemo(page, "/flashcards");
+  await openWorkspace(page, "/flashcards");
   await page.getByRole("button", { name: "Add flashcard deck" }).click();
   await page.getByLabel("Title").fill("Definitions");
   await page.getByRole("button", { name: "Save flashcard deck" }).click();

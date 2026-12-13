@@ -2,7 +2,7 @@
 
 A personal web study lab for Sri Lankan A/L Physical Science and AI Olympiad preparation. The dashboard reflects the records you enter. A fresh workspace contains editable subject/category names and no study activity.
 
-Live app: [study-tracker-abdb2.web.app](https://study-tracker-abdb2.web.app)
+Live app: [studyforge-web-spyem6.web.app](https://studyforge-web-spyem6.web.app)
 
 ## Local development
 
@@ -13,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-Without Firebase web configuration the app opens in **Local demo**, with records stored in IndexedDB in the current browser. The app runs with no account or internet access after dependencies are installed. Back up local records before clearing site data.
+Configure Firebase before opening a workspace. The app accepts the two provisioned usernames, `nadula` and `hesara`, and stores their records separately in Firestore.
 
 ```sh
 npm run typecheck
@@ -25,7 +25,7 @@ npm run build
 npm run test:rules
 ```
 
-Set `STUDYFORGE_CHROMIUM` to the executable path to use system Chromium. Rules tests require Java 21 and access to download the Firestore emulator on the first run.
+Set `STUDYFORGE_CHROMIUM` to the executable path to use system Chromium. Browser and rules tests require Java 21 and access to download the Firestore emulator on the first run.
 
 See [Firebase setup](docs/FIREBASE_SETUP.md), [deployment](docs/DEPLOYMENT.md), [architecture](docs/ARCHITECTURE.md), and the [implementation status](docs/IMPLEMENTATION.md).
 

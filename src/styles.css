@@ -876,6 +876,15 @@ summary {
 .gate-card {
   padding: 24px;
 }
+.sign-in-form {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.25rem;
+}
+.sign-in-form label {
+  display: grid;
+  gap: 0.4rem;
+}
 .gate-card h1 {
   font-size: 28px;
   margin: 10px 0;

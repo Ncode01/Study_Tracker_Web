@@ -1,8 +1,8 @@
-import { openDB } from "idb";
 import { initializeApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
+import { connectAuthEmulator, getAuth } from "firebase/auth";
 import {
   collection,
+  connectFirestoreEmulator,
   doc,
   getDocs,
   initializeFirestore,
@@ -29,7 +29,20 @@ export interface Repository {
   remove(ids: string[]): Promise<void>;
 }
 const env = import.meta.env;
-export const owner = env.VITE_FIREBASE_OWNER_UID as string | undefined;
+export const accounts = {
+  nadula: {
+    email: "nadula@studyforge.example",
+    uid: env.VITE_FIREBASE_NADULA_UID as string | undefined,
+  },
+  hesara: {
+    email: "hesara@studyforge.example",
+    uid: env.VITE_FIREBASE_HESARA_UID as string | undefined,
+  },
+} as const;
+
+export function isUsername(value: string): value is keyof typeof accounts {
+  return Object.hasOwn(accounts, value);
+}
 const app =
   env.VITE_FIREBASE_API_KEY &&
   env.VITE_FIREBASE_PROJECT_ID &&
@@ -51,37 +64,17 @@ const firestore = app
     })
   : null;
 
-let database: ReturnType<typeof openDB> | undefined;
-function localDatabase() {
-  return (database ??= openDB("studyforge", 1, {
-    upgrade(db) {
-      const store = db.createObjectStore("records", { keyPath: "id" });
-      for (const item of defaultSubjects()) store.put(item);
-    },
-  }));
+if (env.MODE === "test" && auth && firestore) {
+  connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
+  connectFirestoreEmulator(firestore, "127.0.0.1", 8080);
 }
-export const localRepository: Repository = {
-  async load() {
-    return (await localDatabase()).getAll("records");
-  },
-  async put(item) {
-    await (await localDatabase()).put("records", itemSchema.parse(item));
-  },
-  async batch(items) {
-    const tx = (await localDatabase()).transaction("records", "readwrite");
-    await Promise.all([
-      ...items.map((item) => tx.store.add(itemSchema.parse(item))),
-      tx.done,
-    ]);
-  },
-  async remove(ids) {
-    const tx = (await localDatabase()).transaction("records", "readwrite");
-    await Promise.all([...ids.map((id) => tx.store.delete(id)), tx.done]);
-  },
-};
+
 export const cloudRepository = (uid: string): Repository => {
-  if (!firestore || !owner || uid !== owner)
-    throw new Error("Only the configured owner can open the cloud workspace.");
+  if (
+    !firestore ||
+    !Object.values(accounts).some((account) => account.uid === uid)
+  )
+    throw new Error("Only a configured account can open a workspace.");
   const db = firestore;
   const records = collection(db, "users", uid, "records");
   return {

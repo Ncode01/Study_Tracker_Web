@@ -41,7 +41,6 @@ import { Deck, Records } from "./records";
 import { Settings, type Theme } from "./settings";
 import { WorkspaceProvider, useOnline, useWorkspace } from "./workspace";
 import { Editor } from "./editor";
-import { useTimer } from "./timer";
 import "@fontsource-variable/dm-sans";
 import "@fontsource-variable/space-grotesk";
 import "@fontsource/ibm-plex-mono/latin-500.css";
@@ -90,7 +89,7 @@ function Shell({
   theme: Theme;
   setTheme: (theme: Theme) => void;
 }) {
-  const { cloud, user } = useWorkspace();
+  const { username, useTimer } = useWorkspace();
   const online = useOnline(),
     running = useTimer((s) => !!s.active);
   const [collapsed, setCollapsed] = useState(false),
@@ -178,10 +177,8 @@ function Shell({
               <FlaskConical size={17} />
             </span>
             <span className="profile-text">
-              <strong>
-                {cloud ? (user?.displayName ?? "Owner") : "My workspace"}
-              </strong>
-              <small>{cloud ? "Private cloud" : "Local storage"}</small>
+              <strong>{username}</strong>
+              <small>Private cloud</small>
             </span>
             <ChevronDown size={14} />
           </Link>
@@ -212,11 +209,7 @@ function Shell({
           </div>
           <Link className="connection" to="/settings">
             <i />
-            {cloud
-              ? online
-                ? "Cloud · Browser online"
-                : "Cloud · Offline"
-              : "Local demo"}
+            {online ? "Cloud · Browser online" : "Cloud · Offline"}
           </Link>
         </div>
         <main key={location.pathname} className="content">

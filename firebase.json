@@ -1,15 +1,6 @@
 {
   "auth": {
-    "providers": {
-      "googleSignIn": {
-        "oAuthBrandDisplayName": "StudyForge",
-        "supportEmail": "nadulanisith1.0@gmail.com",
-        "authorizedRedirectUris": [
-          "https://study-tracker-abdb2.firebaseapp.com/__/auth/handler",
-          "https://study-tracker-abdb2.web.app/__/auth/handler"
-        ]
-      }
-    }
+    "providers": { "emailPassword": true }
   },
   "firestore": {
     "rules": "firestore.rules",
@@ -45,5 +36,9 @@
     ],
     "rewrites": [{ "source": "**", "destination": "/index.html" }]
   },
-  "emulators": { "firestore": { "port": 8080 }, "ui": { "enabled": false } }
+  "emulators": {
+    "auth": { "port": 9099 },
+    "firestore": { "port": 8080 },
+    "ui": { "enabled": false }
+  }
 }

@@ -189,13 +189,13 @@ const forms: Record<Kind, Field[]> = {
   ],
 };
 export function Editor({ draft, close }: { draft: Draft; close: () => void }) {
-  const { items, save, cloud, user } = useWorkspace();
+  const { items, save, user } = useWorkspace();
   const { kind, record, defaults } = draft;
   const ref = useRef<HTMLDialogElement>(null);
   const noteDraftKey =
     kind === "note"
       ? "studyforge-note-draft:" +
-        (cloud ? user?.uid : "local") +
+        user.uid +
         ":" +
         (record?.id ?? defaults?.topic ?? "new")
       : "";

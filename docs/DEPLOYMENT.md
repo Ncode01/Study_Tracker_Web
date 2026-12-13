@@ -9,18 +9,14 @@ npx firebase projects:list
 npm run deploy -- YOUR_FIREBASE_PROJECT_ID
 ```
 
-The provided project argument must match `VITE_FIREBASE_PROJECT_ID`. The script validates all web settings and the owner UID before deploying, uses the built `dist` directory, and sends the generated owner-only rules, indexes, and Hosting configuration to that project. The Firebase CLI prints the Hosting URL. In a browser, check a deep link such as `/planner`, sign in with the owner Google account, save a test record, reload to verify it persisted, and remove the test record with confirmation. Verify a different account is denied.
+The project argument must match `VITE_FIREBASE_PROJECT_ID`. The script validates the web settings and both account UIDs, then publishes the configured password provider, generated owner-only rules, indexes, and Hosting. The Firebase CLI prints the Hosting URL. Verify both username/password sign-ins and a deep link such as `/planner`. Use the emulator for write tests.
 
-## Live deployment status
+## Firebase project
 
-Verified on 2026-11-23:
+- Project ID: `studyforge-web-spyem6`
+- Plan: Spark
+- Hosting: <https://studyforge-web-spyem6.web.app>
+- Firestore: Standard `(default)` database in Mumbai (`asia-south1`)
+- Authentication: Email/Password for the two provisioned StudyForge accounts, with public signup disabled
 
-- Project: `study-tracker-abdb2` (`study tracker`)
-- Plan: Spark; no billing account is linked
-- Hosting: <https://study-tracker-abdb2.web.app>
-- Authentication: Google Sign-In enabled for the configured owner; Hosting domains and `localhost` authorized
-- Firestore: Standard/free-tier `(default)` database in Mumbai (`asia-south1`) with deletion protection enabled
-- Security: owner-only rules and the empty composite-index configuration deployed
-- Hosting: SPA rewrites, immutable asset caching, and security headers deployed; the root and `/planner` return HTTP 200
-
-The ignored `.env.local` in the configured checkout contains the public Firebase web settings and owner UID. It is intentionally not committed. Future deployments from a fresh checkout must recreate that file from the Firebase web app and owner account before running the guarded deploy command.
+Create the ignored `.env.local` with the public web settings and both account UIDs before deploying from a fresh checkout.

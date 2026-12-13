@@ -16,7 +16,7 @@
 | M4 Focus        | Stopwatch, countdown, Pomodoro, local recovery, manual log, day/week/month filters, planner agenda, CSV                   |
 | M5 Learning     | Tasks, events, repeated assessments, mistakes and retests, Markdown notes with local draft autosave, flashcards and goals |
 | M6 Reporting    | Persisted dashboard totals, track/subject breakdowns, activity, heatmap, practice statistics and score trends             |
-| M7 Firebase     | Google Auth gate, owner-only Firestore rules, persistent cache and bounded request pages                                  |
+| M7 Firebase     | Two username/password accounts, owner-only Firestore rules, persistent cache and bounded request pages                                  |
 | M8 Verification | Strict typecheck, lint, Vitest, Playwright, Firestore rules emulator and production build                                 |
 
 ### Remaining scope
@@ -25,4 +25,4 @@ The planner is a day/week agenda. A month-grid calendar and recurring tasks rema
 
 ### Deployment
 
-The app is deployed at <https://study-tracker-abdb2.web.app> on the Spark-plan `study-tracker-abdb2` project. Google Sign-In, the owner account, the Mumbai Standard/free-tier Firestore database, owner-only rules, indexes, SPA Hosting rewrites, and response headers are configured. The guarded deploy command publishes Authentication, Firestore rules/indexes, and Hosting together. Local and production builds use the ignored Firebase configuration in `.env.local`; no credentials or study activity are committed.
+The Hosting project is `studyforge-web-spyem6` on Spark. The guarded deploy command publishes Authentication, Firestore rules and indexes, and Hosting together. See [deployment](DEPLOYMENT.md) for the project configuration.

@@ -2,11 +2,13 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function isOwner(uid) {
-      let owner = 'STUDYFORGE_OWNER_UID_REQUIRED';
-      return owner != 'STUDYFORGE_OWNER_UID_REQUIRED'
-        && request.auth != null
-        && request.auth.uid == owner
-        && uid == owner;
+      let owners = ['STUDYFORGE_NADULA_UID_REQUIRED', 'STUDYFORGE_HESARA_UID_REQUIRED'];
+      return request.auth != null
+        && request.auth.uid == uid
+        && request.auth.token.firebase.sign_in_provider == 'password'
+        && uid in owners
+        && uid != 'STUDYFORGE_NADULA_UID_REQUIRED'
+        && uid != 'STUDYFORGE_HESARA_UID_REQUIRED';
     }
 
     match /users/{uid}/records/{recordId} {

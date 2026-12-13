@@ -31,7 +31,6 @@ import {
 } from "./domain";
 import { Empty, PageHeader } from "./dashboard";
 import { trackFor, useWorkspace } from "./workspace";
-import { useTimer } from "./timer";
 import { download } from "./records";
 
 export function Academic() {
@@ -229,7 +228,7 @@ function Syllabus({
   subject: Item<"subject">;
   topics: Item<"topic">[];
 }) {
-  const { items, edit, remove, importItems } = useWorkspace();
+  const { items, edit, remove, importItems, useTimer } = useWorkspace();
   const fileInput = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<{
     fresh: Item[];

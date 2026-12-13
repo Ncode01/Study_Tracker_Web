@@ -10,10 +10,11 @@ import {
 } from "lucide-react";
 import { PageHeader } from "./dashboard";
 import { itemsOf, tracks, type Track } from "./domain";
-import { cap, elapsed, initialTimer, useTimer, type Mode } from "./timer";
+import { cap, elapsed, initialTimer, type Mode } from "./timer";
 import { useWorkspace } from "./workspace";
 
 export function TimerDriver() {
+  const { useTimer } = useWorkspace();
   useEffect(() => {
     const update = () => useTimer.getState().transition();
     const checkpoint = () => {
@@ -28,11 +29,11 @@ export function TimerDriver() {
       document.removeEventListener("visibilitychange", checkpoint);
       window.removeEventListener("pagehide", checkpoint);
     };
-  }, []);
+  }, [useTimer]);
   return null;
 }
 export function Focus() {
-  const { items, save, cloud, user } = useWorkspace(),
+  const { items, save, user, useTimer } = useWorkspace(),
     timer = useTimer();
   const { active, config, recovered } = timer;
   const [clock, setClock] = useState(0),
@@ -86,7 +87,7 @@ export function Focus() {
   async function finish() {
     const current = useTimer.getState().active;
     if (!current || busy) return;
-    if (current.workspace !== (cloud ? user?.uid : "local")) {
+    if (current.workspace !== user.uid) {
       setError(
         "This timer belongs to another workspace. Switch back to save it.",
       );
@@ -409,7 +410,7 @@ export function Focus() {
                 }
                 onClick={() => {
                   setError("");
-                  timer.start(cloud ? (user?.uid ?? "") : "local");
+                  timer.start(user.uid);
                 }}
               >
                 <Play size={16} /> Start timer

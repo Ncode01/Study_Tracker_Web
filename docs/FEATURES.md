@@ -4,7 +4,7 @@ StudyForge is a personal study tracker for A/L 2028 Physical Science and AI Olym
 
 ## Start using the app
 
-Open the app and choose **Local demo** to store records in this browser, or configure Firebase and sign in with the approved Google account for cloud storage. Local demo data and cloud data are separate. A fresh workspace contains editable subject and category names, but no completed study activity.
+Sign in with your assigned StudyForge username and password. Each account opens its own Firestore workspace. A fresh workspace contains editable subject and category names, with no completed study activity.
 
 The sidebar links to Overview, Focus timer, Planner, Tasks, Study history, Analytics, both academic tracks, Problem tracker, Assessments, Mistake bank, Notes, Flashcards, Exams & events, Goals, and Settings. The sidebar can collapse on desktop and becomes a drawer on narrow screens. Theme choices are dark, light, and system, and persist in the browser.
 
@@ -100,17 +100,17 @@ Date boundaries and study-day labels use Asia/Colombo. Weeks start Monday. Empty
 
 ## Data, privacy, and backups
 
-Local demo records are stored in IndexedDB in this browser. Clearing browser storage can remove them. Export a JSON backup periodically and keep it somewhere outside the browser. Backup files have a version and validated record schema. Import previews the count of new records and duplicates. Existing IDs are skipped, and malformed records or invalid syllabus links are rejected. Confirm import to write new records. Study sessions with overlapping time ranges are rejected.
+Export a JSON backup periodically and keep it somewhere outside the browser. Backup files have a version and validated record schema. Import previews the count of new records and duplicates. Existing IDs are skipped, and malformed records or invalid syllabus links are rejected. Confirm import to write new records. Study sessions with overlapping time ranges are rejected.
 
-Cloud mode requires Firebase web configuration, Google Authentication, Firestore, and a configured owner UID. Only that UID may access the `/users/{uid}/records/{recordId}` documents under the provided Firestore rules. The UI reports browser online/offline state, which does not guarantee that a cloud write has synchronized. Firestore records and local demo records do not merge automatically.
+StudyForge requires Firebase web configuration and the two approved Firebase Authentication account UIDs. Each approved account may access its own `/users/{uid}/records/{recordId}` documents. The connection badge reports whether the browser is online.
 
 ## Current setup and verification
 
-The repository includes Firebase Hosting SPA configuration, Firestore rules and indexes, environment-variable template, and a guarded deployment script. Live deployment, live Google sign-in, and cloud writes need a configured Firebase project and owner UID. Follow [Firebase setup](FIREBASE_SETUP.md) and [deployment](DEPLOYMENT.md).
+The repository includes Firebase Hosting SPA configuration, Firestore rules and indexes, environment-variable template, and a guarded deployment script. Live deployment, password sign-in, and cloud writes need a configured Firebase project and two account UIDs. Follow [Firebase setup](FIREBASE_SETUP.md) and [deployment](DEPLOYMENT.md).
 
 Development and verification commands are in the [README](../README.md). The implementation has unit tests, browser workflow tests, Firestore emulator rules tests, linting, TypeScript checks, and a production build.
 
 ## Current limits
 
-The app does not include a month calendar, recurring tasks, drag-and-drop planning, multi-device synchronization for Local demo data, automatic local-to-cloud migration, an online judge, remote competition data, uploads, keyboard-driven flashcard review, or advanced syllabus mastery and revision-gap analytics. Cloud data loading reads records in bounded pages at startup, and edits made in another browser tab require a reload to refresh the current snapshot.
+The app does not include a month calendar, recurring tasks, drag-and-drop planning, an online judge, remote competition data, uploads, keyboard-driven flashcard review, or advanced syllabus mastery and revision-gap analytics. Cloud data loading reads records in bounded pages at startup, and edits made in another browser tab require a reload to refresh the current snapshot.
 

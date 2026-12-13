@@ -12,10 +12,9 @@ before(async () => {
   env = await initializeTestEnvironment({
     projectId: "demo-studyforge",
     firestore: {
-      rules: template.replace(
-        "let owner = 'STUDYFORGE_OWNER_UID_REQUIRED';",
-        "let owner = 'owner-test';",
-      ),
+      rules: template
+        .replace("STUDYFORGE_NADULA_UID_REQUIRED", "owner-test")
+        .replace("STUDYFORGE_HESARA_UID_REQUIRED", "second-test"),
     },
   });
 });
@@ -31,15 +30,27 @@ const value = {
 };
 const target = (db, uid = "owner-test") =>
   doc(db, "users", uid, "records", "sample");
-test("owner can read and write only their records", async () => {
-  const db = env.authenticatedContext("owner-test").firestore();
-  await assertSucceeds(setDoc(target(db), value));
-  await assertSucceeds(getDoc(target(db)));
-  await assertFails(getDoc(target(db, "other")));
+const password = { firebase: { sign_in_provider: "password" } };
+test("each configured owner can access only their own records", async () => {
+  for (const [own, other] of [
+    ["owner-test", "second-test"],
+    ["second-test", "owner-test"],
+  ]) {
+    const db = env.authenticatedContext(own, password).firestore();
+    await assertSucceeds(setDoc(target(db, own), value));
+    await assertSucceeds(getDoc(target(db, own)));
+    await assertFails(getDoc(target(db, other)));
+    await assertFails(setDoc(target(db, other), value));
+  }
 });
 test("other accounts and anonymous users are denied", async () => {
   for (const db of [
-    env.authenticatedContext("other").firestore(),
+    env.authenticatedContext("other", password).firestore(),
+    env
+      .authenticatedContext("owner-test", {
+        firebase: { sign_in_provider: "google.com" },
+      })
+      .firestore(),
     env.unauthenticatedContext().firestore(),
   ]) {
     await assertFails(setDoc(target(db), value));
@@ -53,12 +64,12 @@ test("unconfigured rules deny even the placeholder account", async () => {
   });
   try {
     const db = unconfigured
-      .authenticatedContext("STUDYFORGE_OWNER_UID_REQUIRED")
+      .authenticatedContext("STUDYFORGE_NADULA_UID_REQUIRED", password)
       .firestore();
     await assertFails(
-      setDoc(target(db, "STUDYFORGE_OWNER_UID_REQUIRED"), value),
+      setDoc(target(db, "STUDYFORGE_NADULA_UID_REQUIRED"), value),
     );
-    await assertFails(getDoc(target(db, "STUDYFORGE_OWNER_UID_REQUIRED")));
+    await assertFails(getDoc(target(db, "STUDYFORGE_NADULA_UID_REQUIRED")));
   } finally {
     await unconfigured.cleanup();
   }

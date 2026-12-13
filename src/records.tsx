@@ -32,7 +32,6 @@ import {
 import { AssessmentChart, Empty, PageHeader } from "./dashboard";
 import { labels } from "./editor";
 import { useWorkspace } from "./workspace";
-import { useTimer } from "./timer";
 
 export const catalog = {
   task: ["Tasks", "Capture what needs your attention."],
@@ -80,6 +79,7 @@ function csv(name: string, rows: unknown[][]) {
   );
 }
 export function Records({ kind }: { kind: CatalogKind }) {
+  const { useTimer } = useWorkspace();
   const { items, edit, remove, save } = useWorkspace();
   const navigate = useNavigate();
   const [track, setTrack] = useState(""),

@@ -2,14 +2,14 @@ import { defineConfig } from "@playwright/test";
 export default defineConfig({
   testDir: "./tests/browser",
   use: {
-    baseURL: "http://localhost:5180",
+    baseURL: "http://127.0.0.1:5180",
     launchOptions: process.env.STUDYFORGE_CHROMIUM
       ? { executablePath: process.env.STUDYFORGE_CHROMIUM }
       : {},
   },
   webServer: {
-    command: "npm run dev -- --port 5180 --strictPort --mode test",
-    url: "http://localhost:5180",
+    command: "node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5180 --strictPort --mode test",
+    url: "http://127.0.0.1:5180",
     reuseExistingServer: false,
   },
 });

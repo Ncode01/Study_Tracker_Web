@@ -83,150 +83,165 @@ type TimerState = {
   transition: () => void;
   checkpoint: () => void;
 };
-export const useTimer = create<TimerState>()(
-  persist(
-    (set, get) => ({
-      config: initialTimer,
-      active: null,
-      recovered: false,
-      setConfig: (v) => set((s) => ({ config: { ...s.config, ...v } })),
-      start: (workspace) => {
-        const { config, active } = get();
-        if (active || !config.subject) return;
-        const { id } = makeBase();
-        const now = Date.now();
-        set({
-          active: {
-            ...config,
-            id,
-            workspace,
-            started: now,
-            accumulated: 0,
-            paused: 0,
-            phase: "focus",
-            roundStart: 0,
-            runWall: now,
-            runMono: performance.now(),
-            pauseWall: null,
-          },
-        });
-      },
-      pause: () => {
-        const a = get().active;
-        if (!a || a.runMono === null) return;
-        set({
-          active: {
-            ...a,
-            accumulated:
-              a.phase === "focus"
-                ? cap(a, elapsed(a, performance.now()))
-                : a.accumulated,
-            paused:
-              a.paused +
-              (a.phase === "break"
-                ? Math.max(0, performance.now() - a.runMono)
-                : 0),
-            runWall: null,
-            runMono: null,
-            pauseWall: Date.now(),
-          },
-        });
-      },
-      resume: () => {
-        const a = get().active;
-        if (!a || a.runMono !== null) return;
-        const now = Date.now();
-        set({
-          active: {
-            ...a,
-            paused:
-              a.paused +
-              (a.pauseWall === null ? 0 : Math.max(0, now - a.pauseWall)),
-            pauseWall: null,
-            runWall: now,
-            runMono: performance.now(),
-          },
-        });
-      },
-      clear: () => set({ active: null, recovered: false }),
-      resolve: (accept) => {
-        const a = get().active;
-        if (a)
-          set({ active: recover(a, Date.now(), accept), recovered: false });
-      },
-      checkpoint: () => {
-        const { active: a, recovered } = get();
-        if (!a || recovered || a.runMono === null || a.runWall === null) return;
-        const wall = Date.now(),
-          mono = performance.now();
-        if (Math.abs(wall - a.runWall - (mono - a.runMono)) > 3000) {
-          set({ recovered: true });
-          return;
-        }
-        if (a.phase === "focus")
+export const createTimer = (workspace: string) =>
+  create<TimerState>()(
+    persist(
+      (set, get) => ({
+        config: initialTimer,
+        active: null,
+        recovered: false,
+        setConfig: (v) => set((s) => ({ config: { ...s.config, ...v } })),
+        start: (workspace) => {
+          const { config, active } = get();
+          if (active || !config.subject) return;
+          const { id } = makeBase();
+          const now = Date.now();
+          set({
+            active: {
+              ...config,
+              id,
+              workspace,
+              started: now,
+              accumulated: 0,
+              paused: 0,
+              phase: "focus",
+              roundStart: 0,
+              runWall: now,
+              runMono: performance.now(),
+              pauseWall: null,
+            },
+          });
+        },
+        pause: () => {
+          const a = get().active;
+          if (!a || a.runMono === null) return;
           set({
             active: {
               ...a,
-              accumulated: cap(a, elapsed(a, mono)),
-              runMono: mono,
-              runWall: wall,
+              accumulated:
+                a.phase === "focus"
+                  ? cap(a, elapsed(a, performance.now()))
+                  : a.accumulated,
+              paused:
+                a.paused +
+                (a.phase === "break"
+                  ? Math.max(0, performance.now() - a.runMono)
+                  : 0),
+              runWall: null,
+              runMono: null,
+              pauseWall: Date.now(),
             },
           });
-      },
-      transition: () => {
-        const a = get().active;
-        if (
-          !a ||
-          get().recovered ||
-          a.runMono === null ||
-          a.mode === "Stopwatch"
-        )
-          return;
-        const now = Date.now(),
-          mono = performance.now();
-        if (
-          a.phase === "focus" &&
-          elapsed(a, mono) >= a.roundStart + a.focus * 60000
-        ) {
-          if (a.mode === "Countdown") {
-            get().pause();
+        },
+        resume: () => {
+          const a = get().active;
+          if (!a || a.runMono !== null) return;
+          const now = Date.now();
+          set({
+            active: {
+              ...a,
+              paused:
+                a.paused +
+                (a.pauseWall === null ? 0 : Math.max(0, now - a.pauseWall)),
+              pauseWall: null,
+              runWall: now,
+              runMono: performance.now(),
+            },
+          });
+        },
+        clear: () => set({ active: null, recovered: false }),
+        resolve: (accept) => {
+          const a = get().active;
+          if (a)
+            set({ active: recover(a, Date.now(), accept), recovered: false });
+        },
+        checkpoint: () => {
+          const { active: a, recovered } = get();
+          if (!a || recovered || a.runMono === null || a.runWall === null)
+            return;
+          const wall = Date.now(),
+            mono = performance.now();
+          if (Math.abs(wall - a.runWall - (mono - a.runMono)) > 3000) {
+            set({ recovered: true });
             return;
           }
-          set({
-            active: {
-              ...a,
-              accumulated: a.roundStart + a.focus * 60000,
-              phase: "break",
-              runWall: now,
-              runMono: mono,
-            },
-          });
-        } else if (a.phase === "break" && mono - a.runMono >= a.rest * 60000) {
-          set({
-            active: {
-              ...a,
-              phase: "focus",
-              roundStart: a.accumulated,
-              paused: a.paused + a.rest * 60000,
-              runWall: now,
-              runMono: mono,
-            },
-          });
-        }
+          if (a.phase === "focus")
+            set({
+              active: {
+                ...a,
+                accumulated: cap(a, elapsed(a, mono)),
+                runMono: mono,
+                runWall: wall,
+              },
+            });
+        },
+        transition: () => {
+          const a = get().active;
+          if (
+            !a ||
+            get().recovered ||
+            a.runMono === null ||
+            a.mode === "Stopwatch"
+          )
+            return;
+          const now = Date.now(),
+            mono = performance.now();
+          if (
+            a.phase === "focus" &&
+            elapsed(a, mono) >= a.roundStart + a.focus * 60000
+          ) {
+            if (a.mode === "Countdown") {
+              get().pause();
+              return;
+            }
+            set({
+              active: {
+                ...a,
+                accumulated: a.roundStart + a.focus * 60000,
+                phase: "break",
+                runWall: now,
+                runMono: mono,
+              },
+            });
+          } else if (
+            a.phase === "break" &&
+            mono - a.runMono >= a.rest * 60000
+          ) {
+            set({
+              active: {
+                ...a,
+                phase: "focus",
+                roundStart: a.accumulated,
+                paused: a.paused + a.rest * 60000,
+                runWall: now,
+                runMono: mono,
+              },
+            });
+          }
+        },
+      }),
+      {
+        name: "studyforge-timer-" + workspace,
+        partialize: (s) => ({ config: s.config, active: s.active }),
+        merge: (stored, current) => {
+          let previous = stored as
+            Pick<TimerState, "config" | "active"> | undefined;
+          if (!previous && typeof localStorage !== "undefined") {
+            try {
+              const legacy = JSON.parse(
+                localStorage.getItem("studyforge-timer") ?? "null",
+              )?.state;
+              if (legacy?.active?.workspace === workspace) previous = legacy;
+            } catch {
+              // A corrupt legacy timer should not block the workspace.
+            }
+          }
+          return {
+            ...current,
+            ...previous,
+            recovered: previous?.active?.runWall != null,
+          };
+        },
       },
-    }),
-    {
-      name: "studyforge-timer",
-      partialize: (s) => ({ config: s.config, active: s.active }),
-      merge: (stored, current) => {
-        const previous = stored as
-          Pick<TimerState, "config" | "active"> | undefined;
-        return {
-          ...current,
-          ...previous,
-          recovered: previous?.active?.runWall != null,
-        };
-      },
-    },
-  ),
-);
+    ),
+  );
