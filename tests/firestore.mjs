@@ -57,6 +57,79 @@ test("other accounts and anonymous users are denied", async () => {
     await assertFails(getDoc(target(db)));
   }
 });
+test("only valid A/L records can use the new kinds", async () => {
+  const db = env.authenticatedContext("owner-test", password).firestore();
+  const lesson = {
+    ...value,
+    kind: "lesson",
+    subject: "physics",
+    date: "2026-12-13",
+    source: "school",
+    attendance: "missed",
+    topicIds: ["motion"],
+    caughtUpTopicIds: [],
+  };
+  await assertSucceeds(setDoc(target(db), lesson));
+  await assertFails(setDoc(target(db), { ...lesson, source: "other" }));
+  await assertFails(
+    setDoc(target(db), { ...lesson, caughtUpTopicIds: ["waves"] }),
+  );
+  await assertFails(setDoc(target(db), { ...lesson, track: "ai-olympiads" }));
+  await assertFails(setDoc(target(db, "second-test"), lesson));
+  const exam = {
+    ...value,
+    kind: "exam",
+    subject: "physics",
+    scopeStatus: "confirmed",
+    topicIds: ["motion"],
+  };
+  await assertSucceeds(setDoc(target(db), exam));
+  await assertFails(setDoc(target(db), { ...exam, topicIds: [] }));
+  const review = {
+    ...value,
+    kind: "topicReview",
+    subject: "physics",
+    topic: "motion",
+    date: "2026-12-13",
+    outcome: "Learned",
+    sequence: 1,
+    intervalDays: 1,
+    after: {
+      lastEventId: value.id,
+      stage: 0,
+      enrolled: "2026-12-13",
+      due: "2026-12-14",
+    },
+  };
+  await assertSucceeds(setDoc(target(db), review));
+  await assertFails(
+    setDoc(target(db), { ...review, after: { ...review.after, stage: 7 } }),
+  );
+  const preference = {
+    ...value,
+    kind: "preferences",
+    id: "al-preferences",
+    dailyTargetMinutes: 0,
+    reviewBudgetMinutes: 60,
+    reviewEstimateMinutes: 10,
+    tuitionEnabled: {},
+    intervals: [1, 3, 7, 14, 30, 60, 90],
+  };
+  const preferenceRef = doc(
+    db,
+    "users",
+    "owner-test",
+    "records",
+    preference.id,
+  );
+  await assertSucceeds(setDoc(preferenceRef, preference));
+  await assertFails(
+    setDoc(preferenceRef, {
+      ...preference,
+      intervals: [1, 3, 7, 14, 30, 60, 60],
+    }),
+  );
+});
 test("unconfigured rules deny even the placeholder account", async () => {
   const unconfigured = await initializeTestEnvironment({
     projectId: "demo-studyforge",

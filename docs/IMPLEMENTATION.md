@@ -1,28 +1,15 @@
 # Implementation
 
-1. Build the React shell and dark study-lab design system.
-2. Define validated records and separate IndexedDB/Firebase adapters.
-3. Ship academic workspaces, focus timer, log, and planner.
-4. Add learning workflows, dashboard, analytics, and backups.
-5. Verify local workflows and prepare owner-only Firebase Hosting configuration.
+StudyForge A/L 2.0 uses the existing Firebase Spark project, owner-only password accounts, and strict TypeScript web checkout. The five destinations are Today, Syllabus, Focus, Progress, and Settings. Previous URLs redirect to the corresponding view or the legacy archive.
 
-## Current status
+The syllabus supports independent School and Class records, attendance and catch-up, explicit exam scope and certainty, contextual notes and mistakes, and optional starter outlines. The 2017-based starter data includes practical, editable subdivisions and source links. Exam scope and study history are entered by the user.
 
-| Milestone       | Delivered                                                                                                                 |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| M1 Foundation   | Routed layout, original crystal artwork, responsive sidebar, bundled fonts, light/dark/system themes                      |
-| M2 Storage      | Validated records, editable subject seeds, IndexedDB and authenticated Firestore adapters                                 |
-| M3 Academics    | Track and subject views, topic tree editing, scoped syllabus import/export, AI problem attempts                           |
-| M4 Focus        | Stopwatch, countdown, Pomodoro, local recovery, manual log, day/week/month filters, planner agenda, CSV                   |
-| M5 Learning     | Tasks, events, repeated assessments, mistakes and retests, Markdown notes with local draft autosave, flashcards and goals |
-| M6 Reporting    | Persisted dashboard totals, track/subject breakdowns, activity, heatmap, practice statistics and score trends             |
-| M7 Firebase     | Two username/password accounts, owner-only Firestore rules, persistent cache and bounded request pages                                  |
-| M8 Verification | Strict typecheck, lint, Vitest, Playwright, Firestore rules emulator and production build                                 |
+Focus sessions have stable IDs and frozen finish drafts. Topic reviews use a sequence-checked transaction. Backups support versions 1 and 2, and preserve historical AI Olympiads and flashcards. See [architecture](ARCHITECTURE.md) for transaction, offline, and cross-device overlap details.
 
-### Remaining scope
+## Local verification
 
-The planner is a day/week agenda. A month-grid calendar and recurring tasks remain open. Topic reordering uses a numeric display order. The brief's advanced mastery and difficulty distribution charts, revision-gap analytics, formal weak-topic links on assessments and review keyboard shortcuts remain open. Notes save draft text in the browser and publish the record on Save. The UI uses custom components with Tailwind and CSS tokens. Cross-tab edits require reloading the record snapshot, and timer pause positions are not represented as independent segments.
+Run `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build`. The rules and browser suites use the Firebase emulators and require Java 21. The browser suite uses Playwright Chromium or `STUDYFORGE_CHROMIUM` and provisions disposable fixtures for both accounts.
 
-### Deployment
+## Deployment
 
-The Hosting project is `studyforge-web-spyem6` on Spark. The guarded deploy command publishes Authentication, Firestore rules and indexes, and Hosting together. See [deployment](DEPLOYMENT.md) for the project configuration.
+Hosting uses the existing `studyforge-web-spyem6` Spark project. See [deployment](DEPLOYMENT.md) for its guarded workflow and prerequisites.

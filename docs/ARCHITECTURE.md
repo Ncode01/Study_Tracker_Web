@@ -1,19 +1,18 @@
 # Architecture
 
-React, strict TypeScript, React Router and Vite serve a static SPA. Theme tokens style the dashboard and editor across dark, light and system preferences. React Hook Form and Zod handle form input, Recharts renders analysis, and Zustand stores the active timer locally. Markdown renders without raw HTML. Note image rendering is disabled.
+React, strict TypeScript, React Router, and Vite serve a static web app on Firebase Spark. React Hook Form and Zod handle form data, Recharts renders charts, and Zustand persists the active timer and finish draft by UID. Markdown uses safe rendering.
 
-## Storage
+## Storage and sync
 
-IndexedDB and Firestore implement a shared repository interface. Records are individually keyed under `users/{uid}/records/{id}`, with a typed discriminator, timestamps and references. The app reads Firestore in 300-record pages on workspace open, then reuses the loaded snapshot for dashboard calculations. This has a startup cost that grows with the history. The browser can cache Firestore data on trusted devices. The online indicator reports browser connectivity and does not confirm synchronization.
+Private records live at `users/{uid}/records/{id}`. The two configured password accounts each use one collection listener with pending-write and cache metadata. The startup read covers the whole workspace. A server-confirmed empty collection seeds four stable subject IDs. Invalid documents are isolated and available in a raw recovery export.
 
-Local data and Firebase data are separate. To transfer records, export from Settings, sign in to the destination workspace, choose the backup and confirm the preview. Existing IDs are skipped. Firestore imports larger than 400 writes run in successive batches, so a failure may leave an imported prefix. Reload and preview the file again before retrying. Store periodic exports outside the browser.
+Firestore uses a persistent IndexedDB cache. Cached data remains readable when offline. Writes and transactions require a connection, and the timer continues locally. Cached data remains on the device after sign-out until the site's data is cleared.
 
-## Study calculations
+Version 2 backups retain legacy records and accept version 1 imports. Preview reports existing IDs. Import validates the merged hierarchy and review graph, preserves linked history in atomic groups, and writes at most 400 records per group. If a group fails, the import reports what was committed so you can preview the same file again.
 
-- Days use Asia/Colombo, weeks start Monday, and date-only events are compared as local calendar dates.
-- Pure and Applied Mathematics are independent subjects. Combined Mathematics adds their two totals.
-- Syllabus completion counts leaf topics. Status on a parent never adds a second completed unit. Trees permit up to 12 levels.
-- A session stores focus seconds and paused seconds. Overlapping time windows are rejected, including on import. Multi-day focus is apportioned by the portion of the recorded interval within each local day because individual focus and pause segments are not stored.
-- Active intervals use the monotonic clock. Visibility and page-exit checkpoints persist confirmed focus. A still-running timer reopened after reload asks whether to include the wall-clock gap. A paused timer resumes on explicit input. A stable session ID makes retries idempotent at the record level.
-- Assessment percentage is score divided by maximum. Problem success rate divides solved attempts by all attempts. Unique solved problems use distinct IDs. The latest dated independent retest determines whether a mistake is resolved.
-- Flashcard scheduling uses SM-2-style ease adjustment with a 1.3 floor. A grade below 3 resets repetitions and schedules one day. The first two successful reviews schedule one and six days, then the previous interval is multiplied by the prior ease.
+## Consistency and calculations
+
+- Topic edits merge editable fields against the loaded draft. Revision transactions compare the expected sequence and use a stable event ID. They update the schedule, review event, and optional focus session together.
+- The timer uses a monotonic clock and preserves a frozen finish on retry. Session overlap is checked against the loaded workspace. Two distinct sessions started on separate devices can still overlap. Time across Colombo midnight is apportioned by the recorded session window.
+- Coverage counts explicit leaf IDs, while catch-up preserves attendance. Exam scope stores explicit IDs and flags unavailable references. Exam confidence and review intervals use self-reported outcomes and configurable rules.
+- Results and totals use recorded sessions and assessment scores. Combined Mathematics sums the two subjects without adding extra time to the workspace total.

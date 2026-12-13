@@ -82,8 +82,7 @@ export function Records({ kind }: { kind: CatalogKind }) {
   const { useTimer } = useWorkspace();
   const { items, edit, remove, save } = useWorkspace();
   const navigate = useNavigate();
-  const [track, setTrack] = useState(""),
-    [subject, setSubject] = useState(""),
+  const [subject, setSubject] = useState(""),
     [priority, setPriority] = useState(""),
     [search, setSearch] = useState(""),
     [scope, setScope] = useState("All"),
@@ -118,8 +117,7 @@ export function Records({ kind }: { kind: CatalogKind }) {
   );
   const rows = itemsOf(items, kind)
     .filter((x) => {
-      if ((track && x.track !== track) || (subject && x.subject !== subject))
-        return false;
+      if (subject && x.subject !== subject) return false;
       if (
         search &&
         !(
@@ -168,7 +166,8 @@ export function Records({ kind }: { kind: CatalogKind }) {
         ? (a.date + a.time).localeCompare(b.date + b.time)
         : Number("pinned" in b && b.pinned) -
             Number("pinned" in a && a.pinned) ||
-          b.created.localeCompare(a.created),
+          b.created.localeCompare(a.created) ||
+          b.id.localeCompare(a.id),
     );
   const execute = (op: Promise<void>) => {
     setError("");
@@ -176,20 +175,21 @@ export function Records({ kind }: { kind: CatalogKind }) {
   };
   const context = (x: Item) => ({
     track: x.track,
-    subject: x.subject,
-    topic: x.topic,
+    subject: "subject" in x ? x.subject : undefined,
+    topic: "topic" in x ? x.topic : undefined,
   });
   const name = (x: Item) =>
     "title" in x
       ? x.title
-      : (itemsOf(items, "subject").find((s) => s.id === x.subject)?.title ??
-        tracks[x.track]);
+      : (itemsOf(items, "subject").find(
+          (s) => "subject" in x && s.id === x.subject,
+        )?.title ?? tracks[x.track]);
   const action = (label: string, callback: () => void) => (
     <button className="secondary compact" onClick={callback}>
       {label}
     </button>
   );
-  const deleteRecord = (item: Item) => {
+  const deleteRecord = (item: Item<CatalogKind>) => {
     const links: Partial<Record<Kind, string>> = {
       problem: "problem",
       mistake: "mistake",
@@ -293,7 +293,8 @@ export function Records({ kind }: { kind: CatalogKind }) {
           .sort(
             (a, b) =>
               b.date.localeCompare(a.date) ||
-              b.created.localeCompare(a.created),
+              b.created.localeCompare(a.created) ||
+              b.id.localeCompare(a.id),
           );
         return (
           x.difficulty +
@@ -313,7 +314,8 @@ export function Records({ kind }: { kind: CatalogKind }) {
           .sort(
             (a, b) =>
               b.date.localeCompare(a.date) ||
-              b.created.localeCompare(a.created),
+              b.created.localeCompare(a.created) ||
+              b.id.localeCompare(a.id),
           );
         return (
           x.category +
@@ -405,7 +407,7 @@ export function Records({ kind }: { kind: CatalogKind }) {
           className="primary"
           onClick={() =>
             edit(kind, {
-              ...(track ? { track } : {}),
+              track: "al-2028",
               ...(subject ? { subject } : {}),
               ...(kind === "block" || kind === "session" ? { date } : {}),
             })
@@ -450,24 +452,7 @@ export function Records({ kind }: { kind: CatalogKind }) {
               setPage(1);
             }}
           />
-          {kind !== "problem" && (
-            <select
-              aria-label="Track filter"
-              value={track}
-              onChange={(e) => {
-                setTrack(e.target.value);
-                setSubject("");
-                setPage(1);
-              }}
-            >
-              <option value="">All tracks</option>
-              {Object.entries(tracks).map(([id, label]) => (
-                <option key={id} value={id}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          )}
+
           <select
             aria-label="Subject filter"
             value={subject}
@@ -477,17 +462,11 @@ export function Records({ kind }: { kind: CatalogKind }) {
             }}
           >
             <option value="">All subjects</option>
-            {itemsOf(items, "subject")
-              .filter((s) =>
-                kind === "problem"
-                  ? s.track === "ai-olympiads"
-                  : !track || s.track === track,
-              )
-              .map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.title}
-                </option>
-              ))}
+            {itemsOf(items, "subject").map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.title}
+              </option>
+            ))}
           </select>
           {scopes.length > 0 && (
             <select
@@ -740,8 +719,8 @@ export function Deck({ id }: { id: string }) {
     [busy, setBusy] = useState(false);
   const deck = itemsOf(items, "deck").find((x) => x.id === id);
   const cards = itemsOf(items, "card").filter((x) => x.deck === id);
-  const reviews = itemsOf(items, "review").sort((a, b) =>
-    b.created.localeCompare(a.created),
+  const reviews = itemsOf(items, "review").sort(
+    (a, b) => b.created.localeCompare(a.created) || b.id.localeCompare(a.id),
   );
   const previous = (id: string) => reviews.find((x) => x.card === id);
   const due = cards.filter((x) => (previous(x.id)?.due ?? "") <= dayKey());

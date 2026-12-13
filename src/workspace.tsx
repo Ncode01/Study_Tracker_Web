@@ -3,6 +3,7 @@ import {
   useContext,
   useEffect,
   useState,
+  useMemo,
   type FormEvent,
   type ReactNode,
 } from "react";
@@ -18,22 +19,69 @@ import {
   cloudRepository,
   isUsername,
   validateSave,
-  type Repository,
+  type Snapshot,
+  type ReviewInput,
+  type Correction,
 } from "./store";
 import { createTimer } from "./timer";
-import { prepareImport, type Item, type Kind, type Track } from "./domain";
+import {
+  itemsOf,
+  prepareImport,
+  topicReferences,
+  validateGraph,
+  type Item,
+  type EditorKind,
+} from "./domain";
+import {
+  alItems,
+  defaultPreferences,
+  LessonIndex,
+  TopicIndex,
+  learningStatus,
+} from "./al";
 
 export type Draft = {
-  kind: Kind;
+  kind: EditorKind;
   record?: Item;
   defaults?: Record<string, unknown>;
 };
 type Workspace = {
   items: Item[];
-  save: (item: Item) => Promise<void>;
+  allRecords: Item[];
+  invalid: Snapshot["invalid"];
+  sync: "Offline" | "Cached" | "Saving" | "Synced" | "Error";
+  syncError: string;
+  topics: TopicIndex;
+  lessons: LessonIndex;
+  prefs: Item<"preferences">;
+  save: (item: Item, baseline?: Item | null) => Promise<void>;
+  saveLesson: (
+    lesson: Item<"lesson">,
+    baseline?: Item<"lesson">,
+  ) => Promise<void>;
+  saveExam: (exam: Item<"exam">, baseline?: Item<"exam">) => Promise<void>;
+  savePreferences: (
+    preferences: Item<"preferences">,
+    baseline?: Item<"preferences"> | null,
+  ) => Promise<void>;
+  saveTopicLearning: (
+    topic: Item<"topic">,
+    learning: NonNullable<Item<"topic">["learning"]>,
+  ) => Promise<void>;
+  markCatchUp: (ids: string[], topicId: string, done: boolean) => Promise<void>;
+  enrollTopic: (input: Omit<ReviewInput, "outcome">) => Promise<void>;
+  submitTopicReview: (input: ReviewInput) => Promise<void>;
+  correctTopicReview: (input: Correction) => Promise<void>;
+  undoEnrollment: (topic: Item<"topic">) => Promise<void>;
+  archiveTopics: (ids: string[]) => Promise<void>;
+  orderPlan: (ordered: Item<"task">[]) => Promise<void>;
   remove: (ids: string[]) => Promise<void>;
   importItems: (items: Item[]) => Promise<void>;
-  edit: (kind: Kind, defaults?: Record<string, unknown>, record?: Item) => void;
+  edit: (
+    kind: EditorKind,
+    defaults?: Record<string, unknown>,
+    record?: Item,
+  ) => void;
   user: User;
   useTimer: ReturnType<typeof createTimer>;
   username: keyof typeof accounts;
@@ -201,32 +249,32 @@ function SignedInWorkspace({
   username,
 }: WorkspaceProps & { user: User; username: keyof typeof accounts }) {
   const [useTimer] = useState(() => createTimer(user.uid));
-  const [repo, setRepo] = useState<Repository | null>(null);
-  const [items, setItems] = useState<Item[]>([]);
+  const [repo] = useState(() => cloudRepository(user.uid));
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
+  const online = useOnline();
 
   useEffect(() => {
-    let current = true;
-    const selected = cloudRepository(user.uid);
     setError("");
-    selected
-      .load()
-      .then((data) => {
-        if (current) {
-          setItems(data);
-          setRepo(selected);
-        }
-      })
-      .catch((e) => {
-        if (current) setError(String(e));
-      });
-    return () => {
-      current = false;
-    };
-  }, [user.uid, reload]);
-  if (!repo)
+    return repo.subscribe(setSnapshot, (failure) => setError(String(failure)));
+  }, [repo, reload]);
+  const allRecords = snapshot?.records;
+  const items = useMemo(() => alItems(allRecords ?? []), [allRecords]);
+  const topics = useMemo(
+    () => new TopicIndex(itemsOf(items, "topic")),
+    [items],
+  );
+  const lessons = useMemo(
+    () => new LessonIndex(itemsOf(items, "lesson")),
+    [items],
+  );
+  const prefs = useMemo(
+    () => itemsOf(items, "preferences")[0] ?? defaultPreferences(items),
+    [items],
+  );
+  if (!snapshot || !allRecords)
     return (
       <div className="gate">
         {error ? (
@@ -257,31 +305,151 @@ function SignedInWorkspace({
         )}
       </div>
     );
+  const sync = error
+    ? "Error"
+    : !online
+      ? "Offline"
+      : snapshot.pending
+        ? "Saving"
+        : snapshot.fromCache
+          ? "Cached"
+          : "Synced";
+  const ensureWritable = () => {
+    if (
+      !navigator.onLine ||
+      sync === "Offline" ||
+      sync === "Cached" ||
+      sync === "Error"
+    )
+      throw new Error("Connect to StudyForge to save changes.");
+  };
+  const save: Workspace["save"] = async (
+    item,
+    baseline = allRecords.find((entry) => entry.id === item.id),
+  ) => {
+    ensureWritable();
+    const current =
+      baseline && allRecords.find((entry) => entry.id === item.id);
+    const candidate =
+      item.kind === "topic" && current?.kind === "topic"
+        ? {
+            ...item,
+            schedule: current.schedule,
+            revisionSeq: current.revisionSeq,
+          }
+        : item;
+    validateSave(candidate, allRecords);
+    await repo.put(item, baseline ?? undefined);
+  };
+  const submitTopicReview: Workspace["submitTopicReview"] = async (input) => {
+    ensureWritable();
+    const topic = topics.byId.get(input.topicId);
+    if (!topic || topic.archived || topics.children.has(topic.id))
+      throw new Error("Choose an active topic without subtopics.");
+    if (input.session) {
+      const existing = allRecords.find((item) => item.id === input.session?.id);
+      validateSave(
+        existing?.kind === "session" && existing.reviewId === input.eventId
+          ? existing
+          : input.session,
+        allRecords,
+      );
+    }
+    await repo.commitReview(input);
+  };
   const value: Workspace = {
     items,
+    allRecords,
+    invalid: snapshot.invalid,
+    sync,
+    syncError: error,
+    topics,
+    lessons,
+    prefs,
     user,
     username,
     useTimer,
+    save,
     edit: (kind, defaults, record) => setDraft({ kind, defaults, record }),
     logout: async () => {
       if (auth) await signOut(auth);
     },
-    save: async (item) => {
-      validateSave(item, items);
-      await repo.put(item);
-      setItems((old) => [...old.filter((x) => x.id !== item.id), item]);
+    saveLesson: save,
+    saveExam: save,
+    savePreferences: save,
+    saveTopicLearning: (topic, learning) =>
+      save({ ...topic, learning, status: learningStatus(learning) }, topic),
+    enrollTopic: (input) => submitTopicReview({ ...input, outcome: "Learned" }),
+    submitTopicReview,
+    correctTopicReview: async (input) => {
+      ensureWritable();
+      await repo.correctReview(input);
+    },
+    undoEnrollment: async (topic) => {
+      ensureWritable();
+      await repo.undoEnrollment(topic);
+    },
+    markCatchUp: async (ids, topicId, done) => {
+      ensureWritable();
+      await repo.catchUp(ids, topicId, done);
     },
     remove: async (ids) => {
+      ensureWritable();
+      const removed = new Set(ids);
+      const remaining = allRecords.filter((item) => !removed.has(item.id));
+      const removedTopics = new Set(
+        itemsOf(allRecords, "topic")
+          .filter((topic) => removed.has(topic.id))
+          .map((topic) => topic.id),
+      );
+      if (
+        remaining.some((item) =>
+          topicReferences(item).some((id) => removedTopics.has(id)),
+        ) ||
+        itemsOf(allRecords, "topic").some(
+          (topic) => removedTopics.has(topic.id) && topic.schedule,
+        )
+      )
+        throw new Error("This topic has study history. Archive it instead.");
+      validateGraph(remaining, [], allRecords);
       await repo.remove(ids);
-      setItems((old) => old.filter((x) => !ids.includes(x.id)));
+    },
+    orderPlan: async (ordered) => {
+      ensureWritable();
+      await repo.orderPlan(ordered);
+    },
+    archiveTopics: async (ids) => {
+      ensureWritable();
+      const archived = new Set(ids);
+      const records = allRecords.map((item): Item =>
+        item.kind === "topic" && archived.has(item.id)
+          ? { ...item, archived: true }
+          : item,
+      );
+      const changes = records.filter((item) => archived.has(item.id));
+      validateGraph(records, changes, allRecords);
+      await repo.archiveTopics(ids);
     },
     importItems: async (fresh) => {
-      const checked = prepareImport(
-        { version: 1, records: fresh },
-        items,
-      ).fresh;
-      await repo.batch(checked);
-      setItems((old) => [...old, ...checked]);
+      ensureWritable();
+      const { groups } = prepareImport(
+        { version: 2, records: fresh },
+        allRecords,
+      );
+      let committed = 0;
+      try {
+        for (const group of groups) {
+          await repo.batch(group, true);
+          committed += group.length;
+        }
+      } catch (error) {
+        throw new Error(
+          "Saved " +
+            committed +
+            " records. Refresh the import preview before retrying. " +
+            String(error),
+        );
+      }
     },
   };
   return (
@@ -291,5 +459,3 @@ function SignedInWorkspace({
     </Context.Provider>
   );
 }
-export const trackFor = (candidate: string | undefined): Track =>
-  candidate === "ai-olympiads" ? "ai-olympiads" : "al-2028";

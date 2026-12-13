@@ -1,0 +1,728 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Link, useLocation } from "react-router-dom";
+import {
+  dueRevisions,
+  gapLabels,
+  learningOf,
+  movePlan,
+  planReviewBudget,
+  recommendations,
+  reviewEstimate,
+  upcomingExams,
+} from "./al";
+import { formatDuration, secondsForDay, shiftDay } from "./calculations";
+import { PageHeader } from "./dashboard";
+import { itemsOf, makeBase, type Item } from "./domain";
+import { ExamSummary } from "./exams";
+import { useFocusLink, useToday } from "./study-ui";
+import { useWorkspace } from "./workspace";
+
+export function Today() {
+  const { items, topics, lessons, prefs, user, useTimer } = useWorkspace();
+  const today = useToday();
+  const focus = useFocusLink();
+  const hash = useLocation().hash;
+  useEffect(() => {
+    if (hash === "#plan" || hash === "#deadlines")
+      document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash]);
+  const running = useTimer((state) => !!state.active);
+  const [allNeeds, setAllNeeds] = useState(false),
+    [allDue, setAllDue] = useState(false);
+  const [queueView, setQueueView] = useState("due");
+  const [dismissed, setDismissed] = useState<Record<string, boolean>>(() => {
+    try {
+      return JSON.parse(
+        localStorage.getItem("studyforge-dismiss-" + user.uid) ?? "{}",
+      );
+    } catch {
+      return {};
+    }
+  });
+  const exams = useMemo(
+    () => upcomingExams(itemsOf(items, "exam"), today),
+    [items, today],
+  );
+  const ranked = useMemo(
+    () => recommendations(topics, lessons, prefs, exams, today),
+    [topics, lessons, prefs, exams, today],
+  );
+  const due = useMemo(() => {
+    const relevant = new Set(exams.flatMap((exam) => exam.topicIds));
+    return dueRevisions(topics, today).sort(
+      (a, b) => Number(relevant.has(b.id)) - Number(relevant.has(a.id)),
+    );
+  }, [topics, today, exams]);
+  const dueIds = new Set(due.map((topic) => topic.id));
+  const needs = ranked.filter(
+    ({ topic, tier }) =>
+      !dismissed[today + "/" + topic.id] && (!dueIds.has(topic.id) || tier < 4),
+  );
+  const budget = planReviewBudget(due, prefs);
+  const suggested = new Set(budget.suggested.map((topic) => topic.id));
+  const upcoming = topics.leaves
+    .filter((topic) => topic.schedule && topic.schedule.due > today)
+    .sort((a, b) => a.schedule!.due.localeCompare(b.schedule!.due));
+  const queue =
+    queueView === "upcoming"
+      ? upcoming
+      : queueView === "overdue"
+        ? due.filter((topic) => topic.schedule!.due < today)
+        : queueView === "today"
+          ? due.filter((topic) => topic.schedule!.due === today)
+          : due;
+  const sessions = itemsOf(items, "session");
+  const focusToday = secondsForDay(sessions, today);
+  const latest = [...sessions]
+    .sort((a, b) => b.ended.localeCompare(a.ended))
+    .find((session) => {
+      const topic = topics.byId.get(session.topic ?? "");
+      return (
+        topic &&
+        !topic.archived &&
+        !topics.children.has(topic.id) &&
+        learningOf(topic) !== "Confident"
+      );
+    });
+  const next = latest ? topics.byId.get(latest.topic ?? "") : undefined;
+  const plan = itemsOf(items, "task").filter((entry) => entry.date === today);
+  const events = itemsOf(items, "event").sort(
+    (a, b) =>
+      a.date.localeCompare(b.date) ||
+      (a.time ?? "~").localeCompare(b.time ?? "~") ||
+      a.id.localeCompare(b.id),
+  );
+  const deadlines = events.filter((event) => event.date >= today);
+  function dismiss(id: string) {
+    const update = Object.fromEntries(
+      Object.entries(dismissed).filter(([key]) => key.startsWith(today + "/")),
+    );
+    update[today + "/" + id] = true;
+    setDismissed(update);
+    try {
+      localStorage.setItem(
+        "studyforge-dismiss-" + user.uid,
+        JSON.stringify(update),
+      );
+    } catch {
+      /* In-memory dismissal still applies. */
+    }
+  }
+  return (
+    <>
+      <PageHeader
+        title="Today"
+        description={new Intl.DateTimeFormat("en-GB", {
+          weekday: "long",
+          day: "numeric",
+          month: "long",
+          timeZone: "Asia/Colombo",
+        }).format(new Date(today + "T00:00:00Z"))}
+      >
+        <button className="primary" onClick={() => focus()}>
+          {running ? "Resume focus" : "Start focus"}
+        </button>
+      </PageHeader>
+      <div className="sf-summary panel inset">
+        <div>
+          <strong>{formatDuration(focusToday)}</strong>
+          <small>Focus today</small>
+        </div>
+        <div>
+          <strong>{due.length}</strong>
+          <small>Reviews remaining</small>
+        </div>
+        <div>
+          <strong>
+            {plan.filter((entry) => entry.completed).length}/{plan.length}
+          </strong>
+          <small>Plan done</small>
+        </div>
+        {prefs.dailyTargetMinutes > 0 && (
+          <div>
+            <label>
+              Daily target · {prefs.dailyTargetMinutes} min
+              <progress
+                max={prefs.dailyTargetMinutes * 60}
+                value={Math.min(focusToday, prefs.dailyTargetMinutes * 60)}
+              />
+            </label>
+          </div>
+        )}
+      </div>
+      <div className="sf-layout">
+        <div className="sf-stack">
+          <section className="panel inset sf-stack">
+            <h2>Continue studying</h2>
+            {!topics.leaves.length ? (
+              <Link className="secondary" to="/syllabus">
+                Set up syllabus
+              </Link>
+            ) : next ? (
+              <div className="sf-row">
+                <Link
+                  to={
+                    "/syllabus/" +
+                    next.subject +
+                    "?topic=" +
+                    encodeURIComponent(next.id)
+                  }
+                >
+                  {next.title}
+                </Link>
+                <button
+                  className="secondary"
+                  onClick={() =>
+                    focus({
+                      subject: next.subject,
+                      topic: next.id,
+                      purpose:
+                        learningOf(next) === "Practicing"
+                          ? "Practicing"
+                          : "Learning",
+                    })
+                  }
+                >
+                  {running ? "Resume focus" : "Continue"}
+                </button>
+              </div>
+            ) : (
+              <p>Start a topic from your syllabus.</p>
+            )}
+          </section>
+          <section className="panel inset sf-stack">
+            <h2>Needs attention</h2>
+            {!needs.length && <p>No study priorities right now.</p>}
+            {needs
+              .slice(0, allNeeds ? undefined : 3)
+              .map(({ topic, reason, reasons, exam, purpose }) => (
+                <article className="sf-row" key={topic.id}>
+                  <div>
+                    <Link
+                      to={
+                        "/syllabus/" +
+                        topic.subject +
+                        "?topic=" +
+                        encodeURIComponent(topic.id)
+                      }
+                    >
+                      {topic.title}
+                    </Link>
+                    <p>
+                      {gapLabels[reason]}
+                      {reason.startsWith("exam") &&
+                        exam &&
+                        " · " +
+                          (exam.scopeStatus === "confirmed"
+                            ? "Confirmed"
+                            : "Tentative") +
+                          " · " +
+                          exam.title}
+                    </p>
+                    {dueIds.has(topic.id) && (
+                      <small>Also in the review queue</small>
+                    )}
+                    {reasons.some(
+                      (gap) => gap !== reason && gap !== "review-due",
+                    ) && (
+                      <details>
+                        <summary>Other reasons</summary>
+                        <p>
+                          {reasons
+                            .filter(
+                              (gap) => gap !== reason && gap !== "review-due",
+                            )
+                            .map((gap) => gapLabels[gap])
+                            .join(" · ")}
+                        </p>
+                      </details>
+                    )}
+                  </div>
+                  <div className="actions">
+                    <button
+                      className="secondary"
+                      onClick={() =>
+                        focus({
+                          subject: topic.subject,
+                          topic: topic.id,
+                          purpose,
+                        })
+                      }
+                    >
+                      {running
+                        ? "Resume focus"
+                        : purpose === "Revising"
+                          ? "Review"
+                          : "Study"}
+                    </button>
+                    <button
+                      className="secondary"
+                      onClick={() => dismiss(topic.id)}
+                      aria-label={"Dismiss " + topic.title + " for today"}
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </article>
+              ))}
+            {needs.length > 3 && (
+              <button
+                className="secondary"
+                onClick={() => setAllNeeds(!allNeeds)}
+              >
+                {allNeeds ? "Show top three" : "View all priorities"}
+              </button>
+            )}
+          </section>
+          <section className="panel inset sf-stack">
+            <h2>Review queue</h2>
+            <p>
+              {due.length
+                ? due.length +
+                  " due · " +
+                  due.reduce(
+                    (sum, topic) => sum + reviewEstimate(topic, prefs),
+                    0,
+                  ) +
+                  " min estimated"
+                : "No reviews due"}
+            </p>
+            <small>
+              {prefs.reviewBudgetMinutes} min daily budget · {suggested.size}{" "}
+              suggested
+              {budget.overflow > 0 &&
+                " · First review exceeds budget by " + budget.overflow + " min"}
+            </small>
+            <label>
+              Review dates
+              <select
+                value={queueView}
+                onChange={(event) => setQueueView(event.target.value)}
+              >
+                <option value="due">All due</option>
+                <option value="overdue">Overdue</option>
+                <option value="today">Due today</option>
+                <option value="upcoming">Upcoming</option>
+              </select>
+            </label>
+            {queue.slice(0, allDue ? undefined : 4).map((topic) => (
+              <div className="sf-row" key={topic.id}>
+                <div>
+                  <Link
+                    to={
+                      "/syllabus/" +
+                      topic.subject +
+                      "?topic=" +
+                      encodeURIComponent(topic.id)
+                    }
+                  >
+                    {topic.title}
+                  </Link>
+                  <p
+                    className={
+                      topic.schedule!.due < today ? "sf-overdue" : undefined
+                    }
+                  >
+                    {topic.schedule!.due} · {reviewEstimate(topic, prefs)} min
+                    {suggested.has(topic.id) && " · Suggested"}
+                  </p>
+                </div>
+                <button
+                  className="secondary"
+                  onClick={() =>
+                    focus({
+                      subject: topic.subject,
+                      topic: topic.id,
+                      purpose: "Revising",
+                    })
+                  }
+                >
+                  {running ? "Resume focus" : "Start review"}
+                </button>
+              </div>
+            ))}
+            {!queue.length && queueView !== "due" && (
+              <p>No reviews in this view.</p>
+            )}
+            {queue.length > 4 && (
+              <button className="secondary" onClick={() => setAllDue(!allDue)}>
+                {allDue ? "Show fewer reviews" : "View all reviews"}
+              </button>
+            )}
+          </section>
+        </div>
+        <div className="sf-stack">
+          <MyPlan key={today} today={today} />
+          <section className="panel inset sf-stack" id="deadlines">
+            <div className="sf-row">
+              <h2>Upcoming exams and deadlines</h2>
+            </div>
+            {!exams.length && !deadlines.length && (
+              <p>No upcoming exams or deadlines recorded.</p>
+            )}
+            {exams.slice(0, 4).map((exam) => (
+              <Link
+                key={exam.id}
+                to={
+                  "/syllabus/" +
+                  exam.subject +
+                  "?exam=" +
+                  encodeURIComponent(exam.id)
+                }
+              >
+                <ExamSummary exam={exam} topics={topics} today={today} />
+              </Link>
+            ))}
+            <Deadlines
+              deadlines={deadlines}
+              past={events.filter((event) => event.date < today).reverse()}
+            />
+          </section>
+        </div>
+      </div>
+    </>
+  );
+}
+function Deadlines({
+  deadlines,
+  past,
+}: {
+  deadlines: Item<"event">[];
+  past: Item<"event">[];
+}) {
+  const { edit } = useWorkspace();
+  const row = (event: Item<"event">) => (
+    <p key={event.id}>
+      {event.date}
+      {event.time && " · " + event.time} · {event.title}{" "}
+      <button
+        className="secondary"
+        onClick={() => edit("event", undefined, event)}
+      >
+        Edit deadline
+      </button>
+    </p>
+  );
+  return (
+    <details>
+      <summary>
+        Deadlines {deadlines.length > 0 && "· " + deadlines.length}
+      </summary>
+      <button
+        className="secondary"
+        onClick={() => edit("event", { track: "al-2028" })}
+      >
+        Add deadline
+      </button>
+      {deadlines.map(row)}
+      {past.length > 0 && (
+        <details>
+          <summary>Past deadlines</summary>
+          {past.map(row)}
+        </details>
+      )}
+    </details>
+  );
+}
+function MyPlan({ today }: { today: string }) {
+  const { items, topics, save, orderPlan, remove, useTimer } = useWorkspace();
+  const running = useTimer((state) => Boolean(state.active));
+  const focus = useFocusLink();
+  const [date, setDate] = useState(today),
+    [add, setAdd] = useState(false);
+  const [subject, setSubject] = useState(""),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const [moveDates, setMoveDates] = useState<Record<string, string>>({});
+  const base = useRef<ReturnType<typeof makeBase> | null>(null);
+  const entries = itemsOf(items, "task");
+  const undated = entries.filter((entry) => !entry.date);
+  const plan = entries
+    .filter((entry) => entry.date === date)
+    .sort(
+      (a, b) =>
+        (a.order ?? Infinity) - (b.order ?? Infinity) ||
+        a.created.localeCompare(b.created) ||
+        a.id.localeCompare(b.id),
+    );
+  const carry = entries
+    .filter(
+      (entry) =>
+        entry.date &&
+        entry.date < today &&
+        !entry.completed &&
+        entry.date !== date,
+    )
+    .sort((a, b) => a.date!.localeCompare(b.date!) || a.id.localeCompare(b.id));
+  const blocks = itemsOf(items, "block")
+    .filter((block) => block.date === date)
+    .sort((a, b) => a.time.localeCompare(b.time));
+  const subjects = itemsOf(items, "subject").sort((a, b) =>
+    a.id.localeCompare(b.id),
+  );
+  async function run(action: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await action();
+    } catch (failure) {
+      setError(String(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+  function addStudy(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const topic = String(data.get("topic") ?? "") || undefined;
+    const title = String(data.get("title") ?? "").trim();
+    base.current ??= makeBase();
+    const record: Item<"task"> = {
+      ...base.current,
+      kind: "task",
+      track: "al-2028",
+      title,
+      date,
+      subject: subject || undefined,
+      topic,
+      minutes: Number(data.get("minutes")) || undefined,
+      priority: "Normal",
+      order: Math.max(-1, ...plan.map((entry) => entry.order ?? -1)) + 1,
+    };
+    void run(async () => {
+      await save(record, null);
+      base.current = null;
+      setAdd(false);
+    });
+  }
+  function render(entry: Item<"task">, index: number) {
+    const moveTo = moveDates[entry.id] ?? shiftDay(today, 1);
+    return (
+      <article className="sf-plan-item sf-stack" key={entry.id}>
+        <label className="sf-inline">
+          <input
+            type="checkbox"
+            checked={!!entry.completed}
+            disabled={busy}
+            onChange={(event) => {
+              const completed = event.target.checked
+                ? new Date().toISOString()
+                : undefined;
+              void run(() => save({ ...entry, completed }, entry));
+            }}
+          />
+          {entry.title}
+        </label>
+        {(entry.minutes || entry.carriedFrom || index < 0) && (
+          <small>
+            {entry.minutes ? entry.minutes + " min · " : ""}
+            {entry.carriedFrom
+              ? "From " + entry.carriedFrom
+              : index < 0
+                ? entry.date
+                : ""}
+          </small>
+        )}
+        <div className="actions">
+          <button
+            className="secondary"
+            onClick={() =>
+              focus({
+                subject: entry.subject,
+                topic: entry.topic,
+                task: entry.id,
+                planId: entry.id,
+              })
+            }
+          >
+            {running ? "Resume focus" : "Focus"}
+          </button>
+          {index >= 0 &&
+            [-1, 1].map((offset) => (
+              <button
+                className="secondary"
+                key={offset}
+                disabled={
+                  busy || index + offset < 0 || index + offset >= plan.length
+                }
+                aria-label={
+                  "Move " + entry.title + (offset === -1 ? " up" : " down")
+                }
+                onClick={() => {
+                  const ordered = [...plan];
+                  [ordered[index], ordered[index + offset]] = [
+                    ordered[index + offset],
+                    ordered[index],
+                  ];
+                  void run(() => orderPlan(ordered));
+                }}
+              >
+                {offset === -1 ? "Up" : "Down"}
+              </button>
+            ))}
+        </div>
+        <details>
+          <summary>Move or remove</summary>
+          <div className="actions">
+            <button
+              className="secondary"
+              disabled={busy}
+              onClick={() =>
+                void run(() => save(movePlan(entry, shiftDay(today, 1)), entry))
+              }
+            >
+              Move to tomorrow
+            </button>
+            <label>
+              Move to date
+              <input
+                type="date"
+                aria-label={"Move date for " + entry.title}
+                value={moveTo}
+                onChange={(event) => {
+                  const selected = event.target.value;
+                  setMoveDates((dates) => ({ ...dates, [entry.id]: selected }));
+                }}
+              />
+            </label>
+            <button
+              className="secondary"
+              disabled={busy || !moveTo || moveTo === entry.date}
+              onClick={() =>
+                void run(() => save(movePlan(entry, moveTo), entry))
+              }
+            >
+              Move
+            </button>
+            <button
+              className="secondary"
+              disabled={busy}
+              onClick={() => {
+                if (confirm("Remove this plan entry?"))
+                  void run(() => remove([entry.id]));
+              }}
+            >
+              Remove
+            </button>
+          </div>
+        </details>
+      </article>
+    );
+  }
+  return (
+    <section className="panel inset sf-stack" id="plan">
+      <h2>My plan</h2>
+      <div className="sf-row">
+        <label>
+          Plan date
+          <input
+            type="date"
+            value={date}
+            onChange={(event) => setDate(event.target.value || today)}
+          />
+        </label>
+        {!add && (
+          <button className="primary" onClick={() => setAdd(true)}>
+            Add study
+          </button>
+        )}
+      </div>
+      {add && (
+        <form className="sf-form" onSubmit={addStudy}>
+          <label>
+            Study title
+            <input name="title" required maxLength={200} />
+          </label>
+          <label>
+            Estimate in minutes
+            <input name="minutes" type="number" min={1} max={1440} />
+          </label>
+          <label>
+            Subject
+            <select
+              value={subject}
+              onChange={(event) => setSubject(event.target.value)}
+            >
+              <option value="">Choose later</option>
+              {subjects.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          {subject && (
+            <label>
+              Topic
+              <select key={subject} name="topic">
+                <option value="">General subject study</option>
+                {topics.under(subject).map((topic) => (
+                  <option key={topic.id} value={topic.id}>
+                    {topic.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <div className="actions">
+            <button className="primary" disabled={busy}>
+              Save study
+            </button>
+            <button
+              className="secondary"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setAdd(false);
+                base.current = null;
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+      {!plan.length && !blocks.length && !add && (
+        <p>No study planned for this date.</p>
+      )}
+      {plan.map(render)}
+      {blocks.map((block) => (
+        <div className="sf-row" key={block.id}>
+          <p>
+            {block.time} · {block.title} · {block.minutes} min
+            <br />
+            <small>Legacy planned block</small>
+          </p>
+          <button
+            className="secondary"
+            onClick={() =>
+              focus({
+                subject: block.subject,
+                topic: block.topic,
+                block: block.id,
+                task: block.task,
+                planId: block.task,
+              })
+            }
+          >
+            {running ? "Resume focus" : "Start"}
+          </button>
+        </div>
+      ))}
+      {carry.length > 0 && (
+        <details>
+          <summary>Carry over · {carry.length}</summary>
+          {carry.map((entry) => render(entry, -1))}
+        </details>
+      )}
+      {undated.length > 0 && (
+        <details>
+          <summary>Undated plan entries · {undated.length}</summary>
+          {undated.map((entry) => render(entry, -1))}
+        </details>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </section>
+  );
+}

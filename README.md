@@ -1,6 +1,6 @@
 # StudyForge
 
-A personal web study lab for Sri Lankan A/L Physical Science and AI Olympiad preparation. The dashboard reflects the records you enter. A fresh workspace contains editable subject/category names and no study activity.
+A personal web workspace for Sri Lankan A/L 2028 Physical Science. Today, Syllabus, Focus, and Progress draw from your recorded study, school and tuition coverage, exam scopes, and topic reviews. A fresh workspace starts with four subjects and an empty syllabus.
 
 Live app: [studyforge-web-spyem6.web.app](https://studyforge-web-spyem6.web.app)
 
@@ -13,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-Configure Firebase before opening a workspace. The app accepts the two provisioned usernames, `nadula` and `hesara`, and stores their records separately in Firestore.
+Configure Firebase before opening a workspace. The app accepts the two provisioned usernames, `nadula` and `hesara`, and stores their records separately in Firestore on Firebase Spark. Each workspace uses one live records listener and a persistent IndexedDB cache. Cached data is read-only while offline.
 
 ```sh
 npm run typecheck

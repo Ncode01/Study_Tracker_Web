@@ -3,31 +3,81 @@ import { connectAuthEmulator, getAuth } from "firebase/auth";
 import {
   collection,
   connectFirestoreEmulator,
+  deleteField,
   doc,
-  getDocs,
   initializeFirestore,
-  limit,
-  orderBy,
+  onSnapshot,
   persistentLocalCache,
   persistentMultipleTabManager,
-  query,
-  setDoc,
-  startAfter,
+  runTransaction,
   writeBatch,
 } from "firebase/firestore";
 import {
+  DEFAULT_INTERVALS,
   defaultSubjects,
   itemSchema,
   itemsOf,
-  validateHierarchy,
+  validateGraph,
   type Item,
 } from "./domain";
+import { dayKey } from "./calculations";
+import { learningStatus, nextTopicSchedule, reviewChange } from "./al";
+
+export type Snapshot = {
+  records: Item[];
+  invalid: { id: string; data: unknown }[];
+  fromCache: boolean;
+  pending: boolean;
+};
+export type ReviewInput = {
+  topicId: string;
+  expected: number;
+  eventId: string;
+  outcome: Item<"topicReview">["outcome"];
+  date: string;
+  intervals: Item<"preferences">["intervals"];
+  note?: string;
+  minutes?: number;
+  session?: Item<"session">;
+};
+export type Correction = {
+  topicId: string;
+  eventId: string;
+  expected: number;
+  correctionId: string;
+  outcome: Exclude<ReviewInput["outcome"], "Learned">;
+};
 export interface Repository {
-  load(): Promise<Item[]>;
-  put(item: Item): Promise<void>;
-  batch(items: Item[]): Promise<void>;
+  subscribe(
+    next: (snapshot: Snapshot) => void,
+    error: (error: unknown) => void,
+  ): () => void;
+  put(item: Item, baseline?: Item): Promise<void>;
+  batch(items: Item[], insertOnly?: boolean): Promise<void>;
   remove(ids: string[]): Promise<void>;
+  archiveTopics(ids: string[]): Promise<void>;
+  orderPlan(ordered: Item<"task">[]): Promise<void>;
+  catchUp(lessons: string[], topicId: string, done: boolean): Promise<void>;
+  commitReview(input: ReviewInput): Promise<void>;
+  correctReview(input: Correction): Promise<void>;
+  undoEnrollment(topic: Item<"topic">): Promise<void>;
 }
+const clean = (item: Item): Record<string, unknown> =>
+  JSON.parse(JSON.stringify(itemSchema.parse(item)));
+function equal(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
+  const first = a as Record<string, unknown>,
+    second = b as Record<string, unknown>;
+  const keys = Object.keys(first);
+  return (
+    keys.length === Object.keys(second).length &&
+    keys.every(
+      (key) => Object.hasOwn(second, key) && equal(first[key], second[key]),
+    )
+  );
+}
+
 const env = import.meta.env;
 export const accounts = {
   nadula: {
@@ -77,57 +127,357 @@ export const cloudRepository = (uid: string): Repository => {
     throw new Error("Only a configured account can open a workspace.");
   const db = firestore;
   const records = collection(db, "users", uid, "records");
+  const ref = (id: string) => doc(records, id);
+  const stale =
+    "This record changed on another device. Reload it and try again.";
+  const staleReview = "Topic changed on another device. Reload review.";
   return {
-    async load() {
-      const pageQuery = query(records, orderBy("created"), limit(300));
-      let page = await getDocs(pageQuery);
-      const all = page.docs.map((d) => itemSchema.parse(d.data()));
-      while (page.size === 300) {
-        page = await getDocs(
-          query(pageQuery, startAfter(page.docs[page.size - 1])),
-        );
-        all.push(...page.docs.map((d) => itemSchema.parse(d.data())));
-      }
-      if (all.length === 0 && !page.metadata.fromCache) {
-        const batch = writeBatch(db);
-        for (const item of defaultSubjects()) {
-          batch.set(doc(records, item.id), item);
-          all.push(item);
-        }
-        await batch.commit();
-      }
-      return all;
-    },
-    async put(item) {
-      await setDoc(
-        doc(records, item.id),
-        JSON.parse(JSON.stringify(itemSchema.parse(item))),
+    subscribe(next, error) {
+      let alive = true,
+        seeding = false;
+      const unsubscribe = onSnapshot(
+        records,
+        { includeMetadataChanges: true },
+        (snapshot) => {
+          const fromCache = snapshot.metadata.fromCache,
+            pending = snapshot.metadata.hasPendingWrites;
+          if (snapshot.empty && !fromCache && !pending && !seeding) {
+            seeding = true;
+            void this.batch(defaultSubjects(), true).catch((failure) => {
+              if (alive) error(failure);
+            });
+            return;
+          }
+          const records: Item[] = [],
+            invalid: Snapshot["invalid"] = [];
+          for (const document of snapshot.docs) {
+            const data = document.data(),
+              parsed = itemSchema.safeParse(data);
+            if (parsed.success && parsed.data.id === document.id)
+              records.push(parsed.data);
+            else invalid.push({ id: document.id, data });
+          }
+          next({ records, invalid, fromCache, pending });
+        },
+        error,
       );
+      return () => {
+        alive = false;
+        unsubscribe();
+      };
     },
-    async batch(items) {
-      for (let i = 0; i < items.length; i += 400) {
-        const batch = writeBatch(db);
-        for (const item of items.slice(i, i + 400))
-          batch.set(
-            doc(records, item.id),
-            JSON.parse(JSON.stringify(itemSchema.parse(item))),
+    async put(item, baseline) {
+      await runTransaction(db, async (transaction) => {
+        const target = ref(item.id),
+          current = await transaction.get(target);
+        const data = clean(item);
+        if (!current.exists()) {
+          if (baseline) throw new Error(stale);
+          transaction.set(target, data);
+          return;
+        }
+        const original = itemSchema.parse(current.data());
+        if (equal(clean(original), data)) return;
+        if (!baseline || original.kind !== baseline.kind)
+          throw new Error(stale);
+        const before = clean(baseline),
+          actual = clean(original);
+        if (
+          item.kind === "topic" ||
+          item.kind === "task" ||
+          item.kind === "preferences"
+        ) {
+          const protectedFields = [
+            "id",
+            "kind",
+            "track",
+            "created",
+            "schedule",
+            "revisionSeq",
+          ];
+          const keys = [
+            ...new Set([...Object.keys(data), ...Object.keys(before)]),
+          ].filter(
+            (key) =>
+              !protectedFields.includes(key) && !equal(data[key], before[key]),
           );
-        await batch.commit();
+          if (
+            keys.some(
+              (key) =>
+                !equal(actual[key], before[key]) &&
+                !equal(actual[key], data[key]),
+            )
+          )
+            throw new Error(stale);
+          for (const key of keys) {
+            if (Object.hasOwn(data, key)) actual[key] = data[key];
+            else delete actual[key];
+          }
+          transaction.set(target, clean(itemSchema.parse(actual)));
+          return;
+        }
+        if (!equal(actual, before)) throw new Error(stale);
+        transaction.set(target, data);
+      });
+    },
+    async batch(items, insertOnly = false) {
+      if (items.length > 400)
+        throw new Error("Save at most 400 records together.");
+      if (!items.length) return;
+      if (insertOnly) {
+        await runTransaction(db, async (transaction) => {
+          const documents = await Promise.all(
+            items.map((item) => transaction.get(ref(item.id))),
+          );
+          if (
+            documents.every((snapshot) => snapshot.exists()) &&
+            documents.every((snapshot, i) =>
+              equal(clean(itemSchema.parse(snapshot.data())), clean(items[i])),
+            )
+          )
+            return;
+          if (documents.some((snapshot) => snapshot.exists()))
+            throw new Error(
+              "New records appeared on another device. Preview the import again.",
+            );
+          items.forEach((item) => transaction.set(ref(item.id), clean(item)));
+        });
+        return;
       }
+      const batch = writeBatch(db);
+      for (const item of items) batch.set(ref(item.id), clean(item));
+      await batch.commit();
     },
     async remove(ids) {
-      if (ids.length > 500)
-        throw new Error("Delete in groups of 500 or fewer.");
+      if (ids.length > 400)
+        throw new Error("Delete at most 400 records together.");
       const batch = writeBatch(db);
-      for (const id of ids) batch.delete(doc(records, id));
+      for (const id of ids) batch.delete(ref(id));
       await batch.commit();
+    },
+    async orderPlan(ordered) {
+      if (ordered.length > 400)
+        throw new Error("Reorder at most 400 plan entries together.");
+      await runTransaction(db, async (transaction) => {
+        const docs = await Promise.all(
+          ordered.map((task) => transaction.get(ref(task.id))),
+        );
+        docs.forEach((document, order) => {
+          const task = itemSchema.parse(document.data());
+          if (
+            task.kind !== "task" ||
+            task.date !== ordered[order].date ||
+            task.order !== ordered[order].order
+          )
+            throw new Error(stale);
+          if (task.order !== order) transaction.update(document.ref, { order });
+        });
+      });
+    },
+    async archiveTopics(ids) {
+      if (ids.length > 400)
+        throw new Error("Archive at most 400 topics together.");
+      await runTransaction(db, async (transaction) => {
+        const docs = await Promise.all(
+          ids.map((id) => transaction.get(ref(id))),
+        );
+        for (const document of docs) {
+          const topic = itemSchema.parse(document.data());
+          if (topic.kind !== "topic" || topic.track !== "al-2028")
+            throw new Error(stale);
+          transaction.update(document.ref, { archived: true });
+        }
+      });
+    },
+    async catchUp(ids, topicId, done) {
+      if (ids.length > 400)
+        throw new Error("Update at most 400 lessons together.");
+      await runTransaction(db, async (transaction) => {
+        const docs = await Promise.all(
+          ids.map((id) => transaction.get(ref(id))),
+        );
+        for (const snapshot of docs) {
+          const item = itemSchema.parse(snapshot.data());
+          if (
+            item.kind !== "lesson" ||
+            item.attendance !== "missed" ||
+            !item.topicIds.includes(topicId)
+          )
+            throw new Error(stale);
+          const caughtUpTopicIds = done
+            ? [...new Set([...item.caughtUpTopicIds, topicId])]
+            : item.caughtUpTopicIds.filter((id) => id !== topicId);
+          transaction.update(snapshot.ref, { caughtUpTopicIds });
+        }
+      });
+    },
+    async commitReview(input) {
+      const {
+        topicId,
+        expected,
+        eventId,
+        outcome,
+        date,
+        intervals,
+        note,
+        minutes,
+        session,
+      } = input;
+      const topicRef = ref(topicId),
+        eventRef = ref(eventId);
+      await runTransaction(db, async (transaction) => {
+        const [topicDoc, eventDoc, sessionDoc] = await Promise.all([
+          transaction.get(topicRef),
+          transaction.get(eventRef),
+          session ? transaction.get(ref(session.id)) : undefined,
+        ]);
+        const linked = session && { ...session, reviewId: eventId };
+        if (eventDoc.exists()) {
+          const event = itemSchema.parse(eventDoc.data());
+          if (
+            event.kind === "topicReview" &&
+            event.topic === topicId &&
+            event.outcome === outcome &&
+            event.date === date &&
+            event.sessionId === session?.id &&
+            (!linked || equal(sessionDoc?.data(), clean(linked)))
+          )
+            return;
+          throw new Error("This review ID belongs to a different review.");
+        }
+        if (date !== dayKey())
+          throw new Error("Use today's Colombo date to record a review.");
+        const topic = itemSchema.parse(topicDoc.data());
+        if (
+          topic.kind !== "topic" ||
+          topic.archived ||
+          topic.track !== "al-2028" ||
+          (topic.revisionSeq ?? 0) !== expected
+        )
+          throw new Error(staleReview);
+        if (
+          linked &&
+          (linked.track !== topic.track ||
+            linked.subject !== topic.subject ||
+            linked.topic !== topic.id ||
+            linked.purpose !== "Revising" ||
+            outcome === "Learned" ||
+            (sessionDoc?.exists() && !equal(sessionDoc.data(), clean(linked))))
+        )
+          throw new Error("The focus session does not match this review.");
+        const { after, before, sequence, learning, intervalDays } =
+          reviewChange(topic, date, outcome, eventId, intervals);
+        const event: Item<"topicReview"> = {
+          id: eventId,
+          kind: "topicReview",
+          track: "al-2028",
+          subject: topic.subject,
+          topic: topic.id,
+          created: new Date().toISOString(),
+          date,
+          outcome,
+          sequence,
+          before,
+          after,
+          intervalDays,
+          intervalsUsed: intervals,
+          note,
+          minutes,
+          sessionId: session?.id,
+        };
+        transaction.update(topicRef, {
+          schedule: after,
+          revisionSeq: sequence,
+          learning,
+          status: learningStatus(learning),
+        });
+        transaction.set(eventRef, clean(event));
+        if (linked) transaction.set(ref(linked.id), clean(linked));
+      });
+    },
+    async correctReview({ topicId, eventId, expected, correctionId, outcome }) {
+      await runTransaction(db, async (transaction) => {
+        const [topicDoc, eventDoc] = await Promise.all([
+          transaction.get(ref(topicId)),
+          transaction.get(ref(eventId)),
+        ]);
+        const topic = itemSchema.parse(topicDoc.data()),
+          event = itemSchema.parse(eventDoc.data());
+        if (
+          topic.kind !== "topic" ||
+          event.kind !== "topicReview" ||
+          event.topic !== topic.id
+        )
+          throw new Error(staleReview);
+        if (event.correctionId === correctionId && event.outcome === outcome)
+          return;
+        if (
+          topic.archived ||
+          topic.schedule?.lastEventId !== eventId ||
+          topic.revisionSeq !== expected ||
+          event.outcome === "Learned" ||
+          !event.before
+        )
+          throw new Error(staleReview);
+        const { stage, due, intervalDays } = nextTopicSchedule(
+          event.before.stage,
+          outcome,
+          event.date,
+          event.intervalsUsed ?? DEFAULT_INTERVALS,
+        );
+        const after = { ...event.after, stage, due };
+        transaction.update(topicDoc.ref, {
+          schedule: after,
+          revisionSeq: expected + 1,
+        });
+        transaction.set(
+          eventDoc.ref,
+          clean({
+            ...event,
+            outcome,
+            after,
+            intervalDays,
+            sequence: expected + 1,
+            correctionId,
+          }),
+        );
+      });
+    },
+    async undoEnrollment(baseline) {
+      const eventId = baseline.schedule?.lastEventId;
+      if (!eventId) throw new Error(staleReview);
+      await runTransaction(db, async (transaction) => {
+        const [topicDoc, eventDoc] = await Promise.all([
+          transaction.get(ref(baseline.id)),
+          transaction.get(ref(eventId)),
+        ]);
+        const topic = itemSchema.parse(topicDoc.data()),
+          event = itemSchema.parse(eventDoc.data());
+        if (
+          topic.kind !== "topic" ||
+          topic.revisionSeq !== baseline.revisionSeq ||
+          topic.schedule?.lastEventId !== eventId ||
+          event.kind !== "topicReview" ||
+          event.topic !== topic.id ||
+          event.outcome !== "Learned"
+        )
+          throw new Error(staleReview);
+        transaction.delete(eventDoc.ref);
+        transaction.update(topicDoc.ref, {
+          schedule: deleteField(),
+          revisionSeq: (topic.revisionSeq ?? 0) + 1,
+        });
+      });
     },
   };
 };
 export function validateSave(item: Item, records: Item[]) {
   itemSchema.parse(item);
-  if (item.kind === "topic" || item.kind === "subject")
-    validateHierarchy([...records.filter((x) => x.id !== item.id), item]);
+  validateGraph(
+    [...records.filter((x) => x.id !== item.id), item],
+    [item],
+    records,
+  );
   if (
     item.kind === "session" &&
     itemsOf(records, "session").some(

@@ -12,34 +12,25 @@ import {
 } from "react-router-dom";
 import {
   Activity,
-  Atom,
   BookOpen,
-  CalendarDays,
   ChartNoAxesColumnIncreasing,
-  CheckSquare,
   ChevronDown,
   Clock3,
-  Code2,
-  FileText,
   FlaskConical,
   Gem,
-  History,
-  Layers3,
   LayoutGrid,
   Menu,
   PanelLeftClose,
   Settings2,
-  Target,
-  Trophy,
-  TriangleAlert,
   X,
 } from "lucide-react";
-import { Dashboard, Analytics } from "./dashboard";
+import { Analytics } from "./dashboard";
+import { Today } from "./today";
 import { Academic } from "./academic";
 import { Focus, TimerDriver } from "./focus";
-import { Deck, Records } from "./records";
+import { Records } from "./records";
 import { Settings, type Theme } from "./settings";
-import { WorkspaceProvider, useOnline, useWorkspace } from "./workspace";
+import { WorkspaceProvider, useWorkspace } from "./workspace";
 import { Editor } from "./editor";
 import "@fontsource-variable/dm-sans";
 import "@fontsource-variable/space-grotesk";
@@ -47,40 +38,38 @@ import "@fontsource/ibm-plex-mono/latin-500.css";
 import "./styles.css";
 
 const navigation = [
-  [
-    "WORKSPACE",
-    [
-      ["/", "Overview", LayoutGrid],
-      ["/timer", "Focus timer", Clock3],
-      ["/planner", "Planner", CalendarDays],
-      ["/tasks", "Tasks", CheckSquare],
-      ["/history", "Study history", History],
-      ["/analytics", "Analytics", ChartNoAxesColumnIncreasing],
-    ],
-  ],
-  [
-    "ACADEMIC TRACKS",
-    [
-      ["/track/al-2028", "A/L 2028", BookOpen],
-      ["/track/ai-olympiads", "AI Olympiads", Atom],
-    ],
-  ],
-  [
-    "LEARNING TOOLS",
-    [
-      ["/problems", "Problem tracker", Code2],
-      ["/assessments", "Assessments", Trophy],
-      ["/mistakes", "Mistake bank", TriangleAlert],
-      ["/notes", "Notes", FileText],
-      ["/flashcards", "Flashcards", Layers3],
-      ["/events", "Exams & events", CalendarDays],
-      ["/goals", "Goals", Target],
-    ],
-  ],
+  ["/", "Today", LayoutGrid],
+  ["/syllabus", "Syllabus", BookOpen],
+  ["/timer", "Focus", Clock3],
+  ["/progress", "Progress", ChartNoAxesColumnIncreasing],
 ] as const;
-function DeckRoute() {
-  const { id } = useParams();
-  return <Deck key={id} id={id ?? ""} />;
+function OldSyllabus() {
+  const { subject } = useParams();
+  return (
+    <Navigate
+      to={subject ? "/syllabus/" + encodeURIComponent(subject) : "/syllabus"}
+      replace
+    />
+  );
+}
+function Progress() {
+  const tab = new URLSearchParams(useLocation().search).get("tab");
+  return (
+    <>
+      <nav className="sf-tabs" aria-label="Progress views">
+        <Link to="/progress">Overview</Link>
+        <Link to="/progress?tab=history">Study history</Link>
+        <Link to="/progress?tab=assessments">Assessments</Link>
+      </nav>
+      {tab === "history" ? (
+        <Records kind="session" />
+      ) : tab === "assessments" ? (
+        <Records kind="assessment" />
+      ) : (
+        <Analytics />
+      )}
+    </>
+  );
 }
 function Shell({
   theme,
@@ -89,20 +78,25 @@ function Shell({
   theme: Theme;
   setTheme: (theme: Theme) => void;
 }) {
-  const { username, useTimer } = useWorkspace();
-  const online = useOnline(),
-    running = useTimer((s) => !!s.active);
+  const { username, useTimer, sync, invalid } = useWorkspace();
+  const running = useTimer((s) => s.active?.track === "al-2028");
   const [collapsed, setCollapsed] = useState(false),
     [menu, setMenu] = useState(false);
   const location = useLocation();
-  const page = location.pathname.startsWith("/track/")
-    ? "Academic tracks"
-    : (navigation
-        .flatMap(([, links]) => [...links])
-        .find(([path]) => path === location.pathname)?.[1] ??
-      (location.pathname.startsWith("/flashcards/")
-        ? "Flashcards"
-        : "Settings"));
+  useEffect(() => {
+    if (!menu) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenu(false);
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [menu]);
+  const page =
+    navigation.find(
+      ([path]) =>
+        path === location.pathname ||
+        (path !== "/" && location.pathname.startsWith(path + "/")),
+    )?.[1] ?? "Settings";
   return (
     <div className={"app " + (collapsed ? "collapsed" : "")}>
       <TimerDriver />
@@ -121,7 +115,6 @@ function Shell({
             </span>
             <span className="brand-text">
               <strong>StudyForge</strong>
-              <small>PERSONAL STUDY LAB</small>
             </span>
           </Link>
           <button
@@ -140,24 +133,21 @@ function Shell({
           </button>
         </div>
         <nav aria-label="Main navigation">
-          {navigation.map(([group, links]) => (
-            <div className="nav-group" key={group}>
-              <div className="nav-heading">{group}</div>
-              {links.map(([path, label, Icon]) => (
-                <NavLink
-                  key={path}
-                  to={path}
-                  end={path === "/"}
-                  title={label}
-                  onClick={() => setMenu(false)}
-                >
-                  <Icon size={16} />
-                  <span>{label}</span>
-                  {path === "/timer" && running && <i />}
-                </NavLink>
-              ))}
-            </div>
-          ))}
+          <div className="nav-group">
+            {navigation.map(([path, label, Icon]) => (
+              <NavLink
+                key={path}
+                to={path}
+                end={path === "/"}
+                title={label}
+                onClick={() => setMenu(false)}
+              >
+                <Icon size={16} />
+                <span>{label}</span>
+                {path === "/timer" && running && <i />}
+              </NavLink>
+            ))}
+          </div>
         </nav>
         <div className="sidebar-footer">
           <NavLink
@@ -209,29 +199,68 @@ function Shell({
           </div>
           <Link className="connection" to="/settings">
             <i />
-            {online ? "Cloud · Browser online" : "Cloud · Offline"}
+            {sync}
           </Link>
         </div>
         <main key={location.pathname} className="content">
+          {invalid.length > 0 && location.pathname !== "/settings" && (
+            <p role="status">
+              <Link to="/settings">
+                {invalid.length} unreadable records · Recovery in Settings
+              </Link>
+            </p>
+          )}
           <Routes>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/track/:track/:subject?" element={<Academic />} />
+            <Route path="/" element={<Today />} />
+            <Route path="/syllabus/:subject?" element={<Academic />} />
+            <Route path="/track/al-2028/:subject?" element={<OldSyllabus />} />
             <Route path="/timer" element={<Focus />} />
-            <Route path="/analytics" element={<Analytics />} />
-            <Route path="/planner" element={<Records kind="block" />} />
-            <Route path="/tasks" element={<Records kind="task" />} />
-            <Route path="/history" element={<Records kind="session" />} />
-            <Route path="/events" element={<Records kind="event" />} />
+            <Route path="/progress" element={<Progress />} />
+            {["/track/ai-olympiads/*", "/problems", "/flashcards/*"].map(
+              (path) => (
+                <Route
+                  key={path}
+                  path={path}
+                  element={<Navigate to="/settings#legacy" replace />}
+                />
+              ),
+            )}
+            {["/planner", "/tasks", "/events"].map((path) => (
+              <Route
+                key={path}
+                path={path}
+                element={
+                  <Navigate
+                    to={path === "/events" ? "/#deadlines" : "/#plan"}
+                    replace
+                  />
+                }
+              />
+            ))}
+            <Route
+              path="/history"
+              element={<Navigate to="/progress?tab=history" replace />}
+            />
+            <Route
+              path="/analytics"
+              element={<Navigate to="/progress" replace />}
+            />
             <Route
               path="/assessments"
-              element={<Records kind="assessment" />}
+              element={<Navigate to="/progress?tab=assessments" replace />}
             />
-            <Route path="/problems" element={<Records kind="problem" />} />
-            <Route path="/mistakes" element={<Records kind="mistake" />} />
-            <Route path="/notes" element={<Records kind="note" />} />
-            <Route path="/flashcards" element={<Records kind="deck" />} />
-            <Route path="/flashcards/:id" element={<DeckRoute />} />
-            <Route path="/goals" element={<Records kind="goal" />} />
+            <Route
+              path="/mistakes"
+              element={<Navigate to="/syllabus?context=mistakes" replace />}
+            />
+            <Route
+              path="/notes"
+              element={<Navigate to="/syllabus?context=notes" replace />}
+            />
+            <Route
+              path="/goals"
+              element={<Navigate to="/settings" replace />}
+            />
             <Route
               path="/settings"
               element={<Settings theme={theme} setTheme={setTheme} />}

@@ -1,60 +1,225 @@
+import { readFile } from "node:fs/promises";
+import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
+import { doc, writeBatch } from "firebase/firestore";
 import { test, expect, type Page } from "@playwright/test";
+import { dayKey, shiftDay } from "../../src/calculations";
+import { defaultSubjects, type Item } from "../../src/domain";
 
+const uid = process.env.VITE_FIREBASE_NADULA_UID!;
+const pure = defaultSubjects()[0].id;
+const today = dayKey();
+const created = today + "T00:00:00.000Z";
+const track = "al-2028" as const;
+const baseTopic = (id: string, title: string): Item<"topic"> => ({
+  id,
+  title,
+  created,
+  track,
+  kind: "topic",
+  subject: pure,
+  order: 0,
+  status: "Not started",
+  mastery: "Untested",
+  difficulty: "Medium",
+});
+async function fixture(records: Item[]) {
+  const environment = await initializeTestEnvironment({
+    projectId: "demo-studyforge",
+  });
+  try {
+    await environment.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore(),
+        batch = writeBatch(db);
+      for (const record of records)
+        batch.set(doc(db, "users", uid, "records", record.id), record);
+      await batch.commit();
+    });
+  } finally {
+    await environment.cleanup();
+  }
+}
+function dueTopic(
+  id: string,
+  title: string,
+): [Item<"topic">, Item<"topicReview">] {
+  const enrolled = shiftDay(today, -2),
+    due = shiftDay(enrolled, 1);
+  const schedule = { stage: 0, due, enrolled, lastEventId: id + "-enroll" };
+  return [
+    {
+      ...baseTopic(id, title),
+      status: "Practicing",
+      learning: "Practicing",
+      schedule,
+      revisionSeq: 1,
+    },
+    {
+      id: schedule.lastEventId,
+      kind: "topicReview",
+      track,
+      subject: pure,
+      topic: id,
+      created: enrolled + "T00:00:00.000Z",
+      date: enrolled,
+      outcome: "Learned",
+      sequence: 1,
+      after: schedule,
+      intervalDays: 1,
+      intervalsUsed: [1, 3, 7, 14, 30, 60, 90],
+    },
+  ];
+}
 test.beforeEach(async ({ request }) => {
   const cleared = await request.delete(
     "http://127.0.0.1:8080/emulator/v1/projects/demo-studyforge/databases/(default)/documents",
   );
   expect(cleared.ok()).toBe(true);
 });
-
 async function signIn(page: Page, username: string) {
   await page.getByLabel("Username").fill(username);
   await page.getByLabel("Password").fill("emulator-fixture");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 }
-
 async function openWorkspace(page: Page, path = "/") {
   await page.goto(path);
   await signIn(page, "nadula");
+  await expect(
+    page.getByRole("link", { name: "Synced", exact: true }),
+  ).toBeVisible();
+}
+const nav = (page: Page) =>
+  page.getByRole("navigation", { name: "Main navigation" });
+const subjectPath = "/syllabus/" + pure;
+async function exportBackup(page: Page) {
+  const file = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export backup" }).click();
+  const saved = await file;
+  expect(saved.suggestedFilename()).toMatch(/^studyforge-.*\.json$/);
+  return {
+    path: await saved.path(),
+    backup: JSON.parse(await readFile(await saved.path(), "utf8")) as {
+      version: number;
+      records: Item[];
+    },
+  };
 }
 
-test("only the two provisioned usernames can open their own workspace", async ({
-  page,
-}) => {
+test("configured accounts have isolated workspaces", async ({ page }) => {
   await page.goto("/settings");
   await signIn(page, "unknown");
   await expect(page.getByRole("alert")).toHaveText(
     "Incorrect username or password.",
   );
   await signIn(page, "nadula");
-  await expect(page.locator(".profile-text strong")).toHaveText("nadula");
+  await expect(
+    page.getByRole("link", { name: "Synced", exact: true }),
+  ).toBeVisible();
+  await fixture([baseTopic("private", "Private topic")]);
+  await page.goto(subjectPath);
+  await expect(
+    page.getByRole("button", { name: "Private topic", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await signIn(page, "hesara");
-  await expect(page.locator(".profile-text strong")).toHaveText("hesara");
+  await expect(
+    page.getByRole("link", { name: "Synced", exact: true }),
+  ).toBeVisible();
+  await page.goto(subjectPath);
+  await expect(
+    page.getByRole("button", { name: "Load starter outline" }),
+  ).toBeVisible();
+  await expect(page.getByText("Private topic")).toHaveCount(0);
 });
 
-test("records real academic work in the workspace and exports it", async ({
+test("creates syllabus, logs attendance and scope, and studies a topic", async ({
   page,
 }) => {
   await openWorkspace(page);
-  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
-  const nav = page.getByRole("navigation");
-  await nav.getByRole("link", { name: "A/L 2028" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Today", exact: true }),
+  ).toBeVisible();
+  await nav(page).getByRole("link", { name: "Syllabus" }).click();
+  await expect(page.getByRole("heading", { level: 2 })).toHaveCount(5);
   await page.getByRole("link", { name: /Pure Mathematics/ }).click();
   await page.getByRole("button", { name: "Add topic", exact: true }).click();
   await page.getByLabel("Title").fill("Calculus");
   await page.getByRole("button", { name: "Save syllabus topic" }).click();
-  await page.getByRole("button", { name: "Add child to Calculus" }).click();
+  await page.getByRole("button", { name: "Calculus", exact: true }).click();
+  await page.getByText("More topic actions", { exact: true }).click();
+  await page.getByRole("button", { name: "Add subtopic", exact: true }).click();
   await page.getByLabel("Title").fill("Differentiation");
   await page.getByRole("button", { name: "Save syllabus topic" }).click();
-  await page.getByRole("button", { name: "Focus on Differentiation" }).click();
-  await page.getByRole("button", { name: "Start timer" }).click();
+  await expect(
+    page.getByRole("button", { name: "Differentiation", exact: true }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Update coverage" }).click();
+  await page.getByLabel("Attendance").selectOption("missed");
+  await page
+    .getByRole("checkbox", { name: "Calculus / Differentiation" })
+    .check();
+  await page.getByRole("button", { name: "Save lesson" }).click();
+  await expect(
+    page.getByText("Covered · Missed", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Update coverage" }).click();
+  await page.getByLabel("Source").selectOption("tuition");
+  await page
+    .getByRole("checkbox", { name: "Calculus / Differentiation" })
+    .check();
+  await page.getByRole("button", { name: "Save lesson" }).click();
+
+  await page.getByRole("button", { name: "Exam scope", exact: true }).click();
+  await page.getByLabel("Title").fill("Term Test 2");
+  await page.getByLabel("Date", { exact: true }).fill(shiftDay(today, 7));
+  await page.getByLabel("Scope certainty").selectOption("confirmed");
+  await page
+    .getByRole("checkbox", { name: "Calculus / Differentiation" })
+    .check();
+  await page.getByRole("button", { name: "Save exam" }).click();
+  await expect(
+    page.getByText("Confirmed scope · 1 topic", { exact: true }).first(),
+  ).toBeVisible();
+
+  await nav(page).getByRole("link", { name: "Today" }).click();
+  await expect(
+    page.getByText(/Exam scope needs study · Confirmed/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Add study" }).click();
+  await page.getByLabel("Study title").fill("Practice derivatives");
+  await page.getByRole("button", { name: "Save study" }).click();
+  await page.getByRole("checkbox", { name: "Practice derivatives" }).click();
+  await expect(
+    page.getByRole("checkbox", { name: "Practice derivatives" }),
+  ).toBeChecked();
+
+  await page.goto(subjectPath);
+  await page
+    .getByRole("button", { name: "Differentiation", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Mark School caught up" }).click();
+  await expect(
+    page.getByRole("button", { name: "Clear catch-up" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Mark as learned" }).click();
+  await expect(
+    page.getByText(shiftDay(today, 1), { exact: true }).last(),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Study", exact: true }).click();
+  await page.getByRole("button", { name: "Start focus" }).click();
   await page.getByRole("button", { name: "Pause", exact: true }).click();
-  await page.getByRole("button", { name: "Resume" }).click();
-  await expect(page.locator(".timer-display")).not.toHaveText("00:00:00");
-  await page.getByRole("button", { name: "Finish & save" }).click();
+  await page.getByRole("button", { name: "Resume", exact: true }).click();
+  await expect(page.getByLabel("Focus time")).not.toHaveText("00:00:00");
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  const frozen = await page.getByLabel("Focus time").textContent();
+  await page.reload();
+  await expect(page.getByLabel("Focus time")).toHaveText(frozen!);
+  await page.getByRole("button", { name: "Save session" }).click();
   await expect(page.getByRole("status")).toHaveText("Session saved.");
-  await nav.getByRole("link", { name: "Study history" }).click();
+
+  await page.goto("/history");
+  await expect(page).toHaveURL(/progress\?tab=history/);
   await expect(
     page.locator(".record").getByText("Pure Mathematics", { exact: true }),
   ).toBeVisible();
@@ -62,94 +227,193 @@ test("records real academic work in the workspace and exports it", async ({
   await expect(
     page.locator(".record").getByText("Pure Mathematics", { exact: true }),
   ).toBeVisible();
-  async function add(
-    link: string,
-    button: string,
-    title: string,
-    save: string,
-  ) {
-    await nav.getByRole("link", { name: link, exact: true }).click();
-    await page.getByRole("button", { name: button, exact: true }).click();
-    await page.getByLabel("Title").fill(title);
-    if (link === "Assessments")
-      await page.getByLabel("Score", { exact: true }).fill("78");
-    await page.getByRole("button", { name: save, exact: true }).click();
-    await expect(page.getByText(title, { exact: true })).toBeVisible();
-  }
-  await add("Tasks", "Add task", "Review vectors", "Save task");
-  await add(
-    "Planner",
-    "Add study block",
-    "Practice session",
-    "Save study block",
-  );
-  await add("Assessments", "Add assessment", "Past paper 1", "Save assessment");
-  await add("Mistake bank", "Add mistake", "Sign error", "Save mistake");
-  await nav.getByRole("link", { name: "AI Olympiads" }).click();
+  await page.getByRole("link", { name: "Assessments", exact: true }).click();
   await page
-    .getByRole("link", { name: "Problem tracker", exact: true })
-    .last()
+    .getByRole("button", { name: "Add assessment", exact: true })
     .click();
-  await page.getByRole("button", { name: "Add problem", exact: true }).click();
-  await page.getByLabel("Title").fill("Binary search");
-  await page.getByRole("button", { name: "Save problem" }).click();
-  await page.getByRole("button", { name: "Log attempt" }).click();
-  await page.getByLabel("Outcome").selectOption("Solved");
-  await page.getByRole("button", { name: "Save attempt" }).click();
-  await expect(page.getByText("100%", { exact: true })).toBeVisible();
-  await nav.getByRole("link", { name: "Analytics" }).click();
+  await page.getByLabel("Title").fill("Past paper");
+  await page.getByLabel("Date", { exact: true }).fill(today);
+  await page.getByLabel("Score", { exact: true }).fill("78");
+  await page.getByLabel("Maximum score", { exact: true }).fill("100");
+  await page.getByRole("button", { name: "Save assessment" }).click();
   await expect(
-    page.getByRole("heading", { name: "Daily focus minutes" }),
+    page.getByText("Past paper", { exact: true }).last(),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
-  const exported = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export backup" }).click();
-  expect((await exported).suggestedFilename()).toMatch(/^studyforge-.*\.json$/);
 });
-test("dashboard fits a narrow browser and theme persists", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+
+test("due reviews support timer, manual entry, and current cross-tab state", async ({
+  page,
+  context,
+}) => {
+  await fixture([
+    ...defaultSubjects(),
+    ...dueTopic("timer-topic", "Graphs"),
+    ...dueTopic("manual-topic", "Gradients"),
+  ]);
   await openWorkspace(page);
+  const graphs = page
+    .getByText("Graphs", { exact: true })
+    .locator("..")
+    .locator("..");
+  await graphs.getByRole("button", { name: "Start review" }).click();
+  await page.getByRole("button", { name: "Start focus" }).click();
+  await expect(page.getByLabel("Focus time")).not.toHaveText("00:00:00");
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  await page.getByLabel("Review outcome").selectOption("Confident");
+  await page.getByRole("button", { name: "Save session" }).click();
+  await expect(page.getByRole("status")).toHaveText("Session saved.");
+  await page.goto(subjectPath + "?topic=timer-topic");
+  const graphDialog = page.getByRole("dialog", { name: "Graphs" });
   await expect(
-    page.getByRole("heading", { name: "Forge your focus." }),
+    graphDialog.getByText(shiftDay(today, 3), { exact: true }),
   ).toBeVisible();
+
+  await page.goto(subjectPath + "?topic=manual-topic");
+  await page.getByRole("button", { name: "Log review", exact: true }).click();
+  const second = await context.newPage();
+  await second.goto(subjectPath + "?topic=manual-topic");
+  await second.getByRole("button", { name: "Log review", exact: true }).click();
+  await second.getByLabel("Review outcome").selectOption("Struggled");
+  await second
+    .getByRole("button", { name: "Save review", exact: false })
+    .click();
+  await expect(second.getByText("Review saved.")).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "Gradients" });
+  await expect(
+    dialog.getByText(shiftDay(today, 1), { exact: true }),
+  ).toBeVisible();
+  await page.getByLabel("Review outcome").selectOption("Confident");
+  await page.getByRole("button", { name: "Save review", exact: false }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Topic changed on another device",
+  );
+  await second.goto("/settings");
+  const { backup } = await exportBackup(second);
+  expect(
+    backup.records.filter((record) => record.kind === "session"),
+  ).toHaveLength(1);
+  expect(
+    backup.records.filter((record) => record.kind === "topicReview"),
+  ).toHaveLength(4);
+});
+
+test("review transactions accept a stable retry and reject a competing sequence", async ({
+  page,
+}) => {
+  await fixture([
+    ...defaultSubjects(),
+    ...dueTopic("concurrent", "Shared topic"),
+  ]);
+  await openWorkspace(page, "/settings");
+  const results = await page.evaluate(
+    async ({ uid, today }) => {
+      const moduleUrl = "/src/store.ts";
+      const { cloudRepository } = (await import(
+        moduleUrl
+      )) as typeof import("../../src/store");
+      const repository = cloudRepository(uid);
+      const request = {
+        topicId: "concurrent",
+        expected: 1,
+        date: today,
+        outcome: "Struggled" as const,
+        intervals: [
+          1, 4, 8, 15, 31, 61, 91,
+        ] as Item<"preferences">["intervals"],
+      };
+      const attempts = [
+        { ...request, eventId: "concurrent-a" },
+        { ...request, eventId: "concurrent-b" },
+      ];
+      const settled = await Promise.allSettled(
+        attempts.map((attempt) => repository.commitReview(attempt)),
+      );
+      const winner = settled.findIndex(
+        (result) => result.status === "fulfilled",
+      );
+      if (winner >= 0) {
+        const attempt = attempts[winner];
+        await repository.commitReview(attempt);
+        const correction = {
+          topicId: attempt.topicId,
+          eventId: attempt.eventId,
+          expected: 2,
+          correctionId: "stable-correction",
+          outcome: "Confident" as const,
+        };
+        await repository.correctReview(correction);
+        await repository.correctReview(correction);
+      }
+      return settled.map((result) =>
+        result.status === "fulfilled" ? "fulfilled" : String(result.reason),
+      );
+    },
+    { uid, today },
+  );
+  expect(results.filter((result) => result === "fulfilled")).toHaveLength(1);
+  expect(results.find((result) => result !== "fulfilled")).toContain(
+    "Topic changed on another device",
+  );
+  await page.goto(subjectPath + "?topic=concurrent");
+  await expect(
+    page.getByRole("dialog").getByText(shiftDay(today, 4), { exact: true }),
+  ).toBeVisible();
+  await page.goto("/settings");
+  const { backup } = await exportBackup(page);
+  expect(
+    backup.records.filter((record) => record.kind === "topicReview"),
+  ).toHaveLength(2);
+});
+
+test("mobile map fits, themes persist, and routes redirect", async ({
+  page,
+}) => {
+  await fixture([
+    ...defaultSubjects(),
+    baseTopic("long", "දෛශික ප්‍රමාණය සහ දිශාව ගණනය කිරීම සඳහා දිගු මාතෘකාව"),
+  ]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openWorkspace(page, "/track/al-2028/" + pure);
+  await expect(page).toHaveURL(new RegExp(subjectPath + "$"));
+  await expect(page.getByRole("button", { name: /දෛශික/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
   );
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Open navigation" }).click();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Light", exact: true }).click();
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.goto("/planner");
+  await expect(page).toHaveURL(/#plan$/);
+  await expect(page.getByRole("heading", { name: "My plan" })).toBeVisible();
 });
-test("review a flashcard and restore a backup without duplicating existing records", async ({
+
+test("legacy records stay off active pages and survive backup preview", async ({
   page,
 }) => {
-  await openWorkspace(page, "/flashcards");
-  await page.getByRole("button", { name: "Add flashcard deck" }).click();
-  await page.getByLabel("Title").fill("Definitions");
-  await page.getByRole("button", { name: "Save flashcard deck" }).click();
-  await page.getByRole("button", { name: "Add card", exact: true }).click();
-  await page.getByLabel("Front").fill("What is a derivative?");
-  await page.getByLabel("Back").fill("An instantaneous rate of change.");
-  await page
-    .getByRole("button", { name: "Save flashcard", exact: true })
-    .click();
-  await page.getByRole("button", { name: "Open deck" }).click();
-  await page.getByRole("button", { name: "Review due cards" }).click();
-  await page.getByRole("button", { name: "Flip card" }).click();
-  await expect(
-    page.getByText("An instantaneous rate of change."),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Good", exact: true }).click();
-  await expect(
-    page.getByText("You're caught up. No cards are due."),
-  ).toBeVisible();
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
-  const file = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export backup" }).click();
-  const path = await (await file).path();
+  await fixture([
+    ...defaultSubjects(),
+    {
+      ...defaultSubjects()[0],
+      id: "ai-legacy",
+      title: "Legacy AI",
+      track: "ai-olympiads",
+    },
+    { kind: "deck", id: "legacy-deck", track, title: "Definitions", created },
+  ]);
+  await openWorkspace(page, "/syllabus");
+  await expect(page.getByText("Legacy AI")).toHaveCount(0);
+  await page.goto("/flashcards");
+  await expect(page).toHaveURL(/settings#legacy/);
+  await expect(page.getByText(/^Definitions ·/)).toBeVisible();
+  const { path, backup } = await exportBackup(page);
+  expect(backup.version).toBe(2);
+  expect(backup.records.map((record) => record.id)).toContain("ai-legacy");
   await page.getByLabel("Choose backup").setInputFiles(path);
   await expect(
-    page.getByText(/0 new records · 15 duplicates skipped/),
+    page.getByText("0 new records · 6 duplicates skipped"),
   ).toBeVisible();
 });
