@@ -307,6 +307,7 @@ export function AssessmentEditor({
 }
 
 export function Results() {
+  const [trends, setTrends] = useState(false);
   const { items, edit, removeRecord } = useWorkspace();
   const [subject, setSubject] = useState("");
   const [paper, setPaper] = useState("");
@@ -477,9 +478,9 @@ export function Results() {
         </article>
       ))}
       {rows.length > 0 && (
-        <details>
+        <details onToggle={(e) => setTrends(e.currentTarget.open)}>
           <summary>Score trends</summary>
-          <AssessmentChart assessments={rows} />
+          {trends && <AssessmentChart assessments={rows} />}
         </details>
       )}
     </section>

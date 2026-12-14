@@ -1,20 +1,7 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Zap } from "lucide-react";
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import {
-  dayKey,
   formatDuration,
-  percentage,
   secondsForDay,
   shiftDay,
   streak,
@@ -47,72 +34,6 @@ export function PageHeader({
     </header>
   );
 }
-export function FocusChart({
-  sessions,
-  end = dayKey(),
-  days = 7,
-}: {
-  sessions: Item<"session">[];
-  end?: string;
-  days?: number;
-}) {
-  const data = Array.from({ length: days }, (_, i) => {
-    const date = shiftDay(end, i - days + 1);
-    return {
-      name: new Intl.DateTimeFormat("en-GB", {
-        weekday: days === 7 ? "short" : undefined,
-        day: days === 7 ? undefined : "numeric",
-        month: days === 7 ? undefined : "short",
-        timeZone: "UTC",
-      }).format(new Date(date)),
-      minutes: Math.round(secondsForDay(sessions, date) / 6) / 10,
-    };
-  });
-  return (
-    <div className="chart">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart
-          data={data}
-          margin={{ top: 12, right: 3, left: -20, bottom: 0 }}
-        >
-          <CartesianGrid
-            vertical={false}
-            stroke="var(--border)"
-            strokeDasharray="4 5"
-          />
-          <XAxis
-            dataKey="name"
-            axisLine={false}
-            tickLine={false}
-            tick={{ fill: "var(--muted)", fontSize: 11 }}
-          />
-          <YAxis
-            domain={[0, Math.max(60, ...data.map((x) => x.minutes))]}
-            tickFormatter={(v) => v + "m"}
-            axisLine={false}
-            tickLine={false}
-            tick={{ fill: "var(--muted)", fontSize: 11 }}
-          />
-          <Tooltip
-            cursor={{ fill: "var(--soft)" }}
-            contentStyle={{
-              background: "var(--panel)",
-              border: "1px solid var(--border)",
-              borderRadius: 10,
-            }}
-          />
-          <Bar
-            dataKey="minutes"
-            name="Focus minutes"
-            fill="var(--accent)"
-            radius={[4, 4, 0, 0]}
-            maxBarSize={32}
-          />
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
-  );
-}
 export function Empty({
   icon: Icon = Zap,
   text,
@@ -129,6 +50,35 @@ export function Empty({
     </div>
   );
 }
+// Keep Recharts off the critical path for Studies. A stale or offline
+// chunk must not take the surrounding notebook down with it.
+function UnavailableChart() {
+  return <p>Chart unavailable. Reconnect and reload to view it.</p>;
+}
+const FocusPlot = lazy(() =>
+  import("./charts").then(
+    (c) => ({ default: c.FocusChart }),
+    () => ({ default: UnavailableChart }),
+  ),
+);
+const AssessmentPlot = lazy(() =>
+  import("./charts").then(
+    (c) => ({ default: c.AssessmentChart }),
+    () => ({ default: UnavailableChart }),
+  ),
+);
+const loading = (
+  <div className="chart" aria-busy="true">
+    Loading chart…
+  </div>
+);
+export function FocusChart(props: React.ComponentProps<typeof FocusPlot>) {
+  return (
+    <Suspense fallback={loading}>
+      <FocusPlot {...props} />
+    </Suspense>
+  );
+}
 export function AssessmentChart({
   assessments,
 }: {
@@ -136,53 +86,12 @@ export function AssessmentChart({
 }) {
   if (!assessments.length)
     return <Empty text="Score trends appear after you record an assessment." />;
-  const data = [...assessments]
-    .sort(
-      (a, b) =>
-        a.date.localeCompare(b.date) || a.created.localeCompare(b.created),
-    )
-    .map((x) => ({
-      date: x.date.slice(5),
-      score: percentage(x.score, x.maximum),
-      title: x.title,
-    }));
   return (
-    <div className="chart">
-      <ResponsiveContainer width="100%" height="100%">
-        <LineChart
-          data={data}
-          margin={{ top: 9, right: 12, left: -18, bottom: 0 }}
-        >
-          <CartesianGrid
-            vertical={false}
-            stroke="var(--border)"
-            strokeDasharray="4 5"
-          />
-          <XAxis dataKey="date" axisLine={false} tickLine={false} />
-          <YAxis
-            domain={[0, 100]}
-            tickFormatter={(v) => v + "%"}
-            axisLine={false}
-            tickLine={false}
-          />
-          <Tooltip
-            contentStyle={{
-              background: "var(--panel)",
-              border: "1px solid var(--border)",
-            }}
-          />
-          <Line
-            dataKey="score"
-            name="Score %"
-            stroke="var(--accent)"
-            strokeWidth={2}
-          />
-        </LineChart>
-      </ResponsiveContainer>
-    </div>
+    <Suspense fallback={loading}>
+      <AssessmentPlot assessments={assessments} />
+    </Suspense>
   );
 }
-
 export function Analytics() {
   const { items, topics, lessons, prefs } = useWorkspace();
   const [days, setDays] = useState(7),
