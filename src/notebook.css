@@ -22,7 +22,7 @@
 }
 :root[data-theme="light"]:has([data-workspace="nadula"]) {
   --bg: #f9f6ed;
-  --panel: #fffdf7;
+  --panel: #fffdf6;
   --soft: #f0eadd;
   --sidebar: #f3efe5;
   --text: #2d416b;
@@ -30,11 +30,11 @@
   --accent-ink: white;
   --muted: #566276;
   --border: #dedbd2;
-  --accent-soft: #e4e7e8;
+  --accent-soft: #e4eaf1;
 }
 [data-workspace].app {
   display: grid;
-  grid-template-columns: 222px minmax(0, 1fr);
+  grid-template-columns: 196px minmax(0, 1fr);
   font-size: 15px;
   line-height: 1.5;
   min-height: 100dvh;
@@ -47,7 +47,7 @@
   padding: 0;
 }
 [data-workspace] .content {
-  padding: 24px 30px 60px;
+  padding: 12px 24px 96px;
   max-width: 1440px;
   margin: auto;
   width: 100%;
@@ -76,12 +76,12 @@
   display: flex;
   flex-direction: column;
   gap: 24px;
-  padding: 24px 16px;
+  padding: 24px 12px;
   border-right: var(--rule);
   overflow: auto;
 }
 .scriptBrand {
-  font: 600 italic 35px var(--serif);
+  font: 600 italic 31px var(--serif);
   text-align: center;
 }
 .scriptBrand small,
@@ -143,7 +143,8 @@
     sans-serif;
 }
 .inkSync {
-  margin: -19px 0 0 62px;
+  margin: -16px 0 0 8px;
+  text-align: center;
   color: var(--muted);
 }
 .binding em,
@@ -618,7 +619,7 @@
 .switcher button + button {
   border-left: var(--rule);
 }
-[data-workspace] button[aria-pressed="true"] {
+[data-workspace] button:where(:not(.studies *))[aria-pressed="true"] {
   background: var(--accent);
   color: var(--accent-ink);
 }
@@ -1321,5 +1322,305 @@
       top: 0;
       bottom: auto;
     }
+  }
+}
+
+/* Shared paper and control tokens for the pilot shell. */
+:root:has([data-workspace]) {
+  --sheet: color-mix(in srgb, var(--panel) 58%, transparent);
+  --wash: var(--accent-soft);
+  --edge: color-mix(in srgb, var(--text) 58%, var(--panel));
+  --faint: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
+  --focus: var(--accent);
+  --pending: #ffc075;
+  --covered: #a2dda3;
+  --flag: #ffb350;
+  --error: #ffaaaa;
+  --thin-grid: #919bb60b;
+  --sans: "DM Sans Variable", "Noto Sans Sinhala", sans-serif;
+  font-variant-numeric: tabular-nums;
+  overflow-y: scroll;
+}
+:root[data-theme="light"]:has([data-workspace]) {
+  --thin-grid: #a6926a0e;
+  --pending: #875010;
+  --covered: #28632c;
+  --flag: #924702;
+  --error: #a32b2b;
+}
+[data-workspace].app {
+  font-family: var(--sans);
+  color: var(--text);
+  background-image:
+    url("./grain.svg"),
+    linear-gradient(90deg, var(--thin-grid) 1px, transparent 1px),
+    linear-gradient(var(--thin-grid) 1px, transparent 1px);
+  background-size:
+    165px 165px,
+    15px 15px,
+    15px 15px;
+}
+.binding {
+  background: var(--sheet);
+}
+.binding nav .active {
+  background: var(--wash);
+  font-weight: 650;
+}
+.binding svg.lucide {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.75;
+}
+@media (min-width: 761px) {
+  .scriptBrand small {
+    font: 550 20px var(--hand);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .binding .inkButton {
+    padding: 10px 4px;
+    font: 650 15px var(--sans);
+  }
+  .binding .signature {
+    margin-top: auto;
+  }
+  .binding em {
+    margin: 0 auto;
+    font-size: 21px;
+    transform: rotate(-4deg);
+  }
+  .binding nav a {
+    font-size: 17px;
+  }
+}
+@media (max-width: 380px) {
+  .binding .scriptBrand {
+    font-size: 19px;
+  }
+  .binding {
+    padding: 8px;
+  }
+  .binding .inkButton {
+    font-size: 12px;
+    gap: 4px;
+  }
+}
+[data-workspace] :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+[data-workspace] :is(.secondary, .primary) {
+  border-radius: 8px;
+  gap: 8px;
+}
+[data-workspace] .secondary {
+  border-color: var(--edge);
+}
+[data-workspace] :is(button, summary, a, input, textarea) {
+  scroll-margin-block: 86px 136px;
+}
+[data-workspace] button:not(:disabled):active {
+  opacity: 0.78;
+}
+.visuallyHidden {
+  position: absolute;
+  clip-path: inset(50%);
+  height: 1px;
+  width: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.inkSelect {
+  display: block;
+  min-width: 0;
+}
+.inkSelect > button,
+.inkMenu > button,
+.examLine > button,
+.atlasToggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--sheet);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 7px 10px;
+  min-height: 40px;
+  font: 550 14px/1.35 var(--sans);
+  color: var(--text);
+}
+.inkSelect > button {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.inkSelect > button > span {
+  min-width: 0;
+}
+.inkSelect > button > svg:last-child {
+  margin-left: auto;
+}
+.inkSelect > button[aria-expanded="true"],
+.inkMenu > button:hover,
+.examLine > button:hover,
+.inkSelect > button:hover {
+  background: var(--wash);
+}
+.inkPopup {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: max-content;
+  max-width: min(360px, 100vw - 24px);
+  padding: 5px;
+  overflow: auto;
+  box-shadow: 0 8px 24px #101d3830;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  color: var(--text);
+  font: 500 14px/1.4 var(--sans);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.inkPopup [role="option"],
+.inkPopup [role="menuitem"] {
+  width: 100%;
+  padding: 9px 10px;
+  min-height: 40px;
+  text-align: left;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.inkPopup [role="option"] {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: 8px;
+  align-items: center;
+}
+.inkPopup [role="option"][aria-disabled="true"] {
+  color: var(--muted);
+  cursor: default;
+}
+.inkPopup
+  :is([role="option"], [role="menuitem"]):is(
+    [data-active="true"],
+    :hover,
+    :focus
+  ) {
+  background: var(--wash);
+  outline-offset: -2px;
+}
+.inkPopup [data-active="true"] {
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+.inkSheet {
+  width: 300px;
+  padding: 16px;
+}
+.inkSheet ol {
+  list-style: decimal;
+  padding-left: 20px;
+}
+.inkSheet li {
+  margin: 6px 0;
+}
+.syncNotice,
+.inkFeedback {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 45;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  padding: 8px 12px;
+  width: fit-content;
+  max-width: min(360px, 100vw - 24px);
+  max-height: 40dvh;
+  overflow: auto;
+  box-shadow: 0 6px 22px #12234c22;
+  font: 500 14px/1.4 var(--sans);
+}
+.syncNotice:empty {
+  display: none;
+}
+.syncNotice button,
+.inkFeedback button {
+  font-weight: 700;
+  padding: 8px;
+  text-decoration: underline;
+}
+.syncNotice[role="alert"] strong,
+.inkFeedback[role="alert"] {
+  color: var(--error);
+}
+.syncNotice summary {
+  padding: 6px 0;
+}
+.sf-dialog .inkFeedback {
+  position: static;
+  box-shadow: none;
+}
+@media (max-width: 760px) {
+  .syncNotice,
+  .inkFeedback {
+    right: 12px;
+    bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+}
+@media (forced-colors: none) {
+  :is(.inkPopup, .atlas, .binding, .studyNotes textarea, .sf-dialog) {
+    scrollbar-color: var(--edge) transparent;
+    scrollbar-width: thin;
+  }
+}
+@media (forced-colors: active) {
+  .inkPopup [data-active="true"],
+  .binding nav .active,
+  .pencilTabs [aria-current],
+  .inkTable [data-active="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-workspace] :is(button, a) {
+    transition:
+      background-color 0.13s,
+      color 0.13s,
+      opacity 0.13s;
+  }
+}
+:root:has([data-workspace])
+  :is(.sf-dialog, .studyNotes)
+  :is(input:not([type="checkbox"]), textarea),
+[data-workspace] .studyNotes textarea {
+  border-color: var(--edge);
+}
+:root:has([data-workspace]) .sf-dialog textarea {
+  resize: none;
+  field-sizing: content;
+  min-height: 76px;
+  max-height: 260px;
+}
+[data-workspace] .sf-form [role="alert"] {
+  color: var(--error);
+  font-size: 14px;
+}
+:root:has(.inkSelection) .syncNotice,
+.studies:has(.inkSelection) > .inkFeedback,
+.studies:has(.inkSelection) .chapterPage > .inkFeedback {
+  bottom: 88px;
+}
+@media (max-width: 1000px) {
+  :root:has(.inkSelection) .syncNotice,
+  .studies:has(.inkSelection) .chapterPage > .inkFeedback {
+    bottom: auto;
+    top: 10px;
   }
 }

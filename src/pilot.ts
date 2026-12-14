@@ -23,3 +23,17 @@ export const palette = {
   Physics: "#E8D34F",
   Other: "#91AB91",
 };
+export function recall(key: string) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+export function remember(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* Preferences are optional. */
+  }
+}

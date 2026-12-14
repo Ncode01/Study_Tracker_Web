@@ -1,7 +1,12 @@
+import { equal } from "./equal";
 import { initializeApp } from "firebase/app";
 import { connectAuthEmulator, getAuth } from "firebase/auth";
 import {
   collection,
+  getDocsFromServer,
+  query,
+  where,
+  limit,
   connectFirestoreEmulator,
   deleteField,
   doc,
@@ -23,6 +28,7 @@ import {
 import { dayKey } from "./calculations";
 import { learningStatus, nextTopicSchedule, reviewChange } from "./al";
 
+import { applied, matchesMark, type MarkWrite } from "./marks";
 export type Snapshot = {
   records: Item[];
   invalid: { id: string; data: unknown }[];
@@ -52,6 +58,7 @@ export interface Repository {
     next: (snapshot: Snapshot) => void,
     error: (error: unknown) => void,
   ): () => void;
+  commitMark(write: MarkWrite): Promise<void>;
   put(item: Item, baseline?: Item): Promise<void>;
   batch(items: Item[], insertOnly?: boolean): Promise<void>;
   remove(ids: string[]): Promise<void>;
@@ -70,20 +77,6 @@ export interface Repository {
 }
 const clean = (item: Item): Record<string, unknown> =>
   JSON.parse(JSON.stringify(itemSchema.parse(item)));
-export function equal(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
-  if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
-  const first = a as Record<string, unknown>,
-    second = b as Record<string, unknown>;
-  const keys = Object.keys(first);
-  return (
-    keys.length === Object.keys(second).length &&
-    keys.every(
-      (key) => Object.hasOwn(second, key) && equal(first[key], second[key]),
-    )
-  );
-}
-
 // Firestore's default query order is document ID. Keep references stable
 // across metadata events and replace only documents whose content changed.
 export class SnapshotCache {
@@ -210,6 +203,97 @@ export const cloudRepository = (uid: string): Repository => {
         alive = false;
         unsubscribe();
       };
+    },
+    async commitMark(write) {
+      const { before, after, topics, kind } = write;
+      if (Math.max(before.length, after.length) > 400)
+        throw Error("Save at most 400 records together.");
+      const ids = new Set([...before, ...after, ...topics].map((t) => t.id));
+      const lesson = after[0];
+      if (lesson?.kind === "lesson") {
+        if (lesson.source === "tuition") ids.add("al-preferences");
+        // The web SDK cannot transact a query. Discover other observations
+        // with bounded server queries, then verify their IDs and deterministic
+        // targets together inside the transaction, including on retry.
+        for (let start = 0; start < topics.length; start += 30) {
+          const part = topics.slice(start, start + 30).map((t) => t.id);
+          const matches = await getDocsFromServer(
+            query(
+              records,
+              where("topicIds", "array-contains-any", part),
+              limit(101),
+            ),
+          );
+          if (matches.size > 100)
+            throw Error(
+              "Too many related records. Review lesson history and choose fewer topics.",
+            );
+          for (const d of matches.docs)
+            if (d.data().kind === "lesson") ids.add(d.id);
+          if (ids.size > 900)
+            throw Error("Too many related lessons. Choose fewer topics.");
+        }
+      }
+      const staleMark =
+        "This mark changed on another device. Check the latest record before trying again.";
+      await runTransaction(
+        db,
+        async (tx) => {
+          const docs = await Promise.all([...ids].map((id) => tx.get(ref(id))));
+          const current = new Map<string, Item>();
+          for (const doc of docs)
+            if (doc.exists()) {
+              const parsed = itemSchema.parse(doc.data());
+              if (parsed.id !== doc.id) throw Error(staleMark);
+              current.set(doc.id, parsed);
+            }
+          if (applied(write, current)) return;
+          for (const t of topics) {
+            const live = current.get(t.id);
+            if (
+              live?.kind !== "topic" ||
+              live.track !== "al-2028" ||
+              live.archived ||
+              live.subject !== t.subject ||
+              live.parent !== t.parent
+            )
+              throw Error(staleMark);
+          }
+          if (lesson?.kind === "lesson") {
+            const prefs = current.get("al-preferences");
+            if (
+              lesson.source === "tuition" &&
+              prefs?.kind === "preferences" &&
+              prefs.tuitionEnabled[lesson.subject] === false
+            )
+              throw Error("Class tracking is off.");
+            const selected = new Set(topics.map((t) => t.id));
+            for (const item of current.values())
+              if (
+                item.kind === "lesson" &&
+                item.source === lesson.source &&
+                item.topicIds.some((id) => selected.has(id))
+              )
+                throw Error(
+                  "Coverage already exists. Check lesson history before marking again.",
+                );
+            if (after.some((item) => current.has(item.id)))
+              throw Error(staleMark);
+          }
+          if (before.some((b) => !matchesMark(current.get(b.id), b)))
+            throw Error(staleMark);
+          if (!after.length) for (const item of before) tx.delete(ref(item.id));
+          for (const item of after) {
+            if (kind === "learning" && item.kind === "topic") {
+              tx.update(ref(item.id), {
+                learning: item.learning ?? deleteField(),
+                status: item.status,
+              });
+            } else tx.set(ref(item.id), clean(item));
+          }
+        },
+        { maxAttempts: 3 },
+      );
     },
     async put(item, baseline) {
       await runTransaction(db, async (transaction) => {

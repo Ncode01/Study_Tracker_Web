@@ -95,13 +95,14 @@ export function Settings({
         <section className="panel inset sf-stack">
           <h2>Account</h2>
           <p>
-            {username} · {sync}
+            {username}
+            {username !== "nadula" && " · " + sync}
           </p>
           {syncError && <p role="alert">{syncError}</p>}
           <p>
-            StudyForge caches workspace data in this browser. Use a trusted
-            device. To remove cached data after signing out, clear this site's
-            data in your browser.
+            {username === "nadula" ? "Trululu" : "StudyForge"} caches workspace
+            data in this browser. Use a trusted device. To remove cached data
+            after signing out, clear this site's data in your browser.
           </p>
           <p>
             Cached records are available offline. Saving records and reviews

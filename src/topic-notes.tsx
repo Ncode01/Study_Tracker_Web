@@ -1,36 +1,39 @@
-import { useState } from "react";
+import { drafts, restore, type Draft } from "./note-drafts";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useWorkspace } from "./workspace";
 import type { Topic } from "./syllabus-view";
-type Draft = {
-  note: string;
-  reference: string;
-  minutes: string;
-  baseline: Topic;
-};
-const drafts = new Map<string, Draft>();
-function restore(key: string): Draft | undefined {
-  try {
-    return (
-      drafts.get(key) ??
-      JSON.parse(sessionStorage.getItem(key) ?? "null") ??
-      undefined
-    );
-  } catch {
-    return drafts.get(key);
-  }
-}
 export function TopicNotes({ topic }: { topic: Topic }) {
   const { user, save } = useWorkspace();
   const key = "study-note:" + user.uid + ":" + topic.id;
   const [draft, setDraft] = useState(() => restore(key));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
   const value = draft ?? {
     note: topic.studyNote ?? "",
     reference: topic.practiceReference ?? "",
     minutes: String(topic.reviewMinutes ?? ""),
     baseline: topic,
   };
+  const editor = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = editor.current!;
+    let width = -1;
+    const fit = () => {
+      if (!el.clientWidth) return;
+      width = el.clientWidth;
+      const scroll = el.scrollTop;
+      el.style.height = "auto";
+      el.style.height = el.scrollHeight + 2 + "px";
+      el.scrollTop = scroll;
+    };
+    fit();
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth !== width) fit();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [value.note]);
   function change(fields: Partial<Draft>) {
     const updated = { ...value, ...fields };
     setDraft(updated);
@@ -62,7 +65,12 @@ export function TopicNotes({ topic }: { topic: Topic }) {
           if (drafts.get(key) === draft || !drafts.has(key)) {
             drafts.delete(key);
             setDraft(undefined);
-            sessionStorage.removeItem(key);
+            setSaved(true);
+            try {
+              sessionStorage.removeItem(key);
+            } catch {
+              setError("Note saved. Browser draft storage is unavailable.");
+            }
           }
         } catch (e) {
           setError(String(e));
@@ -76,7 +84,8 @@ export function TopicNotes({ topic }: { topic: Topic }) {
         <textarea
           aria-label="Study note"
           maxLength={2000}
-          rows={5}
+          rows={3}
+          ref={editor}
           placeholder="Write a note…"
           disabled={busy}
           value={value.note}
@@ -119,6 +128,7 @@ export function TopicNotes({ topic }: { topic: Topic }) {
           />
         </label>
       </details>
+      {!draft && saved && <small role="status">Notes saved</small>}
       {draft && (
         <div className="sf-row">
           <em>{busy ? "Saving…" : "Unsaved"}</em>
