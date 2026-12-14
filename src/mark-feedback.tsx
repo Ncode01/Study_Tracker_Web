@@ -1,8 +1,14 @@
 import { useSyncExternalStore, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useWorkspace } from "./workspace";
-import { scopeChange, type Operation } from "./marks";
+import {
+  learningChange,
+  matchesMark,
+  scopeChange,
+  type Operation,
+} from "./marks";
 import { itemsOf } from "./domain";
+import { learningOf } from "./al";
 import { equal } from "./equal";
 
 export function MarkFeedback() {
@@ -20,6 +26,9 @@ export function MarkFeedback() {
     const t = setTimeout(() => setSlow(true), 4500);
     return () => clearTimeout(t);
   }, [waiting]);
+  useEffect(() => {
+    setMessage("");
+  }, [failed?.id, marks.undoable]);
   const status =
     sync === "Offline" || sync === "Cached"
       ? "Offline"
@@ -55,7 +64,15 @@ export function MarkFeedback() {
           ) : (
             marks.undoable && (
               <>
-                {marks.undoable.topics.length} changed
+                {marks.undoable.topics.length}{" "}
+                {marks.undoable.kind === "coverage"
+                  ? "coverage"
+                  : marks.undoable.kind === "learning"
+                    ? "learning"
+                    : marks.undoable.kind === "exam"
+                      ? "exam"
+                      : "catch-up"}{" "}
+                {marks.undoable.topics.length === 1 ? "change" : "changes"}
                 <button onClick={() => perform(() => marks.undo())}>
                   Undo
                 </button>
@@ -84,12 +101,15 @@ function Failure({
   op: Operation;
   perform: (fn: () => void) => void;
 }) {
-  const { marks, topics, items } = useWorkspace(),
+  const { marks, topics, items, lessons } = useWorkspace(),
     i = op.intent;
   const current =
     i.kind === "exam"
       ? itemsOf(items, "exam").find((e) => e.id === i.before.id && !e.archived)
       : undefined;
+  const staleLearning =
+    i.kind === "learning" &&
+    i.before.some((t) => !matchesMark(topics.byId.get(t.id), t));
   const changed =
     current &&
     i.kind === "exam" &&
@@ -107,7 +127,10 @@ function Failure({
             ? i.before.title
             : "My learning"}
       </strong>
-      <p>{op.error}</p>
+      <p>
+        {op.undo && "Undo couldn’t be confirmed. "}
+        {op.error}
+      </p>
       <details>
         <summary>
           {i.topics.length === 1
@@ -115,7 +138,7 @@ function Failure({
             : i.topics.length + " topics"}
         </summary>
         {i.topics.map((t, n) => (
-          <p key={t.id}>
+          <div key={t.id}>
             {t.title} ·{" "}
             {i.kind === "exam"
               ? i.after.topicIds.includes(t.id)
@@ -127,10 +150,46 @@ function Failure({
                   : "Unmark"
                 : i.kind === "learning"
                   ? (i.after[n].learning ?? i.after[n].status)
-                  : i.kind === "catchUp"
-                    ? "Catch-up"
-                    : "Attendance"}
-          </p>
+                  : i.after
+                      .filter((l) => l.topicIds.includes(t.id))
+                      .map((l) =>
+                        [
+                          l.date,
+                          l.attendance,
+                          l.caughtUpTopicIds.includes(t.id) ? "caught up" : "",
+                          l.notes,
+                        ]
+                          .filter(Boolean)
+                          .join(" · "),
+                      )
+                      .join(", ")}
+            {i.kind === "learning" && (
+              <p>
+                Latest ·{" "}
+                {topics.byId.has(t.id)
+                  ? learningOf(topics.byId.get(t.id)!)
+                  : "Topic unavailable"}
+              </p>
+            )}
+            {"source" in i && (
+              <p>
+                Latest ·{" "}
+                {(lessons.byTopic.get(t.id) ?? [])
+                  .filter((l) => l.source === i.source)
+                  .map((l) =>
+                    [
+                      l.date,
+                      l.quickCoverage ? "quick mark" : l.attendance,
+                      l.caughtUpTopicIds.includes(t.id) ? "caught up" : "",
+                      l.notes,
+                    ]
+                      .filter(Boolean)
+                      .join(" · "),
+                  )
+                  .join(", ") || "No lesson"}
+              </p>
+            )}
+          </div>
         ))}
       </details>
       {changed && (
@@ -139,7 +198,39 @@ function Failure({
           {current.topicIds.length} topics · {current.date ?? "Date unknown"}
         </p>
       )}
-      {changed && !op.undo && i.kind === "exam" ? (
+      {staleLearning && !op.undo && i.kind === "learning" ? (
+        <button
+          onClick={() =>
+            perform(() => {
+              const live = i.topics.map((t) => {
+                const topic = topics.byId.get(t.id);
+                if (
+                  !topic ||
+                  !topics.leafIds.has(t.id) ||
+                  topic.subject !== t.subject
+                )
+                  throw Error(
+                    "The topic selection changed. Discard this change and review the topics.",
+                  );
+                return topic;
+              });
+              const state = learningOf(i.after[0]);
+              if (
+                confirm(
+                  "Set " +
+                    live.length +
+                    " topics to " +
+                    state +
+                    " using their latest records?",
+                )
+              )
+                marks.reapply(op, learningChange(live, state));
+            })
+          }
+        >
+          Reapply
+        </button>
+      ) : changed && !op.undo && i.kind === "exam" ? (
         <button
           onClick={() =>
             perform(() => {
@@ -175,9 +266,7 @@ function Failure({
       ) : (
         <button onClick={() => perform(() => marks.retry(op))}>Retry</button>
       )}
-      <button onClick={() => perform(() => marks.discard(op))}>
-        {changed ? "Discard" : "Dismiss"}
-      </button>
+      <button onClick={() => perform(() => marks.discard(op))}>Discard</button>
     </div>
   );
 }

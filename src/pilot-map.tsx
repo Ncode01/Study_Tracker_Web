@@ -795,6 +795,14 @@ export function PilotMap({
       close={() => show()}
       notebook={{
         state: learning(current),
+        coverage: coverage.get(current.id)!,
+        catchUp: (source, lesson) =>
+          attempt(() => {
+            if (source === "tuition" && disabled) return setEnable(true);
+            if (lesson)
+              marks.enqueue(catchUpChange([current], source, [lesson], false));
+            else actOnLessons([current], source, "catch");
+          }),
         change: (state) => attempt(() => learn([current], state)),
         through: () =>
           select(

@@ -294,3 +294,30 @@ test("a slower earlier operation cannot replace the latest individual Undo", asy
   await flush();
   expect(queue.undoable?.topics).toEqual([topics[1]]);
 });
+
+test("Undo rejects a newer learning edit before projecting the inverse", async () => {
+  const { queue, sent, done } = setup();
+  queue.enqueue(learningChange([topics[0]], "Learning"));
+  await flush();
+  queue.update(sent[0].after, true);
+  done[0]();
+  await flush();
+  queue.update(
+    [{ ...topics[0], learning: "Practicing", status: "Practicing" }],
+    true,
+  );
+  expect(() => queue.undo()).toThrow(/changed since/);
+  expect(queue.snapshot()).toHaveLength(0);
+});
+test("catch-up never includes a topic resolved by a later lesson", () => {
+  const absent = { ...shared, caughtUpTopicIds: [] };
+  const change = catchUpChange(
+    topics,
+    "school",
+    [absent],
+    true,
+    new Map([[absent.id, ["t0"]]]),
+  );
+  expect(change.topics).toEqual([topics[0]]);
+  expect(change.after[0].caughtUpTopicIds).toEqual(["t0"]);
+});

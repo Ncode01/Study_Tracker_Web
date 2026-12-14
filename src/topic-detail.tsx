@@ -8,6 +8,7 @@ import {
   breadcrumb,
   coverageForTopic,
   learningOf,
+  type Source,
   sourceLabels,
   sources,
 } from "./al";
@@ -191,6 +192,8 @@ export function TopicDetail({
     state: Learning;
     change: (state: Learning) => void;
     through: () => void;
+    coverage: ReturnType<typeof coverageForTopic>;
+    catchUp: (source: Source, lesson?: Item<"lesson">) => void;
     lesson: (lesson?: Item<"lesson">) => void;
   };
   topic: Item<"topic">;
@@ -212,7 +215,8 @@ export function TopicDetail({
     sequence: topic.revisionSeq ?? 0,
     eventId: topic.schedule?.lastEventId,
   });
-  const coverage = coverageForTopic(topic, lessons, prefs);
+  const coverage =
+    notebook?.coverage ?? coverageForTopic(topic, lessons, prefs);
   const schedule = topic.schedule;
   const [chosen, setChosen] = useState<Item<"task">["purpose"]>();
   const purpose =
@@ -540,13 +544,17 @@ export function TopicDetail({
                     className="secondary"
                     disabled={busy}
                     onClick={() =>
-                      void run(() =>
-                        workspace.markCatchUp(
-                          coverage[source].missed.map((lesson) => lesson.id),
-                          topic.id,
-                          true,
-                        ),
-                      )
+                      notebook
+                        ? notebook.catchUp(source)
+                        : void run(() =>
+                            workspace.markCatchUp(
+                              coverage[source].missed.map(
+                                (lesson) => lesson.id,
+                              ),
+                              topic.id,
+                              true,
+                            ),
+                          )
                     }
                   >
                     Mark {sourceLabels[source]} caught up
@@ -562,9 +570,15 @@ export function TopicDetail({
                       className="secondary"
                       disabled={busy}
                       onClick={() =>
-                        void run(() =>
-                          workspace.markCatchUp([lesson.id], topic.id, false),
-                        )
+                        notebook
+                          ? notebook.catchUp(source, lesson)
+                          : void run(() =>
+                              workspace.markCatchUp(
+                                [lesson.id],
+                                topic.id,
+                                false,
+                              ),
+                            )
                       }
                     >
                       Clear catch-up

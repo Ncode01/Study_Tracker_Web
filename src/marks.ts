@@ -240,6 +240,7 @@ export class MarkQueue {
   }
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
   undoable?: Intent;
+  private undoBaseline?: MarkWrite;
   private latestId?: string;
   constructor(
     readonly uid: string,
@@ -282,6 +283,11 @@ export class MarkQueue {
     if (!intent.topics.length) return;
     if (intent.kind !== "exam" && intent.topics.length > 400)
       throw Error("Select at most 400 topics for one change.");
+    if (
+      (intent.kind === "catchUp" || intent.kind === "attendance") &&
+      intent.after.length > 400
+    )
+      throw Error("Select at most 400 records for one change.");
     const keys = domains(intent);
     const previous = [...this.ops]
       .reverse()
@@ -298,6 +304,8 @@ export class MarkQueue {
       previous?.state === "queued" &&
       !previous.write &&
       !previous.bulk &&
+      !previous.undo &&
+      !undo &&
       !bulk &&
       keys.length === 1 &&
       previous.keys.length === 1
@@ -314,6 +322,8 @@ export class MarkQueue {
         return;
       }
       if (prior.kind === "learning" && intent.kind === "learning") {
+        this.latestId = previous.id;
+        this.undoable = undefined;
         previous.intent = { ...intent, before: prior.before };
         this.publish();
         return;
@@ -322,6 +332,8 @@ export class MarkQueue {
         const all = new Map(
           [...prior.topics, ...intent.topics].map((t) => [t.id, t]),
         );
+        this.latestId = previous.id;
+        this.undoable = undefined;
         previous.intent = {
           ...intent,
           topics: [...all.values()],
@@ -398,7 +410,10 @@ export class MarkQueue {
     clearTimeout(this.timers.get(op.id));
     this.timers.delete(op.id);
     this.ops = this.ops.filter((o) => o !== op);
-    if (!op.undo && op.id === this.latestId) this.undoable = inverse(op.intent);
+    if (!op.undo && op.id === this.latestId) {
+      this.undoable = inverse(op.intent);
+      this.undoBaseline = op.write;
+    }
     this.pump();
     this.publish();
   }
@@ -444,6 +459,11 @@ export class MarkQueue {
     this.publish();
   }
   undo() {
-    if (this.undoable) this.enqueue(this.undoable, false, true);
+    if (!this.undoable) return;
+    if (this.undoBaseline && !applied(this.undoBaseline, this.records))
+      throw Error(
+        "This mark changed since you saved it. Review the latest record before making a new change.",
+      );
+    this.enqueue(this.undoable, false, true);
   }
 }

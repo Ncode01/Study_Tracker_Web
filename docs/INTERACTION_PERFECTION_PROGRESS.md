@@ -20,3 +20,9 @@
 - Kept temporary selections per subject in the signed-in workspace. Planning after a learning mark now uses the projected learning baseline.
 - Six focused emulator browser tests passed, including the chapter rerun, quick reversal, shared correction, bulk Class operations, concurrency and retry, exam reapply, opt-in, and the large book at four viewport widths.
 - Next work covers stale Undo and recovery details, plus final typecheck, lint, unit tests, build and release.
+
+## 4. Conflict recovery and shared catch-up behavior
+
+- Guarded Undo against later changes before projecting it. Kept repository preconditions for races, added latest-vs-requested details and explicit discard, and allowed deliberate reapplication of learning changes to current topics. Conflicting historical edits require reviewing history again.
+- Routed notebook detail catch-up through the same queue and lesson picker. Added tests for a stale Undo and per-topic eligibility on a shared absence.
+- Typecheck and lint passed. All 41 unit tests passed. Remaining work is the production build, focused browser rerun and Hosting deployment.
