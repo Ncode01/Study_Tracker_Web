@@ -58,6 +58,7 @@ type Workspace = {
   invalid: Snapshot["invalid"];
   sync: "Offline" | "Cached" | "Saving" | "Synced" | "Error";
   syncError: string;
+  subjects: Item<"subject">[];
   topics: TopicIndex;
   lessons: LessonIndex;
   prefs: Item<"preferences">;
@@ -290,6 +291,11 @@ function SignedInWorkspace({
   }, [repo, reload]);
   const allRecords = snapshot?.records;
   const items = useMemo(() => alItems(allRecords ?? []), [allRecords]);
+  const subjectRecords = useRecords(items, "subject");
+  const subjects = useMemo(
+    () => [...subjectRecords].sort((a, b) => a.id.localeCompare(b.id)),
+    [subjectRecords],
+  );
   const topicRecords = useRecords(items, "topic");
   const lessonRecords = useRecords(items, "lesson");
   const preferences = useRecords(items, "preferences");
@@ -331,13 +337,8 @@ function SignedInWorkspace({
     latest.current = { topics, allRecords };
     marks.update(
       allRecords ?? [],
-      Boolean(
-        online &&
-        !error &&
-        snapshot &&
-        !snapshot.fromCache &&
-        !snapshot.pending,
-      ),
+      Boolean(online && !error && snapshot && !snapshot.fromCache),
+      !snapshot?.pending,
     );
     return () => marks.pause();
   }, [marks, allRecords, topics, snapshot, online, error]);
@@ -457,6 +458,7 @@ function SignedInWorkspace({
     invalid: snapshot.invalid,
     sync,
     syncError: error,
+    subjects,
     topics,
     lessons,
     prefs,

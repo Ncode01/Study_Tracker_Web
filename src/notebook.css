@@ -1362,6 +1362,7 @@
 }
 .binding {
   background: var(--sheet);
+  z-index: 40;
 }
 .binding nav .active {
   background: var(--wash);
@@ -1622,5 +1623,18 @@
   .studies:has(.inkSelection) .chapterPage > .inkFeedback {
     bottom: auto;
     top: 10px;
+  }
+}
+:root:has([data-workspace]) .sf-dialog > header > button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+@media (forced-colors: active) {
+  .inkMark svg.flagged {
+    fill: ButtonText;
+  }
+  .inkMark[data-pending]::after,
+  .chapterMeta[aria-busy="true"]::after {
+    border: 2px solid Highlight;
   }
 }

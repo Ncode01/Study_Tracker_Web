@@ -204,6 +204,7 @@ export function TopicDetail({
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
     [error, setError] = useState("");
+  const [reviewOutcome, setReviewOutcome] = useState("");
   const [review, setReview] = useState<"normal" | "correct">();
   const operationId = useRef<string | undefined>(undefined);
   const studyDraft = useRef(topic);
@@ -257,12 +258,20 @@ export function TopicDetail({
       sequence: topic.revisionSeq ?? 0,
       eventId: topic.schedule?.lastEventId,
     };
+    setReviewOutcome(mode === "correct" ? (history[0]?.outcome ?? "") : "");
     setReview(mode);
   }
   function submitReview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const outcome = data.get("outcome") as (typeof REVIEW_OUTCOMES)[number];
+    if (!outcome) {
+      setError("Choose a review outcome.");
+      event.currentTarget
+        .querySelector<HTMLButtonElement>('[role="combobox"]')
+        ?.focus();
+      return;
+    }
     const id = (operationId.current ??= makeBase().id);
     const { sequence: expected, eventId } = expectedReview.current;
     if (review === "correct" && eventId) {
@@ -568,18 +577,34 @@ export function TopicDetail({
             <form className="sf-form sf-box" onSubmit={submitReview}>
               <label>
                 Review outcome
-                <select
-                  name="outcome"
-                  defaultValue={review === "correct" ? history[0]?.outcome : ""}
-                  required
-                >
-                  <option value="" disabled>
-                    Choose outcome
-                  </option>
-                  {REVIEW_OUTCOMES.map((result) => (
-                    <option key={result}>{result}</option>
-                  ))}
-                </select>
+                {notebook ? (
+                  <InkSelect
+                    label="Review outcome"
+                    name="outcome"
+                    required
+                    value={reviewOutcome}
+                    onValue={setReviewOutcome}
+                    items={[
+                      { value: "", label: "Choose outcome", disabled: true },
+                      ...options(REVIEW_OUTCOMES),
+                    ]}
+                  />
+                ) : (
+                  <select
+                    name="outcome"
+                    defaultValue={
+                      review === "correct" ? history[0]?.outcome : ""
+                    }
+                    required
+                  >
+                    <option value="" disabled>
+                      Choose outcome
+                    </option>
+                    {REVIEW_OUTCOMES.map((result) => (
+                      <option key={result}>{result}</option>
+                    ))}
+                  </select>
+                )}
               </label>
               {review === "normal" && (
                 <>

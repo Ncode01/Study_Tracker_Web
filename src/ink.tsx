@@ -10,10 +10,10 @@ import { Check, ChevronDown, MoreHorizontal } from "lucide-react";
 
 // The native top layer keeps popups above clipping ancestors and inside
 // their owning modal. Light dismissal does not steal focus from the next control.
-function usePopup() {
+function usePopup<T extends HTMLElement = HTMLDivElement>() {
   const id = useId(),
     trigger = useRef<HTMLButtonElement>(null),
-    panel = useRef<HTMLDivElement>(null);
+    panel = useRef<T>(null);
   const [open, setOpen] = useState(false);
   function close(restore = true) {
     panel.current?.hidePopover();
@@ -104,7 +104,7 @@ export function InkSelect({
   display?: ReactNode;
   disabled?: boolean;
 }) {
-  const { open, anchor, surface, close, show } = usePopup();
+  const { open, anchor, surface, close, show } = usePopup<HTMLSpanElement>();
   const selected = items.findIndex((o) => o.value === value);
   const [active, setActive] = useState(0);
   const prefix = useRef({ text: "", time: 0 });
@@ -199,9 +199,9 @@ export function InkSelect({
         <ChevronDown size={17} />
       </button>
       {name && <input type="hidden" name={name} value={value} />}
-      <div {...surface} role="listbox" aria-label={label} className="inkPopup">
+      <span {...surface} role="listbox" aria-label={label} className="inkPopup">
         {items.map((o, i) => (
-          <div
+          <span
             key={o.value}
             role="option"
             id={optionId(i)}
@@ -219,9 +219,9 @@ export function InkSelect({
           >
             {selected === i ? <Check size={16} /> : <span />}
             {o.label}
-          </div>
+          </span>
         ))}
-      </div>
+      </span>
     </span>
   );
 }

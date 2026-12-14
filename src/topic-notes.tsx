@@ -28,11 +28,16 @@ export function TopicNotes({ topic }: { topic: Topic }) {
       el.scrollTop = scroll;
     };
     fit();
+    let frame = 0;
     const observer = new ResizeObserver(() => {
-      if (el.clientWidth !== width) fit();
+      cancelAnimationFrame(frame);
+      if (el.clientWidth !== width) frame = requestAnimationFrame(fit);
     });
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
   }, [value.note]);
   function change(fields: Partial<Draft>) {
     const updated = { ...value, ...fields };

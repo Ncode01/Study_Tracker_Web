@@ -53,7 +53,7 @@ import {
   sources,
   type Source,
 } from "./al";
-import { itemsOf, LEARNING, makeBase, type Item } from "./domain";
+import { LEARNING, makeBase, type Item } from "./domain";
 import { subjectGroup } from "./notebook-data";
 import { palette } from "./pilot";
 import { StudyDialog, useToday } from "./study-ui";
@@ -120,12 +120,25 @@ function Atlas({
   chapter?: Chapter;
   select: (c: Chapter) => void;
 }) {
-  const grades = [...new Set(chapters.map((c) => c.grade))].sort();
+  const grades = useMemo(
+    () =>
+      [...new Set(chapters.map((c) => c.grade))].sort().map((grade) => {
+        const group = chapters.filter((c) => c.grade === grade);
+        return {
+          grade,
+          percent: progress(group.flatMap((c) => c.leaves)).percent,
+          group: group.map((c) => ({
+            chapter: c,
+            percent: progress(c.leaves).percent,
+            term: c.term,
+          })),
+        };
+      }),
+    [chapters],
+  );
   return (
     <nav aria-label="Chapters" className="chapters">
-      {grades.map((grade) => {
-        const group = chapters.filter((c) => c.grade === grade);
-        const percent = progress(group.flatMap((c) => c.leaves)).percent;
+      {grades.map(({ grade, group, percent }) => {
         return (
           <details key={grade} open={grade === chapter?.grade || !grade}>
             <summary>
@@ -142,14 +155,14 @@ function Atlas({
                 {term && <h3 className="tape">{term}</h3>}
                 {group
                   .filter((c) => c.term === term)
-                  .map((c) => (
+                  .map(({ chapter: c, percent }) => (
                     <button
                       key={c.id}
                       aria-pressed={chapter === c}
                       onClick={() => select(c)}
                     >
                       <span>{c.title}</span>
-                      <small>{progress(c.leaves).percent}%</small>
+                      <small>{percent}%</small>
                     </button>
                   ))}
               </section>
@@ -172,15 +185,13 @@ export function PilotMap({
   outline,
 }: Props) {
   const w = useWorkspace();
-  const { items, topics, user, lessons, prefs, edit } = w;
+  const { topics, user, lessons, prefs, edit } = w;
   // Retry against current connectivity and validation, retaining the original write baselines.
   const live = useRef(w);
   useEffect(() => {
     live.current = w;
   }, [w]);
-  const subjects = itemsOf(items, "subject").sort((a, b) =>
-    a.id.localeCompare(b.id),
-  );
+  const { subjects } = w;
   const today = useToday();
   const { marks } = w;
   const ops = useSyncExternalStore(marks.subscribe, marks.snapshot);
@@ -245,9 +256,8 @@ export function PilotMap({
   const selectedRows = all.filter((t) => selectedIds.has(t.id));
   const visible = rows.filter((t) => selectedIds.has(t.id)).length;
   const count = rows.filter((t) => learning(t) === "Confident").length;
-  const subjectNames = JSON.stringify(subjects.map((s) => [s.id, s.title]));
   const searchIndex = useMemo(() => {
-    const names = new Map<string, string>(JSON.parse(subjectNames));
+    const names = new Map(subjects.map((s) => [s.id, s.title]));
     return topics.leaves.map((t) => ({
       t,
       title: t.title.toLowerCase(),
@@ -257,7 +267,7 @@ export function PilotMap({
         breadcrumb(t.id, topics)
       ).toLowerCase(),
     }));
-  }, [topics, subjectNames]);
+  }, [topics, subjects]);
   const words = query.toLowerCase().trim().split(/\s+/);
   const found = query.trim()
     ? searchIndex
@@ -321,9 +331,16 @@ export function PilotMap({
       setWide(element.clientWidth >= 1180);
     };
     resize();
-    const observer = new ResizeObserver(resize);
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(resize);
+    });
     observer.observe(element);
-    return () => observer.disconnect();
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
   }, []);
   useLayoutEffect(() => {
     const el = wide ? side.current : inline.current;

@@ -84,14 +84,26 @@ export function quickChange(
 ): Intent {
   const date = dayKey(),
     created = new Date().toISOString();
-  const taken = new Set(records.map((i) => i.id));
+  const taken = new Map(records.map((i) => [i.id, i]));
   const lessons =
     remove ??
     Promise.all(
       topics.map(async (topic) => {
         const lesson = await quickLesson(topic, source, date);
         const base = lesson.id;
-        for (let i = 1; taken.has(lesson.id); i++) lesson.id = base + "-" + i;
+        for (let i = 1; taken.has(lesson.id); i++) {
+          // Reuse the same key after a queued reversal. The transaction
+          // still requires the key to be empty or the exact intended lesson.
+          const existing = taken.get(lesson.id);
+          if (
+            existing?.kind === "lesson" &&
+            isQuick(existing) &&
+            existing.source === source &&
+            existing.topicIds[0] === topic.id
+          )
+            break;
+          lesson.id = base + "-" + i;
+        }
         return { ...lesson, created };
       }),
     );
@@ -193,9 +205,9 @@ export class MarkQueue {
     this.ops = [...this.ops];
     this.listeners.forEach((fn) => fn());
   }
-  update(records: Item[], online: boolean) {
+  update(records: Item[], online: boolean, confirmed = true) {
     this.online = online;
-    if (!online) return;
+    if (!online || !confirmed) return;
     if (records !== this.last) {
       this.records = new Map(records.map((r) => [r.id, r]));
       this.last = records;

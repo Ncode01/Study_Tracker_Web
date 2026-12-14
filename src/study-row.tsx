@@ -106,6 +106,7 @@ export const StudyRow = memo(function StudyRow({
           <td key={source}>
             <button
               className="inkMark"
+              aria-busy={cue(source)}
               data-pending={cue(source)}
               data-mark={status}
               aria-label={label}
@@ -128,6 +129,10 @@ export const StudyRow = memo(function StudyRow({
       <td>
         <button
           className="inkMark"
+          aria-busy={cue("me")}
+          aria-description={
+            state === "Confident" ? "Return to Practicing" : "Mark confident"
+          }
           data-pending={cue("me")}
           data-mark={state}
           aria-label={"Me · " + state + " · " + topic.title}
@@ -143,6 +148,7 @@ export const StudyRow = memo(function StudyRow({
       <td>
         <button
           className="inkMark"
+          aria-busy={cue("exam")}
           data-pending={cue("exam")}
           aria-label={
             "Exam · " +
