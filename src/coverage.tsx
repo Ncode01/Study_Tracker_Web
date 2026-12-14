@@ -53,6 +53,7 @@ export function CoverageForm({
       await saveLesson(
         {
           ...base.current,
+          quickCoverage: undefined,
           kind: "lesson",
           track: "al-2028",
           subject: subject.id,

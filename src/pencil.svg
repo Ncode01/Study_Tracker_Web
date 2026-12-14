@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="110" height="65">
+ <filter id="chalk"><feTurbulence type="fractalNoise" baseFrequency=".38 .82" numOctaves="3" stitchTiles="stitch"/>
+ <feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 -1.1 0 0 0 0.73"/></filter>
+ <rect width="100%" height="100%" filter="url(#chalk)"/>
+ <path stroke="white" opacity=".22" stroke-width="1.1" d="M0 12L21 0M0 14L26 0M0 36L60 0M0 40L70 0M0 41L71 0M0 44L77 0M0 51L89 0M0 52L91 0M0 62L110 0M21 65L110 12M26 65L110 14M60 65L110 36M70 65L110 40M71 65L110 41M77 65L110 44M89 65L110 51M91 65L110 52"/>
+</svg>

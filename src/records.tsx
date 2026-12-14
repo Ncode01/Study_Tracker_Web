@@ -61,7 +61,7 @@ export function download(
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-function csv(name: string, rows: unknown[][]) {
+export function csv(name: string, rows: unknown[][]) {
   download(
     name,
     rows

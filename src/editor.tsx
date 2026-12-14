@@ -1,4 +1,5 @@
 import { SingleTopic } from "./topic-picker";
+import { AssessmentEditor } from "./assessments";
 import { profileFor } from "./pilot";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -158,6 +159,14 @@ const forms: Record<EditorKind, Field[]> = {
   ],
 };
 export function Editor({ draft, close }: { draft: Draft; close: () => void }) {
+  const { username } = useWorkspace();
+  return draft.kind === "assessment" && profileFor(username) ? (
+    <AssessmentEditor draft={draft} close={close} />
+  ) : (
+    <RecordEditor draft={draft} close={close} />
+  );
+}
+function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
   const { items, save, topics, user, username } = useWorkspace();
   const { kind, record, defaults } = draft;
   const ref = useRef<HTMLDialogElement>(null);

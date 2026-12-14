@@ -52,6 +52,12 @@ const academic = base.extend({
   topic: id.optional(),
 });
 const named = academic.extend({ title });
+export const PAPERS = [
+  "Class weekly paper",
+  "School term test",
+  "Class term test",
+] as const;
+export const TERMS = ["Term 1", "Term 2", "Term 3"] as const;
 export const LEARNING = [
   "Not started",
   "Learning",
@@ -188,6 +194,8 @@ export const models = {
     notes: body.optional(),
   }),
   assessment: named.extend({
+    paper: z.enum(PAPERS).optional(),
+    term: z.enum(TERMS).optional(),
     date,
     source: title.optional(),
     year: z.number().int().min(1900).max(2200).optional(),
@@ -280,6 +288,7 @@ export const models = {
     target: z.number().int().positive(),
   }),
   lesson: academic.omit({ topic: true }).extend({
+    quickCoverage: z.literal(true).optional(),
     track: alTrack,
     subject: id,
     source: z.enum(["school", "tuition"]),
@@ -416,6 +425,12 @@ export const itemSchema = z
         path: ["topicIds"],
         message: "Select topics for a tentative or confirmed scope.",
       });
+    if (item.kind === "assessment") {
+      const termTest = item.paper !== undefined && item.paper !== PAPERS[0];
+      if (termTest !== Boolean(item.term))
+        reject("Only term tests require a term.");
+      if (item.paper && !item.subject) reject("Choose a subject.");
+    }
     if (item.kind === "assessment" && item.score > item.maximum)
       ctx.addIssue({
         code: "custom",

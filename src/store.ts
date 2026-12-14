@@ -56,6 +56,11 @@ export interface Repository {
   batch(items: Item[], insertOnly?: boolean): Promise<void>;
   remove(ids: string[]): Promise<void>;
   archiveTopics(ids: string[]): Promise<void>;
+  commitChanges(
+    changes: Item[],
+    baselines: Item[],
+    deleted?: string[],
+  ): Promise<void>;
   applyPlan(changes: Item<"task">[], baselines: Item[]): Promise<void>;
   orderPlan(ordered: Item<"task">[]): Promise<void>;
   catchUp(lessons: string[], topicId: string, done: boolean): Promise<void>;
@@ -257,10 +262,18 @@ export const cloudRepository = (uid: string): Repository => {
       await batch.commit();
     },
     async applyPlan(changes, baselines) {
+      const ids = new Set([...baselines, ...changes].map((item) => item.id));
+      if (changes.length > 100 || ids.size + changes.length > 400)
+        throw Error("Too many records for one preview.");
+      await this.commitChanges(changes, baselines);
+    },
+    async commitChanges(changes, baselines, deleted = []) {
       const expected = new Map(baselines.map((b) => [b.id, clean(b)]));
       const next = new Map(changes.map((t) => [t.id, clean(t)]));
       const ids = [...new Set([...expected.keys(), ...next.keys()])];
-      if (changes.length > 100 || ids.length + changes.length > 400)
+      if (deleted.some((id) => !expected.has(id) || next.has(id)))
+        throw Error(stale);
+      if (changes.length + deleted.length > 400)
         throw Error("Too many records for one preview.");
       await runTransaction(db, async (tx) => {
         const docs = await Promise.all(ids.map((id) => tx.get(ref(id))));
@@ -269,12 +282,18 @@ export const cloudRepository = (uid: string): Repository => {
         );
         if (
           ids.every((id, i) =>
-            equal(current[i], next.get(id) ?? expected.get(id)),
+            equal(
+              current[i],
+              deleted.includes(id)
+                ? undefined
+                : (next.get(id) ?? expected.get(id)),
+            ),
           )
         )
           return;
         if (!ids.every((id, i) => equal(current[i], expected.get(id))))
           throw Error(stale);
+        deleted.forEach((id) => tx.delete(ref(id)));
         next.forEach((data, id) => tx.set(ref(id), data));
       });
     },

@@ -1,3 +1,4 @@
+import { Results } from "./assessments";
 import { Planner } from "./planner";
 import { Notebook } from "./notebook";
 import { Masthead } from "./notebook-ui";
@@ -43,6 +44,7 @@ import "@fontsource-variable/lora";
 import "@fontsource-variable/lora/wght-italic.css";
 import "@fontsource-variable/caveat";
 import "./notebook.css";
+import "./studies.css";
 import { Binding } from "./notebook-ui";
 import { profileFor } from "./pilot";
 
@@ -81,7 +83,11 @@ function Progress() {
       {tab === "history" ? (
         <Records kind="session" />
       ) : tab === "assessments" ? (
-        <Records kind="assessment" />
+        pilot ? (
+          <Results />
+        ) : (
+          <Records kind="assessment" />
+        )
       ) : pilot && tab !== "insights" ? (
         <Notebook />
       ) : (

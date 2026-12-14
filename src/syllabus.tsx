@@ -1,8 +1,5 @@
 import { PilotMap } from "./pilot-map";
-
-import { Masthead } from "./notebook-ui";
-import { profileFor, palette } from "./pilot";
-import { subjectGroup } from "./notebook-data";
+import { profileFor } from "./pilot";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -64,7 +61,7 @@ type Dialog =
 export function Syllabus() {
   const { subject: id } = useParams();
   const [params] = useSearchParams();
-  const { items, topics, lessons, prefs } = useWorkspace();
+  const { items, topics, lessons, prefs, username, user } = useWorkspace();
   const today = useToday();
   const subjects = itemsOf(items, "subject").sort((a, b) =>
     a.id.localeCompare(b.id),
@@ -74,35 +71,20 @@ export function Syllabus() {
     () => new Set(dueRevisions(topics, today).map((topic) => topic.id)),
     [topics, today],
   );
-  const pilot = profileFor(useWorkspace().username);
-  const header = pilot ? (
-    <Masthead title="My Studies" note="A/L 2028 · Physical Science" art="pen" />
-  ) : null;
-  if (selected)
-    return (
-      <>
-        {header}
-        {pilot && (
-          <nav className="subjectTabs" aria-label="Subjects">
-            {subjects.map((s) => (
-              <Link
-                key={s.id}
-                aria-current={selected.id === s.id ? "page" : undefined}
-                style={
-                  {
-                    "--marker": palette[subjectGroup(s.id)],
-                  } as React.CSSProperties
-                }
-                to={"/syllabus/" + s.id}
-              >
-                {s.title}
-              </Link>
-            ))}
-          </nav>
-        )}
-        <SubjectMap key={selected.id} subject={selected} />
-      </>
+  if (profileFor(username)) {
+    const subject =
+      selected ??
+      subjects.find(
+        (s) => s.id === localStorage.getItem("studies:" + user.uid),
+      ) ??
+      subjects[0];
+    return subject ? (
+      <SubjectMap key={subject.id} subject={subject} />
+    ) : (
+      <p>Subjects will appear after the workspace syncs.</p>
     );
+  }
+  if (selected) return <SubjectMap key={selected.id} subject={selected} />;
   const grouped = subjects.map((subject) => {
     const leaves = topics.under(subject.id);
     return {
@@ -126,20 +108,11 @@ export function Syllabus() {
   );
   return (
     <>
-      {header ?? (
-        <PageHeader title="Syllabus" description="A/L 2028 Physical Science" />
-      )}
+      <PageHeader title="Syllabus" description="A/L 2028 Physical Science" />
       <div className="sf-stack">
         {grouped.map(({ subject, leaves, confident, school, tuition, due }) => (
           <Link
             className="panel inset sf-subject"
-            style={
-              pilot
-                ? ({
-                    "--marker": palette[subjectGroup(subject.id)],
-                  } as React.CSSProperties)
-                : undefined
-            }
             key={subject.id}
             to={
               "/syllabus/" +
@@ -184,7 +157,7 @@ function SubjectMap({ subject }: { subject: Item<"subject"> }) {
     importItems,
     remove,
   } = workspace;
-  const pilot = profileFor(workspace.username);
+  const pilot = !!profileFor(workspace.username);
 
   const today = useToday();
   const [params, setParams] = useSearchParams();
@@ -220,16 +193,18 @@ function SubjectMap({ subject }: { subject: Item<"subject"> }) {
   const rows = useMemo(
     () =>
       new Map(
-        topics.under(subject.id).map((topic) => [
-          topic.id,
-          {
-            coverage: coverageForTopic(topic, lessons, prefs),
-            learning: learningOf(topic),
-            gaps: topicGaps(topic, lessons, prefs, today, exam),
-          },
-        ]),
+        pilot
+          ? []
+          : topics.under(subject.id).map((topic) => [
+              topic.id,
+              {
+                coverage: coverageForTopic(topic, lessons, prefs),
+                learning: learningOf(topic),
+                gaps: topicGaps(topic, lessons, prefs, today, exam),
+              },
+            ]),
       ),
-    [topics, subject.id, lessons, prefs, today, exam],
+    [topics, subject.id, lessons, prefs, today, exam, pilot],
   );
   const topicId =
     dialog?.kind === "topic" ? dialog.id : !dialog ? params.get("topic") : null;
@@ -238,6 +213,7 @@ function SubjectMap({ subject }: { subject: Item<"subject"> }) {
     topicEntry?.subject === subject.id ? topicEntry : undefined;
   const close = () => {
     setDialog(null);
+    if (pilot) return;
     if (params.has("topic")) {
       const updated = new URLSearchParams(params);
       updated.delete("topic");
@@ -457,33 +433,13 @@ function SubjectMap({ subject }: { subject: Item<"subject"> }) {
       {pilot ? (
         <PilotMap
           subject={subject}
-          exam={exam}
           exams={exams}
-          choose={chosen}
-          editExam={(exam) => setDialog({ kind: "exam", exam })}
-          selected={selectedTopic}
-          close={close}
-          open={(id) => {
-            const next = new URLSearchParams(params);
-            next.set("topic", id);
-            setParams(next);
-          }}
-          rows={rows}
-          filter={filter === "All" ? undefined : matches}
-          reset={() => setFilter("All")}
-          tools={
-            <select
-              aria-label="Show"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value as Filter)}
-            >
-              {filters.map((f) => (
-                <option key={f} value={f}>
-                  {f === "Gaps" ? "Needs work" : f === "Exam" ? "In exam" : f}
-                </option>
-              ))}
-            </select>
-          }
+          exam={exam}
+          chooseExam={chosen}
+          openLesson={(lesson) => setDialog({ kind: "lesson", lesson })}
+          openExam={(exam) => setDialog({ kind: "exam", exam })}
+          manage={(id) => setDialog({ kind: "topic", id })}
+          outline={showStart}
         />
       ) : (
         <>
@@ -659,6 +615,13 @@ function SubjectMap({ subject }: { subject: Item<"subject"> }) {
           </div>
         </>
       )}
+      {pilot && dialog?.kind === "topic" && selectedTopic && (
+        <TopicDetail
+          key={selectedTopic.id}
+          topic={selectedTopic}
+          close={close}
+        />
+      )}
       <details
         className="panel inset sf-stack"
         open={params.has("context") || undefined}
@@ -715,9 +678,11 @@ function SubjectMap({ subject }: { subject: Item<"subject"> }) {
                 className="secondary"
                 onClick={() => {
                   if (confirm("Delete this lesson and its attendance record?"))
-                    void remove([lesson.id]).catch((failure) =>
-                      setError(String(failure)),
-                    );
+                    void (
+                      pilot
+                        ? workspace.removeRecord(lesson)
+                        : remove([lesson.id])
+                    ).catch((failure) => setError(String(failure)));
                 }}
               >
                 Delete lesson
@@ -746,6 +711,26 @@ function SubjectMap({ subject }: { subject: Item<"subject"> }) {
         <h3>Subject notes, mistakes, and assessments</h3>
         <ContextRecords subject={subject.id} />
         <h3>Syllabus tools</h3>
+        {pilot && (
+          <details>
+            <summary>Manage chapters and sections</summary>
+            {ownTopics
+              .filter((t) => !t.archived && topics.children.has(t.id))
+              .map((t) => (
+                <p key={t.id}>
+                  <button
+                    className="secondary"
+                    onClick={() => setDialog({ kind: "topic", id: t.id })}
+                  >
+                    {topics
+                      .breadcrumb(t.id)
+                      .map((node) => node.title)
+                      .join(" / ")}
+                  </button>
+                </p>
+              ))}
+          </details>
+        )}
         <div className="actions">
           <button className="secondary" onClick={showStart}>
             Preview starter outline
@@ -804,16 +789,7 @@ function SubjectMap({ subject }: { subject: Item<"subject"> }) {
                 <p key={topic.id}>
                   <button
                     className="secondary"
-                    onClick={() =>
-                      pilot
-                        ? setParams(
-                            new URLSearchParams({
-                              ...Object.fromEntries(params),
-                              topic: topic.id,
-                            }),
-                          )
-                        : setDialog({ kind: "topic", id: topic.id })
-                    }
+                    onClick={() => setDialog({ kind: "topic", id: topic.id })}
                   >
                     {topic.title}
                   </button>
