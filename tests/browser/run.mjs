@@ -41,7 +41,14 @@ const fixture = await initializeTestEnvironment({
 try {
   const result = spawnSync(
     process.execPath,
-    ["node_modules/@playwright/test/cli.js", "test", "--workers=1"],
+    [
+      "node_modules/@playwright/test/cli.js",
+      "test",
+      "--workers=1",
+      ...(process.env.INK_TEST_PATTERN
+        ? ["--grep", process.env.INK_TEST_PATTERN]
+        : []),
+    ],
     { env, stdio: "inherit" },
   );
   if (result.error) throw result.error;

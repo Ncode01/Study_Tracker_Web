@@ -232,7 +232,13 @@ export function InkMenu({
   children,
 }: {
   label: string;
-  commands: { label: string; run: () => void }[];
+  commands: {
+    label: string;
+    run: () => void;
+    icon?: ReactNode;
+    description?: string;
+    current?: boolean;
+  }[];
   children?: ReactNode;
 }) {
   const { anchor, surface, open, show, close } = usePopup();
@@ -303,12 +309,20 @@ export function InkMenu({
             type="button"
             tabIndex={-1}
             role="menuitem"
+            aria-label={c.label}
+            aria-description={c.description}
+            aria-current={c.current || undefined}
             onClick={() => {
               close();
               c.run();
             }}
           >
-            {c.label}
+            {c.icon}
+            <span>
+              {c.label}
+              {c.description && <small>{c.description}</small>}
+            </span>
+            {c.current && <Check size={16} />}
           </button>
         ))}
       </div>

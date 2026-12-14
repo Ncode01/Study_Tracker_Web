@@ -37,7 +37,7 @@ export function matchingLessons(
 }
 
 // Corrections split only the selected part off a shared lesson. The original
-// record keeps the remaining students' topics, notes and catch-up flags.
+// record keeps the remaining topics, notes and catch-up flags.
 export async function attendanceChange(
   topics: Topic[],
   source: Source,
@@ -143,6 +143,7 @@ export function catchUpChange(
   source: Source,
   lessons: Lesson[],
   done: boolean,
+  eligible?: ReadonlyMap<string, string[]>,
 ): LessonChange {
   const before: Lesson[] = [],
     after: Lesson[] = [],
@@ -153,6 +154,7 @@ export function catchUpChange(
     const ids = new Set(l.caughtUpTopicIds);
     for (const t of topics) {
       if (
+        (eligible && !eligible.get(l.id)?.includes(t.id)) ||
         l.subject !== t.subject ||
         !l.topicIds.includes(t.id) ||
         ids.has(t.id) === done

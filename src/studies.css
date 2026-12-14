@@ -981,3 +981,82 @@ dialog.sf-dialog:has(.paperForm) {
     min-height: 120px;
   }
 }
+
+/* Paired quick actions and contextual controls in Academic Ink. */
+.inkPair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px;
+  align-items: stretch;
+}
+.inkPair .inkMenu > button {
+  width: 100%;
+  height: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+.inkPair .inkMenu > button svg {
+  background: var(--wash);
+  border-radius: 50%;
+}
+.inkPair .inkMenu > button:is(:hover, [aria-expanded="true"]) {
+  background: var(--wash);
+}
+:is(.inkSelection, .inkPair) .inkPopup [role="menuitem"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  padding: 8px 10px;
+}
+.inkPair .inkPopup [aria-current="true"] {
+  background: var(--wash);
+}
+:is(.inkSelection, .inkPair) .inkPopup small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+}
+:is(.inkSelection, .inkPair) .inkPopup svg {
+  flex-shrink: 0;
+}
+dialog.sf-dialog.inkLessonSheet {
+  margin: 0;
+  width: min(340px, calc(100vw - 24px));
+  padding: 16px;
+  inset: auto;
+}
+.inkLessonSheet::backdrop {
+  background: #172b4a22;
+}
+.lessonInk {
+  display: grid;
+  gap: 12px;
+  margin-top: 10px;
+}
+.lessonInk section {
+  border-top: var(--faint);
+  padding-top: 10px;
+}
+.lessonInk p {
+  margin: 4px 0;
+  white-space: pre-wrap;
+}
+.lessonInk label {
+  cursor: pointer;
+}
+.lessonInk > label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+}
+.lessonInk .secondary {
+  margin-right: 6px;
+}
+@media (pointer: coarse) {
+  .inkPair {
+    grid-template-columns: minmax(0, 1fr) 28px;
+  }
+}

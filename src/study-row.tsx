@@ -1,5 +1,9 @@
 import { memo } from "react";
 import {
+  CalendarDays,
+  ChevronDown,
+  Pencil,
+  Undo2,
   Check,
   Circle,
   CircleDashed,
@@ -13,9 +17,21 @@ import {
 import { dayDistance, sourceLabels, sources, type Source } from "./al";
 import type { Topic } from "./syllabus-view";
 import type { Learning } from "./marks";
+import { InkMenu } from "./ink";
+import { LEARNING } from "./domain";
+export type CoverageCommand =
+  "cover" | "remove" | "missed" | "catch" | "reverse" | "history" | "record";
 export type RowAction = (
   topic: Topic,
-  action: Source | "me" | "exam" | "open" | "review" | "select",
+  action:
+    | Learning
+    | { source: Source; command: CoverageCommand }
+    | Source
+    | "me"
+    | "exam"
+    | "open"
+    | "review"
+    | "select",
   range?: boolean,
 ) => void;
 export type CoverageState =
@@ -38,6 +54,76 @@ const coverageIcons = {
   "Tracking off": Minus,
 };
 
+const descriptions = {
+  "Not started": "I haven’t studied this yet.",
+  Learning: "I’m still understanding the theory.",
+  Practicing: "I understand it but need more practice.",
+  Confident: "I can handle questions independently.",
+};
+export function learningCommands(
+  run: (state: Learning) => void,
+  current?: Learning,
+) {
+  return LEARNING.map((state) => {
+    const Icon = icons[state];
+    return {
+      label: state,
+      icon: <Icon size={17} />,
+      current: state === current,
+      description: descriptions[state],
+      run: () => run(state),
+    };
+  });
+}
+export function coverageCommands(
+  run: (command: CoverageCommand) => void,
+  {
+    unknown,
+    quick,
+    missed,
+    caught,
+    bulk = false,
+  }: {
+    unknown: boolean;
+    quick: boolean;
+    missed: boolean;
+    caught: boolean;
+    bulk?: boolean;
+  },
+) {
+  const option = (
+    command: CoverageCommand,
+    label: string,
+    Icon: typeof Check,
+  ) => ({
+    label,
+    icon: (
+      <Icon size={17} className={command === "missed" ? "missed" : undefined} />
+    ),
+    run: () => run(command),
+  });
+  return [
+    ...(unknown ? [option("cover", "Mark covered", Check)] : []),
+    option("missed", "Mark missed", CircleSlash),
+    ...(missed ? [option("catch", "Mark caught up", CheckCheck)] : []),
+    ...(caught ? [option("reverse", "Undo catch-up", Undo2)] : []),
+    ...(quick
+      ? [
+          option(
+            "remove",
+            bulk ? "Remove quick marks" : "Remove quick mark",
+            Minus,
+          ),
+        ]
+      : []),
+    ...(!bulk
+      ? [
+          option("record", "Record lesson details", Pencil),
+          option("history", "Lesson history", CalendarDays),
+        ]
+      : []),
+  ];
+}
 export const StudyRow = memo(function StudyRow({
   topic,
   active,
@@ -49,6 +135,9 @@ export const StudyRow = memo(function StudyRow({
   tuition,
   today,
   pending,
+  quick,
+  caught,
+  historical,
   action,
 }: {
   topic: Topic;
@@ -61,6 +150,9 @@ export const StudyRow = memo(function StudyRow({
   tuition: CoverageState;
   today: string;
   pending: string;
+  quick: string;
+  caught: string;
+  historical: string;
   action: RowAction;
 }) {
   const due = topic.schedule?.due,
@@ -104,46 +196,83 @@ export const StudyRow = memo(function StudyRow({
         const label = [sourceLabels[source], status, topic.title].join(" · ");
         return (
           <td key={source}>
-            <button
-              className="inkMark"
-              aria-busy={cue(source)}
-              data-pending={cue(source)}
-              data-mark={status}
-              aria-label={label}
-              aria-description={
-                status === "Tracking off"
-                  ? "Enable Class tracking"
-                  : status === "Unknown"
-                    ? "Mark covered"
-                    : "Undo quick mark or review history"
-              }
-              title={label}
-              onClick={() => action(topic, source)}
-            >
-              <Icon aria-hidden size={19} />
-              <small>{sourceLabels[source]}</small>
-            </button>
+            <div className="inkPair">
+              <button
+                className="inkMark"
+                aria-busy={cue(source)}
+                data-pending={cue(source)}
+                data-mark={status}
+                aria-label={label}
+                aria-description={
+                  status === "Tracking off"
+                    ? "Enable Class tracking"
+                    : status === "Unknown"
+                      ? "Mark covered"
+                      : historical.includes(source)
+                        ? "Review lesson history and attendance"
+                        : "Remove quick mark"
+                }
+                title={label}
+                onClick={() => action(topic, source)}
+              >
+                <Icon aria-hidden size={19} />
+                <small>{sourceLabels[source]}</small>
+              </button>
+              <InkMenu
+                label={
+                  "Options for " + sourceLabels[source] + " · " + topic.title
+                }
+                commands={
+                  status === "Tracking off"
+                    ? [
+                        {
+                          label: "Enable Class tracking",
+                          run: () => action(topic, source),
+                        },
+                      ]
+                    : coverageCommands(
+                        (command) => action(topic, { command, source }),
+                        {
+                          unknown: status === "Unknown",
+                          quick: quick.includes(source),
+                          missed: status === "Covered · Missed",
+                          caught: caught.includes(source),
+                        },
+                      )
+                }
+              >
+                <ChevronDown size={14} />
+              </InkMenu>
+            </div>
           </td>
         );
       })}
       <td>
-        <button
-          className="inkMark"
-          aria-busy={cue("me")}
-          aria-description={
-            state === "Confident" ? "Return to Practicing" : "Mark confident"
-          }
-          data-pending={cue("me")}
-          data-mark={state}
-          aria-label={"Me · " + state + " · " + topic.title}
-          title={
-            state === "Confident" ? "Return to Practicing" : "Mark confident"
-          }
-          onClick={() => action(topic, "me")}
-        >
-          <Personal aria-hidden size={19} />
-          <small>Me</small>
-        </button>
+        <div className="inkPair">
+          <button
+            className="inkMark"
+            aria-busy={cue("me")}
+            aria-description={
+              state === "Confident" ? "Return to Practicing" : "Mark confident"
+            }
+            data-pending={cue("me")}
+            data-mark={state}
+            aria-label={"Me · " + state + " · " + topic.title}
+            title={
+              state === "Confident" ? "Return to Practicing" : "Mark confident"
+            }
+            onClick={() => action(topic, "me")}
+          >
+            <Personal aria-hidden size={19} />
+            <small>Me</small>
+          </button>
+          <InkMenu
+            label={"Learning options · " + topic.title}
+            commands={learningCommands((value) => action(topic, value), state)}
+          >
+            <ChevronDown size={14} />
+          </InkMenu>
+        </div>
       </td>
       <td>
         <button

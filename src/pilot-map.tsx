@@ -10,7 +10,14 @@ import {
   Settings2,
 } from "lucide-react";
 import { InkSelect, InkMenu, InkPopover, options } from "./ink";
-import { StudyRow, type RowAction, type CoverageState } from "./study-row";
+import { InkLessons, type LessonPanel } from "./ink-lessons";
+import { catchUpChange } from "./lesson-marks";
+import {
+  StudyRow,
+  type CoverageCommand,
+  type RowAction,
+  type CoverageState,
+} from "./study-row";
 import {
   projection,
   learningChange,
@@ -47,9 +54,9 @@ import {
 import {
   breadcrumb,
   coverageForTopic,
+  LessonIndex,
   learningOf,
   scopeSelection,
-  sourceLabels,
   sources,
   type Source,
 } from "./al";
@@ -244,7 +251,7 @@ export function PilotMap({
   const [anchor, setAnchor] = useState("");
   const [preview, setPreview] = useState<Preview>();
   useLeaveGuard(Boolean(preview));
-  const [history, setHistory] = useState<{ topic: Topic; source: Source }>();
+  const [history, setHistory] = useState<LessonPanel>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState<() => Promise<void>>();
@@ -280,9 +287,19 @@ export function PilotMap({
         .map((r) => r.t)
     : [];
   const scope = new Set(exam?.topicIds);
+  const inkLessons = useMemo(() => {
+    if (!overlay.lessons.size) return lessons;
+    return new LessonIndex([
+      ...Array.from(lessons.bySubject.values())
+        .flat()
+        .filter((l) => !overlay.lessons.has(l.id)),
+      ...overlay.lessons.values(),
+    ]);
+  }, [lessons, overlay.lessons]);
   const coverage = useMemo(
-    () => new Map(rows.map((t) => [t.id, coverageForTopic(t, lessons, prefs)])),
-    [rows, lessons, prefs],
+    () =>
+      new Map(all.map((t) => [t.id, coverageForTopic(t, inkLessons, prefs)])),
+    [topics, subject.id, inkLessons, prefs],
   );
   function observation(t: Topic, source: Source): CoverageState {
     const c = coverage.get(t.id)![source],
@@ -301,7 +318,11 @@ export function PilotMap({
   }
   const cues = (t: Topic) =>
     [
-      ...sources.filter((s) => overlay.coverage.has(s + ":" + t.id)),
+      ...sources.filter(
+        (s) =>
+          overlay.coverage.has(s + ":" + t.id) ||
+          overlay.lessonKeys.has(s + ":" + t.id),
+      ),
       overlay.learning.has(t.id) ? "me" : "",
       exam && overlay.flags.has(exam.id + ":" + t.id) ? "exam" : "",
     ]
@@ -455,6 +476,8 @@ export function PilotMap({
     setCertainty("");
     setPurpose("Learning");
     setBulkState("Confident");
+    if (action === "Add to plan")
+      rows = rows.map((t) => overlay.learning.get(t.id) ?? t);
     setPreview({ action, rows, exam, bulk, bases: rows.map(() => makeBase()) });
   }
   function attempt(fn: () => void) {
@@ -471,12 +494,7 @@ export function PilotMap({
       setEnable(true);
       return;
     }
-    const fresh = list.filter((t) => {
-      const intent = overlay.coverage.get(source + ":" + t.id);
-      return intent
-        ? !intent.add
-        : !coverageForTopic(t, lessons, prefs)[source].observations.length;
-    });
+    const fresh = list.filter((t) => observation(t, source) === "Unknown");
     if (fresh.length > 400) throw Error("Select at most 400 uncovered topics.");
     if (fresh.length)
       marks.enqueue(quickChange(fresh, source, w.allRecords), bulk);
@@ -488,24 +506,100 @@ export function PilotMap({
           " already covered",
       );
   }
-  function mark(t: Topic, source: Source) {
+  function hasQuick(t: Topic, source: Source) {
+    return (
+      overlay.coverage.get(source + ":" + t.id)?.add ??
+      coverage.get(t.id)![source].observations.some(isQuick)
+    );
+  }
+  function quick(t: Topic, source: Source) {
+    const pending = overlay.coverage.get(source + ":" + t.id);
+    if (pending)
+      return pending.add
+        ? pending.lessons.then((ls) => ls.find((l) => l.topicIds[0] === t.id)!)
+        : undefined;
+    const record = coverage.get(t.id)![source].observations.find(isQuick);
+    return record ? Promise.resolve(record) : undefined;
+  }
+  function hasHistory(t: Topic, source: Source) {
+    return coverage.get(t.id)![source].observations.some((l) => !isQuick(l));
+  }
+  function caught(t: Topic, source: Source) {
+    return coverage
+      .get(t.id)!
+      [source].observations.some((l) => l.caughtUpTopicIds.includes(t.id));
+  }
+  function actOnLessons(
+    rows: Topic[],
+    source: Source,
+    command: CoverageCommand,
+    bulk = false,
+  ) {
     if (source === "tuition" && disabled) {
       setEnable(true);
       return;
     }
-    const records = coverage.get(t.id)![source].observations;
-    const pending = overlay.coverage.get(source + ":" + t.id);
-    const quick = records.find(isQuick);
-    if (pending?.add || (!pending && quick)) {
-      const remove = pending?.add
-        ? pending.lessons.then((list) =>
-            list.filter((l) => l.topicIds[0] === t.id),
-          )
-        : Promise.resolve([quick!]);
-      marks.enqueue(quickChange([t], source, [], remove));
-      if (records.some((l) => !isQuick(l))) setHistory({ topic: t, source });
-    } else if (!pending && records.length) setHistory({ topic: t, source });
-    else cover([t], source);
+    if (command === "cover") return cover(rows, source, bulk);
+    if (command === "remove") {
+      const pairs = rows.flatMap((t) => {
+        const lesson = quick(t, source);
+        return lesson ? [{ t, lesson }] : [];
+      });
+      if (pairs.length)
+        marks.enqueue(
+          quickChange(
+            pairs.map((p) => p.t),
+            source,
+            [],
+            Promise.all(pairs.map((p) => p.lesson)),
+          ),
+          bulk,
+        );
+      return;
+    }
+    const records = new Map<string, Item<"lesson">>(),
+      outstanding = new Map<string, string[]>();
+    for (const t of rows) {
+      const c = coverage.get(t.id)![source];
+      c.observations.forEach((l) => records.set(l.id, l));
+      for (const l of c.missed)
+        outstanding.set(l.id, [...(outstanding.get(l.id) ?? []), t.id]);
+    }
+    const list = [...records.values()];
+    if (!bulk && (command === "catch" || command === "reverse")) {
+      const done = command === "catch";
+      const choices = list.filter((l) =>
+        done ? outstanding.has(l.id) : l.caughtUpTopicIds.includes(rows[0].id),
+      );
+      if (choices.length === 1) {
+        marks.enqueue(catchUpChange(rows, source, choices, done));
+        return;
+      }
+    }
+    setHistory({
+      mode: command,
+      rows,
+      source,
+      lessons: list,
+      outstanding,
+      anchor:
+        !bulk && document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null,
+      hidden: bulk ? selection - visible : 0,
+      skipped: bulk ? skipped.length : 0,
+    });
+  }
+  function mark(t: Topic, source: Source) {
+    actOnLessons(
+      [t],
+      source,
+      hasHistory(t, source)
+        ? "history"
+        : hasQuick(t, source)
+          ? "remove"
+          : "cover",
+    );
   }
   function learn(list: Topic[], state: Learning, bulk = false) {
     const changed = list
@@ -543,7 +637,14 @@ export function PilotMap({
   }
   const onRow = useRowAction((topic, action, shift) =>
     attempt(() => {
+      if (typeof action === "object")
+        return actOnLessons([topic], action.source, action.command);
       switch (action) {
+        case "Learning":
+        case "Practicing":
+        case "Confident":
+        case "Not started":
+          return learn([topic], action);
         case "school":
         case "tuition":
           mark(topic, action);
@@ -685,10 +786,6 @@ export function PilotMap({
       </button>
     </div>
   ) : null;
-  const correction = history
-    ? coverageForTopic(history.topic, lessons, prefs)[history.source]
-        .observations
-    : [];
   return (
     <div ref={page} className="studies" style={marker(subject.id)}>
       <header className="studyTitle">
@@ -1140,6 +1237,15 @@ export function PilotMap({
                           today={today}
                           school={observation(topic, "school")}
                           tuition={observation(topic, "tuition")}
+                          quick={sources
+                            .filter((s) => hasQuick(topic, s))
+                            .join(" ")}
+                          caught={sources
+                            .filter((s) => caught(topic, s))
+                            .join(" ")}
+                          historical={sources
+                            .filter((s) => hasHistory(topic, s))
+                            .join(" ")}
                           pending={cues(topic)}
                           action={onRow}
                         />
@@ -1255,56 +1361,7 @@ export function PilotMap({
         </StudyDialog>
       )}
       {history && (
-        <StudyDialog
-          title={sourceLabels[history.source] + " · " + history.topic.title}
-          busy={busy}
-          close={() => {
-            setHistory(undefined);
-            setError("");
-          }}
-        >
-          <p>
-            Coverage comes from lesson history. Edit a lesson to correct its
-            topics or attendance.
-          </p>
-          {correction.map((l) => (
-            <div className="sf-row" key={l.id}>
-              <span>
-                {l.date} · {l.attendance} · {l.topicIds.length}{" "}
-                {l.topicIds.length === 1 ? "topic" : "topics"}
-              </span>
-              <button
-                className="secondary"
-                onClick={() => {
-                  setHistory(undefined);
-                  openLesson(l);
-                }}
-              >
-                Edit lesson
-              </button>
-              {l.topicIds.length === 1 && (
-                <button
-                  className="secondary"
-                  disabled={busy}
-                  onClick={() => {
-                    if (
-                      confirm(
-                        "Delete this lesson, including its attendance and catch-up history?",
-                      )
-                    )
-                      void run(async () => {
-                        await live.current.removeRecord(l);
-                        setHistory(undefined);
-                      });
-                  }}
-                >
-                  Delete lesson
-                </button>
-              )}
-            </div>
-          ))}
-          {feedback}
-        </StudyDialog>
+        <InkLessons panel={history} close={() => setHistory(undefined)} />
       )}
       {preview && (
         <StudyDialog

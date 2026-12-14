@@ -32,23 +32,46 @@ export function StudyDialog({
   children,
   close,
   busy = false,
+  anchor,
 }: {
   title: string;
   children: ReactNode;
   close: () => void;
   busy?: boolean;
+  anchor?: HTMLElement | null;
 }) {
   const ref = useRef<HTMLDialogElement>(null),
     heading = useId();
   useEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
-    return () => dialog?.close();
+    if (!dialog || !anchor) return () => dialog?.close();
+    const place = () => {
+      const r = anchor.getBoundingClientRect();
+      const x =
+        r.right + 8 + dialog.offsetWidth < innerWidth
+          ? r.right + 8
+          : r.left - dialog.offsetWidth - 8;
+      dialog.style.left =
+        Math.max(12, Math.min(x, innerWidth - dialog.offsetWidth - 12)) + "px";
+      dialog.style.top =
+        Math.max(10, Math.min(r.top, innerHeight - dialog.offsetHeight - 12)) +
+        "px";
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(dialog);
+    window.addEventListener("resize", place);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", place);
+      dialog.close();
+    };
   }, []);
   return (
     <dialog
       ref={ref}
-      className="dialog sf-dialog"
+      className={"dialog sf-dialog" + (anchor ? " inkLessonSheet" : "")}
       aria-labelledby={heading}
       onCancel={(event) => {
         event.preventDefault();

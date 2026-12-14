@@ -968,7 +968,7 @@ test("large study book, ink marks, drafts and navigation", async ({
     page.getByRole("button", { name, exact: true }).click();
   const row = page.locator("#row-c0-1-6");
   const mark = (name: string) =>
-    row.getByRole("button", { name: new RegExp(name) });
+    row.getByRole("button", { name: new RegExp("^" + name) });
   for (const label of ["School", "Class"]) {
     await mark(label).click();
     await expect(mark(label)).toHaveAccessibleName(/Covered/);
@@ -976,7 +976,7 @@ test("large study book, ink marks, drafts and navigation", async ({
     await expect(mark(label)).toHaveAccessibleName(/Unknown/);
   }
   await press("School · Covered · Triple angles");
-  await expect(page.getByRole("dialog")).toContainText("lesson history");
+  await expect(page.getByRole("dialog")).toContainText("Lesson history");
   await press("Close");
   await mark("Me ·").click();
   await expect(mark("Me ·")).toHaveAccessibleName(/Confident/);
@@ -1218,7 +1218,7 @@ test("quick observation reversal, unknown scope, and chapter selection", async (
   const action = (text: string) =>
     page.getByRole("button", { name: text, exact: true });
   const dialog = page.getByRole("dialog");
-  await row.getByRole("button", { name: /School/ }).click();
+  await row.getByRole("button", { name: /^School/ }).click();
   await expect(
     row.getByRole("button", { name: /School · Covered/ }),
   ).toBeVisible();
@@ -1237,9 +1237,11 @@ test("quick observation reversal, unknown scope, and chapter selection", async (
     },
   ]);
   await row.getByRole("button", { name: /School · Covered · Missed/ }).click();
-  await expect(dialog).toContainText("lesson history");
+  await expect(dialog).toContainText("Lesson history");
   await expect(dialog).toContainText("2 topics");
   await action("Close").click();
+  await row.getByRole("button", { name: /Options for School/ }).click();
+  await page.getByRole("menuitem", { name: "Remove quick mark" }).click();
   await row.getByRole("button", { name: /Exam/ }).click();
   await expect(
     dialog.getByRole("combobox", { name: "Scope certainty" }),
@@ -1789,4 +1791,109 @@ test("search preserves grade disclosures, selection follows the subject and plan
   expect(
     backup.records.filter((i) => i.kind === "task" && i.topic === "c0-1-5"),
   ).toMatchObject([{ minutes: 30, date: today, purpose: "Practicing" }]);
+});
+
+test("Academic Ink dated corrections, catch-up and direct learning", async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  const date = shiftDay(today, -2);
+  await fixture([
+    ...defaultSubjects(),
+    ...dueTopic("a", "Angles"),
+    baseTopic("b", "Lines"),
+    {
+      kind: "lesson",
+      id: "shared",
+      subject: pure,
+      created,
+      track,
+      source: "school",
+      attendance: "attended",
+      date,
+      topicIds: ["a", "b"],
+      caughtUpTopicIds: [],
+      notes: "Keep me",
+    },
+  ]);
+  await openWorkspace(page, subjectPath);
+  const row = page.locator("#row-a"),
+    dialog = page.getByRole("dialog");
+  const menu = row.getByRole("button", { name: /Options for School/ });
+  const item = (name: string) =>
+    page.getByRole("menuitem", { name, exact: true });
+  const sync = () => expect(page.locator(".inkSync")).toHaveText("Synced");
+  await menu.press("ArrowDown");
+  await expect(item("Mark missed")).toBeFocused();
+  await page.keyboard.press("Enter");
+  const day = dialog.getByLabel("Lesson date");
+  await expect(day).toHaveValue(today);
+  await expect(day).toHaveAttribute("max", today);
+  await day.fill(date);
+  await dialog.getByLabel("Optional note").fill("Absent");
+  await expect(dialog).toContainText("Only selected topics");
+  await dialog.getByRole("button", { name: "Confirm correction" }).click();
+  await expect(
+    row.getByRole("button", { name: /School .* Missed/ }),
+  ).toBeVisible();
+  await sync();
+  await menu.click();
+  await item("Mark caught up").click();
+  await expect(
+    row.getByRole("button", { name: /School .* Caught up/ }),
+  ).toBeVisible();
+  await sync();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(
+    row.getByRole("button", { name: /School .* Missed/ }),
+  ).toBeVisible();
+  await sync();
+  await row.getByRole("button", { name: /School .* Missed/ }).click();
+  await expect(dialog).toContainText("Absent");
+  await dialog.getByRole("button", { name: "Mark caught up" }).click();
+  await sync();
+  await menu.click();
+  await item("Undo catch-up").click();
+  await sync();
+  const me = row.getByRole("button", { name: /Learning options/ });
+  await me.click();
+  await page.keyboard.press("Escape");
+  await expect(me).toBeFocused();
+  for (const state of ["Learning", "Not started", "Confident", "Practicing"]) {
+    await me.click();
+    await item(state).click();
+    await expect(
+      row.getByRole("button", { name: /^Me / }),
+    ).toHaveAccessibleName(new RegExp(state));
+    await sync();
+  }
+  await expect(row.getByRole("checkbox")).not.toBeChecked();
+  await page.reload();
+  await expect(
+    row.getByRole("button", { name: /School .* Missed/ }),
+  ).toBeVisible();
+  await page.goto("/settings");
+  const { backup } = await exportBackup(page);
+  const ls = backup.records.filter((r) => r.kind === "lesson");
+  expect(ls).toHaveLength(2);
+  expect(ls).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        id: "shared",
+        topicIds: ["b"],
+        attendance: "attended",
+        notes: "Keep me",
+      }),
+      expect.objectContaining({
+        topicIds: ["a"],
+        attendance: "missed",
+        caughtUpTopicIds: [],
+        notes: "Keep me\nAbsent",
+      }),
+    ]),
+  );
+  expect(backup.records.find((r) => r.id === "a")).toMatchObject({
+    learning: "Practicing",
+    schedule: dueTopic("a", "Angles")[0].schedule,
+  });
 });
