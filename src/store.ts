@@ -1,3 +1,5 @@
+import { mergeCatchUp } from "./lesson-marks";
+import { isQuick } from "./syllabus-view";
 import { equal } from "./equal";
 import { initializeApp } from "firebase/app";
 import { connectAuthEmulator, getAuth } from "firebase/auth";
@@ -209,30 +211,31 @@ export const cloudRepository = (uid: string): Repository => {
       if (Math.max(before.length, after.length) > 400)
         throw Error("Save at most 400 records together.");
       const ids = new Set([...before, ...after, ...topics].map((t) => t.id));
-      const lesson = after[0];
+      const lesson = after[0] ?? before[0];
       if (lesson?.kind === "lesson") {
         if (lesson.source === "tuition") ids.add("al-preferences");
         // The web SDK cannot transact a query. Discover other observations
         // with bounded server queries, then verify their IDs and deterministic
         // targets together inside the transaction, including on retry.
-        for (let start = 0; start < topics.length; start += 30) {
-          const part = topics.slice(start, start + 30).map((t) => t.id);
-          const matches = await getDocsFromServer(
-            query(
-              records,
-              where("topicIds", "array-contains-any", part),
-              limit(101),
-            ),
-          );
-          if (matches.size > 100)
-            throw Error(
-              "Too many related records. Review lesson history and choose fewer topics.",
+        if (kind !== "catchUp" && after.length)
+          for (let start = 0; start < topics.length; start += 30) {
+            const part = topics.slice(start, start + 30).map((t) => t.id);
+            const matches = await getDocsFromServer(
+              query(
+                records,
+                where("topicIds", "array-contains-any", part),
+                limit(101),
+              ),
             );
-          for (const d of matches.docs)
-            if (d.data().kind === "lesson") ids.add(d.id);
-          if (ids.size > 900)
-            throw Error("Too many related lessons. Choose fewer topics.");
-        }
+            if (matches.size > 100)
+              throw Error(
+                "Too many related records. Review lesson history and choose fewer topics.",
+              );
+            for (const d of matches.docs)
+              if (d.data().kind === "lesson") ids.add(d.id);
+            if (ids.size > 900)
+              throw Error("Too many related lessons. Choose fewer topics.");
+          }
       }
       const staleMark =
         "This mark changed on another device. Check the latest record before trying again.";
@@ -267,17 +270,68 @@ export const cloudRepository = (uid: string): Repository => {
               prefs.tuitionEnabled[lesson.subject] === false
             )
               throw Error("Class tracking is off.");
+            if (kind === "catchUp") {
+              const changes = after.map((a, n) =>
+                mergeCatchUp(current.get(a.id), before[n], a),
+              );
+              if (changes.some((l) => !l)) throw Error(staleMark);
+              for (const l of changes)
+                if (l)
+                  tx.update(ref(l.id), {
+                    caughtUpTopicIds: l.caughtUpTopicIds,
+                  });
+              return;
+            }
             const selected = new Set(topics.map((t) => t.id));
-            for (const item of current.values())
-              if (
-                item.kind === "lesson" &&
-                item.source === lesson.source &&
-                item.topicIds.some((id) => selected.has(id))
-              )
+            const editing = new Set(before.map((b) => b.id));
+            if (after.length)
+              for (const item of current.values()) {
+                if (
+                  item.kind !== "lesson" ||
+                  item.source !== lesson.source ||
+                  editing.has(item.id) ||
+                  !item.topicIds.some((id) => selected.has(id))
+                )
+                  continue;
+                if (kind === "attendance") {
+                  if (
+                    isQuick(item) ||
+                    !after.some(
+                      (a) =>
+                        a.kind === "lesson" &&
+                        a.date === item.date &&
+                        a.topicIds.some(
+                          (id) =>
+                            selected.has(id) && item.topicIds.includes(id),
+                        ),
+                    )
+                  )
+                    continue;
+                  // Explicit corrections can address one of several existing lessons on that date.
+                  if (
+                    before.some(
+                      (b) =>
+                        b.kind === "lesson" &&
+                        b.date === item.date &&
+                        item.topicIds.every(
+                          (id) => !selected.has(id) || b.topicIds.includes(id),
+                        ),
+                    )
+                  )
+                    continue;
+                  throw Error(
+                    "Another lesson exists on this date. Review lesson history before correcting it.",
+                  );
+                }
                 throw Error(
                   "Coverage already exists. Check lesson history before marking again.",
                 );
-            if (after.some((item) => current.has(item.id)))
+              }
+            if (
+              after.some(
+                (item) => !editing.has(item.id) && current.has(item.id),
+              )
+            )
               throw Error(staleMark);
           }
           if (before.some((b) => !matchesMark(current.get(b.id), b)))

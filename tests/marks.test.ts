@@ -194,3 +194,103 @@ test("plan completion waits for every confirmed task, including when the listene
   expect(finished).toHaveBeenCalledOnce();
   await queue.waitForTasks(ids);
 });
+
+import {
+  attendanceChange,
+  catchUpChange,
+  mergeCatchUp,
+} from "../src/lesson-marks";
+const shared: Item<"lesson"> = {
+  kind: "lesson",
+  id: "shared",
+  track: "al-2028",
+  source: "school",
+  subject: base.id,
+  created: base.created,
+  date: "2026-01-01",
+  topicIds: ["t0", "t1"],
+  attendance: "missed",
+  caughtUpTopicIds: ["t1"],
+  notes: "Original",
+};
+test("dated marks reject future dates, skip duplicates and preserve shared history", async () => {
+  const one = topics.slice(0, 1);
+  await expect(
+    attendanceChange(one, "school", [], "2999-01-01", "missed", ""),
+  ).rejects.toThrow(/earlier/);
+  const change = await attendanceChange(
+    topics.slice(0, 3),
+    "school",
+    [shared],
+    shared.date,
+    "missed",
+    "New",
+  );
+  expect(change.topics).toEqual([topics[2]]);
+  expect(change.after[0].topicIds).toEqual(["t2"]);
+  const again = await attendanceChange(
+    [topics[2]],
+    "school",
+    [],
+    shared.date,
+    "missed",
+    "",
+  );
+  expect(change.after[0].id).toBe(again.after[0].id);
+  const fixed = await attendanceChange(
+    one,
+    "school",
+    [shared],
+    shared.date,
+    "attended",
+    "Edited",
+    shared,
+  );
+  expect(fixed.before).toEqual([shared]);
+  expect(fixed.after[0]).toEqual({ ...shared, topicIds: ["t1"] });
+  expect(fixed.after[1]).toMatchObject({
+    topicIds: ["t0"],
+    caughtUpTopicIds: [],
+    attendance: "attended",
+    notes: "Edited",
+  });
+  expect(fixed.after[1].id).not.toBe(shared.id);
+});
+test("catch-up projects immediately and Undo preserves concurrent notes and other flags", async () => {
+  const { queue, sent, done } = setup();
+  queue.enqueue(catchUpChange([topics[0]], "school", [shared], true));
+  expect(
+    projection(queue.snapshot()).lessons.get(shared.id)?.caughtUpTopicIds,
+  ).toEqual(["t1", "t0"]);
+  await flush();
+  const latest = { ...shared, notes: "Changed", caughtUpTopicIds: ["t0"] };
+  queue.update([...topics, latest], true);
+  done[0]();
+  await flush();
+  queue.undo();
+  await flush();
+  const reverse = sent[1];
+  expect(mergeCatchUp(latest, reverse.before[0], reverse.after[0])).toEqual({
+    ...latest,
+    caughtUpTopicIds: [],
+  });
+  expect(
+    mergeCatchUp(
+      { ...latest, date: "2026-01-02" },
+      reverse.before[0],
+      reverse.after[0],
+    ),
+  ).toBeUndefined();
+});
+test("a slower earlier operation cannot replace the latest individual Undo", async () => {
+  const { queue, sent, done } = setup();
+  queue.enqueue(learningChange([topics[0]], "Learning"));
+  queue.enqueue(learningChange([topics[1]], "Practicing"));
+  await flush();
+  queue.update([...sent[0].after, ...sent[1].after], true);
+  done[1]();
+  await flush();
+  done[0]();
+  await flush();
+  expect(queue.undoable?.topics).toEqual([topics[1]]);
+});

@@ -99,7 +99,7 @@ function Failure({
     <div>
       <strong>
         Not synced ·{" "}
-        {i.kind === "coverage"
+        {"source" in i
           ? i.source === "school"
             ? "School"
             : "Class"
@@ -125,7 +125,11 @@ function Failure({
                 ? i.add
                   ? "Cover"
                   : "Unmark"
-                : (i.after[n].learning ?? i.after[n].status)}
+                : i.kind === "learning"
+                  ? (i.after[n].learning ?? i.after[n].status)
+                  : i.kind === "catchUp"
+                    ? "Catch-up"
+                    : "Attendance"}
           </p>
         ))}
       </details>
@@ -135,7 +139,7 @@ function Failure({
           {current.topicIds.length} topics · {current.date ?? "Date unknown"}
         </p>
       )}
-      {changed && i.kind === "exam" ? (
+      {changed && !op.undo && i.kind === "exam" ? (
         <button
           onClick={() =>
             perform(() => {

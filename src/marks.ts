@@ -1,3 +1,4 @@
+import { mergeCatchUp, type LessonChange } from "./lesson-marks";
 import {
   learningStatus,
   orderedTopicIds,
@@ -13,6 +14,7 @@ export type Learning = NonNullable<Topic["learning"]>;
 type Lesson = Item<"lesson">;
 type Exam = Item<"exam">;
 type Change =
+  | LessonChange
   | { kind: "learning"; before: Topic[]; after: Topic[] }
   | { kind: "exam"; before: Exam; after: Exam }
   | {
@@ -38,6 +40,7 @@ export type Operation = {
   error?: string;
   write?: MarkWrite;
   bulk: boolean;
+  undo?: boolean;
 };
 export function learningChange(topics: Topic[], learning: Learning): Intent {
   return {
@@ -143,23 +146,41 @@ export function matchesMark(a: Item | undefined, b: Item | undefined) {
   return equal(a, b);
 }
 export function applied(write: MarkWrite, records: Map<string, Item>) {
+  if (write.kind === "catchUp")
+    return write.after.every((a, n) => {
+      const live = records.get(a.id);
+      return !!live && equal(live, mergeCatchUp(live, write.before[n], a));
+    });
   return write.after.length
     ? write.after.every((item) => matchesMark(records.get(item.id), item))
     : write.before.every((item) => !records.has(item.id));
 }
 function domains(i: Intent) {
-  return i.kind === "exam"
-    ? ["exam:" + i.before.id]
-    : i.topics.map(
-        (t) => (i.kind === "coverage" ? i.source : "me") + ":" + t.id,
-      );
+  if (i.kind === "exam") return ["exam:" + i.before.id];
+  const keys = i.topics.map(
+    (t) => (i.kind === "learning" ? "me" : i.source) + ":" + t.id,
+  );
+  if (i.kind === "attendance" || i.kind === "catchUp")
+    for (const l of i.after) keys.push("lesson:" + l.id);
+  return keys;
 }
-function inverse(i: Intent): Intent {
-  if (i.kind === "coverage") return { ...i, add: !i.add };
-  if (i.kind === "learning") return { ...i, before: i.after, after: i.before };
-  return { ...i, before: i.after, after: i.before };
+function inverse(i: Intent): Intent | undefined {
+  switch (i.kind) {
+    case "attendance":
+      return;
+    case "coverage":
+      return { ...i, add: !i.add };
+    case "learning":
+      return { ...i, before: i.after, after: i.before };
+    case "exam":
+      return { ...i, before: i.after, after: i.before };
+    case "catchUp":
+      return { ...i, before: i.after, after: i.before };
+  }
 }
 export function projection(ops: Operation[]) {
+  const lessons = new Map<string, Lesson>(),
+    lessonKeys = new Set<string>();
   const learning = new Map<string, Topic>(),
     coverage = new Map<string, Intent & { kind: "coverage" }>(),
     exams = new Map<string, Exam>(),
@@ -172,12 +193,15 @@ export function projection(ops: Operation[]) {
     }
     if (i.kind === "learning") i.after.forEach((t) => learning.set(t.id, t));
     else if (i.kind === "coverage") keys.forEach((k) => coverage.set(k, i));
-    else {
+    else if (i.kind === "exam") {
       exams.set(i.before.id, i.after);
       i.topics.forEach((t) => flags.add(i.before.id + ":" + t.id));
+    } else {
+      i.after.forEach((l) => lessons.set(l.id, l));
+      keys.forEach((k) => lessonKeys.add(k));
     }
   }
-  return { learning, coverage, exams, flags };
+  return { lessons, lessonKeys, learning, coverage, exams, flags };
 }
 
 // The queue is owned by one signed-in workspace. No optimistic records enter
@@ -216,6 +240,7 @@ export class MarkQueue {
   }
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
   undoable?: Intent;
+  private latestId?: string;
   constructor(
     readonly uid: string,
     private commit: (write: MarkWrite) => Promise<void>,
@@ -251,7 +276,7 @@ export class MarkQueue {
   pause() {
     this.online = false;
   }
-  enqueue(intent: Intent, bulk = false) {
+  enqueue(intent: Intent, bulk = false, undo = false) {
     if (!this.online)
       throw Error("Offline. Reconnect before marking. Nothing was saved.");
     if (!intent.topics.length) return;
@@ -308,8 +333,11 @@ export class MarkQueue {
     }
     if (this.ops.length >= 64)
       throw Error("64 changes are waiting. Let them sync before marking more.");
+    const base = makeBase();
+    this.latestId = base.id;
     this.ops.push({
-      ...makeBase(),
+      ...base,
+      undo,
       uid: this.uid,
       keys,
       intent,
@@ -370,11 +398,7 @@ export class MarkQueue {
     clearTimeout(this.timers.get(op.id));
     this.timers.delete(op.id);
     this.ops = this.ops.filter((o) => o !== op);
-    if (
-      op.bulk &&
-      !this.ops.some((o) => o.keys.some((k) => op.keys.includes(k)))
-    )
-      this.undoable = inverse(op.intent);
+    if (!op.undo && op.id === this.latestId) this.undoable = inverse(op.intent);
     this.pump();
     this.publish();
   }
@@ -384,12 +408,15 @@ export class MarkQueue {
   }
   reapply(op: Operation, intent: Intent) {
     if (!this.online) throw Error("Reconnect before reapplying.");
-    if (op.state !== "failed") return;
+    if (op.state !== "failed" || !this.ops.includes(op) || op.undo) return;
+    this.undoable = undefined;
+    const base = makeBase();
+    this.latestId = base.id;
     this.ops = this.ops.map((o) =>
       o === op
         ? {
             ...op,
-            ...makeBase(),
+            ...base,
             intent,
             write: undefined,
             state: "queued",
@@ -417,6 +444,6 @@ export class MarkQueue {
     this.publish();
   }
   undo() {
-    if (this.undoable) this.enqueue(this.undoable);
+    if (this.undoable) this.enqueue(this.undoable, false, true);
   }
 }
