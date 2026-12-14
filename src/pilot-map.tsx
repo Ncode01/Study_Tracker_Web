@@ -768,10 +768,10 @@ export function PilotMap({
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
-          {query.trim() ? (
+          {query.trim() && (
             <div className="findResults">
               {found.length
-                ? found.length + " results"
+                ? found.length + (found.length === 1 ? " result" : " results")
                 : "No matches. Try another topic or subject."}
               {found.map((t) => (
                 <button key={t.id} onClick={() => choose(t)}>
@@ -788,9 +788,10 @@ export function PilotMap({
                 </button>
               ))}
             </div>
-          ) : (
-            <Atlas chapters={chapters} chapter={chapter} select={pick} />
           )}
+          <div hidden={!!query.trim()}>
+            <Atlas chapters={chapters} chapter={chapter} select={pick} />
+          </div>
           {chapter && (
             <button
               className="addLine"
@@ -1269,7 +1270,8 @@ export function PilotMap({
           {correction.map((l) => (
             <div className="sf-row" key={l.id}>
               <span>
-                {l.date} · {l.attendance} · {l.topicIds.length} topic(s)
+                {l.date} · {l.attendance} · {l.topicIds.length}{" "}
+                {l.topicIds.length === 1 ? "topic" : "topics"}
               </span>
               <button
                 className="secondary"

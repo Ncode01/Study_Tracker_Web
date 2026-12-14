@@ -173,3 +173,24 @@ test("bulk undo compares the changed fields with the original result before rest
   expect(sent[1].before).toEqual(sent[0].after);
   expect(sent[1].after).toEqual(topics);
 });
+test("plan completion waits for every confirmed task, including when the listener arrives first", async () => {
+  const { queue } = setup();
+  const task: Item<"task"> = {
+    ...base,
+    kind: "task",
+    id: "task",
+    priority: "Normal",
+  };
+  const second = { ...task, id: "other-task" };
+  const ids = new Set([task.id, second.id]);
+  const finished = vi.fn();
+  const result = queue.waitForTasks(ids).then(finished);
+  queue.update([task], true);
+  queue.update([task, second], true, false);
+  await flush();
+  expect(finished).not.toHaveBeenCalled();
+  queue.update([task, second], true);
+  await result;
+  expect(finished).toHaveBeenCalledOnce();
+  await queue.waitForTasks(ids);
+});

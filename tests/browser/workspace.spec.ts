@@ -1238,7 +1238,7 @@ test("quick observation reversal, unknown scope, and chapter selection", async (
   ]);
   await row.getByRole("button", { name: /School · Covered · Missed/ }).click();
   await expect(dialog).toContainText("lesson history");
-  await expect(dialog).toContainText("2 topic(s)");
+  await expect(dialog).toContainText("2 topics");
   await action("Close").click();
   await row.getByRole("button", { name: /Exam/ }).click();
   await expect(
@@ -1739,4 +1739,54 @@ test("Class requires opt-in and a competing exam edit requires explicit reapply"
     },
   ]);
   expect(backup.records.filter((r) => r.kind === "lesson")).toHaveLength(0);
+});
+
+test("search preserves grade disclosures, selection follows the subject and planning uses the open topic", async ({
+  page,
+}, info) => {
+  await fixture(fullBook());
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openWorkspace(page, subjectPath + "?chapter=c0-1");
+  const otherGrade = page
+    .locator(".chapters details")
+    .filter({ hasText: "Grade 13" });
+  await otherGrade.locator("summary").click();
+  const search = page.getByLabel("Search topics");
+  await search.fill("triple angles");
+  await expect(page.locator(".findResults")).toContainText("1 result");
+  await search.press("Escape");
+  await expect(otherGrade).toHaveJSProperty("open", true);
+  await page.getByLabel("Select Half angles", { exact: true }).check();
+  await page
+    .locator(".chapters")
+    .getByText("Functions", { exact: true })
+    .click();
+  const selection = page.getByRole("group", { name: "Selected topics" });
+  await expect(selection).toContainText("1 hidden");
+  await selection.getByRole("button", { name: /1 selected/ }).click();
+  await expect(selection.getByRole("listitem")).toContainText("Half angles");
+  await page.keyboard.press("Escape");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("link", { name: "Physics", exact: true }).click();
+  await expect(selection).toHaveCount(0);
+  await search.fill("Triple angles");
+  await search.press("Enter");
+  const detail = page.locator(".inkDetail");
+  await detail.getByRole("button", { name: "Add to plan" }).click();
+  const plan = detail.getByRole("group", { name: "Add to plan" });
+  await expect(plan.getByLabel("Date")).toHaveValue(today);
+  await expect(plan.getByLabel("Minutes")).toHaveValue("30");
+  await choose(
+    plan.getByRole("combobox", { name: "Plan purpose" }),
+    "Practicing",
+  );
+  await page.screenshot({ path: info.outputPath("topic-plan.png") });
+  await plan.getByRole("button", { name: "Add study" }).click();
+  await expect(plan).toBeHidden();
+  await expect(page.locator(".inkSync")).toHaveText("Synced");
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  const { backup } = await exportBackup(page);
+  expect(
+    backup.records.filter((i) => i.kind === "task" && i.topic === "c0-1-5"),
+  ).toMatchObject([{ minutes: 30, date: today, purpose: "Practicing" }]);
 });

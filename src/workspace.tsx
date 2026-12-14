@@ -309,6 +309,7 @@ function SignedInWorkspace({
     () => preferences[0] ?? defaultPreferences(goals),
     [preferences, goals],
   );
+  const [planning, setPlanning] = useState(0);
   const latest = useRef({ topics, allRecords });
   const [marks] = useState(
     () =>
@@ -344,13 +345,14 @@ function SignedInWorkspace({
   }, [marks, allRecords, topics, snapshot, online, error]);
   useEffect(() => {
     const guard = (event: BeforeUnloadEvent) => {
-      if (!marks.snapshot().length && !memoryOnly(user.uid)) return;
+      if (!planning && !marks.snapshot().length && !memoryOnly(user.uid))
+        return;
       event.preventDefault();
       event.returnValue = true;
     };
     window.addEventListener("beforeunload", guard);
     return () => window.removeEventListener("beforeunload", guard);
-  }, [marks]);
+  }, [marks, planning]);
   if (!snapshot || !allRecords)
     return (
       <div className="gate">
@@ -388,10 +390,10 @@ function SignedInWorkspace({
     ? "Error"
     : !online
       ? "Offline"
-      : snapshot.pending
-        ? "Saving"
-        : snapshot.fromCache
-          ? "Cached"
+      : snapshot.fromCache
+        ? "Cached"
+        : snapshot.pending || planning
+          ? "Saving"
           : "Synced";
   const ensureWritable = () => {
     if (
@@ -468,6 +470,8 @@ function SignedInWorkspace({
     save,
     edit: (kind, defaults, record) => setDraft({ kind, defaults, record }),
     logout: async () => {
+      if (planning)
+        throw Error("Wait for the plan to sync before signing out.");
       if (marks.snapshot().some((o) => o.state !== "failed"))
         throw Error(
           "Wait for marks to finish syncing or resolve failed changes before signing out.",
@@ -547,7 +551,14 @@ function SignedInWorkspace({
         ...changes,
       ];
       validateGraph(next, changes, allRecords);
-      await repo.commitChanges(changes, baselines);
+      setPlanning((n) => n + 1);
+      try {
+        await repo.commitChanges(changes, baselines);
+        if (changes.every((i) => i.kind === "task"))
+          await marks.waitForTasks(ids);
+      } finally {
+        setPlanning((n) => n - 1);
+      }
     },
     removeRecord: async (record) => {
       ensureWritable();

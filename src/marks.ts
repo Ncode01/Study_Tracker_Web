@@ -188,6 +188,32 @@ export class MarkQueue {
   private records = new Map<string, Item>();
   private last?: Item[];
   private online = false;
+  private confirmations = new Set<() => void>();
+  // Plan creation also uses the workspace listener. The transaction response
+  // can precede its snapshot, so don't close the form on an outdated export.
+  waitForTasks(ids: ReadonlySet<string>) {
+    const ready = () =>
+      this.online &&
+      [...ids].every((id) => this.records.get(id)?.kind === "task");
+    if (ready()) return Promise.resolve();
+    return new Promise<void>((resolve, reject) => {
+      const check = () => {
+        if (!ready()) return;
+        this.confirmations.delete(check);
+        clearTimeout(limit);
+        resolve();
+      };
+      const limit = setTimeout(() => {
+        this.confirmations.delete(check);
+        reject(
+          Error(
+            "The server accepted the plan. Check Planner after reconnecting before adding it again.",
+          ),
+        );
+      }, 15000);
+      this.confirmations.add(check);
+    });
+  }
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
   undoable?: Intent;
   constructor(
@@ -212,6 +238,7 @@ export class MarkQueue {
       this.records = new Map(records.map((r) => [r.id, r]));
       this.last = records;
     }
+    this.confirmations.forEach((check) => check());
     for (const op of [...this.ops])
       if (
         op.state === "reconciling" &&
