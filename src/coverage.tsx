@@ -1,3 +1,4 @@
+import { InkSelect } from "./ink";
 import { useRef, useState, type FormEvent } from "react";
 import { sourceLabels, type Source } from "./al";
 import { makeBase, type Item } from "./domain";
@@ -13,8 +14,12 @@ export function CoverageForm({
   lesson?: Item<"lesson">;
   close: () => void;
 }) {
-  const { topics, prefs, saveLesson, savePreferences } = useWorkspace();
+  const { username, topics, prefs, saveLesson, savePreferences } =
+    useWorkspace();
   const today = useToday();
+  const [attendance, setAttendance] = useState(
+    lesson?.attendance ?? (username === "nadula" ? "unknown" : "attended"),
+  );
   const [source, setSource] = useState<Source>(lesson?.source ?? "school");
   const [ids, setIds] = useState(lesson?.topicIds ?? []);
   const [busy, setBusy] = useState(false),
@@ -86,16 +91,28 @@ export function CoverageForm({
         <div className="sf-fields">
           <label>
             Source
-            <select
-              value={source}
-              onChange={(event) => setSource(event.target.value as Source)}
-            >
-              {Object.entries(sourceLabels).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
+            {username === "nadula" ? (
+              <InkSelect
+                label="Source"
+                items={Object.entries(sourceLabels).map(([value, label]) => ({
+                  value,
+                  label,
+                }))}
+                value={source}
+                onValue={(v) => setSource(v as Source)}
+              />
+            ) : (
+              <select
+                value={source}
+                onChange={(event) => setSource(event.target.value as Source)}
+              >
+                {Object.entries(sourceLabels).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            )}
           </label>
           <label>
             Date
@@ -109,14 +126,28 @@ export function CoverageForm({
           </label>
           <label>
             Attendance
-            <select
-              name="attendance"
-              defaultValue={lesson?.attendance ?? "attended"}
-            >
-              <option value="attended">Attended</option>
-              <option value="missed">Missed</option>
-              <option value="unknown">Unknown</option>
-            </select>
+            {username === "nadula" ? (
+              <InkSelect
+                label="Attendance"
+                name="attendance"
+                items={[
+                  { value: "unknown", label: "Unknown" },
+                  { value: "attended", label: "Attended" },
+                  { value: "missed", label: "Missed" },
+                ]}
+                value={attendance}
+                onValue={(v) => setAttendance(v as typeof attendance)}
+              />
+            ) : (
+              <select
+                name="attendance"
+                defaultValue={lesson?.attendance ?? "attended"}
+              >
+                <option value="attended">Attended</option>
+                <option value="missed">Missed</option>
+                <option value="unknown">Unknown</option>
+              </select>
+            )}
           </label>
         </div>
         <TopicPicker

@@ -1,3 +1,4 @@
+import { InkSelect, options } from "./ink";
 import { useRef, useEffect, useMemo, useState, type ReactNode } from "react";
 import { orderedTopicIds, type TopicIndex } from "./al";
 import { projectTopics, visibleTopics, type Leaf } from "./syllabus-view";
@@ -104,20 +105,19 @@ export function TopicList({
           !preview && (
             <>
               {(["grade", "term"] as const).map((k) => (
-                <select
+                <InkSelect
                   key={k}
-                  aria-label={k}
+                  label={k}
                   value={k === "grade" ? grade : term}
-                  onChange={(e) => {
-                    (k === "grade" ? setGrade : setTerm)(e.target.value);
+                  items={[
+                    { value: "", label: "All " + k + "s" },
+                    ...options([...new Set(rows.map((r) => r[k]))]),
+                  ]}
+                  onValue={(v) => {
+                    (k === "grade" ? setGrade : setTerm)(v);
                     setAnchor("");
                   }}
-                >
-                  <option value="">All {k}s</option>
-                  {[...new Set(rows.map((r) => r[k]))].map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
-                </select>
+                />
               ))}
               {tools}
             </>

@@ -1,3 +1,4 @@
+import { recall } from "./pilot";
 import { PilotMap } from "./pilot-map";
 import { profileFor } from "./pilot";
 import { useMemo, useRef, useState, type ReactNode } from "react";
@@ -75,8 +76,9 @@ export function Syllabus() {
     const subject =
       selected ??
       subjects.find(
-        (s) => s.id === localStorage.getItem("studies:" + user.uid),
+        (s) => s.id === topics.byId.get(params.get("topic") ?? "")?.subject,
       ) ??
+      subjects.find((s) => s.id === recall("studies:" + user.uid)) ??
       subjects[0];
     return subject ? (
       <SubjectMap key={subject.id} subject={subject} />
@@ -623,6 +625,7 @@ function SubjectMap({ subject }: { subject: Item<"subject"> }) {
         />
       )}
       <details
+        id="subjectTools"
         className="panel inset sf-stack"
         open={params.has("context") || undefined}
       >
@@ -637,9 +640,7 @@ function SubjectMap({ subject }: { subject: Item<"subject"> }) {
                   <button
                     className="bare"
                     onClick={() => {
-                      const next = new URLSearchParams(params);
-                      next.set("topic", t.id);
-                      setParams(next);
+                      setDialog({ kind: "topic", id: t.id });
                     }}
                   >
                     {topics
@@ -710,7 +711,9 @@ function SubjectMap({ subject }: { subject: Item<"subject"> }) {
         ))}
         <h3>Subject notes, mistakes, and assessments</h3>
         <ContextRecords subject={subject.id} />
-        <h3>Syllabus tools</h3>
+        <h3 id="treeTools" tabIndex={-1}>
+          Syllabus tools
+        </h3>
         {pilot && (
           <details>
             <summary>Manage chapters and sections</summary>
