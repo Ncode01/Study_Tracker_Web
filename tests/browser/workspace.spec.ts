@@ -28,11 +28,13 @@ async function fixture(records: Item[]) {
   });
   try {
     await environment.withSecurityRulesDisabled(async (context) => {
-      const db = context.firestore(),
-        batch = writeBatch(db);
-      for (const record of records)
-        batch.set(doc(db, "users", uid, "records", record.id), record);
-      await batch.commit();
+      const db = context.firestore();
+      for (let i = 0; i < records.length; i += 350) {
+        const batch = writeBatch(db);
+        for (const record of records.slice(i, i + 350))
+          batch.set(doc(db, "users", uid, "records", record.id), record);
+        await batch.commit();
+      }
     });
   } finally {
     await environment.cleanup();
@@ -143,8 +145,11 @@ test("creates syllabus, logs attendance and scope, and studies a topic", async (
     page.getByRole("heading", { name: /Good .*Nadu/ }),
   ).toBeVisible();
   await nav(page).getByRole("link", { name: "Studies" }).click();
-  await expect(page.getByRole("heading", { level: 2 })).toHaveCount(5);
+  await expect(
+    page.getByRole("navigation", { name: "Subjects" }).getByRole("link"),
+  ).toHaveCount(4);
   await page.getByRole("link", { name: /Pure Mathematics/ }).click();
+  await page.screenshot({ path: test.info().outputPath("empty.png") });
   await page.getByRole("button", { name: "Add topic", exact: true }).click();
   await page.getByLabel("Title").fill("Calculus");
   await page.getByRole("button", { name: "Save syllabus topic" }).click();
@@ -164,7 +169,7 @@ test("creates syllabus, logs attendance and scope, and studies a topic", async (
     .check();
   await page.getByRole("button", { name: "Save lesson" }).click();
   await expect(
-    page.getByText("Covered · Missed", { exact: true }),
+    page.getByRole("button", { name: /School · Covered · Missed/ }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Update coverage" }).click();
   await page.getByLabel("Source").selectOption("tuition");
@@ -182,7 +187,7 @@ test("creates syllabus, logs attendance and scope, and studies a topic", async (
     .check();
   await page.getByRole("button", { name: "Save exam" }).click();
   await expect(
-    page.getByText("Confirmed scope · 1 topic", { exact: true }).first(),
+    page.locator(".examLine").getByText(/Confirmed · 1 topic/),
   ).toBeVisible();
 
   await nav(page).getByRole("link", { name: "Today" }).click();
@@ -232,16 +237,17 @@ test("creates syllabus, logs attendance and scope, and studies a topic", async (
   ).toBeVisible();
   await page.getByRole("link", { name: "Assessments", exact: true }).click();
   await page
-    .getByRole("button", { name: "Add assessment", exact: true })
+    .getByRole("button", { name: "Record assessment", exact: true })
     .click();
-  await page.getByLabel("Title").fill("Past paper");
-  await page.getByLabel("Date", { exact: true }).fill(today);
-  await page.getByLabel("Score", { exact: true }).fill("78");
-  await page.getByLabel("Maximum score", { exact: true }).fill("100");
+  await page
+    .getByRole("dialog")
+    .getByRole("combobox", { name: "Subject", exact: true })
+    .selectOption(pure);
+  await page.getByLabel("Date written").fill(today);
+  await page.getByLabel("Marks received").fill("78");
+  await page.getByLabel("Maximum marks").fill("100");
   await page.getByRole("button", { name: "Save assessment" }).click();
-  await expect(
-    page.getByText("Past paper", { exact: true }).last(),
-  ).toBeVisible();
+  await expect(page.locator(".results article").getByText("78%")).toBeVisible();
 });
 
 test("due reviews support timer, manual entry, and current cross-tab state", async ({
@@ -267,7 +273,7 @@ test("due reviews support timer, manual entry, and current cross-tab state", asy
   await page.getByRole("button", { name: "Save session" }).click();
   await expect(page.getByRole("status")).toHaveText("Session saved.");
   await page.goto(subjectPath + "?topic=timer-topic");
-  const graphDialog = page.getByRole("dialog", { name: "Graphs" });
+  const graphDialog = page.getByRole("region", { name: "Graphs" });
   await expect(
     graphDialog.getByText(shiftDay(today, 3), { exact: true }),
   ).toBeVisible();
@@ -282,7 +288,7 @@ test("due reviews support timer, manual entry, and current cross-tab state", asy
     .getByRole("button", { name: "Save review", exact: false })
     .click();
   await expect(second.getByText("Review saved.")).toBeVisible();
-  const dialog = page.getByRole("dialog", { name: "Gradients" });
+  const dialog = page.getByRole("region", { name: "Gradients" });
   await expect(
     dialog.getByText(shiftDay(today, 1), { exact: true }),
   ).toBeVisible();
@@ -360,7 +366,7 @@ test("review transactions accept a stable retry and reject a competing sequence"
   );
   await page.goto(subjectPath + "?topic=concurrent");
   await expect(
-    page.getByRole("dialog").getByText(shiftDay(today, 4), { exact: true }),
+    page.getByRole("region").getByText(shiftDay(today, 4), { exact: true }),
   ).toBeVisible();
   await page.goto("/settings");
   const { backup } = await exportBackup(page);
@@ -379,7 +385,7 @@ test("mobile map fits, themes persist, and routes redirect", async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await openWorkspace(page, "/track/al-2028/" + pure);
   await expect(page).toHaveURL(new RegExp(subjectPath + "$"));
-  await expect(page.getByRole("button", { name: /දෛශික/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^දෛශික/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
   );
@@ -525,8 +531,7 @@ test("paper layouts and printable actual time", async ({ page }, info) => {
       ]) {
         await page.setViewportSize({ width, height });
         if (name === "studies" && width === 390) {
-          await expect(page.locator("dialog[open]")).toBeVisible();
-          await page.keyboard.press("Escape");
+          await expect(page.locator("tr .inkDetail")).toBeVisible();
           await expect(page.getByRole("dialog")).toHaveCount(0);
         }
         await page.evaluate(() => document.fonts.ready);
@@ -707,4 +712,493 @@ test("milestones can be completed, reopened and backed up", async ({
   await expect(
     page.getByText("0 new records · 5 duplicates skipped"),
   ).toBeVisible();
+});
+function fullBook(): Item[] {
+  const subjects = defaultSubjects();
+  const chapters = [
+    [
+      "Functions",
+      "Trigonometry",
+      "Quadratics",
+      "Polynomials",
+      "Inequalities",
+      "Logarithms",
+      "Limits",
+      "Differentiation",
+      "Integration",
+      "Circles",
+      "Series",
+      "Matrices",
+    ],
+    [
+      "Vectors",
+      "Coplanar forces",
+      "Motion",
+      "Projectiles",
+      "Equilibrium",
+      "Friction",
+      "Probability",
+      "Gravity",
+      "Frameworks",
+      "Momentum",
+      "Energy",
+      "Statistics",
+    ],
+    [
+      "Measurement",
+      "Mechanics",
+      "Oscillations",
+      "Waves",
+      "Thermal physics",
+      "Gravitation",
+      "Electrostatics",
+      "Electricity",
+      "Electronics",
+      "Magnetism",
+      "Matter",
+      "Radiation",
+    ],
+    [
+      "Atomic structure",
+      "Bonding",
+      "Calculations",
+      "Gases",
+      "Energetics",
+      "Inorganic chemistry",
+      "Hydrocarbons",
+      "Kinetics",
+      "Equilibrium",
+      "Electrochemistry",
+      "Polymers",
+      "Industry",
+    ],
+  ];
+  const angles = [
+    "Angular measurement",
+    "Circular functions",
+    "Basic identities",
+    "Compound angles",
+    "Double angles",
+    "Triple angles",
+    "Half angles",
+    "Sine and cosine rules",
+    "Product to sum",
+    "Sum to product",
+    "General solutions",
+    "Inverse functions",
+  ];
+  const book: Item[] = [...subjects];
+  subjects.forEach(({ id: subject }, s) => {
+    const entry = (
+      id: string,
+      title: string,
+      order: number,
+      parent?: string,
+    ) => ({
+      ...baseTopic(id, title),
+      subject,
+      order,
+      ...(parent ? { parent } : {}),
+    });
+    chapters[s].forEach((title, c) => {
+      const g = "g" + s + Math.floor(c / 6),
+        term = g + "t" + Math.floor(c / 2),
+        ch = "c" + s + "-" + c;
+      if (c % 6 === 0) book.push(entry(g, c < 6 ? "Grade 12" : "Grade 13", c));
+      if (c % 2 === 0)
+        book.push(entry(term, "Term " + (1 + (Math.floor(c / 2) % 3)), c, g));
+      book.push(entry(ch, title, c, term));
+      for (let i = 0; i < 12; i++) {
+        const id = ch + "-" + i;
+        book.push({
+          ...entry(
+            id,
+            s === 0 && c === 1
+              ? angles[i]
+              : title +
+                  " · " +
+                  [
+                    "Definitions",
+                    "Principles",
+                    "Applications",
+                    "Worked examples",
+                  ][i % 4] +
+                  " " +
+                  (1 + Math.floor(i / 4)),
+            i,
+            ch,
+          ),
+          learning:
+            i < 4
+              ? "Confident"
+              : i === 4
+                ? "Practicing"
+                : i === 5
+                  ? "Learning"
+                  : "Not started",
+          ...(id === "c0-1-5"
+            ? {
+                studyNote:
+                  "Check the signs in my working.\n\nTry the second identity again without the formula sheet.",
+              }
+            : {}),
+        });
+      }
+    });
+  });
+  const ids = Array.from({ length: 6 }, (_, i) => "c0-1-" + i);
+  book.push(
+    {
+      id: "school",
+      kind: "lesson",
+      created,
+      track,
+      subject: pure,
+      source: "school",
+      date: today,
+      attendance: "attended",
+      topicIds: ids,
+      caughtUpTopicIds: [],
+    },
+    {
+      id: "class",
+      kind: "lesson",
+      created,
+      track,
+      subject: pure,
+      source: "tuition",
+      date: today,
+      attendance: "unknown",
+      topicIds: ids.slice(0, 5),
+      caughtUpTopicIds: [],
+    },
+    {
+      id: "exam",
+      kind: "exam",
+      created,
+      track,
+      subject: pure,
+      title: "Midyear paper",
+      scopeStatus: "tentative",
+      topicIds: ids.slice(0, 4),
+    },
+    {
+      id: "legacy",
+      kind: "assessment",
+      created,
+      track,
+      subject: pure,
+      title: "Older paper",
+      date: today,
+      score: 61,
+      maximum: 80,
+    },
+  );
+  return book;
+}
+test("large study book, ink marks, drafts and navigation", async ({
+  page,
+}, info) => {
+  test.setTimeout(120000);
+  await fixture(fullBook());
+  await openWorkspace(page, subjectPath + "?topic=c0-1-5");
+  const shot = async (name: string) => {
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: info.outputPath(name + ".png") });
+  };
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate(
+      (t) => localStorage.setItem("studyforge-theme", t),
+      theme,
+    );
+    await page.reload();
+    await expect(page.locator(".inkDetail")).toBeVisible();
+    await expect(page.locator(".inkSync")).toHaveText("Synced");
+    for (const width of [1440, 1280, 390, 320]) {
+      await page.setViewportSize({
+        width,
+        height: width === 1440 ? 1024 : 850,
+      });
+      await page.evaluate(() => scrollTo(0, 0));
+      await shot(theme + width);
+      expect
+        .soft(await page.evaluate(() => document.documentElement.scrollWidth))
+        .toBe(width);
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 950 });
+  const press = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  const row = page.locator("#row-c0-1-6");
+  const mark = (name: string) =>
+    row.getByRole("button", { name: new RegExp(name) });
+  for (const label of ["School", "Class"]) {
+    await mark(label).click();
+    await expect(mark(label)).toHaveAccessibleName(/Covered/);
+    await mark(label).click();
+    await expect(mark(label)).toHaveAccessibleName(/Unknown/);
+  }
+  await press("School · Covered · Triple angles");
+  await expect(page.getByRole("dialog")).toContainText("lesson history");
+  await press("Close");
+  await mark("Me ·").click();
+  await expect(mark("Me ·")).toHaveAccessibleName(/Confident/);
+  await mark("Me ·").click();
+  await expect(mark("Me ·")).toHaveAccessibleName(/Practicing/);
+  await mark("Exam").click();
+  await expect(mark("Exam")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".examLine")).toContainText("Tentative · 5 topics");
+  await page.getByLabel("Select Half angles", { exact: true }).check();
+  await page
+    .getByLabel("Select General solutions", { exact: true })
+    .click({ modifiers: ["Shift"] });
+  await page.getByLabel("Select Sum to product", { exact: true }).uncheck();
+  await shot("selection");
+  await press("School covered");
+  await expect(page.getByRole("dialog").locator("ol")).not.toContainText(
+    "Sum to product",
+  );
+  await expect(page.getByRole("dialog").locator("details")).toContainText(
+    "Sum to product",
+  );
+  await press("Apply changes");
+  await expect(mark("School")).toHaveAccessibleName(/Covered/);
+  await expect(
+    page.getByRole("button", { name: "School · Unknown · Sum to product" }),
+  ).toBeVisible();
+  await press("Half angles");
+  await expect(page.locator(".inkDetail h2")).toHaveText("Half angles");
+  await page
+    .getByLabel("Study note", { exact: true })
+    .fill("Remember this note");
+  await expect(page.getByText("Unsaved")).toBeVisible();
+  await press("General solutions");
+  await expect(page.locator(".inkDetail h2")).toHaveText("General solutions");
+  await press("Half angles");
+  await expect(page.locator(".inkDetail h2")).toHaveText("Half angles");
+  await expect(page.getByLabel("Study note", { exact: true })).toHaveValue(
+    "Remember this note",
+  );
+  await press("Save notes");
+  await expect(
+    page.getByRole("button", { name: /Save notes|Saving…/ }),
+  ).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByLabel("Study note", { exact: true })).toHaveValue(
+    "Remember this note",
+  );
+  await page.getByRole("link", { name: "Physics", exact: true }).click();
+  await page
+    .locator(".chapters")
+    .getByText("Mechanics", { exact: true })
+    .click();
+  await page.goto("/syllabus");
+  await expect(page.locator(".chapterTitle")).toContainText("Mechanics");
+  await page.getByLabel("Search topics").fill("Triple angles");
+  await page.locator(".findResults button").press("Enter");
+  await expect(page.locator(".inkDetail h2")).toHaveText("Triple angles");
+  await page.getByRole("link", { name: "Physics", exact: true }).click();
+  await expect(page.locator(".chapterTitle")).toContainText("Mechanics");
+  await page.setViewportSize({ width: 320, height: 790 });
+  await press("Contents & search");
+  await page.getByLabel("Search topics").fill("Half angles");
+  await page.locator(".findResults button").press("Enter");
+  await expect(page.locator("tr .inkDetail h2")).toHaveText("Half angles");
+  await shot("mobile-inline");
+  await page.goto("/settings");
+  const { backup } = await exportBackup(page);
+  expect(backup.records.filter((r) => r.kind === "exam")).toHaveLength(1);
+  expect(backup.records.find((r) => r.id === "school")).toMatchObject({
+    attendance: "attended",
+    topicIds: expect.arrayContaining(["c0-1-5"]),
+  });
+  expect(
+    backup.records.filter((r) => r.kind === "lesson" && r.quickCoverage),
+  ).toHaveLength(4);
+});
+
+test("results notebook records each category and preserves older papers", async ({
+  page,
+}, info) => {
+  await fixture([
+    ...defaultSubjects(),
+    {
+      kind: "assessment",
+      track,
+      created,
+      id: "old",
+      subject: pure,
+      title: "Old result",
+      score: 8,
+      maximum: 10,
+      date: today,
+    },
+  ]);
+  await openWorkspace(page, "/progress?tab=assessments");
+  const dialog = page.getByRole("dialog");
+  const papers = ["Class weekly paper", "School term test", "Class term test"];
+  const written = shiftDay(today, -12);
+  for (const [i, paper] of papers.entries()) {
+    await page.getByRole("button", { name: "Record assessment" }).click();
+    await expect(dialog.getByLabel("Date written")).toHaveValue(today);
+    await expect(dialog.getByLabel("Maximum marks")).toHaveValue("100");
+    const category = dialog.getByLabel("Assessment category");
+    await category.selectOption(papers[1]);
+    await dialog
+      .getByRole("combobox", { name: "Term", exact: true })
+      .selectOption("Term 2");
+    await category.selectOption(papers[0]);
+    await expect(
+      dialog.getByRole("combobox", { name: "Term", exact: true }),
+    ).toHaveCount(0);
+    await category.selectOption(paper);
+    if (i) {
+      await expect(
+        dialog.getByRole("combobox", { name: "Term", exact: true }),
+      ).toHaveValue("");
+      await dialog
+        .getByRole("combobox", { name: "Term", exact: true })
+        .selectOption("Term " + i);
+    }
+    await dialog
+      .getByRole("combobox", { name: "Subject", exact: true })
+      .selectOption(defaultSubjects()[i].id);
+    await dialog.getByLabel("Date written").fill(written);
+    await dialog.getByLabel("Marks received").fill("31");
+    await dialog.getByLabel("Maximum marks").fill("40");
+    await expect(dialog.locator("output")).toHaveText("77.5%");
+    if (i === 2) await page.screenshot({ path: info.outputPath("entry.png") });
+    await dialog.getByRole("button", { name: "Save assessment" }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+  const rows = page.locator(".results article");
+  await expect(rows).toHaveCount(4);
+  await expect(rows.filter({ hasText: written })).toHaveCount(3);
+  await page.getByRole("button", { name: /Edit Class weekly/ }).click();
+  await dialog.getByLabel("Marks received").fill("34");
+  await dialog.getByRole("button", { name: "Save assessment" }).click();
+  await expect(rows.filter({ hasText: "85%" })).toHaveCount(1);
+  await expect(rows).toHaveCount(4);
+  await page.getByRole("button", { name: "Edit Old result" }).click();
+  await dialog.getByLabel("Marks received").fill("9");
+  await dialog.getByRole("button", { name: "Save assessment" }).click();
+  await expect(rows.filter({ hasText: "Unclassified" })).toContainText("90%");
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.screenshot({ path: info.outputPath("results.png") });
+  await page
+    .locator(".resultFilters")
+    .getByLabel("Subject")
+    .selectOption("maths");
+  await expect(rows).toHaveCount(3);
+  await page
+    .locator(".resultFilters")
+    .getByRole("combobox", { name: "Term", exact: true })
+    .selectOption("Term 1");
+  await expect(rows).toHaveCount(1);
+  await page.goto("/settings");
+  const { backup } = await exportBackup(page);
+  const records = backup.records.filter((a) => a.kind === "assessment");
+  expect(records).toHaveLength(4);
+  expect(records.find((a) => a.id === "old")?.paper).toBeUndefined();
+  expect(records.find((a) => a.paper === papers[0])?.term).toBeUndefined();
+  expect(records.find((a) => a.paper === papers[1])?.term).toBe("Term 1");
+  expect(records.find((a) => a.paper === papers[2])?.term).toBe("Term 2");
+});
+test("quick observation reversal, unknown scope, and chapter selection", async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  const topics = ["a", "b", "c"].map((id, i) => ({
+    ...baseTopic(id, "Topic " + id),
+    order: i,
+  }));
+  await fixture([
+    ...defaultSubjects(),
+    ...topics,
+    {
+      id: "unknown",
+      title: "Term paper",
+      subject: pure,
+      kind: "exam",
+      track,
+      created,
+      scopeStatus: "unknown",
+      topicIds: [],
+      notes: "Keep these details",
+    },
+  ]);
+  await openWorkspace(page, subjectPath);
+  const row = page.locator("#row-a");
+  const action = (text: string) =>
+    page.getByRole("button", { name: text, exact: true });
+  const dialog = page.getByRole("dialog");
+  await row.getByRole("button", { name: /School/ }).click();
+  await expect(
+    row.getByRole("button", { name: /School · Covered/ }),
+  ).toBeVisible();
+  await fixture([
+    {
+      kind: "lesson",
+      id: "real",
+      track,
+      created,
+      subject: pure,
+      source: "school",
+      attendance: "missed",
+      topicIds: ["a", "b"],
+      date: shiftDay(today, -1),
+      caughtUpTopicIds: ["b"],
+    },
+  ]);
+  await row.getByRole("button", { name: /School · Covered · Missed/ }).click();
+  await expect(dialog).toContainText("lesson history");
+  await expect(dialog).toContainText("2 topic(s)");
+  await action("Close").click();
+  await row.getByRole("button", { name: /Exam/ }).click();
+  await expect(
+    dialog.getByRole("combobox", { name: "Scope certainty" }),
+  ).toHaveValue("");
+  await dialog
+    .getByRole("combobox", { name: "Scope certainty" })
+    .selectOption("tentative");
+  await action("Apply changes").click();
+  await expect(page.locator(".examLine")).toContainText("Tentative · 1 topic");
+  await page.getByLabel("Select chapter").check();
+  const bar = page.getByRole("group", { name: "Selected topics" });
+  await bar.getByRole("button", { name: "Include in exam" }).click();
+  await action("Apply changes").click();
+  await expect(page.locator(".examLine")).toContainText("Tentative · 3 topics");
+  await action("Topic b").click();
+  await action("Select through here").click();
+  await expect(bar).toContainText("2 selected");
+  await bar.getByRole("button", { name: "Set personal learning" }).click();
+  await dialog.getByRole("combobox").selectOption("Confident");
+  await action("Apply changes").click();
+  await expect(page.locator(".chapterMeta")).toContainText("2 / 3 confident");
+  await page.getByLabel("Select chapter").check();
+  await bar.getByRole("button", { name: "Add to plan" }).click();
+  await action("Apply changes").click();
+  await expect(dialog).toHaveCount(0);
+  await page.goto("/settings");
+  const { backup } = await exportBackup(page);
+  expect(backup.records.filter((r) => r.kind === "task")).toHaveLength(3);
+  expect(backup.records.filter((r) => r.kind === "lesson")).toMatchObject([
+    {
+      id: "real",
+      topicIds: ["a", "b"],
+      caughtUpTopicIds: ["b"],
+      attendance: "missed",
+    },
+  ]);
+  expect(backup.records.filter((r) => r.kind === "exam")).toMatchObject([
+    {
+      id: "unknown",
+      topicIds: ["a", "b", "c"],
+      scopeStatus: "tentative",
+      notes: "Keep these details",
+    },
+  ]);
+  expect(backup.records.some((r) => r.kind === "topic" && r.schedule)).toBe(
+    false,
+  );
 });

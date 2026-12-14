@@ -1,5 +1,5 @@
-import { profileFor } from "./pilot";
-import { useEffect } from "react";
+import { Play, Clock3, CalendarPlus, X } from "lucide-react";
+import { TopicNotes } from "./topic-notes";
 import { useRef, useState, type FormEvent } from "react";
 import ReactMarkdown from "react-markdown";
 import {
@@ -181,22 +181,19 @@ export function ContextRecords({
   );
 }
 export function TopicDetail({
+  notebook,
   topic,
   close,
 }: {
+  notebook?: {
+    plan: () => void;
+    through: () => void;
+    lesson: (lesson?: Item<"lesson">) => void;
+  };
   topic: Item<"topic">;
   close: () => void;
 }) {
   const workspace = useWorkspace();
-  const [wide, setWide] = useState(
-    () => matchMedia("(min-width:1200px)").matches,
-  );
-  useEffect(() => {
-    const query = matchMedia("(min-width:1200px)");
-    const update = () => setWide(query.matches);
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
   const { items, topics, lessons, prefs, save, edit, useTimer } = workspace;
   const running = useTimer((state) => Boolean(state.active));
   const today = useToday();
@@ -309,14 +306,14 @@ export function TopicDetail({
   }
   const detail = (
     <div className="sf-stack">
-      <p className="muted">{breadcrumb(topic.id, topics)}</p>
+      {!notebook && <p className="muted">{breadcrumb(topic.id, topics)}</p>}
       {topic.archived && (
         <p>Archived topic. Study history and saved references are retained.</p>
       )}
       {!inactive && (
         <>
-          <label>
-            My learning
+          <label className={notebook ? "inkStatus" : undefined}>
+            {notebook ? "Status" : "My learning"}
             <select
               value={learningOf(topic)}
               disabled={busy}
@@ -331,47 +328,117 @@ export function TopicDetail({
               ))}
             </select>
           </label>
-          <div className="actions">
-            {running ? (
+          {notebook && (
+            <div className="nextReview">
+              <Clock3 size={17} />
+              {schedule ? (
+                <>
+                  Next revision <strong>{schedule.due}</strong>
+                </>
+              ) : (
+                "No revision scheduled"
+              )}
+            </div>
+          )}
+          {notebook ? (
+            <div className="studyActions">
               <button
                 className="primary"
-                onClick={() => {
-                  close();
-                  focus();
-                }}
+                onClick={() =>
+                  focus(
+                    running
+                      ? undefined
+                      : {
+                          subject: topic.subject,
+                          topic: topic.id,
+                          purpose: "Learning",
+                        },
+                  )
+                }
               >
-                Resume focus
+                <Play size={18} />
+                {running ? "Resume focus" : "Study"}
               </button>
-            ) : (
-              (["Learning", "Practicing", "Revising"] as const).map(
-                (purpose, i) => (
+              <button className="secondary" onClick={notebook.plan}>
+                <CalendarPlus size={17} />
+                Add to plan
+              </button>
+              {!running && (
+                <div>
                   <button
-                    key={purpose}
-                    className={i === 0 ? "primary" : "secondary"}
-                    disabled={busy || (i === 2 && !schedule)}
-                    onClick={() => {
-                      close();
+                    onClick={() =>
                       focus({
                         subject: topic.subject,
                         topic: topic.id,
-                        purpose,
-                      });
-                    }}
+                        purpose: "Practicing",
+                      })
+                    }
                   >
-                    {["Study", "Practice", "Revise"][i]}
+                    Practice
                   </button>
-                ),
-              )
-            )}
-          </div>
+                  {schedule && (
+                    <button
+                      onClick={() =>
+                        focus({
+                          subject: topic.subject,
+                          topic: topic.id,
+                          purpose: "Revising",
+                        })
+                      }
+                    >
+                      Revise
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="actions">
+              {running ? (
+                <button
+                  className="primary"
+                  onClick={() => {
+                    close();
+                    focus();
+                  }}
+                >
+                  Resume focus
+                </button>
+              ) : (
+                (["Learning", "Practicing", "Revising"] as const).map(
+                  (purpose, i) => (
+                    <button
+                      key={purpose}
+                      className={i === 0 ? "primary" : "secondary"}
+                      disabled={busy || (i === 2 && !schedule)}
+                      onClick={() => {
+                        close();
+                        focus({
+                          subject: topic.subject,
+                          topic: topic.id,
+                          purpose,
+                        });
+                      }}
+                    >
+                      {["Study", "Practice", "Revise"][i]}
+                    </button>
+                  ),
+                )
+              )}
+            </div>
+          )}
+          {notebook && <TopicNotes topic={topic} />}
           <div>
-            {schedule ? (
-              <p>
-                Next review <strong>{schedule.due}</strong>
-              </p>
-            ) : (
-              <p>Review schedule starts when you mark this topic as learned.</p>
-            )}
+            {!notebook &&
+              (schedule ? (
+                <p>
+                  Next review <strong>{schedule.due}</strong>
+                </p>
+              ) : (
+                <p>
+                  Review schedule starts when you mark this topic as learned.
+                </p>
+              ))}
             <div className="actions">
               {!schedule && (
                 <button
@@ -513,76 +580,103 @@ export function TopicDetail({
               </div>
             </form>
           )}
-          <details>
-            <summary>Study note and practice reference</summary>
-            <form
-              className="sf-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const data = new FormData(event.currentTarget);
-                void run(async () => {
-                  const updated = {
-                    ...studyDraft.current,
-                    studyNote: String(data.get("studyNote") || "") || undefined,
-                    practiceReference:
-                      String(data.get("practiceReference") || "") || undefined,
-                    reviewMinutes:
-                      Number(data.get("reviewMinutes")) || undefined,
-                  };
-                  await save(updated, studyDraft.current);
-                  studyDraft.current = updated;
-                }, "Topic details saved.");
-              }}
-            >
-              <label>
-                Study note
-                <textarea
-                  name="studyNote"
-                  maxLength={2000}
-                  defaultValue={studyDraft.current.studyNote}
-                />
-              </label>
-              <label>
-                Practice reference
-                <input
-                  name="practiceReference"
-                  maxLength={500}
-                  defaultValue={studyDraft.current.practiceReference}
-                />
-              </label>
-              {topic.practiceReference &&
-                /^https?:\/\//i.test(topic.practiceReference) && (
-                  <a
-                    href={topic.practiceReference}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Open practice reference
-                  </a>
-                )}
-              <label>
-                Review estimate in minutes
-                <input
-                  type="number"
-                  name="reviewMinutes"
-                  min={1}
-                  max={120}
-                  defaultValue={studyDraft.current.reviewMinutes}
-                />
-              </label>
-              <button className="secondary" disabled={busy}>
-                Save topic details
-              </button>
-            </form>
-          </details>
+          {!notebook && (
+            <details>
+              <summary>Study note and practice reference</summary>
+              <form
+                className="sf-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const data = new FormData(event.currentTarget);
+                  void run(async () => {
+                    const updated = {
+                      ...studyDraft.current,
+                      studyNote:
+                        String(data.get("studyNote") || "") || undefined,
+                      practiceReference:
+                        String(data.get("practiceReference") || "") ||
+                        undefined,
+                      reviewMinutes:
+                        Number(data.get("reviewMinutes")) || undefined,
+                    };
+                    await save(updated, studyDraft.current);
+                    studyDraft.current = updated;
+                  }, "Topic details saved.");
+                }}
+              >
+                <label>
+                  Study note
+                  <textarea
+                    name="studyNote"
+                    maxLength={2000}
+                    defaultValue={studyDraft.current.studyNote}
+                  />
+                </label>
+                <label>
+                  Practice reference
+                  <input
+                    name="practiceReference"
+                    maxLength={500}
+                    defaultValue={studyDraft.current.practiceReference}
+                  />
+                </label>
+                {topic.practiceReference &&
+                  /^https?:\/\//i.test(topic.practiceReference) && (
+                    <a
+                      href={topic.practiceReference}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Open practice reference
+                    </a>
+                  )}
+                <label>
+                  Review estimate in minutes
+                  <input
+                    type="number"
+                    name="reviewMinutes"
+                    min={1}
+                    max={120}
+                    defaultValue={studyDraft.current.reviewMinutes}
+                  />
+                </label>
+                <button className="secondary" disabled={busy}>
+                  Save topic details
+                </button>
+              </form>
+            </details>
+          )}
         </>
       )}
-      <ContextRecords
-        subject={topic.subject}
-        topic={topic.id}
-        close={close}
-        readOnly={inactive}
-      />
+      {notebook ? (
+        <details>
+          <summary>Notes, mistakes & retests</summary>
+          <ContextRecords subject={topic.subject} topic={topic.id} />
+        </details>
+      ) : (
+        <ContextRecords
+          subject={topic.subject}
+          topic={topic.id}
+          close={close}
+          readOnly={inactive}
+        />
+      )}
+      {notebook && (
+        <details>
+          <summary>Lesson history</summary>
+          {(lessons.byTopic.get(topic.id) ?? []).map((l) => (
+            <p key={l.id}>
+              {sourceLabels[l.source]} · {l.date} · {l.attendance}{" "}
+              <button className="secondary" onClick={() => notebook.lesson(l)}>
+                Edit lesson
+              </button>
+            </p>
+          ))}
+          <button className="secondary" onClick={() => notebook.lesson()}>
+            Record lesson
+          </button>
+        </details>
+      )}
       <details>
         <summary>Recent study and review history</summary>
         {!history.length && !sessions.length && <p>No history yet.</p>}
@@ -611,6 +705,11 @@ export function TopicDetail({
             </button>
           )}
       </details>
+      {notebook && (
+        <button className="through" onClick={notebook.through}>
+          Select through here
+        </button>
+      )}
       {!topic.archived && (
         <details>
           <summary>More topic actions</summary>
@@ -649,21 +748,19 @@ export function TopicDetail({
       {message && <p role="status">{message}</p>}
     </div>
   );
-  return wide && profileFor(workspace.username) ? (
-    <aside
-      role="dialog"
-      aria-label={topic.title}
-      className="topicSide sf-stack"
-    >
-      <div className="sf-row">
-        <h2>{topic.title}</h2>
-        <button className="secondary" disabled={busy} onClick={close}>
-          Close
-        </button>
-      </div>
-      {detail}
-    </aside>
-  ) : (
+  if (notebook)
+    return (
+      <aside role="region" aria-label={topic.title} className="inkDetail">
+        <header>
+          <h2>{topic.title}</h2>
+          <button aria-label="Close details" onClick={close}>
+            <X size={17} />
+          </button>
+        </header>
+        {detail}
+      </aside>
+    );
+  return (
     <StudyDialog title={topic.title} close={close} busy={busy}>
       {detail}
     </StudyDialog>

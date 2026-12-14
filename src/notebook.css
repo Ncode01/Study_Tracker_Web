@@ -609,8 +609,7 @@
   overflow: auto;
 }
 .switcher button,
-.dates button,
-.chapterList button {
+.dates button {
   padding: 9px 18px;
   text-transform: capitalize;
   white-space: nowrap;
@@ -667,93 +666,6 @@
   );
   border-left: 5px solid var(--marker);
   border-top: 0;
-}
-.subjectTabs {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-  margin-bottom: 16px;
-}
-.subjectTabs a {
-  padding: 10px;
-  text-align: center;
-  font: 600 16px var(--serif);
-  border-radius: 8px;
-  border: 1px solid var(--marker);
-  background: color-mix(in srgb, var(--marker) 10%, transparent);
-}
-.subjectTabs a[aria-current],
-.subjectTabs a:hover {
-  background: color-mix(in srgb, var(--marker) 35%, transparent);
-  box-shadow: inset 0 -3px var(--marker);
-}
-[data-workspace] .subjectTabs ~ .page-header h1 {
-  font-size: 26px;
-}
-.studySpread {
-  display: flex;
-  align-items: start;
-  gap: 16px;
-  margin-bottom: 22px;
-  border-top: var(--rule);
-  padding-top: 12px;
-}
-.chapterList {
-  display: grid;
-  flex: 0 0 17%;
-  gap: 4px;
-  min-width: 0;
-}
-.chapterList button {
-  text-align: left;
-  white-space: normal;
-  padding: 6px 10px;
-  border-radius: 5px;
-  font-size: 14px;
-  text-transform: none;
-}
-.studySpread .mapPanel {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  padding: 0;
-}
-.topicSide {
-  flex: 0 0 28%;
-  min-width: 0;
-  padding-left: 14px;
-  border-left: var(--rule);
-  font-size: 14px;
-  max-height: 85vh;
-  overflow: auto;
-}
-.mapHead,
-.studySpread .sf-map-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1.65fr) repeat(5, minmax(0, 1fr));
-  gap: 6px;
-  font-size: 13px;
-  padding: 6px 0;
-}
-.mapHead {
-  border-block: var(--rule);
-}
-.studySpread .sf-map-row small {
-  display: none;
-}
-.studySpread .sf-map-row[data-selected="true"] {
-  background: var(--accent-soft);
-}
-.studySpread .sf-branch-inner {
-  display: flex;
-  flex-wrap: wrap;
-}
-.studySpread .sf-branch-inner > :is(article, details) {
-  width: 100%;
-}
-.studySpread .sf-branch summary {
-  background: #e99c492b;
-  padding-inline: 8px;
 }
 [data-workspace] .sf-focus {
   border: 0;
@@ -843,21 +755,6 @@
   font-size: 12px;
   color: var(--muted);
 }
-@media (max-width: 1199px) {
-  .studySpread {
-    display: block;
-  }
-  .chapterList {
-    display: flex;
-    align-items: center;
-    overflow: auto;
-    margin-bottom: 12px;
-  }
-  .chapterList button {
-    flex: none;
-    max-width: 220px;
-  }
-}
 @media (max-width: 1050px) {
   .todayPage,
   .ledger,
@@ -920,23 +817,6 @@
   }
   .switcher button {
     padding: 8px 12px;
-  }
-  .subjectTabs {
-    grid-template-columns: 1fr 1fr;
-    gap: 6px;
-  }
-  .subjectTabs a {
-    font-size: 14px;
-    padding: 8px;
-  }
-  .mapHead {
-    display: none;
-  }
-  .studySpread .sf-map-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .studySpread .sf-map-row small {
-    display: block;
   }
   .notebook .tools input {
     max-width: 195px;

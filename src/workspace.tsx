@@ -75,6 +75,11 @@ type Workspace = {
   correctTopicReview: (input: Correction) => Promise<void>;
   undoEnrollment: (topic: Item<"topic">) => Promise<void>;
   archiveTopics: (ids: string[]) => Promise<void>;
+  saveMarks: (
+    changes: Item<"lesson" | "topic" | "task">[],
+    baselines: Item[],
+  ) => Promise<void>;
+  removeRecord: (record: Item<"lesson" | "assessment">) => Promise<void>;
   applyPlan: (changes: Item<"task">[], baselines: Item[]) => Promise<void>;
   orderPlan: (ordered: Item<"task">[]) => Promise<void>;
   remove: (ids: string[]) => Promise<void>;
@@ -426,6 +431,26 @@ function SignedInWorkspace({
         throw new Error("This topic has study history. Archive it instead.");
       validateGraph(remaining, [], allRecords);
       await repo.remove(ids);
+    },
+    saveMarks: async (changes, baselines) => {
+      ensureWritable();
+      const ids = new Set(changes.map((item) => item.id));
+      if (ids.size !== changes.length) throw Error("Duplicate changes.");
+      const next = [
+        ...allRecords.filter((item) => !ids.has(item.id)),
+        ...changes,
+      ];
+      validateGraph(next, changes, allRecords);
+      await repo.commitChanges(changes, baselines);
+    },
+    removeRecord: async (record) => {
+      ensureWritable();
+      validateGraph(
+        allRecords.filter((item) => item.id !== record.id),
+        [],
+        allRecords,
+      );
+      await repo.commitChanges([], [record], [record.id]);
     },
     applyPlan: async (changes, baselines) => {
       ensureWritable();
