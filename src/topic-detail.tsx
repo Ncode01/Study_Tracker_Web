@@ -1,3 +1,5 @@
+import { InkSelect, InkPopover, options } from "./ink";
+import type { Learning } from "./marks";
 import { Play, Clock3, CalendarPlus, X } from "lucide-react";
 import { TopicNotes } from "./topic-notes";
 import { useRef, useState, type FormEvent } from "react";
@@ -186,7 +188,8 @@ export function TopicDetail({
   close,
 }: {
   notebook?: {
-    plan: () => void;
+    state: Learning;
+    change: (state: Learning) => void;
     through: () => void;
     lesson: (lesson?: Item<"lesson">) => void;
   };
@@ -201,6 +204,7 @@ export function TopicDetail({
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
     [error, setError] = useState("");
+  const [reviewOutcome, setReviewOutcome] = useState("");
   const [review, setReview] = useState<"normal" | "correct">();
   const operationId = useRef<string | undefined>(undefined);
   const studyDraft = useRef(topic);
@@ -210,6 +214,20 @@ export function TopicDetail({
   });
   const coverage = coverageForTopic(topic, lessons, prefs);
   const schedule = topic.schedule;
+  const [chosen, setChosen] = useState<Item<"task">["purpose"]>();
+  const purpose =
+    chosen ??
+    (schedule && schedule.due <= today
+      ? "Revising"
+      : notebook?.state === "Practicing" || notebook?.state === "Confident"
+        ? "Practicing"
+        : "Learning");
+  const purposes = options([
+    "Learning",
+    "Practicing",
+    ...(schedule ? ["Revising"] : []),
+  ]);
+
   const history = itemsOf(items, "topicReview")
     .filter((event) => event.topic === topic.id)
     .sort((a, b) => b.sequence - a.sequence);
@@ -240,12 +258,20 @@ export function TopicDetail({
       sequence: topic.revisionSeq ?? 0,
       eventId: topic.schedule?.lastEventId,
     };
+    setReviewOutcome(mode === "correct" ? (history[0]?.outcome ?? "") : "");
     setReview(mode);
   }
   function submitReview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const outcome = data.get("outcome") as (typeof REVIEW_OUTCOMES)[number];
+    if (!outcome) {
+      setError("Choose a review outcome.");
+      event.currentTarget
+        .querySelector<HTMLButtonElement>('[role="combobox"]')
+        ?.focus();
+      return;
+    }
     const id = (operationId.current ??= makeBase().id);
     const { sequence: expected, eventId } = expectedReview.current;
     if (review === "correct" && eventId) {
@@ -312,24 +338,36 @@ export function TopicDetail({
       )}
       {!inactive && (
         <>
-          <label className={notebook ? "inkStatus" : undefined}>
-            {notebook ? "Status" : "My learning"}
-            <select
-              value={learningOf(topic)}
-              disabled={busy}
-              onChange={(event) => {
-                const learning = event.target
-                  .value as (typeof LEARNING)[number];
-                void run(() => workspace.saveTopicLearning(topic, learning));
-              }}
-            >
-              {LEARNING.map((value) => (
-                <option key={value}>{value}</option>
-              ))}
-            </select>
-          </label>
+          {notebook ? (
+            <label className="inkStatus">
+              Status
+              <InkSelect
+                label="Status"
+                items={options(LEARNING)}
+                value={notebook.state}
+                onValue={(v) => notebook.change(v as Learning)}
+              />
+            </label>
+          ) : (
+            <label>
+              My learning
+              <select
+                value={learningOf(topic)}
+                disabled={busy}
+                onChange={(event) => {
+                  const learning = event.target
+                    .value as (typeof LEARNING)[number];
+                  void run(() => workspace.saveTopicLearning(topic, learning));
+                }}
+              >
+                {LEARNING.map((value) => (
+                  <option key={value}>{value}</option>
+                ))}
+              </select>
+            </label>
+          )}
           {notebook && (
-            <div className="nextReview">
+            <div className="nextReview" tabIndex={-1}>
               <Clock3 size={17} />
               {schedule ? (
                 <>
@@ -342,55 +380,54 @@ export function TopicDetail({
           )}
           {notebook ? (
             <div className="studyActions">
-              <button
-                className="primary"
-                onClick={() =>
-                  focus(
-                    running
-                      ? undefined
-                      : {
-                          subject: topic.subject,
-                          topic: topic.id,
-                          purpose: "Learning",
-                        },
-                  )
+              <div className="startAction">
+                <button
+                  className="primary"
+                  onClick={() =>
+                    focus(
+                      running
+                        ? undefined
+                        : { subject: topic.subject, topic: topic.id, purpose },
+                    )
+                  }
+                >
+                  <Play size={17} />
+                  {running
+                    ? "Resume focus"
+                    : purpose === "Revising"
+                      ? "Revise"
+                      : purpose === "Practicing"
+                        ? "Practice"
+                        : "Study"}
+                </button>
+                {!running && (
+                  <InkSelect
+                    label="Study purpose"
+                    value={purpose}
+                    items={purposes}
+                    display={<span className="visuallyHidden">{purpose}</span>}
+                    onValue={(v) => setChosen(v as typeof purpose)}
+                  />
+                )}
+              </div>
+              <InkPopover
+                label="Add to plan"
+                button={
+                  <>
+                    <CalendarPlus size={17} />
+                    Add to plan
+                  </>
                 }
               >
-                <Play size={18} />
-                {running ? "Resume focus" : "Study"}
-              </button>
-              <button className="secondary" onClick={notebook.plan}>
-                <CalendarPlus size={17} />
-                Add to plan
-              </button>
-              {!running && (
-                <div>
-                  <button
-                    onClick={() =>
-                      focus({
-                        subject: topic.subject,
-                        topic: topic.id,
-                        purpose: "Practicing",
-                      })
-                    }
-                  >
-                    Practice
-                  </button>
-                  {schedule && (
-                    <button
-                      onClick={() =>
-                        focus({
-                          subject: topic.subject,
-                          topic: topic.id,
-                          purpose: "Revising",
-                        })
-                      }
-                    >
-                      Revise
-                    </button>
-                  )}
-                </div>
-              )}
+                {(dismiss) => (
+                  <TopicPlan
+                    key={topic.id}
+                    topic={topic}
+                    dismiss={dismiss}
+                    initial={purpose}
+                  />
+                )}
+              </InkPopover>
             </div>
           ) : (
             <div className="actions">
@@ -427,7 +464,7 @@ export function TopicDetail({
               )}
             </div>
           )}
-          {notebook && <TopicNotes topic={topic} />}
+
           <div>
             {!notebook &&
               (schedule ? (
@@ -492,6 +529,7 @@ export function TopicDetail({
               )}
             </div>
           </div>
+          {notebook && <TopicNotes topic={topic} />}
           {sources.map((source) => (
             <div key={source}>
               {coverage[source].missed.length > 0 && (
@@ -539,18 +577,34 @@ export function TopicDetail({
             <form className="sf-form sf-box" onSubmit={submitReview}>
               <label>
                 Review outcome
-                <select
-                  name="outcome"
-                  defaultValue={review === "correct" ? history[0]?.outcome : ""}
-                  required
-                >
-                  <option value="" disabled>
-                    Choose outcome
-                  </option>
-                  {REVIEW_OUTCOMES.map((result) => (
-                    <option key={result}>{result}</option>
-                  ))}
-                </select>
+                {notebook ? (
+                  <InkSelect
+                    label="Review outcome"
+                    name="outcome"
+                    required
+                    value={reviewOutcome}
+                    onValue={setReviewOutcome}
+                    items={[
+                      { value: "", label: "Choose outcome", disabled: true },
+                      ...options(REVIEW_OUTCOMES),
+                    ]}
+                  />
+                ) : (
+                  <select
+                    name="outcome"
+                    defaultValue={
+                      review === "correct" ? history[0]?.outcome : ""
+                    }
+                    required
+                  >
+                    <option value="" disabled>
+                      Choose outcome
+                    </option>
+                    {REVIEW_OUTCOMES.map((result) => (
+                      <option key={result}>{result}</option>
+                    ))}
+                  </select>
+                )}
               </label>
               {review === "normal" && (
                 <>
@@ -764,5 +818,87 @@ export function TopicDetail({
     <StudyDialog title={topic.title} close={close} busy={busy}>
       {detail}
     </StudyDialog>
+  );
+}
+
+function TopicPlan({
+  topic,
+  dismiss,
+  initial,
+}: {
+  topic: Item<"topic">;
+  dismiss: () => void;
+  initial: string;
+}) {
+  const { saveMarks } = useWorkspace();
+  const today = useToday();
+  const [base] = useState(makeBase);
+  const [purpose, setPurpose] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  return (
+    <form
+      className="sf-form"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (busy) return;
+        const data = new FormData(e.currentTarget);
+        setBusy(true);
+        try {
+          await saveMarks(
+            [
+              {
+                ...base,
+                kind: "task",
+                subject: topic.subject,
+                track: "al-2028",
+                topic: topic.id,
+                title: topic.title,
+                priority: "Normal",
+                date: String(data.get("date")),
+                minutes: Number(data.get("minutes")),
+                purpose: purpose as Item<"task">["purpose"],
+              },
+            ],
+            [topic],
+          );
+          dismiss();
+        } catch (e) {
+          setError(String(e));
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <strong>{topic.title}</strong>
+      <label>
+        Date
+        <input type="date" required name="date" defaultValue={today} />
+      </label>
+      <label>
+        Minutes
+        <input
+          type="number"
+          required
+          min="1"
+          max="1440"
+          name="minutes"
+          defaultValue={topic.reviewMinutes ?? 30}
+        />
+      </label>
+      <label>
+        Purpose
+        <InkSelect
+          label="Plan purpose"
+          value={purpose}
+          onValue={setPurpose}
+          items={options(["Learning", "Practicing", "Revising"])}
+        />
+      </label>
+      {error && <p role="alert">{error}</p>}
+      <button className="primary" disabled={busy}>
+        Add study
+      </button>
+    </form>
   );
 }

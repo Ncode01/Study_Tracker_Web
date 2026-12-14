@@ -1,3 +1,4 @@
+import { InkSelect } from "./ink";
 import { profileFor } from "./pilot";
 import { useRef, useState, type FormEvent } from "react";
 import { examMetrics, type TopicIndex } from "./al";
@@ -153,16 +154,29 @@ export function ExamForm({
           </label>
           <label>
             Scope certainty
-            <select
-              value={scopeStatus}
-              onChange={(event) =>
-                setScopeStatus(event.target.value as typeof scopeStatus)
-              }
-            >
-              <option value="unknown">Unknown</option>
-              <option value="tentative">Tentative</option>
-              <option value="confirmed">Confirmed</option>
-            </select>
+            {username === "nadula" ? (
+              <InkSelect
+                label="Scope certainty"
+                items={[
+                  { value: "unknown", label: "Unknown" },
+                  { value: "tentative", label: "Tentative" },
+                  { value: "confirmed", label: "Confirmed" },
+                ]}
+                value={scopeStatus}
+                onValue={(v) => setScopeStatus(v as typeof scopeStatus)}
+              />
+            ) : (
+              <select
+                value={scopeStatus}
+                onChange={(event) =>
+                  setScopeStatus(event.target.value as typeof scopeStatus)
+                }
+              >
+                <option value="unknown">Unknown</option>
+                <option value="tentative">Tentative</option>
+                <option value="confirmed">Confirmed</option>
+              </select>
+            )}
           </label>
         </div>
         {scopeStatus !== "unknown" && (

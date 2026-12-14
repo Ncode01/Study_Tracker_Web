@@ -1,3 +1,4 @@
+import { MarkFeedback } from "./mark-feedback";
 import { useEffect, useState } from "react";
 import { NavLink, Link, useLocation } from "react-router-dom";
 import {
@@ -61,7 +62,6 @@ function TimerLink() {
   );
 }
 export function Binding({ profile }: { profile: WorkspaceProfile }) {
-  const { sync } = useWorkspace();
   const here = useLocation().pathname;
   return (
     <aside className="binding">
@@ -93,9 +93,7 @@ export function Binding({ profile }: { profile: WorkspaceProfile }) {
         </span>
         <Settings size={20} />
       </Link>
-      <Link className="inkSync" to="/settings">
-        {sync}
-      </Link>
+      <MarkFeedback />
       <em>
         One square
         <br /> at a time. ♡

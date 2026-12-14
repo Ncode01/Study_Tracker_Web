@@ -1,3 +1,4 @@
+import { InkSelect, options } from "./ink";
 import { useRef, useEffect, useMemo, useState, type ReactNode } from "react";
 import { orderedTopicIds, type TopicIndex } from "./al";
 import { projectTopics, visibleTopics, type Leaf } from "./syllabus-view";
@@ -33,6 +34,7 @@ export function TopicList({
     [query, setQuery] = useState(""),
     [only, setOnly] = useState(false),
     [expanded, setExpanded] = useState<string[]>([]),
+    [range, setRange] = useState(false),
     [anchor, setAnchor] = useState("");
   const checked = useMemo(
     () => new Set(selection?.selected),
@@ -43,6 +45,7 @@ export function TopicList({
     if (!selecting) {
       setOnly(false);
       setAnchor("");
+      setRange(false);
     }
   }, [selecting]);
   const preview = selecting && only;
@@ -71,6 +74,7 @@ export function TopicList({
     setQuery("");
     setOnly(false);
     setAnchor("");
+    setRange(false);
     reset?.();
   }
   return (
@@ -96,6 +100,7 @@ export function TopicList({
             setQuery(e.target.value);
             setOnly(false);
             setAnchor("");
+            setRange(false);
           }}
         />
         {searching ? (
@@ -104,20 +109,20 @@ export function TopicList({
           !preview && (
             <>
               {(["grade", "term"] as const).map((k) => (
-                <select
+                <InkSelect
                   key={k}
-                  aria-label={k}
+                  label={k}
                   value={k === "grade" ? grade : term}
-                  onChange={(e) => {
-                    (k === "grade" ? setGrade : setTerm)(e.target.value);
+                  items={[
+                    { value: "", label: "All " + k + "s" },
+                    ...options([...new Set(rows.map((r) => r[k]))]),
+                  ]}
+                  onValue={(v) => {
+                    (k === "grade" ? setGrade : setTerm)(v);
                     setAnchor("");
+                    setRange(false);
                   }}
-                >
-                  <option value="">All {k}s</option>
-                  {[...new Set(rows.map((r) => r[k]))].map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
-                </select>
+                />
               ))}
               {tools}
             </>
@@ -139,6 +144,7 @@ export function TopicList({
             onClick={() => {
               setOnly(!preview);
               setAnchor("");
+              setRange(false);
             }}
           >
             {preview ? "Show all" : "Selected only"} · {checked.size}
@@ -150,15 +156,29 @@ export function TopicList({
               selection.setSelected([]);
               setOnly(false);
               setAnchor("");
+              setRange(false);
             }}
           >
             Clear selection
           </button>
+          {!preview && !anchor && (
+            <button
+              type="button"
+              className="secondary"
+              aria-pressed={range}
+              onClick={() => setRange(!range)}
+            >
+              {range ? "Choose first topic · Cancel" : "Select range"}
+            </button>
+          )}
           {anchor && (
             <button
               type="button"
               className="secondary"
-              onClick={() => setAnchor("")}
+              onClick={() => {
+                setAnchor("");
+                setRange(false);
+              }}
             >
               From {topics.byId.get(anchor)?.title} · Cancel range
             </button>
@@ -193,7 +213,7 @@ export function TopicList({
         const forced =
           searching || preview || !!filter || (!chapter && list.length < 8);
         const open = forced || expanded.includes(id);
-        const start = groupIds.indexOf(anchor);
+        const start = ids.indexOf(anchor);
         return (
           <section key={id}>
             <div className="bookChapter">
@@ -234,14 +254,28 @@ export function TopicList({
               {chapter && chapterTools?.(chapter.id)}
             </div>
             {open &&
-              list.map((r, i) => (
+              list.map((r) => (
                 <div key={r.topic.id} className="bookLine">
                   {selection && (
                     <label className="pickLine">
                       <input
                         type="checkbox"
                         checked={checked.has(r.topic.id)}
-                        onChange={(e) => change([r.topic.id], e.target.checked)}
+                        onChange={(e) => {
+                          const id = r.topic.id;
+                          if (!range) return change([id], e.target.checked);
+                          if (start < 0) return setAnchor(id);
+                          const end = ids.indexOf(id);
+                          change(
+                            ids.slice(
+                              Math.min(start, end),
+                              Math.max(start, end) + 1,
+                            ),
+                            true,
+                          );
+                          setAnchor("");
+                          setRange(false);
+                        }}
                       />
                       <span>
                         {r.topic.title}
@@ -250,29 +284,6 @@ export function TopicList({
                     </label>
                   )}
                   {!selection && render?.(r)}
-                  {selection && !preview && (
-                    <button
-                      className="bare range"
-                      type="button"
-                      onClick={() => {
-                        if (start < 0) setAnchor(r.topic.id);
-                        else {
-                          change(
-                            groupIds.slice(
-                              Math.min(i, start),
-                              Math.max(i, start) + 1,
-                            ),
-                            true,
-                          );
-                          setAnchor("");
-                        }
-                      }}
-                    >
-                      {start < 0
-                        ? "Range from"
-                        : "Through here · " + (Math.abs(i - start) + 1)}
-                    </button>
-                  )}
                 </div>
               ))}
           </section>

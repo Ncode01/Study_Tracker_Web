@@ -46,7 +46,7 @@ import "@fontsource-variable/caveat";
 import "./notebook.css";
 import "./studies.css";
 import { Binding } from "./notebook-ui";
-import { profileFor } from "./pilot";
+import { profileFor, recall, remember } from "./pilot";
 
 const navigation = [
   ["/", "Today", LayoutGrid],
@@ -99,14 +99,14 @@ function Progress() {
 function Shell() {
   const { username } = useWorkspace();
   const [choice, setChoice] = useState<Theme | null>(() => {
-    const value = localStorage.getItem("studyforge-theme");
+    const value = recall("studyforge-theme");
     return value === "system" || value === "light" || value === "dark"
       ? value
       : null;
   });
   const theme = choice ?? (profileFor(username) ? "light" : "dark");
   const setTheme = (v: Theme) => {
-    localStorage.setItem("studyforge-theme", v);
+    remember("studyforge-theme", v);
     setChoice(v);
   };
   useEffect(() => {
@@ -128,6 +128,23 @@ function Shell() {
   const [collapsed, setCollapsed] = useState(false),
     [menu, setMenu] = useState(false);
   const location = useLocation();
+  useEffect(() => {
+    if (!pilot) return;
+    const old = document.title;
+    const path = location.pathname.split("/")[1];
+    document.title =
+      "Trululu · " +
+      ({
+        syllabus: "Studies",
+        planner: "Planner",
+        progress: "Notebook",
+        timer: "Focus",
+        settings: "Settings",
+      }[path] ?? "Today");
+    return () => {
+      document.title = old;
+    };
+  }, [location.pathname, username]);
   useEffect(() => {
     if (!menu) return;
     const close = (event: KeyboardEvent) => {

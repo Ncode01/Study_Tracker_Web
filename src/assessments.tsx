@@ -1,3 +1,4 @@
+import { InkSelect, options } from "./ink";
 import { useState } from "react";
 import { Download, Pencil, Plus, Trash2 } from "lucide-react";
 import {
@@ -65,6 +66,28 @@ export function AssessmentEditor({
         onSubmit={async (e) => {
           e.preventDefault();
           if (busy) return;
+          const missing =
+            paper && !subject ? "Subject" : termTest && !term ? "Term" : "";
+          if (missing) {
+            setError(
+              "Choose " + (missing === "Term" ? "a term" : "a subject") + ".",
+            );
+            e.currentTarget
+              .querySelector<HTMLButtonElement>(
+                '[aria-label="' + missing + '"]',
+              )
+              ?.focus();
+            return;
+          }
+          if (Number(max) <= 0 || Number(score) > Number(max)) {
+            setError("Check the score and maximum.");
+            e.currentTarget
+              .querySelector<HTMLInputElement>(
+                Number(max) <= 0 ? "[name=maximum]" : "[name=score]",
+              )
+              ?.focus();
+            return;
+          }
           setBusy(true);
           setError("");
           try {
@@ -129,57 +152,52 @@ export function AssessmentEditor({
         <div className="sf-fields">
           <label>
             Assessment category
-            <select
+            <InkSelect
+              label="Assessment category"
               value={paper}
-              onChange={(e) => {
-                setPaper(e.target.value);
-                if (!e.target.value || e.target.value === PAPERS[0])
-                  setTerm("");
+              items={[
+                ...(legacy ? [{ value: "", label: "Unclassified" }] : []),
+                ...options(PAPERS),
+              ]}
+              onValue={(v) => {
+                setPaper(v);
+                if (!v || v === PAPERS[0]) setTerm("");
               }}
-            >
-              {legacy && <option value="">Unclassified</option>}
-              {PAPERS.map((p) => (
-                <option key={p}>{p}</option>
-              ))}
-            </select>
+            />
           </label>
           <label>
             Subject
-            <select
-              required={!!paper}
+            <InkSelect
+              label="Subject"
               value={subject}
-              onChange={(e) => {
-                setSubject(e.target.value);
+              required={!!paper}
+              items={[
+                { value: "", label: "Choose subject" },
+                ...subjects.map((s) => ({ value: s.id, label: s.title })),
+              ]}
+              onValue={(v) => {
+                setSubject(v);
                 setIds([]);
                 setChanged(true);
               }}
-            >
-              <option value="">Choose subject</option>
-              {subjects.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.title}
-                </option>
-              ))}
-            </select>
+            />
           </label>
         </div>
         <div className="sf-fields">
           {termTest && (
             <label>
               Term
-              <select
+              <InkSelect
+                label="Term"
                 name="term"
-                required
                 value={term}
-                onChange={(e) => setTerm(e.target.value)}
-              >
-                <option value="" disabled>
-                  Choose term
-                </option>
-                {TERMS.map((t) => (
-                  <option key={t}>{t}</option>
-                ))}
-              </select>
+                required
+                items={[
+                  { value: "", label: "Choose term", disabled: true },
+                  ...options(TERMS),
+                ]}
+                onValue={setTerm}
+              />
             </label>
           )}
           <label>
@@ -201,6 +219,8 @@ export function AssessmentEditor({
               step="any"
               min={0}
               required
+              name="score"
+              max={Number(max) > 0 ? max : undefined}
               value={score}
               onChange={(e) => setScore(e.target.value)}
             />
@@ -212,16 +232,25 @@ export function AssessmentEditor({
               step="any"
               min={0}
               required
+              name="maximum"
               value={max}
               onChange={(e) => setMax(e.target.value)}
             />
           </label>
           <output>
-            {score !== "" && Number(max) > 0
+            {score !== "" &&
+            Number(score) >= 0 &&
+            Number(score) <= Number(max) &&
+            Number(max) > 0
               ? percent(Number(score), Number(max))
               : "—"}
           </output>
         </div>
+        {Number(max) <= 0 && max !== "" ? (
+          <small role="alert">Maximum marks must be positive.</small>
+        ) : Number(score) > Number(max) && max !== "" ? (
+          <small role="alert">Marks cannot exceed the maximum.</small>
+        ) : null}
         <details>
           <summary>More options</summary>
           <div className="sf-stack">
@@ -278,6 +307,7 @@ export function AssessmentEditor({
 }
 
 export function Results() {
+  const [trends, setTrends] = useState(false);
   const { items, edit, removeRecord } = useWorkspace();
   const [subject, setSubject] = useState("");
   const [paper, setPaper] = useState("");
@@ -320,41 +350,42 @@ export function Results() {
       <div className="resultFilters">
         <label>
           Category
-          <select
+          <InkSelect
+            label="Category"
             value={paper}
-            onChange={(e) => {
-              setPaper(e.target.value);
+            items={[
+              { value: "", label: "All categories" },
+              ...options(PAPERS),
+              { value: "legacy", label: "Unclassified" },
+            ]}
+            onValue={(v) => {
+              setPaper(v);
               setTerm("");
             }}
-          >
-            <option value="">All categories</option>
-            {PAPERS.map((p) => (
-              <option key={p}>{p}</option>
-            ))}
-            <option value="legacy">Unclassified</option>
-          </select>
+          />
         </label>
         <label>
           Subject
-          <select value={subject} onChange={(e) => setSubject(e.target.value)}>
-            <option value="">All subjects</option>
-            <option value="maths">Combined Mathematics</option>
-            {subjects.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.title}
-              </option>
-            ))}
-          </select>
+          <InkSelect
+            label="Subject"
+            value={subject}
+            items={[
+              { value: "", label: "All subjects" },
+              { value: "maths", label: "Combined Mathematics" },
+              ...subjects.map((s) => ({ value: s.id, label: s.title })),
+            ]}
+            onValue={setSubject}
+          />
         </label>
         {paper !== PAPERS[0] && paper !== "legacy" && (
           <label>
             Term
-            <select value={term} onChange={(e) => setTerm(e.target.value)}>
-              <option value="">All terms</option>
-              {TERMS.map((t) => (
-                <option key={t}>{t}</option>
-              ))}
-            </select>
+            <InkSelect
+              label="Term"
+              value={term}
+              items={[{ value: "", label: "All terms" }, ...options(TERMS)]}
+              onValue={setTerm}
+            />
           </label>
         )}
         <button
@@ -447,9 +478,9 @@ export function Results() {
         </article>
       ))}
       {rows.length > 0 && (
-        <details>
+        <details onToggle={(e) => setTrends(e.currentTarget.open)}>
           <summary>Score trends</summary>
-          <AssessmentChart assessments={rows} />
+          {trends && <AssessmentChart assessments={rows} />}
         </details>
       )}
     </section>

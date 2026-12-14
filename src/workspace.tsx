@@ -1,3 +1,6 @@
+import { memoryOnly, unsavedNotes } from "./note-drafts";
+import { MarkQueue } from "./marks";
+import { dayKey } from "./calculations";
 import { validatePlanChanges, checkCollision } from "./planning";
 import {
   createContext,
@@ -5,6 +8,8 @@ import {
   useEffect,
   useState,
   useMemo,
+  useRef,
+  useLayoutEffect,
   type FormEvent,
   type ReactNode,
 } from "react";
@@ -47,11 +52,13 @@ export type Draft = {
   defaults?: Record<string, unknown>;
 };
 type Workspace = {
+  marks: MarkQueue;
   items: Item[];
   allRecords: Item[];
   invalid: Snapshot["invalid"];
   sync: "Offline" | "Cached" | "Saving" | "Synced" | "Error";
   syncError: string;
+  subjects: Item<"subject">[];
   topics: TopicIndex;
   lessons: LessonIndex;
   prefs: Item<"preferences">;
@@ -249,6 +256,21 @@ function SignIn({ unauthorized }: { unauthorized: boolean }) {
   );
 }
 
+function useRecords<K extends Item["kind"]>(items: Item[], kind: K) {
+  const last = useRef<Item<K>[]>([]);
+  const subset = useMemo(() => {
+    const next = itemsOf(items, kind);
+    return next.length === last.current.length &&
+      next.every((item, i) => item === last.current[i])
+      ? last.current
+      : next;
+  }, [items, kind]);
+  useLayoutEffect(() => {
+    last.current = subset;
+  }, [subset]);
+  return subset;
+}
+
 function SignedInWorkspace({
   children,
   editor,
@@ -269,18 +291,68 @@ function SignedInWorkspace({
   }, [repo, reload]);
   const allRecords = snapshot?.records;
   const items = useMemo(() => alItems(allRecords ?? []), [allRecords]);
-  const topics = useMemo(
-    () => new TopicIndex(itemsOf(items, "topic")),
-    [items],
+  const subjectRecords = useRecords(items, "subject");
+  const subjects = useMemo(
+    () => [...subjectRecords].sort((a, b) => a.id.localeCompare(b.id)),
+    [subjectRecords],
   );
+  const topicRecords = useRecords(items, "topic");
+  const lessonRecords = useRecords(items, "lesson");
+  const preferences = useRecords(items, "preferences");
+  const goals = useRecords(items, "goal");
+  const topics = useMemo(() => new TopicIndex(topicRecords), [topicRecords]);
   const lessons = useMemo(
-    () => new LessonIndex(itemsOf(items, "lesson")),
-    [items],
+    () => new LessonIndex(lessonRecords),
+    [lessonRecords],
   );
   const prefs = useMemo(
-    () => itemsOf(items, "preferences")[0] ?? defaultPreferences(items),
-    [items],
+    () => preferences[0] ?? defaultPreferences(goals),
+    [preferences, goals],
   );
+  const [planning, setPlanning] = useState(0);
+  const latest = useRef({ topics, allRecords });
+  const [marks] = useState(
+    () =>
+      new MarkQueue(user.uid, async (write) => {
+        if (!navigator.onLine || auth?.currentUser?.uid !== user.uid)
+          throw Error("Reconnect to this account and retry.");
+        const { topics, allRecords } = latest.current;
+        if (!allRecords || write.topics.some((t) => !topics.leafIds.has(t.id)))
+          throw Error("Check the active topics in your selection.");
+        const ids = new Set([...write.before, ...write.after].map((i) => i.id));
+        const changes = write.after.map((i) => {
+          const active = topics.byId.get(i.id);
+          return i.kind === "topic" && active
+            ? { ...active, learning: i.learning, status: i.status }
+            : i;
+        });
+        validateGraph(
+          [...allRecords.filter((i) => !ids.has(i.id)), ...changes],
+          changes,
+          allRecords,
+        );
+        await repo.commitMark(write);
+      }),
+  );
+  useLayoutEffect(() => {
+    latest.current = { topics, allRecords };
+    marks.update(
+      allRecords ?? [],
+      Boolean(online && !error && snapshot && !snapshot.fromCache),
+      !snapshot?.pending,
+    );
+    return () => marks.pause();
+  }, [marks, allRecords, topics, snapshot, online, error]);
+  useEffect(() => {
+    const guard = (event: BeforeUnloadEvent) => {
+      if (!planning && !marks.snapshot().length && !memoryOnly(user.uid))
+        return;
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", guard);
+    return () => window.removeEventListener("beforeunload", guard);
+  }, [marks, planning]);
   if (!snapshot || !allRecords)
     return (
       <div className="gate">
@@ -307,6 +379,8 @@ function SignedInWorkspace({
               </button>
             </div>
           </div>
+        ) : username === "nadula" ? (
+          "Opening Trululu…"
         ) : (
           "Opening your study lab…"
         )}
@@ -316,10 +390,10 @@ function SignedInWorkspace({
     ? "Error"
     : !online
       ? "Offline"
-      : snapshot.pending
-        ? "Saving"
-        : snapshot.fromCache
-          ? "Cached"
+      : snapshot.fromCache
+        ? "Cached"
+        : snapshot.pending || planning
+          ? "Saving"
           : "Synced";
   const ensureWritable = () => {
     if (
@@ -328,7 +402,11 @@ function SignedInWorkspace({
       sync === "Cached" ||
       sync === "Error"
     )
-      throw new Error("Connect to StudyForge to save changes.");
+      throw new Error(
+        "Connect to " +
+          (username === "nadula" ? "Trululu" : "StudyForge") +
+          " to save changes.",
+      );
   };
   const save: Workspace["save"] = async (
     item,
@@ -376,11 +454,13 @@ function SignedInWorkspace({
     await repo.commitReview(input);
   };
   const value: Workspace = {
+    marks,
     items,
     allRecords,
     invalid: snapshot.invalid,
     sync,
     syncError: error,
+    subjects,
     topics,
     lessons,
     prefs,
@@ -390,9 +470,39 @@ function SignedInWorkspace({
     save,
     edit: (kind, defaults, record) => setDraft({ kind, defaults, record }),
     logout: async () => {
-      if (auth) await signOut(auth);
+      if (planning)
+        throw Error("Wait for the plan to sync before signing out.");
+      if (marks.snapshot().some((o) => o.state !== "failed"))
+        throw Error(
+          "Wait for marks to finish syncing or resolve failed changes before signing out.",
+        );
+      if (
+        marks.snapshot().length &&
+        !confirm("Discard unsaved marks and sign out?")
+      )
+        return;
+      if (
+        unsavedNotes(user.uid) &&
+        !confirm(
+          memoryOnly(user.uid)
+            ? "Some notes only exist in memory. Sign out without saving them?"
+            : "Unsaved notes will remain in this tab for this account only. Sign out?",
+        )
+      )
+        return;
+      marks.pause();
+      try {
+        if (auth) await signOut(auth);
+      } catch (e) {
+        marks.update(allRecords, sync === "Synced");
+        throw e;
+      }
     },
-    saveLesson: save,
+    saveLesson: async (lesson, baseline) => {
+      if (lesson.date > dayKey())
+        throw Error("Use today or an earlier Colombo date for a lesson.");
+      await save(lesson, baseline);
+    },
     saveExam: save,
     savePreferences: save,
     saveTopicLearning: (topic, learning) =>
@@ -441,7 +551,14 @@ function SignedInWorkspace({
         ...changes,
       ];
       validateGraph(next, changes, allRecords);
-      await repo.commitChanges(changes, baselines);
+      setPlanning((n) => n + 1);
+      try {
+        await repo.commitChanges(changes, baselines);
+        if (changes.every((i) => i.kind === "task"))
+          await marks.waitForTasks(ids);
+      } finally {
+        setPlanning((n) => n - 1);
+      }
     },
     removeRecord: async (record) => {
       ensureWritable();

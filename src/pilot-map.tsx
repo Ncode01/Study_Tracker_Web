@@ -1,3 +1,24 @@
+import { Pencil } from "lucide-react";
+import { createPortal } from "react-dom";
+import { useLayoutEffect, useSyncExternalStore, useCallback } from "react";
+import {
+  School,
+  Users,
+  CheckCheck,
+  HelpCircle,
+  X,
+  Settings2,
+} from "lucide-react";
+import { InkSelect, InkMenu, InkPopover, options } from "./ink";
+import { StudyRow, type RowAction, type CoverageState } from "./study-row";
+import {
+  projection,
+  learningChange,
+  scopeChange,
+  quickChange,
+  type Learning,
+} from "./marks";
+import { recall, remember } from "./pilot";
 import {
   Fragment,
   useEffect,
@@ -19,25 +40,20 @@ import {
   FileText,
   Flag,
   List,
-  Map,
   Minus,
-  Pencil,
   Plus,
   Search,
 } from "lucide-react";
 import {
   breadcrumb,
   coverageForTopic,
-  dayDistance,
   learningOf,
-  learningStatus,
-  orderedTopicIds,
   scopeSelection,
   sourceLabels,
   sources,
   type Source,
 } from "./al";
-import { itemsOf, LEARNING, makeBase, type Item } from "./domain";
+import { LEARNING, makeBase, type Item } from "./domain";
 import { subjectGroup } from "./notebook-data";
 import { palette } from "./pilot";
 import { StudyDialog, useToday } from "./study-ui";
@@ -48,7 +64,6 @@ import {
   chaptersFor,
   isQuick,
   progress,
-  quickLesson,
   type Chapter,
   type Topic,
 } from "./syllabus-view";
@@ -89,17 +104,12 @@ type Preview = {
 };
 const marker = (subject: string) =>
   ({ "--pencil": palette[subjectGroup(subject)] }) as CSSProperties;
-const icons = {
-  "Not started": Circle,
-  Learning: CircleDashed,
-  Practicing: CircleDot,
-  Confident: Check,
-};
-function LearningMark({ topic }: { topic: Topic }) {
-  const Icon = icons[learningOf(topic)];
-  return (
-    <Icon size={learningOf(topic) === "Confident" ? 22 : 16} aria-hidden />
-  );
+function useRowAction(action: RowAction) {
+  const ref = useRef(action);
+  useLayoutEffect(() => {
+    ref.current = action;
+  });
+  return useCallback<RowAction>((...args) => ref.current(...args), []);
 }
 function Atlas({
   chapters,
@@ -110,12 +120,25 @@ function Atlas({
   chapter?: Chapter;
   select: (c: Chapter) => void;
 }) {
-  const grades = [...new Set(chapters.map((c) => c.grade))].sort();
+  const grades = useMemo(
+    () =>
+      [...new Set(chapters.map((c) => c.grade))].sort().map((grade) => {
+        const group = chapters.filter((c) => c.grade === grade);
+        return {
+          grade,
+          percent: progress(group.flatMap((c) => c.leaves)).percent,
+          group: group.map((c) => ({
+            chapter: c,
+            percent: progress(c.leaves).percent,
+            term: c.term,
+          })),
+        };
+      }),
+    [chapters],
+  );
   return (
     <nav aria-label="Chapters" className="chapters">
-      {grades.map((grade) => {
-        const group = chapters.filter((c) => c.grade === grade);
-        const percent = progress(group.flatMap((c) => c.leaves)).percent;
+      {grades.map(({ grade, group, percent }) => {
         return (
           <details key={grade} open={grade === chapter?.grade || !grade}>
             <summary>
@@ -132,14 +155,14 @@ function Atlas({
                 {term && <h3 className="tape">{term}</h3>}
                 {group
                   .filter((c) => c.term === term)
-                  .map((c) => (
+                  .map(({ chapter: c, percent }) => (
                     <button
                       key={c.id}
                       aria-pressed={chapter === c}
                       onClick={() => select(c)}
                     >
                       <span>{c.title}</span>
-                      <small>{progress(c.leaves).percent}%</small>
+                      <small>{percent}%</small>
                     </button>
                   ))}
               </section>
@@ -154,7 +177,7 @@ function Atlas({
 export function PilotMap({
   subject,
   exams,
-  exam,
+  exam: canonicalExam,
   chooseExam,
   openLesson,
   openExam,
@@ -162,16 +185,32 @@ export function PilotMap({
   outline,
 }: Props) {
   const w = useWorkspace();
-  const { items, topics, user, lessons, prefs, edit } = w;
+  const { topics, user, lessons, prefs, edit } = w;
   // Retry against current connectivity and validation, retaining the original write baselines.
   const live = useRef(w);
   useEffect(() => {
     live.current = w;
   }, [w]);
-  const subjects = itemsOf(items, "subject").sort((a, b) =>
-    a.id.localeCompare(b.id),
-  );
+  const { subjects } = w;
   const today = useToday();
+  const { marks } = w;
+  const ops = useSyncExternalStore(marks.subscribe, marks.snapshot);
+  const overlay = useMemo(() => projection(ops), [ops]);
+  const exam =
+    canonicalExam && (overlay.exams.get(canonicalExam.id) ?? canonicalExam);
+  const learning = (t: Topic) => learningOf(overlay.learning.get(t.id) ?? t);
+  const [root] = useState(() => document.createElement("div"));
+  const side = useRef<HTMLDivElement>(null);
+  const inline = useRef<HTMLDivElement>(null);
+  const restoreFocus = useRef<HTMLElement | null>(null);
+  const page = useRef<HTMLDivElement>(null);
+  const [range, setRange] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [bulkState, setBulkState] = useState<Learning>("Confident");
+  const [certainty, setCertainty] = useState("");
+  const [purpose, setPurpose] = useState("Learning");
+  const [enable, setEnable] = useState(false);
+
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const key = "studies:" + user.uid;
@@ -179,18 +218,25 @@ export function PilotMap({
     () => chaptersFor(subject, topics),
     [subject, topics],
   );
-  const target = params.get("topic");
-  const [chapterId, setChapter] = useState(() =>
-    localStorage.getItem(key + ":" + subject.id),
+  const chapterKey = key + ":" + subject.id;
+  const [initial] = useState(() => ({
+    chapter: recall(chapterKey),
+    topic: recall(chapterKey + ":topic"),
+  }));
+  const target =
+    params.get("topic") ?? (params.has("chapter") ? null : initial.topic);
+  const byLeaf = useMemo(
+    () =>
+      new Map(chapters.flatMap((c) => c.leaves.map((t) => [t.id, c] as const))),
+    [chapters],
   );
   const chapter =
-    chapters.find((c) => c.leaves.some((t) => t.id === target)) ??
-    chapters.find((c) => c.id === chapterId) ??
+    (target && byLeaf.get(target)) ||
+    chapters.find((c) => c.id === (params.get("chapter") ?? initial.chapter)) ||
     chapters[0];
   const rows = chapter?.leaves ?? [];
-  const [wide, setWide] = useState(
-    () => matchMedia("(min-width: 1210px)").matches,
-  );
+  const [wide, setWide] = useState(false);
+
   const [contents, setContents] = useState(false);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
@@ -203,49 +249,118 @@ export function PilotMap({
   const [error, setError] = useState("");
   const [retry, setRetry] = useState<() => Promise<void>>();
   const lock = useRef(false);
-  const [closed, setClosed] = useState(false);
-  const current =
-    rows.find((t) => t.id === target) ??
-    (wide && !closed ? rows[0] : undefined);
+  const current = rows.find((t) => t.id === target);
   const disabled = prefs.tuitionEnabled[subject.id] === false;
-  const selectedRows = topics
-    .under(subject.id)
-    .filter((t) => selected.includes(t.id));
-  const { count, percent } = progress(rows);
-  const found = query.trim()
-    ? topics.leaves.filter((t) =>
+  const selectedIds = useMemo(() => new Set(selected), [selected]);
+  const all = topics.under(subject.id);
+  const selectedRows = all.filter((t) => selectedIds.has(t.id));
+  const visible = rows.filter((t) => selectedIds.has(t.id)).length;
+  const count = rows.filter((t) => learning(t) === "Confident").length;
+  const searchIndex = useMemo(() => {
+    const names = new Map(subjects.map((s) => [s.id, s.title]));
+    return topics.leaves.map((t) => ({
+      t,
+      title: t.title.toLowerCase(),
+      path: (
+        names.get(t.subject) +
+        " " +
         breadcrumb(t.id, topics)
-          .toLowerCase()
-          .includes(query.trim().toLowerCase()),
-      )
+      ).toLowerCase(),
+    }));
+  }, [topics, subjects]);
+  const words = query.toLowerCase().trim().split(/\s+/);
+  const found = query.trim()
+    ? searchIndex
+        .filter((r) => words.every((w) => r.path.includes(w)))
+        .sort(
+          (a, b) =>
+            Number(words.every((w) => b.title.includes(w))) -
+            Number(words.every((w) => a.title.includes(w))),
+        )
+        .map((r) => r.t)
     : [];
   const scope = new Set(exam?.topicIds);
+  const coverage = useMemo(
+    () => new Map(rows.map((t) => [t.id, coverageForTopic(t, lessons, prefs)])),
+    [rows, lessons, prefs],
+  );
+  function observation(t: Topic, source: Source): CoverageState {
+    const c = coverage.get(t.id)![source],
+      pending = overlay.coverage.get(source + ":" + t.id);
+    if (c.status === "not-applicable") return "Tracking off";
+    if (c.missed.length) return "Covered · Missed";
+    if (c.observations.some((l) => l.caughtUpTopicIds.includes(t.id)))
+      return "Covered · Caught up";
+    return (
+      pending
+        ? pending.add || c.observations.some((l) => !isQuick(l))
+        : c.status === "covered"
+    )
+      ? "Covered"
+      : "Unknown";
+  }
+  const cues = (t: Topic) =>
+    [
+      ...sources.filter((s) => overlay.coverage.has(s + ":" + t.id)),
+      overlay.learning.has(t.id) ? "me" : "",
+      exam && overlay.flags.has(exam.id + ":" + t.id) ? "exam" : "",
+    ]
+      .join(" ")
+      .trim();
   const defaults = { track: "al-2028", subject: subject.id };
   const selection = selectedRows.length;
-  const selectedChapter =
-    rows.length > 0 && rows.every((t) => selected.includes(t.id));
+  const selectedChapter = visible > 0 && visible === rows.length;
   const visibleExams = exams.filter((e) => !e.archived);
   const status = exam?.scopeStatus;
   const examLabel =
     exam && status
-      ? exam.title +
-        " · " +
-        status[0].toUpperCase() +
+      ? status[0].toUpperCase() +
         status.slice(1) +
         " · " +
         exam.topicIds.length +
-        (exam.topicIds.length === 1 ? " topic" : " topics")
+        (exam.topicIds.length === 1 ? " topic" : " topics") +
+        " · " +
+        (exam.date ?? "Date unknown")
       : "";
-  useEffect(() => {
-    const mq = matchMedia("(min-width: 1210px)");
-    const update = () => setWide(mq.matches);
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
+  useLayoutEffect(() => {
+    const element = page.current!;
+    const resize = () => {
+      const focus = document.activeElement;
+      restoreFocus.current =
+        focus instanceof HTMLElement && root.contains(focus) ? focus : null;
+      setWide(element.clientWidth >= 1180);
+    };
+    resize();
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(resize);
+    });
+    observer.observe(element);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
   }, []);
+  useLayoutEffect(() => {
+    const el = wide ? side.current : inline.current;
+    if (!el || el.contains(root)) return;
+    const focus = restoreFocus.current ?? document.activeElement;
+    if (el.moveBefore && root.isConnected) el.moveBefore(root, null);
+    else el.appendChild(root);
+    if (focus instanceof HTMLElement && root.contains(focus))
+      focus.focus({ preventScroll: true });
+  }, [wide, current?.id, root]);
   useEffect(() => {
-    localStorage.setItem(key, subject.id);
-    if (chapter) localStorage.setItem(key + ":" + subject.id, chapter.id);
-  }, [chapter, key, subject.id]);
+    remember(key, subject.id);
+    if (chapter) remember(chapterKey, chapter.id);
+    remember(chapterKey + ":topic", current?.id ?? "");
+  }, [chapter, key, subject.id, chapterKey, current?.id]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(""), 5000);
+    return () => clearTimeout(timer);
+  }, [notice]);
   useEffect(() => {
     if (target && current?.id === target) {
       const el = document.getElementById("row-" + target);
@@ -257,22 +372,48 @@ export function PilotMap({
         el.scrollIntoView({ block: "center" });
     }
   }, [target, current?.id]);
-  function show(topic?: Topic) {
+  function openTools(tree = false) {
+    const d = document.getElementById("subjectTools") as HTMLDetailsElement;
+    d.open = true;
+    const target = tree
+      ? document.getElementById("treeTools")
+      : d.querySelector("summary");
+    target?.scrollIntoView({ block: "center" });
+    target?.focus();
+  }
+  function show(topic?: Topic, which = chapter) {
     const next = new URLSearchParams(params);
     if (topic) next.set("topic", topic.id);
     else next.delete("topic");
-    setParams(next, { replace: true, flushSync: true });
-    setClosed(!topic);
-    if (chapter) setChapter(chapter.id);
+    if (which) next.set("chapter", which.id);
+    setParams(next, { flushSync: true });
   }
   function pick(c: Chapter) {
-    show();
-    setChapter(c.id);
-    setClosed(false);
+    remember(chapterKey, c.id);
+    remember(chapterKey + ":topic", "");
+    show(undefined, c);
     setContents(false);
     setQuery("");
     const el = document.querySelector(".chapterPage");
     if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView();
+  }
+  function choose(t: Topic) {
+    if (
+      t.subject !== subject.id &&
+      selection &&
+      !confirm("Clear the current topic selection and switch subject?")
+    )
+      return;
+    setContents(false);
+    setQuery("");
+    if (t.subject === subject.id) show(t, byLeaf.get(t.id));
+    else navigate("/syllabus/" + t.subject + "?topic=" + t.id);
+  }
+  function clear() {
+    setAnchor("");
+    setSkipped([]);
+    setSelected([]);
+    setRange(false);
   }
   function select(ids: string[], on = true) {
     const set = new Set(selected);
@@ -288,6 +429,7 @@ export function PilotMap({
     if (!set.size) {
       setSkipped([]);
       setAnchor("");
+      setRange(false);
     }
     setSelected([...set]);
   }
@@ -310,107 +452,180 @@ export function PilotMap({
   function startPreview(action: Action, rows: Topic[], bulk = false) {
     setError("");
     setRetry(undefined);
+    setCertainty("");
+    setPurpose("Learning");
+    setBulkState("Confident");
     setPreview({ action, rows, exam, bulk, bases: rows.map(() => makeBase()) });
   }
-  async function cover(list: Topic[], source: Source) {
-    if (source === "tuition" && disabled)
-      throw Error("Class tracking is off for this subject.");
-    const fresh = list.filter(
-      (t) => !coverageForTopic(t, lessons, prefs)[source].observations.length,
-    );
-    if (!fresh.length) return;
-    const taken = new Set(items.map((i) => i.id));
-    const marks = await Promise.all(
-      fresh.map(async (t) => {
-        const mark = await quickLesson(t, source, today);
-        // A former quick record may have been explicitly repurposed in the lesson editor.
-        if (taken.has(mark.id)) {
-          const base = mark.id;
-          let suffix = 1;
-          while (taken.has(mark.id)) mark.id = base + "-" + suffix++;
-        }
-        return mark;
-      }),
-    );
-    await live.current.saveMarks(marks, fresh);
-  }
-  function mark(topic: Topic, source: Source) {
-    const records = coverageForTopic(topic, lessons, prefs)[source]
-      .observations;
-    const quick = records.find(isQuick);
-    if (quick)
-      void run(async () => {
-        await live.current.removeRecord(quick);
-        if (records.length > 1) setHistory({ topic, source });
-      });
-    else if (records.length) {
+  function attempt(fn: () => void) {
+    try {
       setError("");
-      setHistory({ topic, source });
-    } else void run(() => cover([topic], source));
+      setRetry(undefined);
+      fn();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
   }
-  function changeExam(
+  function cover(list: Topic[], source: Source, bulk = false) {
+    if (source === "tuition" && disabled) {
+      setEnable(true);
+      return;
+    }
+    const fresh = list.filter((t) => {
+      const intent = overlay.coverage.get(source + ":" + t.id);
+      return intent
+        ? !intent.add
+        : !coverageForTopic(t, lessons, prefs)[source].observations.length;
+    });
+    if (fresh.length > 400) throw Error("Select at most 400 uncovered topics.");
+    if (fresh.length)
+      marks.enqueue(quickChange(fresh, source, w.allRecords), bulk);
+    if (bulk)
+      setNotice(
+        fresh.length +
+          " to update · " +
+          (list.length - fresh.length) +
+          " already covered",
+      );
+  }
+  function mark(t: Topic, source: Source) {
+    if (source === "tuition" && disabled) {
+      setEnable(true);
+      return;
+    }
+    const records = coverage.get(t.id)![source].observations;
+    const pending = overlay.coverage.get(source + ":" + t.id);
+    const quick = records.find(isQuick);
+    if (pending?.add || (!pending && quick)) {
+      const remove = pending?.add
+        ? pending.lessons.then((list) =>
+            list.filter((l) => l.topicIds[0] === t.id),
+          )
+        : Promise.resolve([quick!]);
+      marks.enqueue(quickChange([t], source, [], remove));
+      if (records.some((l) => !isQuick(l))) setHistory({ topic: t, source });
+    } else if (!pending && records.length) setHistory({ topic: t, source });
+    else cover([t], source);
+  }
+  function learn(list: Topic[], state: Learning, bulk = false) {
+    const changed = list
+      .map((t) => overlay.learning.get(t.id) ?? t)
+      .filter((t) => learningOf(t) !== state);
+    if (changed.length) marks.enqueue(learningChange(changed, state), bulk);
+    else setNotice("Already " + state);
+  }
+  function flags(
     base: Exam,
     list: Topic[],
-    include: boolean,
+    add: boolean,
+    bulk = false,
     certainty?: Exam["scopeStatus"],
   ) {
-    if (list.some((t) => !live.current.topics.leafIds.has(t.id)))
-      throw Error("The topic list changed. Check your selection.");
-    const ids = list.map((t) => t.id);
-    const next = include
-      ? orderedTopicIds(subject.id, topics, [...base.topicIds, ...ids])
-      : base.topicIds.filter((id) => !ids.includes(id));
-    return live.current.saveExam(
-      {
-        ...base,
-        topicIds: next,
-        scopeStatus: next.length ? (certainty ?? base.scopeStatus) : "unknown",
-      },
-      base,
-    );
+    const ids = new Set(base.topicIds);
+    const changed = list.filter((t) => ids.has(t.id) !== add);
+    if (changed.length)
+      marks.enqueue(scopeChange(base, changed, add, topics, certainty), bulk);
+    else setNotice("The exam already matches this selection.");
   }
   function flag(topic: Topic) {
     if (!exam) {
-      openExam();
+      if (visibleExams.length)
+        document
+          .querySelector<HTMLButtonElement>(".examLine [role=combobox]")
+          ?.click();
+      else openExam();
       return;
     }
     const include = !scope.has(topic.id);
     if (status === "unknown" || (!include && scope.size === 1))
       startPreview(include ? "Include in exam" : "Remove from exam", [topic]);
-    else void run(() => changeExam(exam, [topic], include));
+    else flags(exam, [topic], include);
+  }
+  const onRow = useRowAction((topic, action, shift) =>
+    attempt(() => {
+      switch (action) {
+        case "school":
+        case "tuition":
+          mark(topic, action);
+          break;
+        case "me":
+          learn(
+            [topic],
+            learning(topic) === "Confident" ? "Practicing" : "Confident",
+          );
+          break;
+        case "exam":
+          flag(topic);
+          break;
+        case "open":
+          show(current === topic ? undefined : topic);
+          break;
+        case "review":
+          show(topic);
+          requestAnimationFrame(() =>
+            root.querySelector<HTMLElement>(".nextReview")?.focus(),
+          );
+          break;
+        case "select": {
+          const ids = all.map((t) => t.id),
+            a = ids.indexOf(anchor),
+            b = ids.indexOf(topic.id);
+          select(
+            (shift || range) && a >= 0
+              ? ids.slice(Math.min(a, b), Math.max(a, b) + 1)
+              : [topic.id],
+            range || !selectedIds.has(topic.id),
+          );
+          setRange(false);
+          setAnchor(topic.id);
+          break;
+        }
+      }
+    }),
+  );
+  function bulk(action: Action) {
+    if (
+      selection > 5 ||
+      skipped.length ||
+      action === "Add to plan" ||
+      action === "Remove from exam" ||
+      (action.includes("exam") && status === "unknown")
+    )
+      return startPreview(action, selectedRows, true);
+    if (action === "School covered" || action === "Class covered")
+      cover(
+        selectedRows,
+        action === "School covered" ? "school" : "tuition",
+        true,
+      );
+    if (action === "Include in exam" && exam)
+      flags(exam, selectedRows, true, true);
   }
   async function apply(p: Preview, data: FormData) {
     const list = p.rows;
     if (list.some((t) => !topics.leafIds.has(t.id)))
-      throw Error("A topic changed. Check your selection again.");
+      throw Error("Check your topic selection again.");
     switch (p.action) {
       case "School covered":
       case "Class covered":
-        await cover(list, p.action === "School covered" ? "school" : "tuition");
+        cover(list, p.action === "School covered" ? "school" : "tuition", true);
         break;
-      case "Set personal learning": {
-        const learning = data.get("state") as NonNullable<Topic["learning"]>;
-        await live.current.saveMarks(
-          list.map((t) => ({
-            ...t,
-            learning,
-            status: learningStatus(learning),
-          })),
-          list,
-        );
+      case "Set personal learning":
+        learn(list, bulkState, true);
         break;
-      }
       case "Include in exam":
-      case "Remove from exam": {
-        if (!p.exam) throw Error("Choose an exam first.");
-        await changeExam(
+      case "Remove from exam":
+        if (!p.exam) throw Error("Select an exam first.");
+        if (p.exam.scopeStatus === "unknown" && !certainty)
+          throw Error("Choose scope certainty first.");
+        flags(
           p.exam,
           list,
           p.action === "Include in exam",
-          data.get("certainty") as Exam["scopeStatus"] | undefined,
+          p.bulk,
+          certainty as Exam["scopeStatus"],
         );
         break;
-      }
       case "Add to plan": {
         if (list.length > 100) throw Error("Add up to 100 studies at a time.");
         await live.current.saveMarks(
@@ -431,7 +646,7 @@ export function PilotMap({
         break;
       }
     }
-    if (p.bulk) {
+    if (p.bulk && p.action === "Add to plan") {
       setSelected([]);
       setAnchor("");
       setSkipped([]);
@@ -444,7 +659,8 @@ export function PilotMap({
       topic={current}
       close={() => show()}
       notebook={{
-        plan: () => startPreview("Add to plan", [current]),
+        state: learning(current),
+        change: (state) => attempt(() => learn([current], state)),
         through: () =>
           select(
             scopeSelection(
@@ -468,21 +684,17 @@ export function PilotMap({
         Dismiss
       </button>
     </div>
-  ) : busy ? (
-    <div className="inkFeedback" role="status">
-      Saving…
-    </div>
   ) : null;
   const correction = history
     ? coverageForTopic(history.topic, lessons, prefs)[history.source]
         .observations
     : [];
   return (
-    <div className="studies" style={marker(subject.id)}>
+    <div ref={page} className="studies" style={marker(subject.id)}>
       <header className="studyTitle">
         <div>
           <h1>My Studies</h1>
-          <em>A/L 2028 · Physical Science</em>
+          <em>A/L 2028 · {subject.title}</em>
         </div>
         <StudySketch />
       </header>
@@ -491,6 +703,14 @@ export function PilotMap({
           <Link
             key={s.id}
             aria-current={s.id === subject.id ? "page" : undefined}
+            onClick={(e) => {
+              if (
+                s.id !== subject.id &&
+                selection &&
+                !confirm("Clear your selected topics and switch subject?")
+              )
+                e.preventDefault();
+            }}
             to={"/syllabus/" + s.id}
             style={marker(s.id)}
           >
@@ -503,16 +723,36 @@ export function PilotMap({
         className="atlasToggle"
         aria-expanded={contents}
         aria-controls="atlas"
-        onClick={() => setContents(!contents)}
+        onClick={() => {
+          setContents(!contents);
+          if (!contents)
+            requestAnimationFrame(() =>
+              page.current?.querySelector("input")?.focus(),
+            );
+        }}
       >
         <List size={18} />
         Contents & search
         <ChevronDown size={16} />
       </button>
       <div className={"studyPages" + (!wide || !current ? " noSide" : "")}>
-        <aside id="atlas" className={"atlas" + (contents ? " expanded" : "")}>
+        <aside
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              if (query) setQuery("");
+              else {
+                setContents(false);
+                page.current
+                  ?.querySelector<HTMLButtonElement>(".atlasToggle")
+                  ?.focus();
+              }
+            }
+          }}
+          id="atlas"
+          className={"atlas" + (contents ? " expanded" : "")}
+        >
           <h2>
-            <Map size={30} strokeWidth={1.4} />
+            <BookOpen size={20} />
             Curriculum Atlas
           </h2>
           <label className="atlasSearch">
@@ -521,23 +761,20 @@ export function PilotMap({
               type="search"
               placeholder="Find a topic…"
               aria-label="Search topics"
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && found[0]) choose(found[0]);
+              }}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
-          {query.trim() ? (
+          {query.trim() && (
             <div className="findResults">
-              {found.length} results
+              {found.length
+                ? found.length + (found.length === 1 ? " result" : " results")
+                : "No matches. Try another topic or subject."}
               {found.map((t) => (
-                <button
-                  key={t.id}
-                  onClick={() => {
-                    setQuery("");
-                    setContents(false);
-                    if (t.subject === subject.id) show(t);
-                    else navigate("/syllabus/" + t.subject + "?topic=" + t.id);
-                  }}
-                >
+                <button key={t.id} onClick={() => choose(t)}>
                   <b>{t.title}</b>
                   <small>
                     {[
@@ -551,11 +788,24 @@ export function PilotMap({
                 </button>
               ))}
             </div>
-          ) : (
-            <Atlas chapters={chapters} chapter={chapter} select={pick} />
           )}
+          <div hidden={!!query.trim()}>
+            <Atlas chapters={chapters} chapter={chapter} select={pick} />
+          </div>
           {chapter && (
-            <button className="addLine" onClick={() => edit("topic", defaults)}>
+            <button
+              className="addLine"
+              onClick={() =>
+                edit("topic", {
+                  ...defaults,
+                  parent:
+                    chapter?.branch?.id ??
+                    (chapter && chapter.id !== subject.id
+                      ? chapter.id
+                      : undefined),
+                })
+              }
+            >
               <Plus size={16} />
               Add topic
             </button>
@@ -574,89 +824,165 @@ export function PilotMap({
                   </span>
                   <h2>{chapter.title}</h2>
                 </div>
-                <div className="confidence">
-                  <svg viewBox="0 0 40 40" aria-hidden>
-                    <circle cx="20" cy="20" r="17" />
-                    <circle
-                      cx="20"
-                      cy="20"
-                      r="17"
-                      pathLength="100"
-                      strokeDasharray={percent + " 100"}
-                    />
-                  </svg>
-                  {percent}%
-                </div>
+                <InkMenu
+                  label="Chapter tools"
+                  commands={[
+                    {
+                      label: "Add topic",
+                      run: () =>
+                        edit("topic", {
+                          ...defaults,
+                          parent:
+                            chapter.branch?.id ??
+                            (chapter.id !== subject.id
+                              ? chapter.id
+                              : undefined),
+                        }),
+                    },
+                    ...(chapter.branch
+                      ? [
+                          {
+                            label: "Edit chapter",
+                            run: () => manage(chapter.branch!.id),
+                          },
+                        ]
+                      : []),
+                    { label: "Update coverage", run: () => openLesson() },
+                    ...(disabled
+                      ? [
+                          {
+                            label: "Enable Class tracking",
+                            run: () => setEnable(true),
+                          },
+                        ]
+                      : []),
+                    { label: "New exam", run: () => openExam() },
+                    {
+                      label: "History, curriculum & archives",
+                      run: () => openTools(),
+                    },
+                    { label: "Import or export", run: () => openTools(true) },
+                  ]}
+                >
+                  <Settings2 size={18} /> Tools
+                </InkMenu>
               </div>
               <div
-                className="learningSquares"
-                aria-label="Personal learning progress"
+                className="chapterMeta"
+                aria-busy={rows.some((t) => !!cues(t))}
               >
-                {rows.map((t) => (
-                  <i
-                    key={t.id}
-                    data-level={learningOf(t)}
-                    title={t.title + " · " + learningOf(t)}
-                  />
-                ))}
-              </div>
-              <div className="chapterMeta">
-                <span>
-                  {count} / {rows.length} confident
-                </span>
-                <button onClick={() => openLesson()}>
-                  <Pencil size={15} />
-                  Update coverage
-                </button>
-                {chapter.branch && (
-                  <button
-                    aria-label="Chapter actions"
-                    title="Chapter actions"
-                    onClick={() => manage(chapter.branch!.id)}
-                  >
-                    <BookOpen size={17} />
-                  </button>
-                )}
+                <div
+                  className="learningSquares"
+                  aria-label={count + " of " + rows.length + " confident"}
+                  role="img"
+                >
+                  {rows.length <= 18 ? (
+                    rows.map((t) => (
+                      <i
+                        key={t.id}
+                        data-level={learning(t)}
+                        title={t.title + " · " + learning(t)}
+                      />
+                    ))
+                  ) : (
+                    <progress value={count} max={rows.length} />
+                  )}
+                </div>
+                <div className="counts">
+                  <span>
+                    <School />
+                    School{" "}
+                    <b>
+                      {
+                        rows.filter((t) =>
+                          observation(t, "school").startsWith("Covered"),
+                        ).length
+                      }{" "}
+                      / {rows.length}
+                    </b>
+                  </span>
+                  <span>
+                    <Users />
+                    Class{" "}
+                    <b>
+                      {disabled
+                        ? "Off"
+                        : rows.filter((t) =>
+                            observation(t, "tuition").startsWith("Covered"),
+                          ).length +
+                          " / " +
+                          rows.length}
+                    </b>
+                  </span>
+                  <span>
+                    <Check />
+                    Confident{" "}
+                    <b>
+                      {count} / {rows.length}
+                    </b>
+                  </span>
+                  <span>
+                    <Flag className="flagged" />
+                    Exam{" "}
+                    <b>
+                      {!exam || status === "unknown"
+                        ? "Unknown"
+                        : rows.filter((t) => scope.has(t.id)).length +
+                          " / " +
+                          rows.length}
+                    </b>
+                  </span>
+                </div>
               </div>
               <div className="examLine">
-                <FileText size={20} />
                 {visibleExams.length ? (
-                  <>
-                    <label>
-                      {examLabel || "Choose an exam"}
-                      <ChevronDown size={18} />
-                      <select
-                        aria-label="Selected exam"
-                        value={exam?.id ?? ""}
-                        onChange={(e) => chooseExam(e.target.value)}
-                      >
-                        <option value="">Next upcoming exam</option>
-                        {visibleExams.map((e) => (
-                          <option key={e.id} value={e.id}>
-                            {e.title} {e.date}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    {exam && (
-                      <button
-                        title="Edit exam scope"
-                        aria-label="Edit exam scope"
-                        onClick={() => openExam(exam)}
-                      >
-                        <Pencil size={16} />
-                      </button>
-                    )}
-                  </>
+                  <InkSelect
+                    label="Selected exam"
+                    value={exam?.id ?? ""}
+                    onValue={chooseExam}
+                    items={[
+                      { value: "", label: "Next upcoming exam" },
+                      ...visibleExams.map((e) => ({
+                        value: e.id,
+                        label:
+                          e.title +
+                          " · " +
+                          e.scopeStatus +
+                          " · " +
+                          (e.date ?? "Date unknown"),
+                      })),
+                    ]}
+                    display={
+                      <>
+                        <FileText size={18} />
+                        <span className="examName" title={exam?.title}>
+                          <b>{exam?.title ?? "Select an exam"}</b>
+                          {examLabel && <small>{examLabel}</small>}
+                        </span>
+                      </>
+                    }
+                  />
                 ) : (
-                  <button onClick={() => openExam()}>Exam scope</button>
+                  <button className="secondary" onClick={() => openExam()}>
+                    <FileText size={18} />
+                    Exam scope
+                  </button>
+                )}
+                {exam && (
+                  <button
+                    aria-label="Edit exam scope"
+                    title="Edit exam scope"
+                    onClick={() => openExam(canonicalExam)}
+                  >
+                    <Pencil size={17} />
+                  </button>
                 )}
                 <button
-                  aria-label="New exam"
-                  title="New exam"
-                  onClick={() => openExam()}
+                  aria-label="Update coverage"
+                  title="Update coverage"
+                  onClick={() => openLesson()}
                 >
-                  <Plus size={18} />
+                  <BookOpen size={18} />
                 </button>
               </div>
               {selection > 0 && (
@@ -665,32 +991,101 @@ export function PilotMap({
                   role="group"
                   aria-label="Selected topics"
                 >
-                  <b>{selection} selected</b>
-                  {actions.map((a) => (
-                    <button
-                      key={a}
-                      disabled={
-                        busy ||
-                        (disabled && a === "Class covered") ||
-                        (!exam && a.includes("exam"))
-                      }
-                      onClick={() => startPreview(a, selectedRows, true)}
-                    >
-                      {a}
-                    </button>
-                  ))}
-                  <button
-                    onClick={() => {
-                      setSelected([]);
-                      setAnchor("");
-                      setSkipped([]);
-                    }}
+                  <InkPopover
+                    label={
+                      selection +
+                      " selected" +
+                      (selection > visible
+                        ? " · " + (selection - visible) + " hidden"
+                        : "")
+                    }
                   >
-                    Clear selection
+                    {() => (
+                      <>
+                        <b>Selected topics</b>
+                        <ol>
+                          {selectedRows.map((t) => (
+                            <li key={t.id}>{breadcrumb(t.id, topics)}</li>
+                          ))}
+                        </ol>
+                        {skipped.length > 0 && (
+                          <p>
+                            Excluded ·{" "}
+                            {skipped
+                              .map((id) => breadcrumb(id, topics))
+                              .join(", ")}
+                          </p>
+                        )}
+                      </>
+                    )}
+                  </InkPopover>
+                  {anchor && (
+                    <button
+                      aria-pressed={range}
+                      onClick={() => setRange(!range)}
+                    >
+                      {range ? "Choose end checkbox" : "Select range"}
+                    </button>
+                  )}
+                  {actions.map((a) =>
+                    a === "Set personal learning" &&
+                    selection <= 5 &&
+                    !skipped.length ? (
+                      <InkMenu
+                        key={a}
+                        label={a}
+                        commands={LEARNING.map((state) => ({
+                          label: state,
+                          run: () =>
+                            attempt(() => learn(selectedRows, state, true)),
+                        }))}
+                      >
+                        Me <ChevronDown size={15} />
+                      </InkMenu>
+                    ) : (
+                      <button
+                        key={a}
+                        aria-label={a}
+                        title={a}
+                        disabled={
+                          (!exam && a.includes("exam")) ||
+                          (disabled && a === "Class covered")
+                        }
+                        onClick={() => attempt(() => bulk(a))}
+                      >
+                        {a === "School covered" ? (
+                          <>
+                            <School size={16} /> School
+                          </>
+                        ) : a === "Class covered" ? (
+                          <>
+                            <Users size={16} /> Class
+                          </>
+                        ) : a === "Include in exam" ? (
+                          <>
+                            <Flag size={16} /> Include
+                          </>
+                        ) : a === "Remove from exam" ? (
+                          "Remove flag"
+                        ) : a === "Set personal learning" ? (
+                          "Me"
+                        ) : (
+                          a
+                        )}
+                      </button>
+                    ),
+                  )}
+                  <button aria-label="Clear selection" onClick={clear}>
+                    <X size={18} />
                   </button>
                 </div>
               )}
-              {!preview && !history && feedback}
+              {!preview && !history && !enable && feedback}
+              {notice && (
+                <div role="status" className="inkFeedback">
+                  {notice}
+                </div>
+              )}
               <table className="inkTable">
                 <thead>
                   <tr>
@@ -699,6 +1094,10 @@ export function PilotMap({
                         <input
                           type="checkbox"
                           aria-label="Select chapter"
+                          ref={(el) => {
+                            if (el)
+                              el.indeterminate = !!visible && !selectedChapter;
+                          }}
                           checked={selectedChapter}
                           onChange={() =>
                             select(
@@ -719,177 +1118,36 @@ export function PilotMap({
                 </thead>
                 <tbody>
                   {rows.map((topic) => {
-                    const coverage = coverageForTopic(topic, lessons, prefs);
-                    const state = learningOf(topic);
-                    const due = topic.schedule?.due;
-                    const days = due ? dayDistance(today, due) : 0;
-                    const active = current?.id === topic.id;
+                    const active = current === topic;
                     const section = topics.breadcrumb(topic.id).slice(0, -1);
-                    const subheading = section
-                      .slice(1 + section.findIndex((t) => t.id === chapter.id))
-                      .map((t) => t.title)
-                      .join(" / ");
-                    const included = scope.has(topic.id);
-                    const checked = selected.includes(topic.id);
+                    const context = chapter.branch
+                      ? section
+                          .slice(
+                            1 + section.findIndex((t) => t.id === chapter.id),
+                          )
+                          .map((t) => t.title)
+                          .join(" / ")
+                      : "";
                     return (
                       <Fragment key={topic.id}>
-                        <tr
-                          id={"row-" + topic.id}
-                          data-active={active}
-                          data-checked={checked}
-                        >
-                          <td>
-                            <div className="topicCell">
-                              <input
-                                type="checkbox"
-                                aria-label={"Select " + topic.title}
-                                checked={checked}
-                                onChange={(e) => {
-                                  const all = topics
-                                    .under(subject.id)
-                                    .map((t) => t.id);
-                                  const a = all.indexOf(anchor),
-                                    b = all.indexOf(topic.id);
-                                  const range =
-                                    (e.nativeEvent as MouseEvent).shiftKey &&
-                                    a !== -1;
-                                  select(
-                                    range
-                                      ? all.slice(
-                                          Math.min(a, b),
-                                          Math.max(a, b) + 1,
-                                        )
-                                      : [topic.id],
-                                    e.target.checked,
-                                  );
-                                  setAnchor(topic.id);
-                                }}
-                              />
-                              <button
-                                aria-expanded={active}
-                                title={breadcrumb(topic.id, topics)}
-                                onClick={() =>
-                                  show(active && !wide ? undefined : topic)
-                                }
-                              >
-                                {chapter.branch && subheading && (
-                                  <small>{subheading}</small>
-                                )}
-                                {topic.title}
-                              </button>
-                            </div>
-                          </td>
-                          {sources.map((source) => {
-                            const { status, missed } = coverage[source];
-                            const off = status === "not-applicable";
-                            const Icon = off
-                              ? Minus
-                              : missed.length
-                                ? CircleSlash
-                                : status === "covered"
-                                  ? Check
-                                  : Circle;
-                            const label =
-                              sourceLabels[source] +
-                              " · " +
-                              (off
-                                ? "Tracking off"
-                                : missed.length
-                                  ? "Covered · Missed"
-                                  : status === "covered"
-                                    ? "Covered"
-                                    : "Unknown") +
-                              " · " +
-                              topic.title;
-                            return (
-                              <td key={source}>
-                                <button
-                                  disabled={busy || off}
-                                  aria-label={label}
-                                  title={label}
-                                  onClick={() => mark(topic, source)}
-                                >
-                                  <Icon
-                                    className={
-                                      missed.length && !off ? "missed" : ""
-                                    }
-                                    size={Icon === Check ? 22 : 16}
-                                  />
-                                </button>
-                              </td>
-                            );
-                          })}
-                          <td>
-                            <button
-                              disabled={busy}
-                              aria-label={"Me · " + state + " · " + topic.title}
-                              title={
-                                state === "Confident"
-                                  ? "Return to Practicing"
-                                  : "Mark confident"
-                              }
-                              onClick={() =>
-                                void run(() =>
-                                  live.current.saveTopicLearning(
-                                    topic,
-                                    state === "Confident"
-                                      ? "Practicing"
-                                      : "Confident",
-                                  ),
-                                )
-                              }
-                            >
-                              <LearningMark topic={topic} />
-                            </button>
-                          </td>
-                          <td>
-                            <button
-                              disabled={busy}
-                              aria-label={
-                                "Exam · " +
-                                (!exam
-                                  ? "New exam"
-                                  : included
-                                    ? "Remove"
-                                    : "Include") +
-                                " · " +
-                                topic.title
-                              }
-                              aria-pressed={included}
-                              title={
-                                !exam
-                                  ? "New exam"
-                                  : included
-                                    ? "Remove from exam"
-                                    : "Include in exam"
-                              }
-                              onClick={() => flag(topic)}
-                            >
-                              <Flag
-                                size={19}
-                                className={included ? "flagged" : ""}
-                              />
-                            </button>
-                          </td>
-                          <td>
-                            <button
-                              aria-label={
-                                "Revision · " +
-                                (due ?? "Not enrolled") +
-                                " · " +
-                                topic.title
-                              }
-                              title={due ?? "Not enrolled"}
-                              className={days < 0 ? "missed" : ""}
-                              onClick={() => show(topic)}
-                            >
-                              {due ? (days === 0 ? "Today" : days + "d") : "–"}
-                            </button>
-                          </td>
-                        </tr>
-                        {!wide && active && (
-                          <tr>
-                            <td colSpan={6}>{details}</td>
+                        <StudyRow
+                          topic={topic}
+                          active={active}
+                          checked={selectedIds.has(topic.id)}
+                          context={context}
+                          state={learning(topic)}
+                          included={exam ? scope.has(topic.id) : undefined}
+                          today={today}
+                          school={observation(topic, "school")}
+                          tuition={observation(topic, "tuition")}
+                          pending={cues(topic)}
+                          action={onRow}
+                        />
+                        {active && (
+                          <tr className="inlineDetail" hidden={wide}>
+                            <td colSpan={6}>
+                              <div ref={inline} />
+                            </td>
                           </tr>
                         )}
                       </Fragment>
@@ -899,12 +1157,20 @@ export function PilotMap({
               </table>
               <div className="inkKey">
                 <span>
+                  <HelpCircle />
+                  Unknown coverage
+                </span>
+                <span>
+                  <CheckCheck />
+                  Caught up
+                </span>
+                <span>
                   <Check />
                   Covered / confident
                 </span>
                 <span>
                   <Circle />
-                  Unknown / not started
+                  Not started
                 </span>
                 <span>
                   <CircleDashed />
@@ -954,8 +1220,40 @@ export function PilotMap({
             </div>
           )}
         </section>
-        {wide && details}
+        {current && <div hidden={!wide} className="sideDetail" ref={side} />}
+        {details && createPortal(details, root)}
       </div>
+      {enable && (
+        <StudyDialog
+          title="Enable Class tracking?"
+          busy={busy}
+          close={() => setEnable(false)}
+        >
+          <p>
+            Track Class coverage for {subject.title}. This won’t record
+            attendance.
+          </p>
+          <button
+            className="primary"
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                await w.savePreferences({
+                  ...prefs,
+                  tuitionEnabled: {
+                    ...prefs.tuitionEnabled,
+                    [subject.id]: true,
+                  },
+                });
+                setEnable(false);
+              })
+            }
+          >
+            Enable Class tracking
+          </button>
+          {feedback}
+        </StudyDialog>
+      )}
       {history && (
         <StudyDialog
           title={sourceLabels[history.source] + " · " + history.topic.title}
@@ -972,7 +1270,8 @@ export function PilotMap({
           {correction.map((l) => (
             <div className="sf-row" key={l.id}>
               <span>
-                {l.date} · {l.attendance} · {l.topicIds.length} topic(s)
+                {l.date} · {l.attendance} · {l.topicIds.length}{" "}
+                {l.topicIds.length === 1 ? "topic" : "topics"}
               </span>
               <button
                 className="secondary"
@@ -1027,11 +1326,12 @@ export function PilotMap({
             {preview.action === "Set personal learning" && (
               <label>
                 My learning
-                <select name="state" defaultValue="Confident">
-                  {LEARNING.map((l) => (
-                    <option key={l}>{l}</option>
-                  ))}
-                </select>
+                <InkSelect
+                  label="My learning"
+                  items={options(LEARNING)}
+                  value={bulkState}
+                  onValue={(v) => setBulkState(v as Learning)}
+                />
               </label>
             )}
             {preview.action === "Add to plan" && (
@@ -1058,11 +1358,13 @@ export function PilotMap({
                 </label>
                 <label>
                   Purpose
-                  <select name="purpose">
-                    <option>Learning</option>
-                    <option>Practicing</option>
-                    <option>Revising</option>
-                  </select>
+                  <InkSelect
+                    label="Purpose"
+                    items={options(["Learning", "Practicing", "Revising"])}
+                    value={purpose}
+                    onValue={setPurpose}
+                    name="purpose"
+                  />
                 </label>
               </div>
             )}
@@ -1080,13 +1382,21 @@ export function PilotMap({
                 {preview.exam.scopeStatus === "unknown" && (
                   <label>
                     Scope certainty
-                    <select name="certainty" required defaultValue="">
-                      <option value="" disabled>
-                        Choose certainty
-                      </option>
-                      <option value="tentative">Tentative</option>
-                      <option value="confirmed">Confirmed</option>
-                    </select>
+                    <InkSelect
+                      label="Scope certainty"
+                      required
+                      value={certainty}
+                      onValue={setCertainty}
+                      items={[
+                        {
+                          value: "",
+                          label: "Choose certainty",
+                          disabled: true,
+                        },
+                        { value: "tentative", label: "Tentative" },
+                        { value: "confirmed", label: "Confirmed" },
+                      ]}
+                    />
                   </label>
                 )}
                 {preview.action === "Remove from exam" &&
