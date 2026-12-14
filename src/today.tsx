@@ -77,6 +77,20 @@ export function Today() {
         : queueView === "today"
           ? due.filter((topic) => topic.schedule!.due === today)
           : due;
+  const reviewFilter = (
+    <label>
+      Review dates
+      <select
+        value={queueView}
+        onChange={(event) => setQueueView(event.target.value)}
+      >
+        <option value="due">All due</option>
+        <option value="overdue">Overdue</option>
+        <option value="today">Due today</option>
+        <option value="upcoming">Upcoming</option>
+      </select>
+    </label>
+  );
   const sessions = itemsOf(items, "session");
   const focusToday = secondsForDay(sessions, today);
   const latest = [...sessions]
@@ -170,7 +184,9 @@ export function Today() {
                 }
               >
                 {running
-                  ? "Resume focus"
+                  ? pilot
+                    ? "View timer"
+                    : "Resume focus"
                   : purpose === "Revising"
                     ? "Review"
                     : "Study"}
@@ -242,6 +258,7 @@ export function Today() {
         <div className={pilot ? "todayLeft" : "sf-stack"}>
           {pilot ? (
             <TodayLead
+              dismiss={dismiss}
               date={today}
               latest={next}
               ranked={ranked.filter(
@@ -289,7 +306,7 @@ export function Today() {
             </section>
           )}
           {pilot ? (
-            <details className="priorities">
+            <details hidden={!needs.length} className="priorities">
               <summary>Needs attention · {needs.length}</summary>
               <div className="sf-stack">{priorities}</div>
             </details>
@@ -300,6 +317,7 @@ export function Today() {
             </section>
           )}
           <section
+            hidden={!!pilot && !due.length && !upcoming.length}
             className={
               pilot ? "panel inset sf-stack queue" : "panel inset sf-stack"
             }
@@ -322,18 +340,14 @@ export function Today() {
               {budget.overflow > 0 &&
                 " · First review exceeds budget by " + budget.overflow + " min"}
             </small>
-            <label>
-              Review dates
-              <select
-                value={queueView}
-                onChange={(event) => setQueueView(event.target.value)}
-              >
-                <option value="due">All due</option>
-                <option value="overdue">Overdue</option>
-                <option value="today">Due today</option>
-                <option value="upcoming">Upcoming</option>
-              </select>
-            </label>
+            {pilot ? (
+              <details>
+                <summary>Filter review dates</summary>
+                {reviewFilter}
+              </details>
+            ) : (
+              reviewFilter
+            )}{" "}
             {queue.slice(0, allDue ? undefined : 4).map((topic) => (
               <div className="sf-row" key={topic.id}>
                 <div>
@@ -377,7 +391,11 @@ export function Today() {
                     })
                   }
                 >
-                  {running ? "Resume focus" : "Start review"}
+                  {running
+                    ? pilot
+                      ? "View timer"
+                      : "Resume focus"
+                    : "Start review"}
                 </button>
               </div>
             ))}
@@ -397,7 +415,11 @@ export function Today() {
           ) : (
             <MyPlan key={today} today={today} />
           )}
-          <section className="panel inset sf-stack" id="deadlines">
+          <section
+            hidden={!!pilot && !exams.length && !deadlines.length}
+            className="panel inset sf-stack"
+            id="deadlines"
+          >
             <div className="sf-row">
               <h2>Upcoming exams and deadlines</h2>
             </div>
@@ -414,7 +436,14 @@ export function Today() {
                   encodeURIComponent(exam.id)
                 }
               >
-                <ExamSummary exam={exam} topics={topics} today={today} />
+                {pilot ? (
+                  <span>
+                    {exam.title} · {exam.date ?? "Date unknown"} ·{" "}
+                    {exam.scopeStatus}
+                  </span>
+                ) : (
+                  <ExamSummary exam={exam} topics={topics} today={today} />
+                )}
               </Link>
             ))}
             <Deadlines

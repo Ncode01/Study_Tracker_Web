@@ -1,3 +1,5 @@
+import { TopicList } from "./topic-picker";
+import { profileFor } from "./pilot";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { dayKey } from "./calculations";
@@ -79,6 +81,22 @@ export function TopicPicker({
   selected: string[];
   setSelected: (ids: string[]) => void;
 }) {
+  if (profileFor(useWorkspace().username))
+    return (
+      <TopicList
+        subject={subject}
+        topics={topics}
+        selection={{ selected, setSelected }}
+      />
+    );
+  return <LegacyPicker {...{ subject, topics, selected, setSelected }} />;
+}
+function LegacyPicker({
+  subject,
+  topics,
+  selected,
+  setSelected,
+}: Parameters<typeof TopicPicker>[0]) {
   const [root, setRoot] = useState(""),
     [cutoff, setCutoff] = useState("");
   const leaves = topics.under(root || subject);
@@ -202,29 +220,72 @@ export function TopicPicker({
     </fieldset>
   );
 }
+export function useStartFocus() {
+  const { useTimer, topics, user, items, username } = useWorkspace();
+  return (config: TimerConfig) => {
+    const timer = useTimer.getState();
+    if (timer.active || timer.finish || timer.recovered)
+      return "Resolve your current session first.";
+    const leaf = config.topic ? topics.byId.get(config.topic) : undefined;
+    if (!items.some((i) => i.kind === "subject" && i.id === config.subject))
+      return "Choose a subject.";
+    if (
+      config.topic &&
+      (!leaf ||
+        leaf.subject !== config.subject ||
+        !topics.leafIds.has(config.topic))
+    )
+      return "Topic unavailable. Choose another topic or general study.";
+    if (
+      config.purpose === "Revising" &&
+      (!leaf?.schedule ||
+        dayKey() <= (leaf.schedule.lastReviewed ?? leaf.schedule.enrolled))
+    )
+      return "Choose an enrolled topic that has not been reviewed or enrolled today.";
+    timer.setConfig({
+      ...config,
+      track: "al-2028",
+      mode: "Stopwatch",
+      revisionExpected: leaf?.revisionSeq ?? 0,
+      goal: profileFor(username) ? config.goal : "",
+    });
+    timer.start(user.uid);
+    return "";
+  };
+}
 export function useFocusLink() {
-  const { useTimer, items } = useWorkspace();
+  const { useTimer, items, username } = useWorkspace();
+  const start = useStartFocus();
   const navigate = useNavigate();
   return (selection?: Partial<TimerConfig>) => {
-    if (selection && !useTimer.getState().active) {
+    if (
+      selection &&
+      !useTimer.getState().active &&
+      !useTimer.getState().finish
+    ) {
       const subject =
         selection.subject ??
         items.find(
           (item) => item.kind === "subject" && item.id === initialTimer.subject,
         )?.id ??
         initialTimer.subject;
-      useTimer
-        .getState()
-        .setConfig({
-          ...initialTimer,
-          topic: undefined,
-          task: undefined,
-          block: undefined,
-          planId: undefined,
-          purpose: "Learning",
-          ...selection,
-          subject,
-        });
+      useTimer.getState().setConfig({
+        ...initialTimer,
+        topic: undefined,
+        task: undefined,
+        block: undefined,
+        planId: undefined,
+        purpose: "Learning",
+        ...selection,
+        subject,
+      });
+      if (profileFor(username)) {
+        const error = selection.subject
+          ? start(useTimer.getState().config)
+          : "Choose a subject for this study task.";
+        void navigate("/timer", { state: { error } });
+        return;
+      }
     }
     void navigate("/timer");
   };

@@ -1,3 +1,5 @@
+import { SingleTopic } from "./topic-picker";
+import { profileFor } from "./pilot";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { X } from "lucide-react";
@@ -156,7 +158,7 @@ const forms: Record<EditorKind, Field[]> = {
   ],
 };
 export function Editor({ draft, close }: { draft: Draft; close: () => void }) {
-  const { items, save, topics, user } = useWorkspace();
+  const { items, save, topics, user, username } = useWorkspace();
   const { kind, record, defaults } = draft;
   const ref = useRef<HTMLDialogElement>(null);
   const base = useRef<ReturnType<typeof makeBase> | null>(null);
@@ -217,6 +219,7 @@ export function Editor({ draft, close }: { draft: Draft; close: () => void }) {
       defaultValues,
     });
   const subject = watch("subject") as string;
+  const selection = watch("topic") as string;
   useEffect(() => {
     ref.current?.showModal();
   }, []);
@@ -354,6 +357,21 @@ export function Editor({ draft, close }: { draft: Draft; close: () => void }) {
         <div className="form-grid">
           {fields.map(([id, label, type, values]) => {
             const field = register(id, { valueAsNumber: type === "number" });
+            if (id === "topic" && subject && profileFor(username))
+              return (
+                <div className="wide" key={subject}>
+                  <SingleTopic
+                    value={selection}
+                    subject={subject}
+                    topics={topics}
+                    onChange={(id) => {
+                      setValue("topic", id, { shouldDirty: true });
+                      if (kind === "assessment")
+                        setValue("topicIds", undefined);
+                    }}
+                  />
+                </div>
+              );
             return (
               <label key={id} className={type === "textarea" ? "wide" : ""}>
                 {label}

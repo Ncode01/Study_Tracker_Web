@@ -1,4 +1,5 @@
-import { Check, CircleHelp, Flag, CircleDashed, Minus } from "lucide-react";
+import { PilotMap } from "./pilot-map";
+
 import { Masthead } from "./notebook-ui";
 import { profileFor, palette } from "./pilot";
 import { subjectGroup } from "./notebook-data";
@@ -31,23 +32,6 @@ import { StudyDialog, useToday } from "./study-ui";
 import { ContextRecords, TopicDetail } from "./topic-detail";
 import { useWorkspace } from "./workspace";
 
-function StatusMark({ text }: { text: string }) {
-  const Icon =
-    text === "Unknown"
-      ? CircleHelp
-      : text === "Confirmed" || text === "Tentative"
-        ? Flag
-        : text.startsWith("Covered") || text === "Confident"
-          ? Check
-          : text === "Not applicable" || text === "Outside scope"
-            ? Minus
-            : text === "Learning" || text === "Practicing"
-              ? CircleDashed
-              : null;
-  return Icon ? (
-    <Icon aria-hidden size={15} style={{ display: "inline", marginRight: 3 }} />
-  ) : null;
-}
 const coverageLabels = {
   unknown: "Unknown",
   covered: "Covered",
@@ -201,7 +185,7 @@ function SubjectMap({ subject }: { subject: Item<"subject"> }) {
     remove,
   } = workspace;
   const pilot = profileFor(workspace.username);
-  const [chapter, setChapter] = useState("");
+
   const today = useToday();
   const [params, setParams] = useSearchParams();
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -260,8 +244,12 @@ function SubjectMap({ subject }: { subject: Item<"subject"> }) {
       setParams(updated, { replace: true });
     }
   };
-  const chosen = (id: string) =>
-    setParams(id ? { exam: id } : {}, { replace: true });
+  const chosen = (id: string) => {
+    const next = new URLSearchParams(params);
+    if (id) next.set("exam", id);
+    else next.delete("exam");
+    setParams(next, { replace: true });
+  };
   const showStart = () => {
     const { fresh, skipped } = starterPreview(
       subject.id,
@@ -339,16 +327,7 @@ function SubjectMap({ subject }: { subject: Item<"subject"> }) {
           <div className="sf-branch-inner">
             <button
               className="secondary"
-              onClick={() =>
-                pilot
-                  ? setParams(
-                      new URLSearchParams({
-                        ...Object.fromEntries(params),
-                        topic: topic.id,
-                      }),
-                    )
-                  : setDialog({ kind: "topic", id: topic.id })
-              }
+              onClick={() => setDialog({ kind: "topic", id: topic.id })}
             >
               Open {topic.title}
             </button>
@@ -411,26 +390,14 @@ function SubjectMap({ subject }: { subject: Item<"subject"> }) {
       >
         <button
           className="bare sf-topic-name"
-          onClick={() =>
-            pilot
-              ? setParams(
-                  new URLSearchParams({
-                    ...Object.fromEntries(params),
-                    topic: topic.id,
-                  }),
-                )
-              : setDialog({ kind: "topic", id: topic.id })
-          }
+          onClick={() => setDialog({ kind: "topic", id: topic.id })}
         >
           {topic.title}
         </button>
         {statuses.map(({ label, className, text }) => (
           <div className={className} key={label}>
             <small>{label}</small>
-            <span title={label + " · " + text}>
-              {pilot && <StatusMark text={text} />}
-              {text}
-            </span>
+            <span title={label + " · " + text}>{text}</span>
           </div>
         ))}
         {row.gaps.some((gap) => gap.startsWith("ahead")) && (
@@ -479,210 +446,248 @@ function SubjectMap({ subject }: { subject: Item<"subject"> }) {
       setError(String(failure));
     }
   }
-  const chapters = (topics.children.get(subject.id) ?? []).filter(
-    (t) => !t.archived && topics.children.has(t.id),
-  );
-  const rendered = (topics.children.get(subject.id) ?? [])
-    .filter((t) => !chapter || chapter === t.id)
-    .map((topic) => renderTopic(topic, 0))
-    .filter(Boolean);
+  const rendered = pilot
+    ? []
+    : (topics.children.get(subject.id) ?? [])
+
+        .map((topic) => renderTopic(topic, 0))
+        .filter(Boolean);
   return (
     <>
-      <Link to="/syllabus">All subjects</Link>
-      <PageHeader title={subject.title}>
-        <button
-          className="primary"
-          onClick={() => setDialog({ kind: "lesson" })}
-        >
-          Update coverage
-        </button>
-        <button
-          className="secondary"
-          onClick={() => setDialog({ kind: "exam" })}
-        >
-          Exam scope
-        </button>
-        <button className="secondary" onClick={() => edit("topic", defaults)}>
-          Add topic
-        </button>
-      </PageHeader>
-      <div className="sf-layout">
-        <section className="panel inset sf-stack">
-          <h2>Coverage</h2>
-          <div className="sf-fields">
-            {sources.map((source) => {
-              const last = lessonHistory.find(
-                (lesson) => lesson.source === source,
-              );
-              const count = leaves.filter(
-                (topic) =>
-                  rows.get(topic.id)?.coverage[source].status === "covered",
-              ).length;
-              const disabled =
-                source === "tuition" &&
-                prefs.tuitionEnabled[subject.id] === false;
-              return (
-                <div key={source} className={"sf-" + source}>
-                  <strong>{sourceLabels[source]}</strong>
+      {pilot ? (
+        <PilotMap
+          subject={subject}
+          exam={exam}
+          exams={exams}
+          choose={chosen}
+          editExam={(exam) => setDialog({ kind: "exam", exam })}
+          selected={selectedTopic}
+          close={close}
+          open={(id) => {
+            const next = new URLSearchParams(params);
+            next.set("topic", id);
+            setParams(next);
+          }}
+          rows={rows}
+          filter={filter === "All" ? undefined : matches}
+          reset={() => setFilter("All")}
+          tools={
+            <select
+              aria-label="Show"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value as Filter)}
+            >
+              {filters.map((f) => (
+                <option key={f} value={f}>
+                  {f === "Gaps" ? "Needs work" : f === "Exam" ? "In exam" : f}
+                </option>
+              ))}
+            </select>
+          }
+        />
+      ) : (
+        <>
+          <Link to="/syllabus">All subjects</Link>
+          <PageHeader title={subject.title}>
+            <button
+              className="primary"
+              onClick={() => setDialog({ kind: "lesson" })}
+            >
+              Update coverage
+            </button>
+            <button
+              className="secondary"
+              onClick={() => setDialog({ kind: "exam" })}
+            >
+              Exam scope
+            </button>
+            <button
+              className="secondary"
+              onClick={() => edit("topic", defaults)}
+            >
+              Add topic
+            </button>
+          </PageHeader>
+          <div className="sf-layout">
+            <section className="panel inset sf-stack">
+              <h2>Coverage</h2>
+              <div className="sf-fields">
+                {sources.map((source) => {
+                  const last = lessonHistory.find(
+                    (lesson) => lesson.source === source,
+                  );
+                  const count = leaves.filter(
+                    (topic) =>
+                      rows.get(topic.id)?.coverage[source].status === "covered",
+                  ).length;
+                  const disabled =
+                    source === "tuition" &&
+                    prefs.tuitionEnabled[subject.id] === false;
+                  return (
+                    <div key={source} className={"sf-" + source}>
+                      <strong>{sourceLabels[source]}</strong>
+                      <p>
+                        {disabled
+                          ? "Not applicable"
+                          : !last
+                            ? "Coverage unknown"
+                            : count + "/" + leaves.length + " tracked topics"}
+                      </p>
+                      {last && !disabled && (
+                        <small>
+                          Last lesson {last.date} ·{" "}
+                          {topics.byId.get(last.topicIds.at(-1) ?? "")?.title ??
+                            "Topic unavailable"}
+                        </small>
+                      )}
+                    </div>
+                  );
+                })}
+                <div className="sf-personal">
+                  <strong>Personal</strong>
                   <p>
-                    {disabled
-                      ? "Not applicable"
-                      : !last
-                        ? "Coverage unknown"
-                        : count + "/" + leaves.length + " tracked topics"}
+                    {
+                      leaves.filter(
+                        (topic) => rows.get(topic.id)?.learning === "Confident",
+                      ).length
+                    }
+                    /{leaves.length} marked confident
                   </p>
-                  {last && !disabled && (
+                  {latest && (
                     <small>
-                      Last lesson {last.date} ·{" "}
-                      {topics.byId.get(last.topicIds.at(-1) ?? "")?.title ??
-                        "Topic unavailable"}
+                      Last focus {latest.started.slice(0, 10)} ·{" "}
+                      {formatDuration(latest.seconds)}
+                      {latest.topic &&
+                        " · " +
+                          (topics.byId.get(latest.topic)?.title ??
+                            "Topic unavailable")}
                     </small>
                   )}
                 </div>
-              );
-            })}
-            <div className="sf-personal">
-              <strong>Personal</strong>
-              <p>
-                {
-                  leaves.filter(
-                    (topic) => rows.get(topic.id)?.learning === "Confident",
-                  ).length
-                }
-                /{leaves.length} marked confident
-              </p>
-              {latest && (
-                <small>
-                  Last focus {latest.started.slice(0, 10)} ·{" "}
-                  {formatDuration(latest.seconds)}
-                  {latest.topic &&
-                    " · " +
-                      (topics.byId.get(latest.topic)?.title ??
-                        "Topic unavailable")}
-                </small>
+              </div>
+            </section>
+            <section className="panel inset sf-stack">
+              <label>
+                Selected exam
+                <select
+                  value={exam?.id ?? ""}
+                  onChange={(event) => chosen(event.target.value)}
+                >
+                  <option value="">Next upcoming exam</option>
+                  {exams
+                    .filter((entry) => !entry.archived)
+                    .map((entry) => (
+                      <option key={entry.id} value={entry.id}>
+                        {entry.title}
+                        {entry.date && " · " + entry.date}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              {exam ? (
+                <>
+                  <ExamSummary exam={exam} topics={topics} today={today} />
+                  <button
+                    className="secondary"
+                    onClick={() => setDialog({ kind: "exam", exam })}
+                  >
+                    Edit exam scope
+                  </button>
+                </>
+              ) : (
+                <p>No upcoming exam recorded.</p>
               )}
-            </div>
+            </section>
           </div>
-        </section>
-        <section className="panel inset sf-stack">
-          <label>
-            Selected exam
-            <select
-              value={exam?.id ?? ""}
-              onChange={(event) => chosen(event.target.value)}
-            >
-              <option value="">Next upcoming exam</option>
-              {exams
-                .filter((entry) => !entry.archived)
-                .map((entry) => (
-                  <option key={entry.id} value={entry.id}>
-                    {entry.title}
-                    {entry.date && " · " + entry.date}
-                  </option>
-                ))}
-            </select>
-          </label>
-          {exam ? (
-            <>
-              <ExamSummary exam={exam} topics={topics} today={today} />
-              <button
-                className="secondary"
-                onClick={() => setDialog({ kind: "exam", exam })}
-              >
-                Edit exam scope
-              </button>
-            </>
-          ) : (
-            <p>No upcoming exam recorded.</p>
-          )}
-        </section>
-      </div>
-      <div className={pilot ? "studySpread" : "contents"}>
-        {pilot && chapters.length > 0 && (
-          <nav className="chapterList" aria-label="Chapters">
-            <b>Chapters</b>
-            <button aria-pressed={!chapter} onClick={() => setChapter("")}>
-              All topics
-            </button>
-            {chapters.map((t) => (
-              <button
-                aria-pressed={chapter === t.id}
-                key={t.id}
-                onClick={() => setChapter(t.id)}
-              >
-                {t.title}
-              </button>
-            ))}
-          </nav>
-        )}
-        <section className="panel inset sf-stack mapPanel">
-          <h2>Syllabus map</h2>
-          <div className="actions">
-            <label>
-              Search topics
-              <input
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
+          <div className="contents">
+            {" "}
+            <section className="panel inset sf-stack mapPanel">
+              <h2>Syllabus map</h2>
+              <div className="actions">
+                <label>
+                  Search topics
+                  <input
+                    type="search"
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                  />
+                </label>
+                <label>
+                  Show
+                  <select
+                    value={filter}
+                    onChange={(event) =>
+                      setFilter(event.target.value as Filter)
+                    }
+                  >
+                    {filters.map((entry) => (
+                      <option key={entry}>{entry}</option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  className="secondary"
+                  onClick={() => setExpanded(!expanded)}
+                >
+                  {expanded ? "Collapse chapters" : "Expand chapters"}
+                </button>
+              </div>
+              <div className="sf-map">
+                {rendered.length ? (
+                  rendered
+                ) : (
+                  <p>
+                    {ownTopics.length
+                      ? "No topics match this view."
+                      : "Add your first topic or load an editable outline."}
+                  </p>
+                )}
+              </div>
+              {!ownTopics.length && (
+                <button className="secondary" onClick={showStart}>
+                  Load starter outline
+                </button>
+              )}
+            </section>
+            {selectedTopic && (
+              <TopicDetail
+                key={selectedTopic.id}
+                topic={selectedTopic}
+                close={close}
               />
-            </label>
-            <label>
-              Show
-              <select
-                value={filter}
-                onChange={(event) => setFilter(event.target.value as Filter)}
-              >
-                {filters.map((entry) => (
-                  <option key={entry}>{entry}</option>
-                ))}
-              </select>
-            </label>
-            <button
-              className="secondary"
-              onClick={() => setExpanded(!expanded)}
-            >
-              {expanded ? "Collapse chapters" : "Expand chapters"}
-            </button>
-          </div>
-          {pilot && (
-            <div className="mapHead">
-              {["Topic", "School", "Class", "Me", "Exam", "Revision"].map(
-                (s) => (
-                  <b key={s}>{s}</b>
-                ),
-              )}
-            </div>
-          )}
-          <div className="sf-map">
-            {rendered.length ? (
-              rendered
-            ) : (
-              <p>
-                {ownTopics.length
-                  ? "No topics match this view."
-                  : "Add your first topic or load an editable outline."}
-              </p>
             )}
           </div>
-          {!ownTopics.length && (
-            <button className="secondary" onClick={showStart}>
-              Load starter outline
-            </button>
-          )}
-        </section>
-        {selectedTopic && (
-          <TopicDetail
-            key={selectedTopic.id}
-            topic={selectedTopic}
-            close={close}
-          />
-        )}
-      </div>
+        </>
+      )}
       <details
         className="panel inset sf-stack"
         open={params.has("context") || undefined}
       >
         <summary>More subject records and syllabus tools</summary>
+        {pilot && (
+          <details>
+            <summary>Edit curriculum groups</summary>
+            {ownTopics
+              .filter((t) => !t.archived && topics.children.has(t.id))
+              .map((t) => (
+                <p key={t.id}>
+                  <button
+                    className="bare"
+                    onClick={() => {
+                      const next = new URLSearchParams(params);
+                      next.set("topic", t.id);
+                      setParams(next);
+                    }}
+                  >
+                    {topics
+                      .breadcrumb(t.id)
+                      .map((i) => i.title)
+                      .join(" › ")}
+                  </button>
+                </p>
+              ))}
+          </details>
+        )}
         <h3>Lesson history</h3>
         {!lessonHistory.length && <p>No lessons recorded.</p>}
         {lessonHistory.map((lesson) => (

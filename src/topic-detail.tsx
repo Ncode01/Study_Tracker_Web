@@ -1,6 +1,7 @@
+import { useLeaveGuard } from "./use-leave-guard";
 import { profileFor } from "./pilot";
-import { useEffect } from "react";
-import { useRef, useState, type FormEvent } from "react";
+
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import ReactMarkdown from "react-markdown";
 import {
   breadcrumb,
@@ -182,21 +183,20 @@ export function ContextRecords({
 }
 export function TopicDetail({
   topic,
-  close,
+  close: dismiss,
+  actions,
 }: {
+  actions?: React.ReactNode;
   topic: Item<"topic">;
   close: () => void;
 }) {
   const workspace = useWorkspace();
-  const [wide, setWide] = useState(
-    () => matchMedia("(min-width:1200px)").matches,
-  );
-  useEffect(() => {
-    const query = matchMedia("(min-width:1200px)");
-    const update = () => setWide(query.matches);
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
+  const pilot = profileFor(workspace.username);
+  const [dirty, setDirty] = useState(false);
+  useLeaveGuard(dirty);
+  function close() {
+    if (!dirty || confirm("Discard unsaved topic details?")) dismiss();
+  }
   const { items, topics, lessons, prefs, save, edit, useTimer } = workspace;
   const running = useTimer((state) => Boolean(state.active));
   const today = useToday();
@@ -207,6 +207,24 @@ export function TopicDetail({
   const [review, setReview] = useState<"normal" | "correct">();
   const operationId = useRef<string | undefined>(undefined);
   const studyDraft = useRef(topic);
+  const [noteVersion, setNoteVersion] = useState(0);
+  // A transaction can resolve before its listener publishes the new note.
+  const [pendingNote, waitForNote] = useState<Item<"topic">>();
+  useEffect(() => {
+    if (!pilot || dirty || busy) return;
+    if (
+      pendingNote &&
+      (pendingNote.studyNote !== topic.studyNote ||
+        pendingNote.practiceReference !== topic.practiceReference ||
+        pendingNote.reviewMinutes !== topic.reviewMinutes)
+    )
+      return;
+    if (pendingNote) waitForNote(undefined);
+    if (studyDraft.current !== topic) {
+      studyDraft.current = topic;
+      setNoteVersion((v) => v + 1);
+    }
+  }, [topic, pilot, busy, dirty, pendingNote]);
   const expectedReview = useRef({
     sequence: topic.revisionSeq ?? 0,
     eventId: topic.schedule?.lastEventId,
@@ -247,7 +265,10 @@ export function TopicDetail({
   }
   function submitReview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
+    const data = new FormData(
+      event.currentTarget,
+      (event.nativeEvent as SubmitEvent).submitter,
+    );
     const outcome = data.get("outcome") as (typeof REVIEW_OUTCOMES)[number];
     const id = (operationId.current ??= makeBase().id);
     const { sequence: expected, eventId } = expectedReview.current;
@@ -307,6 +328,124 @@ export function TopicDetail({
       });
     }
   }
+  const advanced = (
+    <>
+      <label>
+        Practice reference
+        <input
+          disabled={busy}
+          name="practiceReference"
+          maxLength={500}
+          defaultValue={studyDraft.current.practiceReference}
+        />
+      </label>
+      {topic.practiceReference &&
+        /^https?:\/\//i.test(topic.practiceReference) && (
+          <a href={topic.practiceReference} target="_blank" rel="noreferrer">
+            Open practice reference
+          </a>
+        )}
+      <label>
+        Review estimate in minutes
+        <input
+          type="number"
+          disabled={busy}
+          name="reviewMinutes"
+          min={1}
+          max={120}
+          defaultValue={studyDraft.current.reviewMinutes}
+        />
+      </label>
+    </>
+  );
+  const studyForm = (
+    <details open={pilot ? true : undefined}>
+      <summary>Study note and practice reference</summary>
+      <form
+        key={noteVersion}
+        className="sf-form"
+        onChange={() => {
+          if (pilot) {
+            setDirty(true);
+            setMessage("");
+            setError("");
+          }
+        }}
+        onSubmit={(event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          void run(async () => {
+            const original = studyDraft.current;
+            const base =
+              pilot &&
+              topic.studyNote === original.studyNote &&
+              topic.practiceReference === original.practiceReference &&
+              topic.reviewMinutes === original.reviewMinutes
+                ? topic
+                : original;
+            const updated = {
+              ...base,
+              studyNote: String(data.get("studyNote") || "") || undefined,
+              practiceReference:
+                String(data.get("practiceReference") || "") || undefined,
+              reviewMinutes: Number(data.get("reviewMinutes")) || undefined,
+            };
+            await save(updated, base);
+            if (pilot) waitForNote(updated);
+            setDirty(false);
+            studyDraft.current = updated;
+          }, "Topic details saved.");
+        }}
+      >
+        <label>
+          Study note
+          <textarea
+            disabled={busy}
+            rows={pilot ? 2 : undefined}
+            name="studyNote"
+            maxLength={2000}
+            defaultValue={studyDraft.current.studyNote}
+          />
+        </label>
+        {pilot ? (
+          <details>
+            <summary>Practice &amp; review estimate</summary>
+            {advanced}
+          </details>
+        ) : (
+          advanced
+        )}
+        <button className="secondary" disabled={busy || (!!pilot && !dirty)}>
+          {pilot ? (dirty ? "Save note" : "Saved") : "Save topic details"}
+        </button>
+        {dirty && error && <p role="alert">{error}</p>}
+        {pilot && dirty && (
+          <small role="status">{busy ? "Saving…" : "Not saved"}</small>
+        )}
+      </form>
+    </details>
+  );
+  const reviewFields = (
+    <>
+      {" "}
+      <label>
+        Review minutes
+        <input
+          type="number"
+          min={1}
+          max={1440}
+          name="minutes"
+          onKeyDown={(e) => {
+            if (pilot && e.key === "Enter") e.preventDefault();
+          }}
+        />
+      </label>
+      <label>
+        Review note
+        <textarea name="note" maxLength={500} />
+      </label>
+    </>
+  );
   const detail = (
     <div className="sf-stack">
       <p className="muted">{breadcrumb(topic.id, topics)}</p>
@@ -327,7 +466,9 @@ export function TopicDetail({
               }}
             >
               {LEARNING.map((value) => (
-                <option key={value}>{value}</option>
+                <option key={value} value={value}>
+                  {pilot && value === "Practicing" ? "Practising" : value}
+                </option>
               ))}
             </select>
           </label>
@@ -335,12 +476,13 @@ export function TopicDetail({
             {running ? (
               <button
                 className="primary"
+                disabled={busy || dirty}
                 onClick={() => {
                   close();
                   focus();
                 }}
               >
-                Resume focus
+                {pilot ? "View timer" : "Resume focus"}
               </button>
             ) : (
               (["Learning", "Practicing", "Revising"] as const).map(
@@ -348,7 +490,7 @@ export function TopicDetail({
                   <button
                     key={purpose}
                     className={i === 0 ? "primary" : "secondary"}
-                    disabled={busy || (i === 2 && !schedule)}
+                    disabled={dirty || busy || (i === 2 && !schedule)}
                     onClick={() => {
                       close();
                       focus({
@@ -358,19 +500,29 @@ export function TopicDetail({
                       });
                     }}
                   >
-                    {["Study", "Practice", "Revise"][i]}
+                    {[pilot ? "Start" : "Study", "Practice", "Revise"][i]}
                   </button>
                 ),
               )
             )}
           </div>
+          {actions && (
+            <fieldset className="topicActions" disabled={dirty || busy}>
+              {actions}
+            </fieldset>
+          )}
+          {pilot && studyForm}
           <div>
             {schedule ? (
               <p>
                 Next review <strong>{schedule.due}</strong>
               </p>
             ) : (
-              <p>Review schedule starts when you mark this topic as learned.</p>
+              <p>
+                {pilot
+                  ? "Mark as learned to start revision tomorrow."
+                  : "Review schedule starts when you mark this topic as learned."}
+              </p>
             )}
             <div className="actions">
               {!schedule && (
@@ -470,38 +622,58 @@ export function TopicDetail({
           ))}
           {review && (
             <form className="sf-form sf-box" onSubmit={submitReview}>
-              <label>
-                Review outcome
-                <select
-                  name="outcome"
-                  defaultValue={review === "correct" ? history[0]?.outcome : ""}
-                  required
-                >
-                  <option value="" disabled>
-                    Choose outcome
-                  </option>
-                  {REVIEW_OUTCOMES.map((result) => (
-                    <option key={result}>{result}</option>
+              {pilot && review === "normal" ? (
+                <div className="actions">
+                  {REVIEW_OUTCOMES.map((o) => (
+                    <button
+                      key={o}
+                      name="outcome"
+                      value={o}
+                      disabled={busy}
+                      className="secondary"
+                    >
+                      {o}
+                    </button>
                   ))}
-                </select>
-              </label>
+                </div>
+              ) : (
+                <label>
+                  Review outcome
+                  <select
+                    name="outcome"
+                    defaultValue={
+                      review === "correct" ? history[0]?.outcome : ""
+                    }
+                    required
+                  >
+                    <option value="" disabled>
+                      Choose outcome
+                    </option>
+                    {REVIEW_OUTCOMES.map((result) => (
+                      <option key={result}>{result}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
               {review === "normal" && (
                 <>
-                  <label>
-                    Review minutes
-                    <input type="number" min={1} max={1440} name="minutes" />
-                  </label>
-                  <label>
-                    Review note
-                    <textarea name="note" maxLength={500} />
-                  </label>
+                  {pilot ? (
+                    <details>
+                      <summary>Minutes &amp; note (optional)</summary>
+                      {reviewFields}
+                    </details>
+                  ) : (
+                    reviewFields
+                  )}{" "}
                 </>
               )}
               <div className="actions">
-                <button className="primary" disabled={busy}>
-                  {" "}
-                  {review === "correct" ? "Save correction" : "Save review"}
-                </button>
+                {(!pilot || review === "correct") && (
+                  <button className="primary" disabled={busy}>
+                    {" "}
+                    {review === "correct" ? "Save correction" : "Save review"}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="secondary"
@@ -513,76 +685,17 @@ export function TopicDetail({
               </div>
             </form>
           )}
-          <details>
-            <summary>Study note and practice reference</summary>
-            <form
-              className="sf-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const data = new FormData(event.currentTarget);
-                void run(async () => {
-                  const updated = {
-                    ...studyDraft.current,
-                    studyNote: String(data.get("studyNote") || "") || undefined,
-                    practiceReference:
-                      String(data.get("practiceReference") || "") || undefined,
-                    reviewMinutes:
-                      Number(data.get("reviewMinutes")) || undefined,
-                  };
-                  await save(updated, studyDraft.current);
-                  studyDraft.current = updated;
-                }, "Topic details saved.");
-              }}
-            >
-              <label>
-                Study note
-                <textarea
-                  name="studyNote"
-                  maxLength={2000}
-                  defaultValue={studyDraft.current.studyNote}
-                />
-              </label>
-              <label>
-                Practice reference
-                <input
-                  name="practiceReference"
-                  maxLength={500}
-                  defaultValue={studyDraft.current.practiceReference}
-                />
-              </label>
-              {topic.practiceReference &&
-                /^https?:\/\//i.test(topic.practiceReference) && (
-                  <a
-                    href={topic.practiceReference}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Open practice reference
-                  </a>
-                )}
-              <label>
-                Review estimate in minutes
-                <input
-                  type="number"
-                  name="reviewMinutes"
-                  min={1}
-                  max={120}
-                  defaultValue={studyDraft.current.reviewMinutes}
-                />
-              </label>
-              <button className="secondary" disabled={busy}>
-                Save topic details
-              </button>
-            </form>
-          </details>
+          {!pilot && studyForm}
         </>
       )}
-      <ContextRecords
-        subject={topic.subject}
-        topic={topic.id}
-        close={close}
-        readOnly={inactive}
-      />
+      <div inert={dirty || busy}>
+        <ContextRecords
+          subject={topic.subject}
+          topic={topic.id}
+          close={close}
+          readOnly={inactive}
+        />
+      </div>
       <details>
         <summary>Recent study and review history</summary>
         {!history.length && !sessions.length && <p>No history yet.</p>}
@@ -614,7 +727,7 @@ export function TopicDetail({
       {!topic.archived && (
         <details>
           <summary>More topic actions</summary>
-          <div className="actions">
+          <div className="actions" inert={dirty}>
             <button
               className="secondary"
               disabled={busy}
@@ -645,25 +758,11 @@ export function TopicDetail({
           </div>
         </details>
       )}
-      {error && <p role="alert">{error}</p>}
-      {message && <p role="status">{message}</p>}
+      {!dirty && error && <p role="alert">{error}</p>}
+      {!dirty && message && <p role="status">{message}</p>}
     </div>
   );
-  return wide && profileFor(workspace.username) ? (
-    <aside
-      role="dialog"
-      aria-label={topic.title}
-      className="topicSide sf-stack"
-    >
-      <div className="sf-row">
-        <h2>{topic.title}</h2>
-        <button className="secondary" disabled={busy} onClick={close}>
-          Close
-        </button>
-      </div>
-      {detail}
-    </aside>
-  ) : (
+  return (
     <StudyDialog title={topic.title} close={close} busy={busy}>
       {detail}
     </StudyDialog>

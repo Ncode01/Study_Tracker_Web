@@ -19,3 +19,7 @@ Hosting uses the existing `studyforge-web-spyem6` Spark project. See [deployment
 Run the rules and browser suites sequentially. They use the demo Firebase project, Firestore on 8180 and Auth on 9099 for browser tests. Set STUDYFORGE_CHROMIUM to an installed Chromium executable if needed. The paper layout test writes viewport captures and a monthly printout under test-results. These files contain emulator fixtures only.
 
 Ship the updated owner-configured rules alongside the UI. Backup version 2 remains current and version 1 is still accepted. Older clients may reject new planner records or drop optional fields. Export a backup before switching versions.
+
+## Phase 3 verification
+
+The browser suite generates a disposable 577-leaf hierarchy with repeated chapters and four tentative exams. It checks saved IDs and links in an exported backup after search, inline edits, planning, focus, review and offline recovery. The populated runs use desktop light and mobile dark, plus keyboard and timer checks at laptop and narrow phone widths. The layout suite checks both themes at all four widths. Give the Firestore emulator time to sync after a reload before comparing exports.

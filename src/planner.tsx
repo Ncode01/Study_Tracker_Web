@@ -1,3 +1,4 @@
+import { SingleTopic } from "./topic-picker";
 import { useState, useEffect, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -41,7 +42,12 @@ import { subjectGroup, monthDays } from "./notebook-data";
 import { palette } from "./pilot";
 
 type Entry = Item<"task" | "block" | "milestone" | "plannerDay">;
-type Draft = { kind: Entry["kind"]; entry?: Entry; seed?: Item<"milestone"> };
+type Draft = {
+  kind: Entry["kind"];
+  entry?: Entry;
+  context?: Item<"topic">;
+  seed?: Item<"milestone">;
+};
 const labels = {
   task: "study",
   block: "commitment",
@@ -72,7 +78,7 @@ export function focusPlan(item: Item<"task" | "block">, items: Item[]) {
     purpose: task?.purpose ?? ("Learning" as const),
   };
 }
-function EntryForm({
+export function EntryForm({
   draft,
   date,
   close,
@@ -87,10 +93,16 @@ function EntryForm({
   const task = entry?.kind === "task" ? entry : undefined;
   const goal = entry?.kind === "milestone" ? entry : undefined;
   const block = entry?.kind === "block" ? entry : undefined;
+  const [topic, setTopic] = useState(draft.context?.id ?? task?.topic ?? "");
+  const [studyTitle, setTitle] = useState(
+    draft.context?.title ?? task?.title ?? "",
+  );
+  const [estimate, setEstimate] = useState(String(task?.minutes ?? ""));
   const [subject, setSubject] = useState(
     day?.prioritySubject ??
       task?.subject ??
       goal?.subject ??
+      draft.context?.subject ??
       seed?.subject ??
       "",
   );
@@ -188,7 +200,7 @@ function EntryForm({
           kind,
           date: chosen || undefined,
           subject: subject || undefined,
-          topic: str("topic") || undefined,
+          topic: topic || undefined,
           priority: str("priority") as Item<"task">["priority"],
           minutes: num("estimate") || undefined,
           purpose: str("purpose") as Item<"task">["purpose"],
@@ -235,21 +247,32 @@ function EntryForm({
                   name="title"
                   required
                   maxLength={200}
-                  defaultValue={
-                    task?.title ?? block?.title ?? goal?.title ?? seed?.title
-                  }
+                  {...(kind === "task"
+                    ? {
+                        value: studyTitle,
+                        onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
+                          setTitle(e.target.value),
+                      }
+                    : {
+                        defaultValue:
+                          block?.title ?? goal?.title ?? seed?.title,
+                      })}
                 />
               </label>
-              <label>
-                Date {kind === "task" && "(optional)"}
-                <input
-                  type="date"
-                  required={kind !== "task"}
-                  value={chosen}
-                  disabled={!!linked}
-                  onChange={(e) => setChosen(e.target.value)}
-                />
-              </label>
+              {kind === "task" ? (
+                <small>{chosen ? pretty(chosen) : "Undated"}</small>
+              ) : (
+                <label>
+                  Date
+                  <input
+                    type="date"
+                    required
+                    value={chosen}
+                    disabled={!!linked}
+                    onChange={(e) => setChosen(e.target.value)}
+                  />
+                </label>
+              )}{" "}
             </>
           )}
           {kind === "plannerDay" && (
@@ -328,6 +351,7 @@ function EntryForm({
                 onChange={(e) => {
                   setSubject(e.target.value);
                   setSelected([]);
+                  setTopic("");
                 }}
               >
                 <option value="">None</option>
@@ -387,19 +411,32 @@ function EntryForm({
           {kind === "task" && (
             <>
               {subject && (
-                <label>
-                  Topic
-                  <select name="topic" key={subject} defaultValue={task?.topic}>
-                    <option value="">None</option>
-                    {topics.under(subject).map((t) => (
-                      <option value={t.id} key={t.id}>
-                        {t.title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <SingleTopic
+                  key={subject}
+                  subject={subject}
+                  topics={topics}
+                  value={topic}
+                  onChange={(id) => {
+                    setTopic(id);
+                    if (!studyTitle.trim())
+                      setTitle(topics.byId.get(id)?.title ?? "");
+                  }}
+                />
               )}
-              <div className="sf-fields">
+              <div className="actions">
+                {[30, 60, 90, 120].map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className="secondary"
+                    aria-pressed={estimate === String(m)}
+                    onClick={() =>
+                      setEstimate(estimate === String(m) ? "" : String(m))
+                    }
+                  >
+                    {m} min
+                  </button>
+                ))}
                 <label>
                   Estimate (min)
                   <input
@@ -407,65 +444,86 @@ function EntryForm({
                     name="estimate"
                     min={1}
                     max={1440}
-                    defaultValue={task?.minutes}
+                    placeholder="Optional"
+                    value={estimate}
+                    onChange={(e) => setEstimate(e.target.value)}
                   />
                 </label>
-                <label>
-                  Purpose
-                  <select name="purpose" defaultValue={task?.purpose}>
-                    {PURPOSES.map((p) => (
-                      <option key={p}>{p}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Priority
-                  <select
-                    name="priority"
-                    defaultValue={task?.priority ?? "Normal"}
-                  >
-                    {["High", "Normal", "Low"].map((p) => (
-                      <option key={p}>{p}</option>
-                    ))}
-                  </select>
-                </label>
               </div>
-              {linked ? (
-                <p>Time is set by the linked commitment.</p>
-              ) : (
-                <div className="sf-fields" key={String(moved)}>
+              <details open={!!task || undefined}>
+                <summary>Advanced · purpose, priority, date & time</summary>{" "}
+                <label>
+                  Date (optional)
+                  <input
+                    type="date"
+
+                    value={chosen}
+                    disabled={!!linked}
+                    onChange={(e) => setChosen(e.target.value)}
+                  />
+                </label>
+                <p>
+                  Estimate is the work expected. A slot reserves time in your
+                  day.
+                </p>
+                <div className="sf-fields">
                   <label>
-                    Start (optional)
-                    <input
-                      type="time"
-                      name="start"
-                      defaultValue={
-                        !moved && task?.startMinute !== undefined
-                          ? clock(task.startMinute)
-                          : ""
-                      }
-                    />
+                    Purpose
+                    <select name="purpose" defaultValue={task?.purpose}>
+                      {PURPOSES.map((p) => (
+                        <option key={p}>{p}</option>
+                      ))}
+                    </select>
                   </label>
                   <label>
-                    Slot minutes
-                    <input
-                      name="slot"
-                      type="number"
-                      min={1}
-                      max={1440}
-                      defaultValue={moved ? "" : task?.slotMinutes}
-                    />
-                  </label>
-                  <label className="sf-inline">
-                    <input
-                      name="locked"
-                      type="checkbox"
-                      defaultChecked={!moved && task?.locked}
-                    />
-                    Lock time
+                    Priority
+                    <select
+                      name="priority"
+                      defaultValue={task?.priority ?? "Normal"}
+                    >
+                      {["High", "Normal", "Low"].map((p) => (
+                        <option key={p}>{p}</option>
+                      ))}
+                    </select>
                   </label>
                 </div>
-              )}
+                {linked ? (
+                  <p>Time is set by the linked commitment.</p>
+                ) : (
+                  <div className="sf-fields" key={String(moved)}>
+                    <label>
+                      Start (optional)
+                      <input
+                        type="time"
+                        name="start"
+                        defaultValue={
+                          !moved && task?.startMinute !== undefined
+                            ? clock(task.startMinute)
+                            : ""
+                        }
+                      />
+                    </label>
+                    <label>
+                      Slot minutes
+                      <input
+                        name="slot"
+                        type="number"
+                        min={1}
+                        max={1440}
+                        defaultValue={moved ? "" : task?.slotMinutes}
+                      />
+                    </label>
+                    <label className="sf-inline">
+                      <input
+                        name="locked"
+                        type="checkbox"
+                        defaultChecked={!moved && task?.locked}
+                      />
+                      Lock time
+                    </label>
+                  </div>
+                )}
+              </details>
             </>
           )}
           {error && <p role="alert">{error}</p>}
@@ -651,7 +709,8 @@ export function Agenda({
   date: string;
   compact?: boolean;
 }) {
-  const { items, save, orderPlan } = useWorkspace();
+  const { items, save, orderPlan, useTimer } = useWorkspace();
+  const active = useTimer((s) => !!s.active);
   const today = useToday();
   const focus = useFocusLink();
   const [draft, edit] = useState<Draft>(),
@@ -757,7 +816,13 @@ export function Agenda({
           </div>
           {study && !task?.completed && (
             <button
-              aria-label={"Study " + item.title}
+              aria-label={
+                (active
+                  ? "View timer · "
+                  : item.subject || task?.subject
+                    ? "Study "
+                    : "Choose subject · ") + item.title
+              }
               onClick={() => focus(focusPlan(item, items))}
             >
               <Play size={16} />
@@ -804,8 +869,16 @@ export function Agenda({
             <b>{duration(planned)} planned</b>
           )}
         </div>
+        {compact && (
+          <small>
+            {tasks.filter((t) => t.date === date && t.completed).length}{" "}
+            completed ·{" "}
+            {tasks.filter((t) => t.date === date && !t.completed).length}{" "}
+            remaining
+          </small>
+        )}
         {rows.filter((r) => r.slot).map(row)}
-        {!rows.some((r) => r.slot) && (
+        {!compact && !rows.some((r) => r.slot) && (
           <p>No timed plans yet. Add study or reserve time for a break.</p>
         )}
         {untimed.length > 0 && (
@@ -861,93 +934,103 @@ export function Agenda({
           </details>
         )}
       </section>
-      <section className="budget sf-stack">
-        <h2>{compact ? "Today’s focus budget" : "Daily focus budget"}</h2>
-        <p>
-          {duration(planned)} planned · {formatDuration(Math.round(actual))}{" "}
-          studied
-        </p>
-        {!compact && planned > 0 && (
-          <>
-            <div className="allocation">
-              {allocations.map(({ name, minutes }, i) => (
-                <span
-                  key={i}
-                  style={{
-                    width: (minutes / planned) * 100 + "%",
-                    background: palette[name],
-                  }}
-                />
-              ))}
-            </div>
-            {[...new Set(allocations.map((a) => a.name))].map((name) => (
-              <div className="sf-row" key={name}>
-                <span>
-                  <i className="chip" style={{ background: palette[name] }} />
-                  {name}
-                </span>
-                <b>
-                  {duration(
-                    allocations
-                      .filter((a) => a.name === name)
-                      .reduce((n, a) => n + a.minutes, 0),
-                  )}
-                </b>
+      {!compact && (
+        <section className="budget sf-stack">
+          <h2>{compact ? "Today’s focus budget" : "Daily focus budget"}</h2>
+          <p>
+            {duration(planned)} planned · {formatDuration(Math.round(actual))}{" "}
+            studied
+          </p>
+          {!compact && planned > 0 && (
+            <>
+              <div className="allocation">
+                {allocations.map(({ name, minutes }, i) => (
+                  <span
+                    key={i}
+                    style={{
+                      width: (minutes / planned) * 100 + "%",
+                      background: palette[name],
+                    }}
+                  />
+                ))}
               </div>
-            ))}
-          </>
-        )}
-        {availability ? (
-          <>
-            <strong>
-              {duration(availability.focusBudgetMinutes)} budget ·{" "}
-              {clock(availability.startMinute)} –{" "}
-              {clock(availability.endMinute)}
-            </strong>
-            {availability.focusBudgetMinutes > 0 && (
-              <progress
-                value={Math.min(actual, availability.focusBudgetMinutes * 60)}
-                max={availability.focusBudgetMinutes * 60}
-              />
-            )}
-            <small>
-              {availability.blockMinutes} min blocks ·{" "}
-              {availability.breakMinutes} min breaks
-            </small>
-          </>
-        ) : (
-          <p>Confirm your available hours to get a plan that fits.</p>
-        )}
-        <div className="actions">
-          <button
-            className="secondary"
-            onClick={() => edit({ kind: "plannerDay", entry: availability })}
-          >
-            {availability ? "Edit availability" : "Set availability"}
-          </button>
-          {date >= today && (
-            <button
-              disabled={!availability}
-              className="secondary"
-              onClick={() => setPreview(true)}
-            >
-              <RefreshCw size={15} />
-              Replan {date === today ? "today" : "day"}
-            </button>
+              {[...new Set(allocations.map((a) => a.name))].map((name) => (
+                <div className="sf-row" key={name}>
+                  <span>
+                    <i className="chip" style={{ background: palette[name] }} />
+                    {name}
+                  </span>
+                  <b>
+                    {duration(
+                      allocations
+                        .filter((a) => a.name === name)
+                        .reduce((n, a) => n + a.minutes, 0),
+                    )}
+                  </b>
+                </div>
+              ))}
+            </>
           )}
-        </div>
-        {!compact && (
-          <>
-            <h2>Upcoming exams</h2>
-            {upcomingExams(itemsOf(items, "exam"), today).map((e) => (
-              <Link key={e.id} to={"/syllabus/" + e.subject + "?exam=" + e.id}>
-                {e.title} · {e.date ?? "Date unknown"}
-              </Link>
-            ))}
-            <Link to="/syllabus">Manage exam scope</Link>
-          </>
-        )}
-      </section>
+          {availability ? (
+            <>
+              <strong>
+                {availability.focusBudgetMinutes
+                  ? duration(availability.focusBudgetMinutes) + " budget"
+                  : "Rest day · 0 min available"}{" "}
+                · {clock(availability.startMinute)} –{" "}
+                {clock(availability.endMinute)}
+              </strong>
+              {availability.focusBudgetMinutes > 0 && (
+                <progress
+                  value={Math.min(actual, availability.focusBudgetMinutes * 60)}
+                  max={availability.focusBudgetMinutes * 60}
+                />
+              )}
+              <small>
+                {availability.blockMinutes} min blocks ·{" "}
+                {availability.breakMinutes} min breaks
+              </small>
+            </>
+          ) : (
+            <p>
+              Replan needs your available hours. You can add study without them.
+            </p>
+          )}
+          <div className="actions">
+            <button
+              className="secondary"
+              onClick={() => edit({ kind: "plannerDay", entry: availability })}
+            >
+              {availability ? "Edit availability" : "Set availability"}
+            </button>
+            {date >= today && (
+              <button
+                className="secondary"
+                onClick={() =>
+                  availability ? setPreview(true) : edit({ kind: "plannerDay" })
+                }
+              >
+                <RefreshCw size={15} />
+                Replan {date === today ? "today" : "day"}
+              </button>
+            )}
+          </div>
+          {!compact && (
+            <>
+              <h2>Upcoming exams</h2>
+              {upcomingExams(itemsOf(items, "exam"), today).map((e) => (
+                <Link
+                  key={e.id}
+                  to={"/syllabus/" + e.subject + "?exam=" + e.id}
+                >
+                  {e.title} · {e.date ?? "Date unknown"}
+                </Link>
+              ))}
+              <Link to="/syllabus">Manage exam scope</Link>
+            </>
+          )}
+        </section>
+      )}
       {error && <p role="alert">{error}</p>}
       {draft && (
         <EntryForm draft={draft} date={date} close={() => edit(undefined)} />

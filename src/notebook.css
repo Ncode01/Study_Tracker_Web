@@ -1057,3 +1057,389 @@
   font-size: 12px;
   margin-top: 4px;
 }
+
+/* Pilot study desk */
+[data-workspace="nadula"] {
+  .mast {
+    padding-bottom: 8px;
+    margin-bottom: 12px;
+  }
+  .mast h1 {
+    font-size: clamp(26px, 3vw, 36px);
+  }
+  .mast svg {
+    max-width: 128px;
+    max-height: 76px;
+  }
+  .mast em {
+    display: none;
+  }
+  .subjectTabs a,
+  .sf-subject {
+    padding: 10px 14px;
+  }
+  .sf-subject p {
+    margin: 4px 0;
+  }
+  .studyBook,
+  .topicBook,
+  .singleTopic,
+  .bookLine,
+  .bookChapter,
+  .studyLine,
+  .studyBook fieldset {
+    min-width: 0;
+  }
+  .studyBook fieldset {
+    padding: 0;
+    border: none;
+    margin: 0;
+  }
+  .studyBook :is(input, button, select),
+  .topicBook :is(input, button, select),
+  .sf-dialog :is(input, button, select) {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .topicBook {
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  .topicBook .bare,
+  .studyBook .bare {
+    color: var(--accent);
+    min-height: 38px;
+    text-align: left;
+    font: inherit;
+  }
+  .topicBook .bare:hover,
+  .studyBook .bare:hover {
+    text-decoration: underline;
+  }
+  .bookFilters,
+  .bookChapter,
+  .bookLine,
+  .pickLine,
+  .pickTools,
+  .examStrip,
+  .saveStrip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .bookFilters,
+  .pickTools,
+  .examStrip,
+  .saveStrip,
+  .bookChapter {
+    flex-wrap: wrap;
+    padding: 8px 0;
+  }
+  .bookFilters input {
+    flex: 1 1 210px;
+  }
+  .bookFilters select,
+  .examStrip select {
+    width: auto;
+    flex: 0 1 auto;
+  }
+  .bookChapter,
+  .examStrip,
+  .pickTools {
+    padding: 6px 12px;
+    background: var(--soft);
+    border-radius: 8px;
+  }
+  .bookChapter {
+    margin-top: 6px;
+  }
+  .bookChapter > :is(strong, button:first-of-type[aria-expanded]) {
+    flex: 1;
+    font-weight: 650;
+  }
+  .bookChapter small,
+  .topicBook small {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .bookLine {
+    border-bottom: 1px solid var(--border);
+    padding: 6px 10px;
+  }
+  .bookLine:hover,
+  .bookLine:focus-within {
+    background: color-mix(in srgb, var(--accent-soft) 50%, transparent);
+  }
+  .pickLine {
+    flex: 1;
+    cursor: pointer;
+    min-height: 42px;
+  }
+  .topicBook input[type="checkbox"] {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    accent-color: var(--accent);
+  }
+  .pickLine small,
+  .topicBook button small,
+  .studyLine div small {
+    display: block;
+  }
+  .bookLine .range {
+    font-size: 13px;
+  }
+  .studyLine {
+    width: 100%;
+    display: grid;
+    align-items: center;
+    gap: 10px;
+    grid-template-columns: minmax(120px, 1fr) 80px 80px 148px 80px 76px;
+  }
+  .studyLine select {
+    font-size: 14px;
+    width: 100%;
+    padding: 7px;
+  }
+  .studyLine .topicLink {
+    font-weight: 650;
+  }
+  .studyLine > small span {
+    display: none;
+  }
+  .bookHead {
+    padding: 6px 10px 0;
+  }
+  .saveStrip {
+    position: sticky;
+    top: 0;
+    background: var(--panel);
+    z-index: 3;
+    border-bottom: var(--rule);
+  }
+  .actions button[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
+  .singleTopic {
+    grid-column: 1/-1;
+  }
+  .singleTopic > button {
+    white-space: normal;
+    text-align: left;
+  }
+  .singleTopic .topicBook,
+  .sf-dialog .topicBook {
+    max-height: 44dvh;
+    overflow: auto;
+  }
+  .sf-dialog {
+    max-height: 90dvh;
+    overflow: auto;
+  }
+  .sf-dialog header {
+    gap: 8px;
+  }
+  .graphRow.current {
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
+    font-weight: bold;
+  }
+  .graphScroll {
+    max-height: none;
+    height: auto;
+  }
+  .nextSheet {
+    padding: 18px 22px;
+  }
+  .nextSheet:before,
+  .nextSheet:after {
+    display: none;
+  }
+  .nextSheet h2 {
+    font-size: clamp(22px, 2vw, 30px);
+    margin: 6px 0;
+  }
+  .metrics b,
+  .metrics > div:last-child b {
+    font-size: clamp(18px, 2vw, 26px);
+  }
+  :focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+  @media (min-width: 1200px) {
+    .todayStats {
+      grid-area: 3/1;
+    }
+    .nextSheet {
+      grid-area: 2/1;
+    }
+  }
+  @media (max-width: 1050px) {
+    .studyLine {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+    }
+    .studyLine > div:first-child {
+      width: 100%;
+    }
+    .studyLine > small span {
+      display: inline;
+      font-weight: 600;
+    }
+    .studyLine > div:nth-child(4) {
+      order: 2;
+    }
+    .studyLine > button {
+      order: 3;
+    }
+    .bookHead {
+      display: none;
+    }
+  }
+  @media (max-width: 600px) {
+    .studyBook {
+      padding: 10px;
+    }
+    .bookFilters {
+      gap: 6px;
+    }
+    .bookFilters select {
+      padding: 7px;
+      font-size: 14px;
+    }
+    .bookLine,
+    .bookChapter {
+      padding: 6px;
+    }
+    .bookLine .range {
+      max-width: 76px;
+    }
+    .saveStrip {
+      top: auto;
+      bottom: 0;
+      position: sticky;
+    }
+    .sf-dialog {
+      padding: 14px;
+      width: calc(100% - 12px);
+    }
+    .sf-dialog .sf-fields,
+    .studyBook .sf-fields {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .mast svg {
+      display: none;
+    }
+    .nextSheet {
+      padding: 14px;
+    }
+    .sf-clock {
+      font-size: clamp(32px, 10vw, 52px);
+    }
+  }
+}
+[data-workspace="nadula"] {
+  .sf-focus[data-setup] .sf-clock {
+    display: none;
+  }
+  .sf-focus .sf-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sf-focus .focusSubjects {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .focusSubjects button,
+  .sf-focus .singleTopic > button:first-child {
+    width: 100%;
+    min-height: 48px;
+  }
+  .sf-focus[data-setup] {
+    margin: 12px auto;
+  }
+  .studyBook input[type="date"] {
+    display: block;
+  }
+  .studyBook .sf-stack[hidden],
+  .todayPage [hidden] {
+    display: none;
+  }
+  .sf-dialog form textarea {
+    width: 100%;
+    min-height: 72px;
+  }
+}
+[data-workspace="nadula"] {
+  .topicActions {
+    border: none;
+    padding: 0;
+  }
+  [inert] {
+    opacity: 0.65;
+  }
+  .topicBook .bookLine :is(.topicLink, .pickLine) {
+    font-size: 15px;
+  }
+  .topicBook .bookChapter strong {
+    flex: 1;
+  }
+  .bookChapter .bare:last-child:not([aria-expanded]) {
+    font-size: 13px;
+  }
+  .studyBook .saveStrip {
+    padding-inline: 6px;
+    border-radius: 6px;
+  }
+  .sf-dialog .topicBook,
+  .singleTopic .topicBook {
+    scroll-padding-block: 10px;
+  }
+  .sf-dialog details .actions {
+    margin-block: 6px;
+  }
+  .sf-dialog > header {
+    position: sticky;
+    top: -16px;
+    background: var(--panel);
+    z-index: 2;
+    padding: 6px 0;
+  }
+  .sf-dialog h2 {
+    font-size: 22px;
+  }
+  .sf-dialog :is(textarea, select) {
+    width: 100%;
+  }
+  @media (max-width: 1050px) {
+    .todayLeft,
+    .todayPage > .sf-stack {
+      display: contents;
+    }
+    .todayPage .mast {
+      order: 0;
+    }
+    .todayPage .nextSheet {
+      order: 1;
+    }
+    .todayPage .todayStats {
+      order: 2;
+    }
+    .todayPage #plan {
+      order: 3;
+    }
+    .todayPage .queue {
+      order: 4;
+    }
+    .todayPage #deadlines {
+      order: 5;
+    }
+    .studyBook .saveStrip {
+      position: sticky;
+      top: 0;
+      bottom: auto;
+    }
+  }
+}

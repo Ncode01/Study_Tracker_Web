@@ -24,8 +24,12 @@ Settings has theme, study target, review budget, review estimates, class trackin
 
 ## Trululu pilot
 
-Use Studies for syllabus coverage, exam scope and topic history. Start studying opens Focus. Leaving Focus keeps the timer accessible across pages. Reviews require a saved outcome.
+In Studies, search across a subject or filter by grade and term. Clear search to return to your filters. Change My learning in the row. Open a topic to save a short note, add it to the plan or start its revision schedule. Changing a status alone never enrolls a topic.
 
-In Planner, select a day and set availability, including a focus budget in minutes. Enter fixed commitments separately. Give study tasks estimates and lock any times that must stay put. Preview the remaining day, check partial and unscheduled work, then apply or cancel. Move older work explicitly. Long term holds manually completed milestones.
+Use Record lesson or Edit included topics on the same rows. A chapter checkbox affects visible matches. Use Range from and Through here within a chapter, then adjust exceptions. Selected only shows the full selection across filters. A lesson can contain up to 300 topics and an exam up to 500. Exam details edits the existing paper. New exam creates a separate one.
+
+Start on a topic or a study entry with a subject runs the stopwatch. Start studying opens setup for general study or a searchable topic. Leaving Focus keeps the timer accessible. Optional notes, learning updates and plan completion belong under Session details before Finish. Finish saves ordinary study. For revision, choose the outcome to save both records together. A frozen session stays on this device until saved or explicitly discarded.
+
+In Planner, choose a day and add study with a title or topic. Estimates are optional. Use Advanced to change the date, priority, purpose or reserved slot. Set availability for Replan. A zero budget means a rest day. Enter fixed commitments separately. Give study tasks estimates and lock any times that must stay put. Preview the remaining day, check partial and unscheduled work, then apply or cancel. Move older work explicitly. Long term holds manually completed milestones.
 
 Notebook displays saved focus in fractional squares. Pure and Applied Mathematics share one colour and total. Change the square size or print the selected month. History, Assessments and Insights retain the existing record tools.

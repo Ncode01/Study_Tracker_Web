@@ -1,3 +1,4 @@
+import { profileFor } from "./pilot";
 import { useRef, useState, type FormEvent } from "react";
 import { examMetrics, type TopicIndex } from "./al";
 import { makeBase, type Item } from "./domain";
@@ -68,7 +69,7 @@ export function ExamForm({
   close: () => void;
   saved: (id: string) => void;
 }) {
-  const { topics, saveExam } = useWorkspace();
+  const { topics, saveExam, username } = useWorkspace();
   const [scopeStatus, setScopeStatus] = useState<Item<"exam">["scopeStatus"]>(
     exam?.scopeStatus ?? "unknown",
   );
@@ -79,6 +80,13 @@ export function ExamForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    if (
+      profileFor(username) &&
+      scopeStatus === "unknown" &&
+      ids.length &&
+      !confirm("Clear all included topics and mark the scope unknown?")
+    )
+      return;
     const data = new FormData(event.currentTarget);
     const value = (name: string) =>
       String(data.get(name) ?? "").trim() || undefined;

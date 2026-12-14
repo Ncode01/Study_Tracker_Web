@@ -77,8 +77,9 @@ export function Notebook() {
   const [month, setMonth] = useState(today.slice(0, 7)),
     [unit, setUnit] = useState(30);
   const data = monthStudyData(itemsOf(items, "session"), month);
-  const count = Math.ceil(
-    Math.max(data.max / 60, prefs.dailyTargetMinutes) / unit,
+  const count = Math.max(
+    1,
+    Math.ceil(Math.max(data.max / 60, prefs.dailyTargetMinutes) / unit),
   );
   const title = new Date(month + "-01").toLocaleDateString("en-GB", {
     month: "long",
@@ -142,15 +143,28 @@ export function Notebook() {
               {data.rows.map((row) => (
                 <div
                   key={row.date}
-                  className={"graphRow" + (row.date > today ? " future" : "")}
+                  className={
+                    "graphRow" +
+                    (row.date > today
+                      ? " future"
+                      : row.date === today
+                        ? " current"
+                        : "")
+                  }
                 >
-                  <span>{Number(row.date.slice(-2))}</span>
+                  <span aria-current={row.date === today ? "date" : undefined}>
+                    {Number(row.date.slice(-2))}
+                  </span>
                   <Squares row={row} count={count} unit={unit} />
                 </div>
               ))}
             </div>
           </div>
           <Legend unit={unit} />
+          <small>
+            Today is outlined. Shaded dates are ahead. Scroll sideways for
+            longer days.{" "}
+          </small>
           <small>
             Saved focus only. Sessions crossing Colombo midnight are split
             proportionally. Times display whole minutes, or seconds below one
