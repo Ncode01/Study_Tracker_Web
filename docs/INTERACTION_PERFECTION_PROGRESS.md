@@ -26,3 +26,10 @@
 - Guarded Undo against later changes before projecting it. Kept repository preconditions for races, added latest-vs-requested details and explicit discard, and allowed deliberate reapplication of learning changes to current topics. Conflicting historical edits require reviewing history again.
 - Routed notebook detail catch-up through the same queue and lesson picker. Added tests for a stale Undo and per-topic eligibility on a shared absence.
 - Typecheck and lint passed. All 41 unit tests passed. Remaining work is the production build, focused browser rerun and Hosting deployment.
+
+## Release checkpoint
+
+- Nine distinct focused Chromium scenarios passed across two emulator runs. The final run also covered signed-in account isolation, existing lesson entry and repurposed quick records with a concurrent review.
+- Production build passed with a Vite chunk-size warning. Pushed implementation d7b474c to main and deployed Hosting only to https://studyforge-web-spyem6.web.app. The live /syllabus route returned HTTP 200 and matched the built entry bundle.
+- No rule, index, authentication, plan or curriculum changes. Historical corrections use explicit confirmation, with subsequent edits available in lesson history. Offline writes require reconnecting and pending changes require keeping the tab open.
+- Phase 1 complete. Remaining release sections are outside this checkpoint.
