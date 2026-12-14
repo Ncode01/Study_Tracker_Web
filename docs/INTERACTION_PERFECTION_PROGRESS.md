@@ -13,3 +13,10 @@
 - Added a focused Playwright filter and emulator test for keyboard use, correction of shared attendance, catch-up, Undo, learning states and persisted revision data.
 - Typecheck and the new browser scenario passed. The existing chapter scenario exposed a stale topic baseline when planning immediately after learning. Updated that preview to capture pending learning and removed an unused import flagged by lint.
 - Next work covers bulk menus, the chapter scenario rerun, conflict feedback and final checks.
+
+## 3. Bulk controls and selection
+
+- Reused the row commands for School, Class and Me. Added exact lesson selection for bulk catch-up, explicit quick removal previews and hidden/skipped counts. Exam commands use the existing scope logic.
+- Kept temporary selections per subject in the signed-in workspace. Planning after a learning mark now uses the projected learning baseline.
+- Six focused emulator browser tests passed, including the chapter rerun, quick reversal, shared correction, bulk Class operations, concurrency and retry, exam reapply, opt-in, and the large book at four viewport widths.
+- Next work covers stale Undo and recovery details, plus final typecheck, lint, unit tests, build and release.

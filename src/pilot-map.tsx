@@ -14,6 +14,8 @@ import { InkLessons, type LessonPanel } from "./ink-lessons";
 import { catchUpChange } from "./lesson-marks";
 import {
   StudyRow,
+  coverageCommands,
+  learningCommands,
   type CoverageCommand,
   type RowAction,
   type CoverageState,
@@ -58,6 +60,7 @@ import {
   learningOf,
   scopeSelection,
   sources,
+  sourceLabels,
   type Source,
 } from "./al";
 import { LEARNING, makeBase, type Item } from "./domain";
@@ -88,20 +91,18 @@ type Props = {
   outline: () => void;
 };
 type Action =
+  | "Remove School quick marks"
+  | "Remove Class quick marks"
   | "School covered"
   | "Class covered"
   | "Set personal learning"
   | "Include in exam"
   | "Remove from exam"
   | "Add to plan";
-const actions: Action[] = [
-  "School covered",
-  "Class covered",
-  "Set personal learning",
-  "Include in exam",
-  "Remove from exam",
-  "Add to plan",
-];
+const selections = new WeakMap<
+  object,
+  Map<string, { selected: string[]; skipped: string[]; anchor: string }>
+>();
 type Preview = {
   action: Action;
   rows: Topic[];
@@ -246,9 +247,17 @@ export function PilotMap({
 
   const [contents, setContents] = useState(false);
   const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState<string[]>([]);
-  const [skipped, setSkipped] = useState<string[]>([]);
-  const [anchor, setAnchor] = useState("");
+  const prior = selections.get(marks)?.get(subject.id);
+  const [selected, setSelected] = useState<string[]>(
+    () => prior?.selected ?? [],
+  );
+  const [skipped, setSkipped] = useState<string[]>(() => prior?.skipped ?? []);
+  const [anchor, setAnchor] = useState(prior?.anchor ?? "");
+  useEffect(() => {
+    const saved = selections.get(marks) ?? new Map();
+    saved.set(subject.id, { selected, skipped, anchor });
+    selections.set(marks, saved);
+  }, [marks, subject.id, selected, skipped, anchor]);
   const [preview, setPreview] = useState<Preview>();
   useLeaveGuard(Boolean(preview));
   const [history, setHistory] = useState<LessonPanel>();
@@ -419,12 +428,6 @@ export function PilotMap({
     if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView();
   }
   function choose(t: Topic) {
-    if (
-      t.subject !== subject.id &&
-      selection &&
-      !confirm("Clear the current topic selection and switch subject?")
-    )
-      return;
     setContents(false);
     setQuery("");
     if (t.subject === subject.id) show(t, byLeaf.get(t.id));
@@ -498,13 +501,6 @@ export function PilotMap({
     if (fresh.length > 400) throw Error("Select at most 400 uncovered topics.");
     if (fresh.length)
       marks.enqueue(quickChange(fresh, source, w.allRecords), bulk);
-    if (bulk)
-      setNotice(
-        fresh.length +
-          " to update · " +
-          (list.length - fresh.length) +
-          " already covered",
-      );
   }
   function hasQuick(t: Topic, source: Source) {
     return (
@@ -686,7 +682,7 @@ export function PilotMap({
   );
   function bulk(action: Action) {
     if (
-      selection > 5 ||
+      selection !== visible ||
       skipped.length ||
       action === "Add to plan" ||
       action === "Remove from exam" ||
@@ -702,11 +698,49 @@ export function PilotMap({
     if (action === "Include in exam" && exam)
       flags(exam, selectedRows, true, true);
   }
+  function bulkCoverage(source: Source, command: CoverageCommand) {
+    if (command === "cover")
+      return bulk(source === "school" ? "School covered" : "Class covered");
+    if (command === "remove")
+      return startPreview(
+        source === "school"
+          ? "Remove School quick marks"
+          : "Remove Class quick marks",
+        selectedRows,
+        true,
+      );
+    actOnLessons(selectedRows, source, command, true);
+  }
+  function previewCount(p: Preview) {
+    const source = p.action.includes("School") ? "school" : "tuition";
+    return p.rows.filter((t) => {
+      if (!coverage.has(t.id)) return false;
+      if (p.action === "Set personal learning")
+        return learning(t) !== bulkState;
+      if (p.action.endsWith("quick marks")) return hasQuick(t, source);
+      if (p.action.endsWith("covered"))
+        return observation(t, source) === "Unknown";
+      if (p.action.includes("exam"))
+        return (
+          p.exam?.topicIds.includes(t.id) !== (p.action === "Include in exam")
+        );
+      return true;
+    }).length;
+  }
   async function apply(p: Preview, data: FormData) {
     const list = p.rows;
     if (list.some((t) => !topics.leafIds.has(t.id)))
       throw Error("Check your topic selection again.");
     switch (p.action) {
+      case "Remove School quick marks":
+      case "Remove Class quick marks":
+        actOnLessons(
+          list,
+          p.action.includes("School") ? "school" : "tuition",
+          "remove",
+          true,
+        );
+        break;
       case "School covered":
       case "Class covered":
         cover(list, p.action === "School covered" ? "school" : "tuition", true);
@@ -800,14 +834,6 @@ export function PilotMap({
           <Link
             key={s.id}
             aria-current={s.id === subject.id ? "page" : undefined}
-            onClick={(e) => {
-              if (
-                s.id !== subject.id &&
-                selection &&
-                !confirm("Clear your selected topics and switch subject?")
-              )
-                e.preventDefault();
-            }}
             to={"/syllabus/" + s.id}
             style={marker(s.id)}
           >
@@ -1124,54 +1150,89 @@ export function PilotMap({
                       {range ? "Choose end checkbox" : "Select range"}
                     </button>
                   )}
-                  {actions.map((a) =>
-                    a === "Set personal learning" &&
-                    selection <= 5 &&
-                    !skipped.length ? (
-                      <InkMenu
-                        key={a}
-                        label={a}
-                        commands={LEARNING.map((state) => ({
-                          label: state,
-                          run: () =>
-                            attempt(() => learn(selectedRows, state, true)),
-                        }))}
-                      >
-                        Me <ChevronDown size={15} />
-                      </InkMenu>
-                    ) : (
-                      <button
-                        key={a}
-                        aria-label={a}
-                        title={a}
-                        disabled={
-                          (!exam && a.includes("exam")) ||
-                          (disabled && a === "Class covered")
-                        }
-                        onClick={() => attempt(() => bulk(a))}
-                      >
-                        {a === "School covered" ? (
-                          <>
-                            <School size={16} /> School
-                          </>
-                        ) : a === "Class covered" ? (
-                          <>
-                            <Users size={16} /> Class
-                          </>
-                        ) : a === "Include in exam" ? (
-                          <>
-                            <Flag size={16} /> Include
-                          </>
-                        ) : a === "Remove from exam" ? (
-                          "Remove flag"
-                        ) : a === "Set personal learning" ? (
-                          "Me"
-                        ) : (
-                          a
-                        )}
-                      </button>
-                    ),
+
+                  {sources.map((source) => (
+                    <InkMenu
+                      key={source}
+                      label={sourceLabels[source] + " actions"}
+                      commands={
+                        source === "tuition" && disabled
+                          ? [
+                              {
+                                label: "Enable Class tracking",
+                                run: () => setEnable(true),
+                              },
+                            ]
+                          : coverageCommands(
+                              (command) =>
+                                attempt(() => bulkCoverage(source, command)),
+                              {
+                                bulk: true,
+                                unknown: selectedRows.some(
+                                  (t) => observation(t, source) === "Unknown",
+                                ),
+                                quick: selectedRows.some((t) =>
+                                  hasQuick(t, source),
+                                ),
+                                missed: selectedRows.some(
+                                  (t) =>
+                                    coverage.get(t.id)![source].missed.length >
+                                    0,
+                                ),
+                                caught: selectedRows.some((t) =>
+                                  caught(t, source),
+                                ),
+                              },
+                            )
+                      }
+                    >
+                      {sourceLabels[source]} <ChevronDown size={15} />
+                    </InkMenu>
+                  ))}
+                  <InkMenu
+                    label="Set personal learning"
+                    commands={learningCommands((state) =>
+                      attempt(() => {
+                        if (selection !== visible || skipped.length) {
+                          startPreview(
+                            "Set personal learning",
+                            selectedRows,
+                            true,
+                          );
+                          setBulkState(state);
+                        } else learn(selectedRows, state, true);
+                      }),
+                    )}
+                  >
+                    Me <ChevronDown size={15} />
+                  </InkMenu>
+                  {exam ? (
+                    <InkMenu
+                      label="Exam actions"
+                      commands={[
+                        {
+                          label: "Include in exam",
+                          run: () => attempt(() => bulk("Include in exam")),
+                        },
+                        {
+                          label: "Remove from exam",
+                          run: () => attempt(() => bulk("Remove from exam")),
+                        },
+                      ]}
+                    >
+                      Exam <ChevronDown size={15} />
+                    </InkMenu>
+                  ) : (
+                    <button disabled title="Choose an exam first">
+                      Exam
+                    </button>
                   )}
+                  <button
+                    aria-label="Add to plan"
+                    onClick={() => bulk("Add to plan")}
+                  >
+                    Plan
+                  </button>
                   <button aria-label="Clear selection" onClick={clear}>
                     <X size={18} />
                   </button>
@@ -1472,12 +1533,30 @@ export function PilotMap({
                 </ul>
               </details>
             )}
-            <strong>{preview.rows.length} selected · Only these topics</strong>
-            <ol className="sf-checklist">
-              {preview.rows.map((t) => (
-                <li key={t.id}>{breadcrumb(t.id, topics)}</li>
-              ))}
-            </ol>
+
+            {preview.action.endsWith("quick marks") && (
+              <p>
+                Remove quick observations only. Recorded lessons and attendance
+                stay unchanged.
+              </p>
+            )}
+            {preview.bulk && preview.action !== "Add to plan" && (
+              <p>
+                {previewCount(preview)} to change ·{" "}
+                {preview.rows.length - previewCount(preview)} already set or
+                ineligible · {selection - visible} hidden
+              </p>
+            )}
+            <details>
+              <summary>
+                {preview.rows.length} selected · Only these topics
+              </summary>
+              <ol className="sf-checklist">
+                {preview.rows.map((t) => (
+                  <li key={t.id}>{breadcrumb(t.id, topics)}</li>
+                ))}
+              </ol>
+            </details>
             {feedback}
             <footer>
               <button className="primary" disabled={busy}>

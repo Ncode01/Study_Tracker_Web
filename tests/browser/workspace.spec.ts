@@ -991,13 +991,14 @@ test("large study book, ink marks, drafts and navigation", async ({
     .click({ modifiers: ["Shift"] });
   await page.getByLabel("Select Sum to product", { exact: true }).uncheck();
   await shot("selection");
-  await press("School covered");
+  await press("School actions");
+  await page.getByRole("menuitem", { name: "Mark covered" }).click();
   await expect(page.getByRole("dialog").locator("ol")).not.toContainText(
     "Sum to product",
   );
-  await expect(page.getByRole("dialog").locator("details")).toContainText(
-    "Sum to product",
-  );
+  await expect(
+    page.getByRole("dialog").locator("details").first(),
+  ).toContainText("Sum to product");
   await press("Apply changes");
   await expect(mark("School")).toHaveAccessibleName(/Covered/);
   await press("Clear selection");
@@ -1254,7 +1255,8 @@ test("quick observation reversal, unknown scope, and chapter selection", async (
   await expect(page.locator(".examLine")).toContainText("Tentative · 1 topic");
   await page.getByLabel("Select chapter").check();
   const bar = page.getByRole("group", { name: "Selected topics" });
-  await bar.getByRole("button", { name: "Include in exam" }).click();
+  await bar.getByRole("button", { name: "Exam actions" }).click();
+  await page.getByRole("menuitem", { name: "Include in exam" }).click();
   await expect(page.locator(".examLine")).toContainText("Tentative · 3 topics");
   await action("Clear selection").click();
   await action("Topic b").click();
@@ -1896,4 +1898,53 @@ test("Academic Ink dated corrections, catch-up and direct learning", async ({
     learning: "Practicing",
     schedule: dueTopic("a", "Angles")[0].schedule,
   });
+});
+
+test("Academic Ink bulk Class operations affect only selected topics", async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  await fixture([
+    ...defaultSubjects(),
+    ...["a", "b", "c"].map((id) => baseTopic(id, "Topic " + id)),
+  ]);
+  await openWorkspace(page, subjectPath);
+  await page.getByLabel("Select Topic a", { exact: true }).check();
+  await page.getByLabel("Select Topic c", { exact: true }).check();
+  const bar = page.getByRole("group", { name: "Selected topics" });
+  const act = async (name: string) => {
+    await bar.getByRole("button", { name: "Class actions" }).click();
+    await page.getByRole("menuitem", { name, exact: true }).click();
+  };
+  const dialog = page.getByRole("dialog");
+  const sync = () => expect(page.locator(".inkSync")).toHaveText("Synced");
+  await act("Mark covered");
+  await sync();
+  await act("Mark missed");
+  await dialog.getByLabel("Lesson date").fill(shiftDay(today, -3));
+  await dialog.getByRole("button", { name: "Mark as missed" }).click();
+  await expect(
+    page.getByRole("button", { name: /^Class .* Missed/ }),
+  ).toHaveCount(2);
+  await sync();
+  await act("Mark caught up");
+  await dialog.getByRole("checkbox", { name: /Topic c/ }).uncheck();
+  await dialog.getByRole("button", { name: "Mark caught up" }).click();
+  await sync();
+  await act("Remove quick marks");
+  await dialog.getByRole("button", { name: "Apply changes" }).click();
+  await sync();
+  await page.reload();
+  for (const [id, status] of [
+    ["a", "Caught up"],
+    ["b", "Unknown"],
+    ["c", "Missed"],
+  ]) {
+    await expect(
+      page.locator("#row-" + id).getByRole("button", { name: /^Class / }),
+    ).toHaveAccessibleName(new RegExp(status));
+  }
+  await page.goto("/settings");
+  const { backup } = await exportBackup(page);
+  expect(backup.records.filter((r) => r.kind === "lesson")).toHaveLength(2);
 });
