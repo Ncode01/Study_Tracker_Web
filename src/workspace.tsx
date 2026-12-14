@@ -5,6 +5,8 @@ import {
   useEffect,
   useState,
   useMemo,
+  useRef,
+  useLayoutEffect,
   type FormEvent,
   type ReactNode,
 } from "react";
@@ -249,6 +251,21 @@ function SignIn({ unauthorized }: { unauthorized: boolean }) {
   );
 }
 
+function useRecords<K extends Item["kind"]>(items: Item[], kind: K) {
+  const last = useRef<Item<K>[]>([]);
+  const subset = useMemo(() => {
+    const next = itemsOf(items, kind);
+    return next.length === last.current.length &&
+      next.every((item, i) => item === last.current[i])
+      ? last.current
+      : next;
+  }, [items, kind]);
+  useLayoutEffect(() => {
+    last.current = subset;
+  }, [subset]);
+  return subset;
+}
+
 function SignedInWorkspace({
   children,
   editor,
@@ -269,17 +286,18 @@ function SignedInWorkspace({
   }, [repo, reload]);
   const allRecords = snapshot?.records;
   const items = useMemo(() => alItems(allRecords ?? []), [allRecords]);
-  const topics = useMemo(
-    () => new TopicIndex(itemsOf(items, "topic")),
-    [items],
-  );
+  const topicRecords = useRecords(items, "topic");
+  const lessonRecords = useRecords(items, "lesson");
+  const preferences = useRecords(items, "preferences");
+  const goals = useRecords(items, "goal");
+  const topics = useMemo(() => new TopicIndex(topicRecords), [topicRecords]);
   const lessons = useMemo(
-    () => new LessonIndex(itemsOf(items, "lesson")),
-    [items],
+    () => new LessonIndex(lessonRecords),
+    [lessonRecords],
   );
   const prefs = useMemo(
-    () => itemsOf(items, "preferences")[0] ?? defaultPreferences(items),
-    [items],
+    () => preferences[0] ?? defaultPreferences(goals),
+    [preferences, goals],
   );
   if (!snapshot || !allRecords)
     return (

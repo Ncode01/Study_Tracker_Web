@@ -70,7 +70,7 @@ export interface Repository {
 }
 const clean = (item: Item): Record<string, unknown> =>
   JSON.parse(JSON.stringify(itemSchema.parse(item)));
-function equal(a: unknown, b: unknown): boolean {
+export function equal(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
   const first = a as Record<string, unknown>,
@@ -82,6 +82,51 @@ function equal(a: unknown, b: unknown): boolean {
       (key) => Object.hasOwn(second, key) && equal(first[key], second[key]),
     )
   );
+}
+
+// Firestore's default query order is document ID. Keep references stable
+// across metadata events and replace only documents whose content changed.
+export class SnapshotCache {
+  private valid = new Map<string, Item>();
+  private invalid = new Map<string, Snapshot["invalid"][number]>();
+  private data: Pick<Snapshot, "records" | "invalid"> = {
+    records: [],
+    invalid: [],
+  };
+  apply(
+    changes: readonly { type: string; doc: { id: string; data(): unknown } }[],
+  ) {
+    let changed = false;
+    for (const { type, doc } of changes) {
+      const { id } = doc;
+      if (type === "removed") {
+        changed = this.valid.delete(id) || this.invalid.delete(id) || changed;
+        continue;
+      }
+      const data = doc.data(),
+        parsed = itemSchema.safeParse(data);
+      if (parsed.success && parsed.data.id === id) {
+        if (equal(this.valid.get(id), parsed.data)) continue;
+        this.valid.set(id, parsed.data);
+        this.invalid.delete(id);
+      } else {
+        if (this.invalid.has(id) && equal(this.invalid.get(id)?.data, data))
+          continue;
+        this.invalid.set(id, { id, data });
+        this.valid.delete(id);
+      }
+      changed = true;
+    }
+    if (changed) {
+      const order = (a: { id: string }, b: { id: string }) =>
+        a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+      this.data = {
+        records: [...this.valid.values()].sort(order),
+        invalid: [...this.invalid.values()].sort(order),
+      };
+    }
+    return this.data;
+  }
 }
 
 const env = import.meta.env;
@@ -139,6 +184,7 @@ export const cloudRepository = (uid: string): Repository => {
   const staleReview = "Topic changed on another device. Reload review.";
   return {
     subscribe(next, error) {
+      const cache = new SnapshotCache();
       let alive = true,
         seeding = false;
       const unsubscribe = onSnapshot(
@@ -147,6 +193,8 @@ export const cloudRepository = (uid: string): Repository => {
         (snapshot) => {
           const fromCache = snapshot.metadata.fromCache,
             pending = snapshot.metadata.hasPendingWrites;
+          if (!alive) return;
+          const data = cache.apply(snapshot.docChanges());
           if (snapshot.empty && !fromCache && !pending && !seeding) {
             seeding = true;
             void this.batch(defaultSubjects(), true).catch((failure) => {
@@ -154,16 +202,7 @@ export const cloudRepository = (uid: string): Repository => {
             });
             return;
           }
-          const records: Item[] = [],
-            invalid: Snapshot["invalid"] = [];
-          for (const document of snapshot.docs) {
-            const data = document.data(),
-              parsed = itemSchema.safeParse(data);
-            if (parsed.success && parsed.data.id === document.id)
-              records.push(parsed.data);
-            else invalid.push({ id: document.id, data });
-          }
-          next({ records, invalid, fromCache, pending });
+          next({ ...data, fromCache, pending });
         },
         error,
       );
