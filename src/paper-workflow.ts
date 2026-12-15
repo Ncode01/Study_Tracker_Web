@@ -4,8 +4,8 @@ import type { ActivityLaunchContext } from "./rhythm-contracts";
 export type PaperState = "Planned" | "Attempt in progress" | "Attempted, awaiting marking" | "Marked" | "Corrections outstanding" | "Retest outstanding" | "Complete";
 export type PaperLifecycle = { paper: Item<"paperPractice">; state: PaperState; assessment?: Item<"assessment">; mistakes: Item<"mistake">[]; retests: Item<"retest">[] };
 
-export function paperState(items: Item[], paper: Item<"paperPractice">): PaperLifecycle {
-  const assessment = paper.assessmentId ? items.find((x): x is Item<"assessment"> => x.kind === "assessment" && x.id === paper.assessmentId) : undefined;
+export function paperState(items: Item[], paper: Item<"paperPractice">, activeSession?: Pick<Item<"session">, "track" | "subject" | "activityType" | "paperPracticeId" | "paperStage">): PaperLifecycle {
+  const assessment = paper.assessmentId ? items.find((x): x is Item<"assessment"> => x.kind === "assessment" && x.id === paper.assessmentId && x.track === paper.track && x.subject === paper.subject) : undefined;
   // An unmarked paper has no assessment identity to own mistake evidence.
   const mistakes = assessment ? itemsOf(items, "mistake").filter((m) => m.assessment === assessment.id) : [];
   const mistakeIds = new Set(mistakes.map((m) => m.id));
@@ -17,7 +17,8 @@ export function paperState(items: Item[], paper: Item<"paperPractice">): PaperLi
   // A planned task is not proof that execution has started. The persisted paper
   // lifecycle currently has no active-session pointer, so only attempt evidence
   // can advance this derived state.
-  const state: PaperState = !paper.attemptedAt ? "Planned" : !assessment ? "Attempted, awaiting marking" : !paper.correctionsReviewedAt ? "Corrections outstanding" : outstanding.length ? "Retest outstanding" : "Complete";
+  const active = activeSession?.track === paper.track && activeSession.subject === paper.subject && activeSession.activityType === "paper-practice" && activeSession.paperPracticeId === paper.id && activeSession.paperStage === "attempt";
+  const state: PaperState = active ? "Attempt in progress" : !paper.attemptedAt ? "Planned" : !assessment ? "Attempted, awaiting marking" : !paper.correctionsReviewedAt ? "Corrections outstanding" : outstanding.length ? "Retest outstanding" : "Complete";
   return { paper, state, assessment, mistakes, retests };
 }
 
@@ -48,6 +49,7 @@ export async function markPaper(input: { items: Item[]; paper: Item<"paperPracti
   if (!Number.isFinite(input.score) || !Number.isFinite(input.maximum) || input.maximum <= 0 || input.score < 0 || input.score > input.maximum) throw new Error("Marks must be between zero and a positive maximum.");
   const linked = paper.assessmentId ? items.find((x): x is Item<"assessment"> => x.kind === "assessment" && x.id === paper.assessmentId) : undefined;
   if (paper.assessmentId && !linked) throw new Error("The linked assessment is missing. Refresh before marking.");
+  if (linked && (linked.track !== paper.track || linked.subject !== paper.subject)) throw new Error("The linked assessment does not match this paper's track and subject.");
   const assessment: Item<"assessment"> = linked ? { ...linked, date: input.date, score: input.score, maximum: input.maximum, source: input.source, year: input.year, term: input.term as Item<"assessment">["term"], paper: input.paperType as Item<"assessment">["paper"], minutes: input.minutes, correct: input.correct, incorrect: input.incorrect, unanswered: input.unanswered, notes: input.notes } : {
     ...makeBase(), id: stablePaperId(paper.id,"assessment"), kind: "assessment", track: paper.track, title: [paper.title, input.date].filter(Boolean).join(" · ").slice(0, 200), subject: paper.subject, topicIds: paper.topicIds, date: input.date, score: input.score, maximum: input.maximum, source: input.source ?? paper.source, year: input.year ?? paper.year, term: (input.term ?? paper.term) as Item<"assessment">["term"], paper: (input.paperType ?? paper.paper) as Item<"assessment">["paper"], minutes: input.minutes, correct: input.correct, incorrect: input.incorrect, unanswered: input.unanswered, notes: input.notes,
   };
@@ -59,6 +61,12 @@ export async function markPaper(input: { items: Item[]; paper: Item<"paperPracti
 export function startPaperAttempt(paper: Item<"paperPractice">): Item<"task"> {
   const base = makeBase();
   return { ...base, kind: "task", track: paper.track, subject: paper.subject, title: `Attempt ${paper.title}`, priority: "Normal", minutes: paper.intendedMinutes, topicIds: paper.topicIds, activityType: "paper-practice", purpose: "Learning", paperPracticeId: paper.id, paperStage: "attempt" };
+}
+
+/** Create a distinct authoritative lifecycle for a repeat attempt, retaining only setup metadata. */
+export function newPaperAttempt(paper: Item<"paperPractice">): Item<"paperPractice"> {
+  const base = makeBase();
+  return { ...base, kind: "paperPractice", track: paper.track, subject: paper.subject, title: paper.title, topicIds: paper.topicIds, source: paper.source, year: paper.year, term: paper.term, paper: paper.paper, intendedMinutes: paper.intendedMinutes };
 }
 
 /** Called from the saved-session handoff; records the real attempt end time and closes its task atomically. */

@@ -2,18 +2,19 @@ import { useState } from "react";
 import { itemsOf, itemSchema, makeBase, type Item } from "./domain";
 import { useWorkspace } from "./workspace";
 import { StudyDialog, TopicPicker } from "./study-ui";
-import { paperLaunchContext, paperState, startPaperAttempt } from "./paper-workflow";
+import { newPaperAttempt, paperLaunchContext, paperState, startPaperAttempt } from "./paper-workflow";
 import type { ActivityLaunchContext } from "./rhythm-contracts";
 import { PaperMarking } from "./paper-marking";
 import { PaperCorrections } from "./paper-corrections";
 
 export function PaperPractice({ launch }: { launch: (context: ActivityLaunchContext) => void }) {
-  const { items, topics, commitAcademicChanges } = useWorkspace();
+  const { items, topics, commitAcademicChanges, useTimer } = useWorkspace();
+  const activeSession = useTimer((state) => state.active);
   const [editing, setEditing] = useState<Item<"paperPractice"> | null | undefined>();
   const [marking,setMarking]=useState<Item<"paperPractice">|null>(null); const [correcting,setCorrecting]=useState<Item<"paperPractice">|null>(null);
   const papers = itemsOf(items, "paperPractice").filter((p) => p.track === "al-2028").sort((a,b) => a.created.localeCompare(b.created));
   return <section className="results"><header><h2>Paper practice</h2><button className="primary" onClick={() => setEditing(null)}>Plan paper</button></header>
-    {papers.map((p) => { const lifecycle = paperState(items,p); return <article key={p.id}><div><h3>{p.title}</h3><span>{items.find((x)=>x.id===p.subject)?.title} · {lifecycle.state}</span>{p.source && <> · {p.source}</>}{p.year && <> · {p.year}</>}</div><div className="actions"><button onClick={async() => { let task=itemsOf(items,"task").find(t=>t.paperPracticeId===p.id&&t.paperStage==="attempt"&&!t.completed); if(!task){task=startPaperAttempt(p);await commitAcademicChanges([task],[]);} launch(paperLaunchContext(p,"attempt",task.id)); }}>Start attempt</button>{lifecycle.state!=="Planned"&&<><button onClick={()=>launch(paperLaunchContext(p,"marking"))}>Start marking focus</button><button onClick={() => setMarking(p)}>Enter marks</button></>}{lifecycle.assessment&&<><button onClick={()=>launch(paperLaunchContext(p,"correction"))}>Start correction focus</button><button onClick={()=>setCorrecting(p)}>Review corrections</button></>}<button onClick={() => setEditing(p)}>Edit setup</button></div></article>; })}
+    {papers.map((p) => { const lifecycle = paperState(items,p,activeSession ?? undefined); return <article key={p.id}><div><h3>{p.title}</h3><span>{items.find((x)=>x.id===p.subject)?.title} · {lifecycle.state}</span>{p.source && <> · {p.source}</>}{p.year && <> · {p.year}</>}</div><div className="actions"><button disabled={!!activeSession} onClick={async() => { const attempt = p.attemptedAt ? newPaperAttempt(p) : p; let task=itemsOf(items,"task").find(t=>t.paperPracticeId===attempt.id&&t.paperStage==="attempt"&&!t.completed); if(!task){task=startPaperAttempt(attempt);await commitAcademicChanges(p.attemptedAt ? [attempt, task] : [task],[]);} launch(paperLaunchContext(attempt,"attempt",task.id)); }}>{p.attemptedAt ? "Start another attempt" : "Start attempt"}</button>{lifecycle.state!=="Planned"&&<><button disabled={!!activeSession} onClick={()=>launch(paperLaunchContext(p,"marking"))}>Start marking focus</button><button onClick={() => setMarking(p)}>Enter marks</button></>}{lifecycle.assessment&&<><button disabled={!!activeSession} onClick={()=>launch(paperLaunchContext(p,"correction"))}>Start correction focus</button><button onClick={()=>setCorrecting(p)}>Review corrections</button></>}<button onClick={() => setEditing(p)}>Edit setup</button></div></article>; })}
     {editing !== undefined && <PaperPracticeEditor record={editing} topics={topics} close={() => setEditing(undefined)} />}
     {marking&&<PaperMarking paper={marking} close={()=>setMarking(null)}/>} {correcting&&<PaperCorrections paper={correcting} close={()=>setCorrecting(null)}/>}
   </section>;

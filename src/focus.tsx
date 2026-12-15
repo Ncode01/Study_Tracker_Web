@@ -10,6 +10,7 @@ import { dayKey } from "./calculations";
 import {
   itemsOf,
   PURPOSES,
+  makeBase,
   type Item,
 } from "./domain";
 import { cap, elapsed } from "./timer";
@@ -23,6 +24,8 @@ import {
 import type { ActivityLaunchContext } from "./rhythm-contracts";
 import { clearActivityCompletionDraft, readActivityCompletionDraft, writeActivityCompletionDraft } from "./activity-completion";
 import { ActivityCompletion } from "./activity-completion-view";
+import { completePaperAttempt } from "./paper-workflow";
+import { advanceRevisionBatch, createRevisionBatch, pauseRevisionBatch, readRevisionBatch, setRevisionBatchOutcome, markRevisionBatchEntry, writeRevisionBatch, type RevisionBatch } from "./revision-batch";
 
 export function TimerDriver() {
   const { useTimer } = useWorkspace();
@@ -53,6 +56,7 @@ export function Focus() {
   const [clock, setClock] = useState(0),
     [busy, setBusy] = useState(false);
   const [completedSession, setCompletedSession] = useState<Item<"session"> | null>(null);
+  const [revisionBatch, setRevisionBatch] = useState<RevisionBatch | null>(() => readRevisionBatch(workspace.user.uid));
   const [details, update] = useState<Partial<FinishDraft>>({});
   const location = useLocation();
   const launchContext = location.state?.activityContext as
@@ -151,7 +155,12 @@ export function Focus() {
       revisionExpectedByTopic: Object.fromEntries(chosenTopics.map((id) => [id, topics.byId.get(id)?.revisionSeq ?? 0])),
       goal: pilot ? launchConfig.goal : "",
     });
-    timer.start(workspace.user.uid);
+    const sessionId = makeBase().id;
+    if (launchConfig.purpose === "Revising" && chosenTopics.length > 1) {
+      const batch = createRevisionBatch(workspace.user.uid, sessionId, chosenTopics.map((id) => ({ id, revisionSeq: launchConfig.revisionExpectedByTopic?.[id] })));
+      writeRevisionBatch(batch); setRevisionBatch(batch);
+    }
+    timer.start(workspace.user.uid, sessionId);
     if (!useTimer.getState().active) return setError("Could not start the session. Check the timer settings.");
     setError("");
     setClock(performance.now());
@@ -183,6 +192,17 @@ export function Focus() {
       const expectedSequenceByTopic = active.revisionExpectedByTopic ?? Object.fromEntries((active.topicIds ?? (active.topic ? [active.topic] : [])).map((id) => [id, active.revisionExpected ?? 0]));
       writeActivityCompletionDraft({ accountId: workspace.user.uid, sessionId: session.id, session, pendingTopicIds: active.topicIds ?? (active.topic ? [active.topic] : []), expectedSequenceByTopic, intervals: draft.intervals, updatedAt: new Date().toISOString() });
       await saveMeasuredSessionAndHandoff(saveMeasuredSession, session);
+      const pendingBatch = readRevisionBatch(workspace.user.uid);
+      if (pendingBatch?.sessionId === session.id) {
+        const attached = { ...pendingBatch, session };
+        writeRevisionBatch(attached); setRevisionBatch(attached);
+      }
+      if (active.paperStage === "attempt" && active.paperPracticeId) {
+        const paper = itemsOf(workspace.allRecords, "paperPractice").find((item) => item.id === active.paperPracticeId);
+        if (!paper) throw new Error("The saved paper attempt is waiting for its paper record to sync.");
+        const task = active.task ? itemsOf(workspace.allRecords, "task").find((item) => item.id === active.task) : undefined;
+        await completePaperAttempt({ paper, session, task, commit: workspace.commitAcademicChanges });
+      }
       writeActivityCompletionDraft({ accountId: workspace.user.uid, sessionId: session.id, session, pendingTopicIds: active.topicIds ?? (active.topic ? [active.topic] : []), expectedSequenceByTopic, intervals: draft.intervals, saved: true, updatedAt: new Date().toISOString() });
       setCompletedSession(session);
       setMessage("Measured session saved. Optional academic outcomes are ready.");
@@ -243,6 +263,7 @@ export function Focus() {
             {active.mode === "Target" && active.targetSeconds && focusMs >= active.targetSeconds * 1000 && <p role="status">Target reached · continuing</p>}
           </div>
         )}
+        {active && revisionBatch?.sessionId === active.id && revisionBatch.entries.length > 0 && <section className="sf-stack" aria-label="Revision batch progress"><strong>Revision sequence · {Math.min(revisionBatch.current + 1, revisionBatch.entries.length)} of {revisionBatch.entries.length}{revisionBatch.paused ? " · Paused" : ""}</strong>{revisionBatch.entries[revisionBatch.current] ? <><span>{topics.byId.get(revisionBatch.entries[revisionBatch.current]!.topicId)?.title ?? "Topic unavailable"}</span><div className="actions">{(["Forgot", "Struggled", "Confident"] as const).map((outcome) => <button className="secondary" key={outcome} disabled={revisionBatch.paused || !!revisionBatch.entries[revisionBatch.current]!.outcome} onClick={() => { const chosen = setRevisionBatchOutcome(revisionBatch, revisionBatch.entries[revisionBatch.current]!.topicId, outcome); const next = advanceRevisionBatch(chosen); writeRevisionBatch(next); setRevisionBatch(next); }}>{outcome === "Confident" ? "Defer confident" : `Defer ${outcome}`}</button>)}<button className="secondary" disabled={revisionBatch.paused} onClick={() => { const next = advanceRevisionBatch(markRevisionBatchEntry(revisionBatch, revisionBatch.entries[revisionBatch.current]!.topicId, "skipped")); writeRevisionBatch(next); setRevisionBatch(next); }}>Skip topic</button></div></> : <p>Topic sequence complete. Outcomes remain local until this measured session is saved.</p>}</section>}
         <div className="sf-clock" aria-label="Focus time">
           {time}
         </div>
@@ -375,6 +396,7 @@ export function Focus() {
               {config.track === "al-2028" && config.activityType === "revision" && subject && (
                 <fieldset><legend>Eligible revisions</legend>{topics.under(subject.id).filter((topic) => topics.leafIds.has(topic.id) && topic.schedule && dayKey() > (topic.schedule.lastReviewed ?? topic.schedule.enrolled)).map((topic) => <label className="sf-inline" key={topic.id}><input type="checkbox" checked={(config.topicIds ?? []).includes(topic.id)} onChange={(event) => { const next = new Set(config.topicIds ?? []); if (event.target.checked) next.add(topic.id); else next.delete(topic.id); const topicIds = [...next]; timer.setConfig({ topicIds, topic: topicIds.length === 1 ? topicIds[0] : undefined, purpose: "Revising" }); }} />{breadcrumb(topic.id, topics)}</label>)}</fieldset>
               )}
+              {config.activityType === "revision" && (config.topicIds?.length ?? 0) > 1 && <ol aria-label="Revision order">{config.topicIds!.map((id, index) => <li key={id}>{topics.byId.get(id)?.title ?? id}<button type="button" className="secondary" aria-label={`Move ${topics.byId.get(id)?.title ?? id} earlier`} disabled={index === 0} onClick={() => { const next = [...config.topicIds!]; [next[index - 1], next[index]] = [next[index]!, next[index - 1]!]; timer.setConfig({ topicIds: next, topic: undefined }); }}>↑</button><button type="button" className="secondary" aria-label={`Move ${topics.byId.get(id)?.title ?? id} later`} disabled={index === config.topicIds!.length - 1} onClick={() => { const next = [...config.topicIds!]; [next[index], next[index + 1]] = [next[index + 1]!, next[index]!]; timer.setConfig({ topicIds: next, topic: undefined }); }}>↓</button></li>)}</ol>}
               <label>
                 Purpose
                 <select
@@ -437,6 +459,7 @@ export function Focus() {
               disabled={active.mode === "Exam" && !!active.examDeadline && Date.now() >= Date.parse(active.examDeadline)}
               onClick={() => {
                 setClock(performance.now());
+                if (revisionBatch?.sessionId === active.id) { const next = pauseRevisionBatch(revisionBatch, active.runMono !== null); writeRevisionBatch(next); setRevisionBatch(next); }
                 if (active.runMono === null) timer.resume();
                 else timer.pause();
               }}
