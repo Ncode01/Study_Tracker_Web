@@ -173,7 +173,7 @@ test("Planner backlog filters missed lessons and creates a confirmed single-topi
   await expect(dialog.getByLabel("Study title")).toHaveValue("Catch up: school lesson · " + today);
   await expect(dialog.getByLabel("Subject")).toHaveValue(pure);
   await expect(dialog.getByLabel("Activity type")).toHaveValue("self-study");
-  await expect(dialog.getByRole("button", { name: /Backlog Topic B/ })).toBeVisible();
+  await expect(dialog.getByRole("status")).toContainText("Backlog Topic B");
   await page.screenshot({ path: test.info().outputPath("activity-creation.png"), fullPage: true });
   await dialog.getByRole("button", { name: "Save study" }).click();
   await expect(dialog).toBeHidden();
@@ -183,11 +183,18 @@ test("Planner backlog filters missed lessons and creates a confirmed single-topi
   const saved = exported.backup.records.filter((record) => record.kind === "task" && record.topic === "backlog-b");
   expect(saved).toHaveLength(1);
   expect(saved[0]).toMatchObject({ activityType: "self-study", subject: pure, topic: "backlog-b", date: today });
+  expect(saved[0]).toMatchObject({ backlogSource: { kind: "lesson", sourceId: "backlog-missed", topicId: "backlog-b" } });
+  await page.goto("/planner?view=backlog");
+  await page.getByRole("button", { name: /Open Catch up:/ }).click();
+  const editDialog = page.getByRole("dialog");
+  await editDialog.getByLabel("Activity type").selectOption("revision");
+  await expect(editDialog.getByText("Saving these changes will unlink this activity from its original backlog source.")).toBeVisible();
+  await editDialog.getByRole("button", { name: "Close" }).click();
   await page.goto("/planner?view=backlog");
   await expect(page.getByRole("heading", { name: "Backlog", exact: true })).toBeVisible();
   await expect(page.getByText("1 outstanding activity")).toBeVisible();
   await expect(page.getByText("Backlog Topic A · Backlog Topic B")).toBeVisible();
-  await expect(page.getByRole("status")).toContainText("Partly planned");
+  await expect(page.locator("span[role=status]")).toContainText("Partly planned");
   await expect(page.getByLabel(/Choose a topic to plan from Catch up/).getByRole("option")).toHaveCount(1);
   await expect(page.getByLabel(/Choose a topic to plan from Catch up/)).toHaveValue("backlog-a");
   await page.goto("/settings");
@@ -202,6 +209,89 @@ test("Planner backlog filters missed lessons and creates a confirmed single-topi
   await page.locator("html").evaluate((html) => html.setAttribute("data-theme", "light"));
   await page.screenshot({ path: test.info().outputPath("backlog-mobile-light.png"), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test("Planner creates an editable multi-topic activity with explicit type and purpose", async ({ page }) => {
+  const first = baseTopic("planner-multi-a", "Planner Topic A");
+  const second = { ...baseTopic("planner-multi-b", "Planner Topic B"), order: 1 };
+  await fixture([...defaultSubjects(), first, second]);
+  await openWorkspace(page, "/planner");
+  await page.getByRole("button", { name: "Add study" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Study title").fill("Compare both topics");
+  await dialog.getByLabel("Subject").selectOption(pure);
+  await dialog.getByRole("checkbox", { name: /Planner Topic A/ }).check();
+  await dialog.getByRole("checkbox", { name: /Planner Topic B/ }).check();
+  await expect(dialog.getByRole("status")).toContainText("2 topics selected");
+  await dialog.getByLabel("Activity type").selectOption("question-practice");
+  await dialog.locator("details summary").click();
+  await dialog.getByLabel("Purpose").selectOption("Learning");
+  await page.screenshot({ path: test.info().outputPath("multi-topic-activity.png"), fullPage: true });
+  await dialog.getByRole("button", { name: "Save study" }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Edit Compare both topics" }).click();
+  const editDialog = page.getByRole("dialog");
+  await editDialog.getByLabel("Study title").fill("Compare topics edited");
+  await editDialog.getByRole("button", { name: "Save study" }).click();
+  await expect(editDialog).toBeHidden();
+  await page.goto("/settings");
+  await page.reload();
+  const { backup } = await exportBackup(page);
+  expect(backup.records.find((record) => record.kind === "task" && record.title === "Compare topics edited")).toMatchObject({
+    subject: pure,
+    topicIds: [first.id, second.id],
+    activityType: "question-practice",
+    purpose: "Learning",
+  });
+});
+
+test("missed lesson recordings retain progress and require explicit topic catch-up", async ({ page }) => {
+  const topic = baseTopic("recording-motion", "Recorded Motion");
+  const lesson: Item<"lesson"> = { kind: "lesson", id: "recording-missed-lesson", created, track, subject: pure, source: "tuition", date: today, topicIds: [topic.id], attendance: "missed", caughtUpTopicIds: [] };
+  await fixture([...defaultSubjects(), topic, lesson]);
+  await openWorkspace(page, "/planner?view=backlog");
+  await page.getByRole("button", { name: "Add recording details" }).click();
+  let dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Recording title").fill("Motion class recording");
+  await dialog.getByLabel("Recording link (optional)").fill("https://video.example/motion");
+  await dialog.getByLabel("Video hours").fill("1");
+  await dialog.getByLabel("Video minutes").fill("30");
+  await dialog.getByLabel("Playback speed").selectOption("1.5");
+  await dialog.getByLabel("Additional learning estimate (minutes)").fill("15");
+  await page.screenshot({ path: test.info().outputPath("recording-configuration.png"), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("html").evaluate((html) => html.setAttribute("data-theme", "dark"));
+  await page.screenshot({ path: test.info().outputPath("recording-mobile-dark.png"), fullPage: true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.locator("html").evaluate((html) => html.setAttribute("data-theme", "light"));
+  await dialog.getByRole("button", { name: "Save recording" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Watch recording: Motion class recording")).toBeVisible();
+  await expect(page.getByText(/0% playback · 75 min remaining study estimate/)).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("backlog-updated-recording.png"), fullPage: true });
+  await page.getByRole("button", { name: "Plan activity" }).click();
+  dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Activity type")).toHaveValue("watch-recording");
+  await dialog.getByRole("button", { name: "Save study" }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Edit recording details" }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Playback watched (seconds)").fill("5400");
+  await page.screenshot({ path: test.info().outputPath("recording-progress.png"), fullPage: true });
+  await dialog.getByRole("button", { name: "Save recording" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(/100% playback · 15 min remaining study estimate/)).toBeVisible();
+  const catchUp = page.getByRole("button", { name: "Mark Recorded Motion caught up" });
+  await catchUp.click();
+  await expect(catchUp).toBeHidden();
+  await page.goto("/settings");
+  await page.reload();
+  const { backup } = await exportBackup(page);
+  expect(backup.records.find((record) => record.kind === "recording")).toMatchObject({ lessonId: lesson.id, durationSeconds: 5400, watchedSeconds: 5400, playbackRate: 1.5 });
+  expect(backup.records.find((record) => record.kind === "lesson")).toMatchObject({ caughtUpTopicIds: [topic.id] });
+  expect(backup.records.find((record) => record.kind === "task" && record.title === "Watch recording: Motion class recording")).toMatchObject({ recordingId: expect.any(String), activityType: "watch-recording" });
+  expect(backup.records.filter((record) => record.kind === "session")).toHaveLength(0);
 });
 
 test("backlog refresh follows authoritative attendance and shows due revisions", async ({ page }) => {
@@ -237,19 +327,69 @@ test("empty backlog has its own state and existing undated tasks open without du
     },
   ]);
   await page.reload();
-  await expect(page.getByRole("button", { name: "Open Legacy revising task" })).toBeVisible();
-  await page.getByRole("button", { name: "Open Legacy revising task" }).click();
+  await expect(page.getByRole("button", { name: "Schedule activity" })).toBeVisible();
+  await page.getByRole("button", { name: "Schedule activity" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("Activity type")).toHaveValue("");
   await dialog.getByLabel("Study title").fill("Edited existing task");
+  page.once("dialog", (confirmation) => confirmation.accept());
   await dialog.getByRole("button", { name: "Save study" }).click();
   await expect(dialog).toBeHidden();
   await page.goto("/settings");
   const { backup } = await exportBackup(page);
   const saved = backup.records.filter((record) => record.kind === "task" && record.id === "legacy-undated-task");
   expect(saved).toHaveLength(1);
-  expect(saved[0]).toMatchObject({ title: "Edited existing task", purpose: "Revising" });
+  expect(saved[0]).toMatchObject({ id: "legacy-undated-task", title: "Edited existing task", purpose: "Revising", date: today });
   expect(saved[0]).not.toHaveProperty("activityType");
+});
+
+test("Planner previews and adds bounded recurring class occurrences", async ({ page }) => {
+  const topic = baseTopic("scheduled-class-topic", "Scheduled class topic");
+  await fixture([...defaultSubjects(), topic]);
+  await openWorkspace(page, "/planner");
+  await page.getByRole("button", { name: "Add series" }).click();
+  await page.getByLabel("Title").fill("Weekly Mathematics class");
+  await page.getByLabel("Type").selectOption("tuition");
+  await page.getByLabel("Subject (optional)").selectOption(pure);
+  await page.getByRole("checkbox", { name: "Mon" }).uncheck();
+  await page.getByRole("checkbox", { name: "Tue" }).check();
+  await page.getByLabel("Start time").fill("09:00");
+  await page.getByLabel("Duration (minutes)").fill("90");
+  await page.screenshot({ path: test.info().outputPath("recurring-editor.png"), fullPage: true });
+  await page.getByRole("button", { name: "Preview dates" }).click();
+  await expect(page.getByText(/occurrences ready/)).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("recurring-preview.png"), fullPage: true });
+  await page.getByRole("button", { name: "Confirm adding occurrences" }).click();
+  await expect(page.getByText("Recurring commitment").first()).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("generated-agenda.png"), fullPage: true });
+  await page.getByRole("button", { name: "Record attendance" }).click();
+  let attendanceDialog = page.getByRole("dialog");
+  await attendanceDialog.getByLabel("Attendance").selectOption("attended");
+  await attendanceDialog.getByRole("checkbox", { name: /Scheduled class topic/ }).check();
+  await attendanceDialog.getByRole("button", { name: "Save lesson attendance" }).click();
+  await expect(attendanceDialog).toBeHidden();
+  await expect(page.getByRole("button", { name: "Review attendance" })).toBeVisible();
+  await page.getByRole("button", { name: "Review attendance" }).click();
+  attendanceDialog = page.getByRole("dialog");
+  await attendanceDialog.getByLabel("Attendance").selectOption("missed");
+  await attendanceDialog.getByRole("button", { name: "Save lesson attendance" }).click();
+  await expect(attendanceDialog).toBeHidden();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("button", { name: "Record attendance" })).toHaveCount(0);
+  await page.goto("/settings");
+  const { backup } = await exportBackup(page);
+  expect(backup.records.find((record) => record.kind === "commitmentSeries" && record.title === "Weekly Mathematics class")).toMatchObject({ weekdays: [2], subject: pure });
+  expect(backup.records.filter((record) => record.kind === "block" && record.seriesId)).toHaveLength(2);
+  expect(backup.records.filter((record) => record.kind === "lesson" && record.blockId)).toHaveLength(1);
+  expect(backup.records.find((record) => record.kind === "lesson" && record.blockId)).toMatchObject({ date: today, subject: pure, source: "tuition", attendance: "missed", topicIds: [topic.id] });
+  expect(backup.records.filter((record) => record.kind === "session")).toHaveLength(0);
+  await page.goto("/planner");
+  await page.getByRole("button", { name: "Tuesday 15 December" }).click();
+  await expect(page.getByText("Recurring commitment").first()).toBeVisible();
+  await page.locator("html").evaluate((html) => html.setAttribute("data-theme", "dark"));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: test.info().outputPath("generated-agenda-mobile-dark.png"), fullPage: true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
 test("creates syllabus, logs attendance and scope, and studies a topic", async ({
@@ -1397,9 +1537,8 @@ test("searchable setup and locked study use selected topic and keep a typed titl
   await form
     .getByRole("combobox", { name: "Subject", exact: true })
     .selectOption(pure);
-  await form.getByRole("button", { name: /Topic ·/ }).click();
   await form.getByLabel("Search topics").fill("vel");
-  await form.getByRole("button", { name: "Velocity" }).click();
+  await form.getByRole("checkbox", { name: "Velocity" }).check();
   await expect(form.getByLabel("Study title")).toHaveValue("Read first");
   await form.getByText(/Advanced ·/).click();
   await form.getByLabel("Start (optional)").fill("09:00");
@@ -1412,7 +1551,7 @@ test("searchable setup and locked study use selected topic and keep a typed titl
   await form.getByText("Close").click();
   await page.locator(".inkButton").click();
   await page.getByRole("button", { name: "Pure Mathematics" }).click();
-  await page.getByRole("button", { name: /Topic ·/ }).click();
+  await page.getByRole("button", { name: /Topic/ }).click();
   await page.getByLabel("Search topics").fill("vel");
   await page.getByRole("button", { name: "Velocity" }).click();
   await page.getByText("Start focus").click();
