@@ -1,4 +1,3 @@
-import { SingleTopic } from "./topic-picker";
 import { useState, useEffect, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -45,6 +44,9 @@ import { Masthead } from "./notebook-ui";
 import { useWorkspace } from "./workspace";
 import { subjectGroup, monthDays } from "./notebook-data";
 import { palette } from "./pilot";
+import { getActivityTopicIds, getActivityType, sameBacklogSource } from "./activity";
+import { RecurringCommitments } from "./recurring-commitments";
+import { ScheduledAttendanceEditor } from "./scheduled-attendance";
 
 type Entry = Item<"task" | "block" | "milestone" | "plannerDay">;
 type Draft = {
@@ -100,7 +102,6 @@ export function EntryForm({
   const task = entry?.kind === "task" ? entry : undefined;
   const goal = entry?.kind === "milestone" ? entry : undefined;
   const block = entry?.kind === "block" ? entry : undefined;
-  const [topic, setTopic] = useState(draft.context?.id ?? draft.backlog?.topicIds[0] ?? task?.topic ?? "");
   const [studyTitle, setTitle] = useState(
     draft.context?.title ?? draft.backlog?.title ?? task?.title ?? "",
   );
@@ -113,6 +114,7 @@ export function EntryForm({
   const [activityType, setActivityType] = useState<ActivityType | "">(
     task?.activityType ?? draft.backlog?.activityType ?? (!task ? "self-study" : ""),
   );
+  const [activityTypeChanged, setActivityTypeChanged] = useState(false);
   const [subject, setSubject] = useState(
     day?.prioritySubject ??
       task?.subject ??
@@ -122,7 +124,17 @@ export function EntryForm({
       seed?.subject ??
       "",
   );
-  const [selected, setSelected] = useState(goal?.topicIds ?? []);
+  const [selected, setSelected] = useState<string[]>(goal?.topicIds ?? task?.topicIds ?? (task?.topic ? [task.topic] : draft.context ? [draft.context.id] : draft.backlog?.topicIds.slice(0, 1) ?? []));
+  const [selectedChanged, setSelectedChanged] = useState(false);
+  const sourceForEdit = task?.backlogSource ?? draft.backlog?.backlogSource;
+  const sourceTopic = sourceForEdit?.topicId;
+  const sourceSubject = task?.subject ?? draft.backlog?.subject;
+  const sourceActivityType = task ? getActivityType(task) : draft.backlog?.activityType;
+  const sourceWillDetach = Boolean(sourceForEdit && (
+    subject !== (sourceSubject ?? "") ||
+    (sourceTopic && !selected.includes(sourceTopic)) ||
+    (activityTypeChanged && activityType !== sourceActivityType)
+  ));
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const [base] = useState(makeBase);
@@ -136,7 +148,7 @@ export function EntryForm({
 
   const [copy, setCopy] = useState(day);
   const previous = dayAvailability(items, shiftDay(date, -1));
-  const [chosen, setChosen] = useState(entry ? (entry.date ?? "") : (draft.selectedDate ?? date));
+  const [chosen, setChosen] = useState(entry ? (entry.date ?? draft.selectedDate ?? "") : (draft.selectedDate ?? date));
   const moved = task && chosen !== (task.date ?? "");
   const linked =
     task && itemsOf(items, "block").some((b) => b.task === task.id);
@@ -209,6 +221,11 @@ export function EntryForm({
           throw Error("Set a time before locking a task.");
         if (Boolean(start) !== Boolean(str("slot")))
           throw Error("Enter both start and slot minutes or leave both blank.");
+        const priorSource = task?.backlogSource ?? draft.backlog?.backlogSource;
+        const sourceCompatible = Boolean(priorSource &&
+          (task?.subject ?? draft.backlog?.subject) === (subject || undefined) &&
+          (!sourceTopic || selected.includes(sourceTopic)) &&
+          (!activityTypeChanged || activityType === sourceActivityType));
         item = {
           ...common,
           ...(task && moved ? movePlan(task, chosen) : task),
@@ -216,7 +233,10 @@ export function EntryForm({
           kind,
           date: chosen || undefined,
           subject: subject || undefined,
-          topic: topic || undefined,
+          topic: selected.length === 1 ? selected[0] : selectedChanged || draft.backlog ? undefined : task?.topic,
+          topicIds: (task?.topicIds !== undefined || selectedChanged || draft.backlog) && selected.length ? selected : undefined,
+          backlogSource: sourceCompatible ? priorSource : undefined,
+          recordingId: activityType === "watch-recording" ? draft.backlog?.recordingId ?? task?.recordingId : undefined,
           priority: str("priority") as Item<"task">["priority"],
           minutes: num("estimate") || undefined,
           purpose: str("purpose") as Item<"task">["purpose"],
@@ -226,6 +246,14 @@ export function EntryForm({
           locked: data.has("locked"),
         };
       }
+      const candidateSource = item.kind === "task" ? item.backlogSource : undefined;
+      if (item.kind === "task" && !entry && candidateSource && items.some((record) =>
+        record.kind === "task" && !record.completed &&
+        (sameBacklogSource(record.backlogSource, candidateSource) ||
+          (candidateSource.kind === "lesson" && record.backlogSource?.kind === "lesson" &&
+            record.backlogSource.sourceId === candidateSource.sourceId &&
+            Boolean(record.backlogSource.topicId && getActivityTopicIds(record).some((id) => selected.includes(id))))),
+      )) throw new Error("An open task already covers this academic source. Open it from the backlog to make changes.");
       await save(item, entry ?? null);
       setReceipt(itemSchema.parse(item));
     } catch (e) {
@@ -365,11 +393,11 @@ export function EntryForm({
               {kind === "plannerDay" ? "Priority subject" : "Subject"}
               <select
                 value={subject}
-                disabled={kind === "task" && task?.topicIds !== undefined}
                 onChange={(e) => {
+                  if (kind === "task" && selected.length && !confirm("Changing subject clears the selected topics. Continue?")) return;
                   setSubject(e.target.value);
                   setSelected([]);
-                  setTopic("");
+                  setSelectedChanged(true);
                 }}
               >
                 <option value="">None</option>
@@ -428,24 +456,12 @@ export function EntryForm({
           )}
           {kind === "task" && (
             <>
-              {task?.topicIds !== undefined ? (
-                <p className="backlog-topics" role="note">Existing topic references are preserved: {task.topicIds.map((id) => topics.byId.get(id)?.title ?? id).join(" · ")}</p>
-              ) : subject && (
-                <SingleTopic
-                  key={subject}
-                  subject={subject}
-                  topics={topics}
-                  value={topic}
-                  onChange={(id) => {
-                    setTopic(id);
-                    if (!studyTitle.trim())
-                      setTitle(topics.byId.get(id)?.title ?? "");
-                  }}
-                />
-              )}
+              {subject && <TopicPicker key={subject} subject={subject} topics={topics} selected={selected} setSelected={(ids) => { setSelected(ids); setSelectedChanged(true); }} />}
+              {selected.length > 0 && <p className="backlog-topics" role="status">{selected.length} topic{selected.length === 1 ? "" : "s"} selected: {selected.map((id) => topics.byId.get(id)?.title ?? `${id} (unavailable)`).join(" ? ")}</p>}
+              {sourceWillDetach && <p className="backlog-topics" role="status">Saving these changes will unlink this activity from its original backlog source.</p>}
               <label>
                 Activity type
-                <select aria-label="Activity type" value={activityType} onChange={(event) => setActivityType(event.target.value as ActivityType | "")}>
+                <select aria-label="Activity type" value={activityType} onChange={(event) => { setActivityType(event.target.value as ActivityType | ""); setActivityTypeChanged(true); }}>
                   <option value="">Unspecified</option>
                   {ACTIVITY_TYPES.map((type) => <option key={type} value={type}>{ACTIVITY_TYPE_LABELS[type]}</option>)}
                 </select>
@@ -745,6 +761,7 @@ export function Agenda({
   const [draft, edit] = useState<Draft>(),
     [preview, setPreview] = useState(false),
     [error, setError] = useState("");
+  const [attendanceBlock, setAttendanceBlock] = useState<(Item<"block"> & { subject: string })>();
   const rows = agendaForDay(items, date);
   const linkedRow =
     linkedTask &&
@@ -799,6 +816,10 @@ export function Agenda({
         rows.some((r) => r.item !== item && r.slot && overlaps(slot, r.slot)) ||
         (item.kind === "block" && item.task && task?.date !== date));
     const index = task ? untimed.indexOf(task) : -1;
+    const attendance = item.kind === "block" && item.seriesId && item.subject &&
+      ["school", "tuition"].includes(item.category ?? "") && item.date <= today;
+    const attendanceOccurrence = attendance && item.kind === "block" && item.subject ? { ...item, subject: item.subject } : undefined;
+    const linkedLesson = attendanceOccurrence ? itemsOf(items, "lesson").find((lesson) => lesson.blockId === attendanceOccurrence.id) : undefined;
     const remaining = task && remainingTaskMinutes(task, sessions);
     return (
       <article
@@ -856,8 +877,12 @@ export function Agenda({
               <small>Estimate reached · review task</small>
             )}
             {task?.carriedFrom && <small>From {task.carriedFrom}</small>}
+            {item.kind === "block" && item.seriesId && <small>Recurring commitment</small>}
           </div>
-          {study && !task?.completed && (
+          {study && !task?.completed && (task?.topicIds?.length ?? 0) > 1 && (
+            <small role="note">Choose one topic before starting a focused session. Multi-topic execution is not available yet.</small>
+          )}
+          {study && !task?.completed && (task?.topicIds?.length ?? 0) <= 1 && (
             <button
               aria-label={
                 (active
@@ -871,6 +896,7 @@ export function Agenda({
               <Play size={16} />
             </button>
           )}
+          {attendanceOccurrence && <button className="secondary" disabled={active || date > today} onClick={() => setAttendanceBlock(attendanceOccurrence)}>{linkedLesson ? "Review attendance" : "Record attendance"}</button>}
           {!compact && (
             <button
               aria-label={"Edit " + item.title}
@@ -1079,6 +1105,7 @@ export function Agenda({
         <EntryForm draft={draft} date={date} close={() => edit(undefined)} />
       )}
       {preview && <Preview date={date} close={() => setPreview(false)} />}
+      {attendanceBlock && <ScheduledAttendanceEditor key={attendanceBlock.id} block={attendanceBlock} lesson={itemsOf(items, "lesson").find((lesson) => lesson.blockId === attendanceBlock.id)} close={() => setAttendanceBlock(undefined)} />}
     </div>
   );
 }
@@ -1230,9 +1257,9 @@ export function Planner() {
           today={today}
           onPlan={(suggestion, topicId, planDate) => {
             setDate(planDate);
-            setBacklogDraft({ kind: "task", backlog: { ...suggestion, topicIds: topicId ? [topicId] : [] }, selectedDate: planDate });
+            setBacklogDraft({ kind: "task", backlog: { ...suggestion, topicIds: topicId ? [topicId] : [], backlogSource: suggestion.backlogSource && topicId ? { ...suggestion.backlogSource, topicId } : suggestion.backlogSource }, selectedDate: planDate });
           }}
-          onOpenTask={(task) => setBacklogDraft({ kind: "task", entry: task })}
+          onOpenTask={(task) => setBacklogDraft({ kind: "task", entry: task, selectedDate: task.date ?? date })}
         />
       ) : view !== "goals" && (
         <>
@@ -1278,6 +1305,7 @@ export function Planner() {
           />
         </>
       )}
+      {view !== "backlog" && view !== "goals" && <RecurringCommitments today={today} />}
       {view !== "backlog" && <Milestones date={date} days={view === "goals" ? undefined : days} />}
       {backlogDraft && <EntryForm key={backlogDraft.entry?.id ?? backlogDraft.backlog?.id ?? "new-backlog-task"} draft={backlogDraft} date={backlogDraft.selectedDate ?? date} close={() => setBacklogDraft(undefined)} />}
     </>
