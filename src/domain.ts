@@ -121,7 +121,7 @@ const topicIds = (max: number, min = 0) =>
 const shortNote = z.string().max(500);
 const recordingRate = z.union([z.literal(0.5), z.literal(0.75), z.literal(1), z.literal(1.25), z.literal(1.5), z.literal(1.75), z.literal(2)]);
 export const backlogSourceSchema = z.object({
-  kind: z.enum(["lesson", "revision", "exam", "classroom", "weakness", "mistake", "continuing"]),
+  kind: z.enum(["lesson", "lesson-recording", "lesson-catchup", "revision", "exam", "classroom", "weakness", "mistake", "continuing"]),
   sourceId: id,
   topicId: id.optional(),
   eventId: id.optional(),
@@ -736,10 +736,19 @@ export function validateGraph(
     if (item.kind === "task" && item.backlogSource) {
       const source = byId.get(item.backlogSource.sourceId);
       const topicSource = ["revision", "classroom", "weakness", "continuing"].includes(item.backlogSource.kind);
-      if ((item.backlogSource.kind === "lesson" && source?.kind !== "lesson") ||
+      const obligation = ["exam", "lesson", "lesson-recording", "lesson-catchup", "mistake"].includes(item.backlogSource.kind);
+      const compatibleTopics = source?.kind === "lesson" || source?.kind === "exam"
+        ? source.topicIds
+        : source?.kind === "mistake" && source.topic ? [source.topic] : [];
+      if ((["lesson", "lesson-recording", "lesson-catchup"].includes(item.backlogSource.kind) && source?.kind !== "lesson") ||
         (item.backlogSource.kind === "exam" && source?.kind !== "exam") ||
         (item.backlogSource.kind === "mistake" && source?.kind !== "mistake") ||
-        (topicSource && (source?.kind !== "topic" || source.track !== item.track)) ||
+        (item.backlogSource.kind === "lesson-recording" && item.activityType !== "watch-recording") ||
+        (item.backlogSource.kind === "lesson-catchup" && item.activityType === "watch-recording") ||
+        (item.backlogSource.kind === "lesson-recording" && (item.recordingId === undefined || byId.get(item.recordingId)?.kind !== "recording" || (byId.get(item.recordingId) as Item<"recording">).lessonId !== item.backlogSource.sourceId)) ||
+        (topicSource && (source?.kind !== "topic" || source.track !== item.track || source.subject !== item.subject || !topicReferences(item).includes(source.id))) ||
+        (obligation && source && "subject" in source && source.subject !== item.subject) ||
+        (obligation && compatibleTopics.length > 0 && topicReferences(item).some((topicId) => !compatibleTopics.includes(topicId))) ||
         (item.backlogSource.topicId && !topicReferences(item).includes(item.backlogSource.topicId)) ||
         (item.backlogSource.eventId && !records.some((record) => record.kind === "topicReview" && record.id === item.backlogSource!.eventId)))
         throw new Error("This task's academic backlog source is no longer available.");
@@ -850,6 +859,25 @@ export function validateGraph(
         throw new Error(
           "Choose a topic in this subject that has no subtopics.",
         );
+    }
+  }
+
+  for (const item of changes) {
+    const old = oldById.get(item.id);
+    const sourceIdentityChanged =
+      (item.kind === "lesson" && old?.kind === "lesson" && (item.subject !== old.subject || item.source !== old.source || item.topicIds.join(",") !== old.topicIds.join(","))) ||
+      (item.kind === "exam" && old?.kind === "exam" && (item.subject !== old.subject || item.topicIds.join(",") !== old.topicIds.join(","))) ||
+      (item.kind === "mistake" && old?.kind === "mistake" && (item.subject !== old.subject || item.topic !== old.topic)) ||
+      (item.kind === "topic" && old?.kind === "topic" && (item.subject !== old.subject || item.track !== old.track)) ||
+      (item.kind === "recording" && old?.kind === "recording" && (item.subject !== old.subject || item.lessonId !== old.lessonId));
+    if (!sourceIdentityChanged) continue;
+    const dependents = itemsOf(records, "task").filter((task) =>
+      (task.backlogSource?.sourceId === item.id || (item.kind === "recording" && task.recordingId === item.id)));
+    for (const task of dependents) {
+      const updated = changes.find((change) => change.id === task.id);
+      if (updated?.kind !== "task")
+        throw new Error("Update or explicitly detach open tasks before changing the academic source they reference.");
+      validateGraph(records, [updated], previous, importing);
     }
   }
 

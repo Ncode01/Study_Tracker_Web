@@ -106,9 +106,10 @@ export function buildBacklog(items: Item[], today: string): BacklogItem[] {
     for (const task of openTasks) {
       const source = task.backlogSource;
       if (sameBacklogSource(source, item.backlogSource) ||
-        (item.backlogSource?.kind === "lesson" && source?.kind === "lesson" &&
+        ((item.backlogSource?.kind === "lesson-recording" || item.backlogSource?.kind === "lesson-catchup") && source?.kind === "lesson" &&
+          getActivityType(task) === item.activityType &&
           source.sourceId === item.backlogSource.sourceId &&
-          Boolean(source.topicId && getActivityTopicIds(task).includes(source.topicId)))) matching.add(task.id);
+          (!source.topicId || getActivityTopicIds(task).includes(source.topicId)))) matching.add(task.id);
     }
     if (!legacyAmbiguous && item.reason === "missed-lesson" && item.topicIds.length > 1) {
       for (const id of item.topicIds) {
@@ -151,7 +152,7 @@ export function buildBacklog(items: Item[], today: string): BacklogItem[] {
       estimatedMinutes: unfinishedRecording ? remainingStudyMinutes(recording) : recording?.extraLearningMinutes || undefined,
       recordingId: recording?.id,
       sourceRefs: [lesson.id, ...(recording ? [recording.id] : [])],
-      backlogSource: { kind: "lesson", sourceId: lesson.id },
+      backlogSource: { kind: unfinishedRecording ? "lesson-recording" : "lesson-catchup", sourceId: lesson.id },
       explanation: unfinishedRecording
         ? `A recording is configured for this missed ${sourceLabel} lesson. Playback progress is recorded separately from lesson catch-up.`
         : `This ${sourceLabel} lesson was missed. ${ids.length} covered topic${ids.length === 1 ? " remains" : "s remain"} without a later attendance or catch-up record.${recording ? " Playback is complete; confirm catch-up for each topic separately." : ""}`,
