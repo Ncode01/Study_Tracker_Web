@@ -469,8 +469,13 @@ function SignedInWorkspace({
     if (changes.some((item) => deleted.includes(item.id)) || deleted.some((id) => !baselines.some((item) => item.id === id)))
       throw new Error("Provide a matching baseline for each deleted record.");
     const baselineIds = new Set(baselines.map((item) => item.id));
-    if (changes.some((item) => allRecords.some((current) => current.id === item.id) && !baselineIds.has(item.id)))
-      throw new Error("Provide the current baseline before updating an academic record.");
+    for (const item of changes) {
+      const current = allRecords.find((record) => record.id === item.id);
+      if (!current || baselineIds.has(item.id)) continue;
+      const normalized = JSON.parse(JSON.stringify(itemSchema.parse(item))) as Item;
+      if (!equal(current, normalized))
+        throw new Error("Provide the current baseline before updating an academic record.");
+    }
     const next = allRecords.filter((item) => !deleted.includes(item.id) && !changes.some((change) => change.id === item.id));
     next.push(...changes);
     for (const item of changes) itemSchema.parse(item);
