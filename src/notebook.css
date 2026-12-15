@@ -619,6 +619,67 @@
 .switcher button + button {
   border-left: var(--rule);
 }
+.backlog {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.backlog-heading {
+  align-items: end;
+  padding: 8px 2px 10px;
+  border-bottom: var(--rule);
+}
+.backlog-heading h2 {
+  margin: 3px 0;
+  font: 600 27px/1.15 Lora, Georgia, serif;
+}
+.backlog-heading p { margin: 0; color: var(--muted); }
+.backlog-heading label,
+.backlog-filters label,
+.backlog-plan-actions label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.backlog-filters { justify-content: flex-start; padding-block: 4px; }
+.backlog-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: var(--rule);
+}
+.backlog-row {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px 4px;
+  border-bottom: var(--rule);
+}
+.backlog-row-title { display: flex; align-items: flex-start; gap: 11px; }
+.backlog-row h3 { margin: 0 0 6px; font: 600 18px/1.25 Lora, Georgia, serif; overflow-wrap: anywhere; }
+.backlog-row p { margin: 0; line-height: 1.5; }
+.backlog-tier {
+  display: grid;
+  place-items: center;
+  flex: 0 0 27px;
+  height: 27px;
+  border: var(--rule);
+  border-radius: 50%;
+  color: var(--muted);
+  font-size: 12px;
+}
+.backlog-tags { display: flex; gap: 6px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
+.backlog-tags span { border: var(--rule); border-radius: 20px; padding: 2px 8px; }
+.backlog-topics { color: var(--muted); font-size: 13px; }
+.backlog-meta { color: var(--muted); font-size: 12px; }
+.backlog-planned,
+.backlog-plan-actions { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; }
+.backlog-planned > span { color: var(--accent); font-weight: 650; }
+.backlog-empty { padding: 18px 4px; color: var(--muted); }
+.backlog :is(select, input) { max-width: 100%; min-width: 0; }
 [data-workspace] button:where(:not(.studies *))[aria-pressed="true"] {
   background: var(--accent);
   color: var(--accent-ink);
@@ -1664,4 +1725,10 @@
   background: var(--wash);
   box-shadow: inset 3px 0 var(--marker);
   scroll-margin-block: 96px;
+}
+@media (max-width: 700px) {
+  .backlog-heading { align-items: flex-start; }
+  .backlog-heading label { width: 100%; }
+  .backlog-heading input { width: 100%; }
+  .backlog-filters label { flex: 1 1 145px; }
 }

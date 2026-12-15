@@ -16,8 +16,13 @@ import {
   makeBase,
   categories,
   PURPOSES,
+  ACTIVITY_TYPES,
+  ACTIVITY_TYPE_LABELS,
   type Item,
 } from "./domain";
+import { type ActivityType } from "./domain";
+import { BacklogView } from "./backlog-view";
+import { type BacklogItem } from "./backlog";
 import { movePlan, recommendations, upcomingExams } from "./al";
 import {
   weekStart,
@@ -47,6 +52,8 @@ type Draft = {
   entry?: Entry;
   context?: Item<"topic">;
   seed?: Item<"milestone">;
+  backlog?: BacklogItem;
+  selectedDate?: string;
 };
 const labels = {
   task: "study",
@@ -93,14 +100,23 @@ export function EntryForm({
   const task = entry?.kind === "task" ? entry : undefined;
   const goal = entry?.kind === "milestone" ? entry : undefined;
   const block = entry?.kind === "block" ? entry : undefined;
-  const [topic, setTopic] = useState(draft.context?.id ?? task?.topic ?? "");
+  const [topic, setTopic] = useState(draft.context?.id ?? draft.backlog?.topicIds[0] ?? task?.topic ?? "");
   const [studyTitle, setTitle] = useState(
-    draft.context?.title ?? task?.title ?? "",
+    draft.context?.title ?? draft.backlog?.title ?? task?.title ?? "",
   );
-  const [estimate, setEstimate] = useState(String(task?.minutes ?? ""));
+  const [estimate, setEstimate] = useState(String(task?.minutes ?? draft.backlog?.estimatedMinutes ?? ""));
+  const suggestedPurpose = draft.backlog?.activityType === "revision"
+    ? "Revising"
+    : draft.backlog?.activityType === "question-practice" || draft.backlog?.activityType === "paper-practice"
+      ? "Practicing"
+      : "Learning";
+  const [activityType, setActivityType] = useState<ActivityType | "">(
+    task?.activityType ?? draft.backlog?.activityType ?? (!task ? "self-study" : ""),
+  );
   const [subject, setSubject] = useState(
     day?.prioritySubject ??
       task?.subject ??
+      draft.backlog?.subject ??
       goal?.subject ??
       draft.context?.subject ??
       seed?.subject ??
@@ -120,7 +136,7 @@ export function EntryForm({
 
   const [copy, setCopy] = useState(day);
   const previous = dayAvailability(items, shiftDay(date, -1));
-  const [chosen, setChosen] = useState(entry ? (entry.date ?? "") : date);
+  const [chosen, setChosen] = useState(entry ? (entry.date ?? "") : (draft.selectedDate ?? date));
   const moved = task && chosen !== (task.date ?? "");
   const linked =
     task && itemsOf(items, "block").some((b) => b.task === task.id);
@@ -204,6 +220,7 @@ export function EntryForm({
           priority: str("priority") as Item<"task">["priority"],
           minutes: num("estimate") || undefined,
           purpose: str("purpose") as Item<"task">["purpose"],
+          activityType: activityType || undefined,
           startMinute: start ? minute(start) : undefined,
           slotMinutes: num("slot") || undefined,
           locked: data.has("locked"),
@@ -348,6 +365,7 @@ export function EntryForm({
               {kind === "plannerDay" ? "Priority subject" : "Subject"}
               <select
                 value={subject}
+                disabled={kind === "task" && task?.topicIds !== undefined}
                 onChange={(e) => {
                   setSubject(e.target.value);
                   setSelected([]);
@@ -410,7 +428,9 @@ export function EntryForm({
           )}
           {kind === "task" && (
             <>
-              {subject && (
+              {task?.topicIds !== undefined ? (
+                <p className="backlog-topics" role="note">Existing topic references are preserved: {task.topicIds.map((id) => topics.byId.get(id)?.title ?? id).join(" · ")}</p>
+              ) : subject && (
                 <SingleTopic
                   key={subject}
                   subject={subject}
@@ -423,6 +443,13 @@ export function EntryForm({
                   }}
                 />
               )}
+              <label>
+                Activity type
+                <select aria-label="Activity type" value={activityType} onChange={(event) => setActivityType(event.target.value as ActivityType | "")}>
+                  <option value="">Unspecified</option>
+                  {ACTIVITY_TYPES.map((type) => <option key={type} value={type}>{ACTIVITY_TYPE_LABELS[type]}</option>)}
+                </select>
+              </label>
               <div className="actions">
                 {[30, 60, 90, 120].map((m) => (
                   <button
@@ -469,7 +496,7 @@ export function EntryForm({
                 <div className="sf-fields">
                   <label>
                     Purpose
-                    <select name="purpose" defaultValue={task?.purpose}>
+                    <select name="purpose" defaultValue={task?.purpose ?? (draft.backlog ? suggestedPurpose : undefined)}>
                       {PURPOSES.map((p) => (
                         <option key={p}>{p}</option>
                       ))}
@@ -1140,6 +1167,7 @@ export function Planner() {
   const [params, setParams] = useSearchParams();
   const view = params.get("view") ?? "week";
   const [selected, setDate] = useState<string>();
+  const [backlogDraft, setBacklogDraft] = useState<Draft>();
   const requestedTask = params.get("task");
   const linkedDay = requestedTask
     ? itemsOf(items, "task").find((task) => task.id === requestedTask)?.date
@@ -1164,7 +1192,7 @@ export function Planner() {
       />
       <div className="sf-row">
         <div className="switcher">
-          {["week", "month", "goals"].map((v) => (
+          {["week", "month", "goals", "backlog"].map((v) => (
             <button
               key={v}
               aria-pressed={view === v}
@@ -1174,7 +1202,7 @@ export function Planner() {
             </button>
           ))}
         </div>
-        {view !== "goals" && (
+        {view !== "goals" && view !== "backlog" && (
           <div className="actions">
             <button
               className="secondary"
@@ -1197,7 +1225,16 @@ export function Planner() {
           </div>
         )}
       </div>
-      {view !== "goals" && (
+      {view === "backlog" ? (
+        <BacklogView
+          today={today}
+          onPlan={(suggestion, topicId, planDate) => {
+            setDate(planDate);
+            setBacklogDraft({ kind: "task", backlog: { ...suggestion, topicIds: topicId ? [topicId] : [] }, selectedDate: planDate });
+          }}
+          onOpenTask={(task) => setBacklogDraft({ kind: "task", entry: task })}
+        />
+      ) : view !== "goals" && (
         <>
           <div className={month ? "dates month" : "dates"}>
             {days.map((d, i) => {
@@ -1241,7 +1278,8 @@ export function Planner() {
           />
         </>
       )}
-      <Milestones date={date} days={view === "goals" ? undefined : days} />
+      {view !== "backlog" && <Milestones date={date} days={view === "goals" ? undefined : days} />}
+      {backlogDraft && <EntryForm key={backlogDraft.entry?.id ?? backlogDraft.backlog?.id ?? "new-backlog-task"} draft={backlogDraft} date={backlogDraft.selectedDate ?? date} close={() => setBacklogDraft(undefined)} />}
     </>
   );
 }

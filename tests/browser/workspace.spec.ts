@@ -149,6 +149,52 @@ test("configured accounts have isolated workspaces", async ({ page }) => {
   await expect(page).toHaveURL(/#plan$/);
 });
 
+test("Planner backlog filters missed lessons and creates a confirmed single-topic study", async ({ page }) => {
+  const first = baseTopic("backlog-a", "Backlog Topic A");
+  const second = { ...baseTopic("backlog-b", "Backlog Topic B"), order: 1 };
+  const missed: Item<"lesson"> = {
+    kind: "lesson", id: "backlog-missed", created, track, subject: pure,
+    source: "school", date: today, topicIds: [first.id, second.id],
+    attendance: "missed", caughtUpTopicIds: [],
+  };
+  await fixture([...defaultSubjects(), first, second, missed]);
+  await openWorkspace(page, "/planner?view=backlog");
+  await expect(page.getByRole("heading", { name: "Backlog", exact: true })).toBeVisible();
+  await expect(page.getByText("1 outstanding activity")).toBeVisible();
+  await expect(page.getByText("Backlog Topic A · Backlog Topic B")).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("backlog-desktop-light.png"), fullPage: true });
+  await page.getByLabel("Filter backlog by subject").selectOption(pure);
+  await page.getByLabel("Filter backlog by reason").selectOption("missed-lesson");
+  await expect(page.getByRole("listitem")).toHaveCount(1);
+  await page.getByLabel("Choose a topic to plan from Catch up: school lesson · " + today).selectOption("backlog-b");
+  await page.getByRole("button", { name: "Plan activity" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel("Study title")).toHaveValue("Catch up: school lesson · " + today);
+  await expect(dialog.getByLabel("Subject")).toHaveValue(pure);
+  await expect(dialog.getByLabel("Activity type")).toHaveValue("self-study");
+  await expect(dialog.getByRole("button", { name: /Backlog Topic B/ })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("activity-creation.png"), fullPage: true });
+  await dialog.getByRole("button", { name: "Save study" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("1 outstanding activity")).toBeVisible();
+  await page.goto("/settings");
+  const exported = await exportBackup(page);
+  const saved = exported.backup.records.filter((record) => record.kind === "task" && record.topic === "backlog-b");
+  expect(saved).toHaveLength(1);
+  expect(saved[0]).toMatchObject({ activityType: "self-study", subject: pure, topic: "backlog-b", date: today });
+  await page.goto("/planner?view=backlog");
+  await expect(page.getByRole("heading", { name: "Backlog", exact: true })).toBeVisible();
+  await expect(page.getByText("1 outstanding activity")).toBeVisible();
+  await expect(page.getByText("Backlog Topic A · Backlog Topic B")).toBeVisible();
+  await page.locator("html").evaluate((html) => html.setAttribute("data-theme", "dark"));
+  await page.screenshot({ path: test.info().outputPath("backlog-desktop-dark.png"), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("html").evaluate((html) => html.setAttribute("data-theme", "light"));
+  await page.screenshot({ path: test.info().outputPath("backlog-mobile-light.png"), fullPage: true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
 test("creates syllabus, logs attendance and scope, and studies a topic", async ({
   page,
 }) => {
