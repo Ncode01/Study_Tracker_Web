@@ -24,6 +24,7 @@ import {
   saveMeasuredSessionAndHandoff,
 } from "./focus-session";
 import type { ActivityLaunchContext } from "./rhythm-contracts";
+import { clearActivityCompletionDraft, readActivityCompletionDraft, writeActivityCompletionDraft } from "./activity-completion";
 
 export function TimerDriver() {
   const { useTimer } = useWorkspace();
@@ -191,14 +192,22 @@ export function Focus() {
     };
     timer.updateFinish(draft);
     try {
-      const session = createMeasuredSession({ active, finish: draft });
+      const recoveredDraft = readActivityCompletionDraft(workspace.user.uid);
+      const session = recoveredDraft?.sessionId === active.id
+        ? recoveredDraft.session
+        : createMeasuredSession({ active, finish: draft });
+      writeActivityCompletionDraft({ accountId: workspace.user.uid, sessionId: session.id, session, pendingTopicIds: active.topicIds ?? (active.topic ? [active.topic] : []), updatedAt: new Date().toISOString() });
       const handoff = await saveMeasuredSessionAndHandoff(saveMeasuredSession, session);
+      writeActivityCompletionDraft({ accountId: workspace.user.uid, sessionId: session.id, session, pendingTopicIds: active.topicIds ?? (active.topic ? [active.topic] : []), saved: true, updatedAt: new Date().toISOString() });
       if (revising && !draft.practice) {
-        if (!draft.outcome || !active.topic)
-          throw new Error("Choose a review outcome or save as practice.");
+        if (!draft.outcome || !active.topic) {
+          setMessage("Measured session saved. Choose a revision outcome, or skip it.");
+          setBusy(false);
+          return;
+        }
         await workspace.submitTopicReview({
           topicId: active.topic,
-          eventId: active.id + "-review",
+          eventId: active.id + "-review-" + active.topic,
           expected: active.revisionExpected ?? activeTopic?.revisionSeq ?? 0,
           outcome: draft.outcome,
           date: draft.reviewDate,
@@ -240,6 +249,7 @@ export function Focus() {
         }
       }
       update({});
+      clearActivityCompletionDraft(workspace.user.uid);
       timer.clear();
       if (pilot)
         timer.setConfig({
@@ -566,7 +576,7 @@ export function Focus() {
                   timer.freeze();
                   if (pilot && !archived) {
                     timer.updateFinish(details);
-                    if (!revising) void saveFinish();
+                    void saveFinish();
                   }
                 } catch (failure) {
                   setError(String(failure));
@@ -585,9 +595,12 @@ export function Focus() {
         )}
         {finish && (
           <div className="sf-form">
-            {pilot && revising && !reviewError && !finish.saveStarted && (
+            {pilot && revising && !reviewError && (
               <div className="sf-stack">
                 <strong>How did it go?</strong>
+                {finish.reviewDate && finish.reviewDate !== dayKey() && (
+                  <p role="status">This session was frozen on {finish.reviewDate}. Colombo review records require today’s date, so its outcome cannot be backdated after midnight. You can skip the optional outcome.</p>
+                )}
                 <small>
                   Choose an outcome to save. Days show the next review interval.
                 </small>
@@ -597,6 +610,7 @@ export function Focus() {
                       key={outcome}
                       disabled={
                         busy ||
+                        (!!finish.reviewDate && finish.reviewDate !== dayKey()) ||
                         sync === "Offline" ||
                         sync === "Cached" ||
                         sync === "Error"
@@ -627,7 +641,7 @@ export function Focus() {
                 Review outcome
                 <select
                   value={finish.outcome ?? ""}
-                  disabled={busy || finish.saveStarted}
+                  disabled={busy}
                   onChange={(event) =>
                     timer.updateFinish({
                       outcome: event.target.value as typeof finish.outcome,
@@ -652,7 +666,7 @@ export function Focus() {
                 today, or is no longer active.
               </p>
             )}
-            {revising && !finish.saveStarted &&
+            {revising &&
               !workspace.allRecords.some((item) => item.id === active?.id) && (
                 <button
                   className="secondary"
@@ -684,13 +698,17 @@ export function Focus() {
                 className="primary"
                 disabled={
                   busy ||
-                  (revising && !finish.outcome) ||
                   sync === "Offline" ||
                   sync === "Cached"
                 }
                 onClick={() => void saveFinish()}
               >
-                {busy ? "Saving…" : pilot ? "Retry save" : "Save session"}
+                {busy ? "Saving…" : pilot ? finish.saveStarted ? "Retry save" : "Save measured session" : "Save session"}
+              </button>
+            )}
+            {revising && (readActivityCompletionDraft(workspace.user.uid)?.saved || workspace.allRecords.some((item) => item.id === active?.id)) && (
+              <button className="secondary" disabled={busy} onClick={() => { clearActivityCompletionDraft(workspace.user.uid); update({}); timer.clear(); setMessage("Measured session saved. Revision outcome skipped."); }}>
+                Skip revision outcome
               </button>
             )}
           </div>
