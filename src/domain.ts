@@ -668,11 +668,17 @@ export function prepareImport(input: unknown, existing: Item[]) {
     if (item.kind === "session") connect(item.id, item.reviewId), connect(item.id, item.paperPracticeId), connect(item.id, item.recordingId);
     if (item.kind === "task") connect(item.id, item.paperPracticeId), connect(item.id, item.recordingId);
     if (item.kind === "paperPractice") connect(item.id, item.assessmentId);
+    if (item.kind === "recording") connect(item.id, item.lessonId);
+    if (item.kind === "lesson") connect(item.id, item.blockId);
+    if (item.kind === "block") connect(item.id, item.seriesId);
     if (item.kind === "assessment") {
       const paper = itemsOf(fresh, "paperPractice").find((candidate) => candidate.assessmentId === item.id);
       connect(item.id, paper?.id);
     }
-    if (item.kind === "task" && item.backlogSource?.kind.startsWith("paper-")) connect(item.id, item.backlogSource.sourceId);
+    if (item.kind === "task" && item.backlogSource) {
+      connect(item.id, item.backlogSource.sourceId);
+      connect(item.id, item.backlogSource.eventId);
+    }
   }
   const components = new Map<string, Item[]>();
   for (const item of fresh) {
@@ -708,10 +714,34 @@ export function prepareImport(input: unknown, existing: Item[]) {
     Array.from({ length: Math.ceil(items.length / 400) }, (_, index) =>
       items.slice(index * 400, (index + 1) * 400),
     );
+  const ruleReferences = (item: Item) => {
+    const ids = new Set<string>();
+    const add = (value?: string) => { if (value) ids.add(value); };
+    if (item.kind === "paperPractice") { add(item.subject); add(item.assessmentId); }
+    if (item.kind === "task" || item.kind === "session") {
+      add(item.recordingId); add(item.paperPracticeId);
+      if (item.kind === "task" && item.backlogSource) {
+        add(item.backlogSource.sourceId); add(item.backlogSource.eventId);
+      }
+      if (item.kind === "session") add(item.reviewId);
+    }
+    if (item.kind === "topicReview") add(item.sessionId);
+    if (item.kind === "lesson") add(item.blockId);
+    if (item.kind === "recording") add(item.lessonId);
+    if (item.kind === "block") add(item.seriesId);
+    if (item.kind === "commitmentSeries") add(item.subject);
+    return ids;
+  };
+  const plannedGroups = [...batch(subjects), ...batch(standaloneTopics), ...groups, ...batch(rest)];
+  for (const group of plannedGroups) {
+    const references = new Set(group.flatMap((item) => [...ruleReferences(item)]));
+    if (references.size > 20 || group.some((item) => ruleReferences(item).size > 10))
+      throw new Error("A linked academic history exceeds Firestore's transaction security-rule access limit. Reduce the import group size and retry before saving.");
+  }
   return {
     fresh,
     duplicates: records.length - fresh.length,
-    groups: [...batch(subjects), ...batch(standaloneTopics), ...groups, ...batch(rest)],
+    groups: plannedGroups,
   };
 }
 export const topicReferences = (item: Item): string[] => [...new Set([

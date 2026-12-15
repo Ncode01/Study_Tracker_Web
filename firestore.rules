@@ -195,6 +195,10 @@ service cloud.firestore {
           && ('subject' in d) && id(d.subject)
           && (!('topic' in d) || d.topic in d.topicIds)));
     }
+    function assessmentTopics(d) {
+      return !d.keys().hasAny(['topicIds']) || (d.topicIds is list
+        && d.topicIds.size() <= 300 && d.topicIds.toSet().size() == d.topicIds.size());
+    }
     function backlogSource(s) {
       return s is map && s.keys().hasOnly(['kind','sourceId','topicId','eventId'])
         && s.kind in ['lesson','lesson-recording','lesson-catchup','revision','exam','classroom','weakness','mistake','continuing','paper-marking','paper-correction']
@@ -212,11 +216,14 @@ service cloud.firestore {
         && bounded(d.watchedSeconds,0,d.durationSeconds);
     }
     function metadataOwned(d) {
-      return (!d.keys().hasAny(['activityType','topicIds','backlogSource']) || d.kind in ['task','session'])
+      return (!d.keys().hasAny(['activityType']) || d.kind in ['task','session'])
+        && (!d.keys().hasAny(['backlogSource']) || d.kind == 'task')
+        && (!d.keys().hasAny(['topicIds']) || d.kind in ['task','session','lesson','exam','milestone','assessment','paperPractice'])
         && (!d.keys().hasAny(['recordingId']) || d.kind in ['task','session'])
         && (!d.keys().hasAny(['blockId']) || d.kind == 'lesson')
         && (!d.keys().hasAny(['seriesId']) || d.kind == 'block')
         && (!d.keys().hasAny(['paperPracticeId','paperStage']) || d.kind in ['task','session'])
+        && (d.kind != 'assessment' || assessmentTopics(d))
         && (!d.keys().hasAny(['attendanceMinutes']) || d.kind == 'lesson');
     }
     function commitmentSeries(d) {
