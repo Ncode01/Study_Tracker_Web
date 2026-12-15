@@ -473,7 +473,8 @@ export function TopicDetail({
               {planned && (
                 <div role="status">
                   Added · {planned.date} · {planned.minutes} min ·{" "}
-                  {planned.purpose} <Link to="/planner">View Planner</Link>
+                  {planned.purpose}{" "}
+                  <Link to={"/planner?task=" + planned.id}>View Planner</Link>
                 </div>
               )}
             </div>
@@ -515,16 +516,15 @@ export function TopicDetail({
 
           {!notebook && (
             <div>
-              {!notebook &&
-                (schedule ? (
-                  <p>
-                    Next review <strong>{schedule.due}</strong>
-                  </p>
-                ) : (
-                  <p>
-                    Review schedule starts when you mark this topic as learned.
-                  </p>
-                ))}
+              {schedule ? (
+                <p>
+                  Next review <strong>{schedule.due}</strong>
+                </p>
+              ) : (
+                <p>
+                  Review schedule starts when you mark this topic as learned.
+                </p>
+              )}
               <div className="actions">
                 {!schedule && (
                   <button

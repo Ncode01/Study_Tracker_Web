@@ -1124,7 +1124,11 @@ export function Planner() {
   const [params, setParams] = useSearchParams();
   const view = params.get("view") ?? "week";
   const [selected, setDate] = useState<string>();
-  const date = selected ?? today;
+  const requestedTask = params.get("task");
+  const linkedDay = requestedTask
+    ? itemsOf(items, "task").find((task) => task.id === requestedTask)?.date
+    : undefined;
+  const date = selected ?? linkedDay ?? today;
   const month = view === "month";
   const days = month
     ? monthDays(date.slice(0, 7))

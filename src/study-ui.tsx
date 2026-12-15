@@ -1,6 +1,13 @@
 import { TopicList } from "./topic-picker";
 import { profileFor } from "./pilot";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useNavigate } from "react-router-dom";
 import { dayKey } from "./calculations";
 import {
@@ -42,7 +49,7 @@ export function StudyDialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null),
     heading = useId();
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
     if (!dialog || !anchor) return () => dialog?.close();

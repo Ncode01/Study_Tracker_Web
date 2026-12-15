@@ -39,6 +39,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type ReactNode,
 } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -216,7 +217,8 @@ export function PilotMap({
   const restoreFocus = useRef<HTMLElement | null>(null);
   const page = useRef<HTMLDivElement>(null);
   const [range, setRange] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<ReactNode>("");
+  const [info, setInfo] = useState(false);
   const [bulkState, setBulkState] = useState<Learning>("Confident");
   const [certainty, setCertainty] = useState("");
   const [revision, setRevision] = useState<{
@@ -839,7 +841,10 @@ export function PilotMap({
     }
     if (p.bulk && p.action === "Add to plan") {
       setNotice(
-        list.length + " added to Planner · " + String(data.get("date")),
+        <>
+          {list.length} added · {String(data.get("date"))}{" "}
+          <Link to={"/planner?task=" + p.bases[0].id}>View Planner</Link>
+        </>,
       );
       setSelected([]);
       setAnchor("");
@@ -1044,7 +1049,10 @@ export function PilotMap({
                           },
                         ]
                       : []),
-                    { label: "Update coverage", run: () => openLesson() },
+                    {
+                      label: "Curriculum information",
+                      run: () => setInfo(true),
+                    },
                     ...(disabled
                       ? [
                           {
@@ -1544,6 +1552,51 @@ export function PilotMap({
         {current && <div hidden={!wide} className="sideDetail" ref={side} />}
         {details && createPortal(details, root)}
       </div>
+      {info && chapter && (
+        <StudyDialog title={chapter.title} close={() => setInfo(false)}>
+          <div className="lessonInk">
+            <strong>
+              {[subject.title, chapter.grade, chapter.term]
+                .filter(Boolean)
+                .join(" · ")}
+            </strong>
+            <p>
+              {count} of {rows.length} topics confident
+            </p>
+            {chapter.branch?.description && <p>{chapter.branch.description}</p>}
+            {chapter.branch?.reference && (
+              <a
+                target="_blank"
+                rel="noreferrer"
+                href={chapter.branch.reference}
+              >
+                Chapter reference ↗
+              </a>
+            )}
+            {rows
+              .filter((t) => t.reference)
+              .map((t) => (
+                <a
+                  key={t.id}
+                  target="_blank"
+                  rel="noreferrer"
+                  href={t.reference}
+                >
+                  {t.title} ↗
+                </a>
+              ))}
+            <button
+              className="secondary"
+              onClick={() => {
+                setInfo(false);
+                openTools(true);
+              }}
+            >
+              Curriculum tools
+            </button>
+          </div>
+        </StudyDialog>
+      )}
       {revision && (
         <InkRevision
           {...revision}

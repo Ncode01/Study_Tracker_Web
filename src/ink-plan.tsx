@@ -86,7 +86,8 @@ export function PlanFields({
             {Math.floor(total / 60)}h {total % 60}m total
           </strong>
           <br />
-          {count} topics × {duration || 0} minutes · {date}
+          {count} {count === 1 ? "topic" : "topics"} × {duration || 0} minutes ·{" "}
+          {date}
         </p>
       )}
     </div>

@@ -57,3 +57,9 @@ Typecheck, lint and two draft tests passed. Next work covers chapter search, fil
 Added ranked cross-subject chapter and topic results with keyboard selection, filter chips for missed, due and unfinished topics, and selection limited to visible ranges while filtering. Kept hidden selections visible in the count. Added notebook popover headings and mounted menu items only while open.
 
 Typecheck and lint passed. Focused emulator checks for the combined interactions are in progress.
+
+## Open the planned day and finish Studies keyboard and curriculum controls
+
+Added links to the saved task’s day for individual and bulk plans, chapter curriculum information using actual references, and native dialog focus restoration. The task model stores one topic, so bulk plans intentionally create separate tasks. Autosave pauses on navigation and restores unfinished drafts on return.
+
+Typecheck, lint, 43 unit tests and production build passed. Vite warned about the bundle size. Seven focused emulator browser scenarios passed before the final Planner link and focus refinements. Full release-wide visual verification remains deferred. Next check if continuing is a full populated browser pass including practice, retests, late acknowledgements and linked Planner dates.
