@@ -58,6 +58,18 @@ export type DayProjection = {
   unallocatedActivities: UnallocatedActivity[];
   warnings: SchedulingWarning[];
   explanations: SchedulingExplanation[];
+  initialCapacityMinutes?: number;
+  capacityAfterScheduledMinutes?: number;
+  actualStudyMinutes?: number;
+  activeStudyMinutes?: number;
+  activeSessionRunning?: boolean;
+  activeSessionId?: string;
+  activeSessionStartMinute?: number;
+  scheduledStudyMinutes?: number;
+  projectedStudyMinutes?: number;
+  remainingFreeMinutes?: number;
+  knownRemainingMinutes?: number;
+  unknownActivityIds?: string[];
 };
 export type WeekProjection = {
   startDate: string;
@@ -72,11 +84,22 @@ export type ProjectDayInput = {
   date: string;
   records: Item[];
   availability: DailyAvailability;
+  /** Explicit clock for deterministic current-day and recovery projections. */
+  now?: Date;
+  /** Active in-memory execution tasks are protected even before session persistence. */
+  activeTaskIds?: string[];
+  activeStudyMinutes?: number;
+  activeSessionRunning?: boolean;
+  activeSessionId?: string;
+  activeSessionStartMinute?: number;
 };
 export type ProjectWeekInput = {
   startDate: string;
   records: Item[];
   availability: DailyAvailability[];
+  now?: Date;
+  activeTaskIds?: string[];
+  activeStudyMinutes?: number;
 };
 /** Integration boundaries: Agent C supplies the implementation. */
 export type ProjectDay = (input: ProjectDayInput) => DayProjection;

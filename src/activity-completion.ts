@@ -1,6 +1,7 @@
 import type { Item } from "./domain";
+import type { ActivityCompletionHandoff } from "./rhythm-contracts";
 
-export type ActivityCompletionHandoff = { session: Item<"session"> };
+export type { ActivityCompletionHandoff } from "./rhythm-contracts";
 export type ActivityCompletionDraft = {
   accountId: string;
   sessionId: string;

@@ -7,6 +7,7 @@ import {
   defaultPreferences,
   type recommendations,
 } from "./al";
+import { allocateStudyIntervals, isQualifyingStudyActivity } from "./scheduling";
 type Task = Item<"task">;
 type Slot = { start: number; end: number };
 export const overlaps = (a: Slot, b: Slot) =>
@@ -23,6 +24,25 @@ export const dayAvailability = (items: Item[], date: string) =>
   itemsOf(items, "plannerDay").find((d) => d.date === date);
 export const isStudy = (item: Task | Item<"block">) =>
   item.kind === "task" || !item.category || item.category === "study";
+
+/** Normalize legacy block-linked tasks once before shared Planner/Today projections. */
+export function normalizeLinkedPlanRecords(records: Item[]): Item[] {
+  const tasks = new Map(itemsOf(records, "task").map((task) => [task.id, task]));
+  const linkedBlocks = itemsOf(records, "block")
+    .filter((block) => block.task && tasks.has(block.task) && !tasks.get(block.task)?.completed)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  const blockByTask = new Map<string, (typeof linkedBlocks)[number]>();
+  for (const block of linkedBlocks) if (block.task && !blockByTask.has(block.task)) blockByTask.set(block.task, block);
+  const linkedBlockIds = new Set(linkedBlocks.map((block) => block.id));
+  return records.flatMap((record): Item[] => {
+    if (record.kind === "block" && linkedBlockIds.has(record.id)) return [];
+    if (record.kind !== "task") return [record];
+    const block = blockByTask.get(record.id);
+    if (!block) return [record];
+    const [hours, minutes] = block.time.split(":").map(Number);
+    return [{ ...record, date: block.date, startMinute: hours * 60 + minutes, slotMinutes: block.minutes }];
+  });
+}
 export function agendaForDay(items: Item[], date: string) {
   const linked = new Set(itemsOf(items, "block").map((b) => b.task));
   return items
@@ -61,7 +81,7 @@ export function remainingTaskMinutes(task: Task, sessions: Item<"session">[]) {
   if (!task.minutes) return undefined;
   const linked = new Map(
     sessions
-      .filter((s) => s.planId === task.id || s.task === task.id)
+      .filter((s) => isQualifyingStudyActivity(s.activityType) && (s.planId === task.id || s.task === task.id))
       .map((s) => [s.id, s.seconds]),
   );
   return Math.max(
@@ -91,6 +111,10 @@ type Options = {
   ranked?: ReturnType<typeof recommendations>;
   excluded?: string[];
   activeId?: string;
+  activeSessionRunning?: boolean;
+  activeStudyMinutes?: number;
+  activeSessionStartMinute?: number;
+  activeSessionId?: string;
 };
 export type ReplanChange = {
   task: Task;
@@ -115,13 +139,17 @@ export function proposeReplan({
   ranked = [],
   excluded = [],
   activeId,
+  activeSessionRunning = false,
+  activeStudyMinutes = 0,
+  activeSessionStartMinute,
+  activeSessionId,
 }: Options) {
   const day = dayAvailability(items, date);
   if (!day) throw Error("Confirm your availability first.");
   const prefs = itemsOf(items, "preferences")[0] ?? defaultPreferences(items);
   const start = earliest(date, now);
   const sessions = itemsOf(items, "session");
-  const actual = Math.ceil(secondsForDay(sessions, date) / 60);
+  const actual = Math.ceil(secondsForDay(sessions.filter((session) => isQualifyingStudyActivity(session.activityType)), date) / 60);
   const agenda = agendaForDay(items, date);
   const fixed: Slot[] = [],
     study: Slot[] = [],
@@ -131,7 +159,7 @@ export function proposeReplan({
     prefs.reviewBudgetMinutes -
     Math.ceil(
       secondsForDay(
-        sessions.filter((s) => s.purpose === "Revising"),
+        sessions.filter((s) => s.purpose === "Revising" && isQualifyingStudyActivity(s.activityType)),
         date,
       ) / 60,
     );
@@ -164,24 +192,12 @@ export function proposeReplan({
     }
   }
   if (reviews < 0) warnings.push("Planned reviews exceed the revision budget.");
-  const protectedMinutes =
-    1440 -
-    Math.min(start, 1440) -
-    sum(availableSlots({ start, end: 1440 }, study));
-  let budget = Math.max(0, day.focusBudgetMinutes - actual - protectedMinutes);
-  const free = availableSlots(
-    { start: Math.max(day.startMinute, start), end: day.endMinute },
-    fixed,
-  );
-  const capacity = sum(free);
-  if (capacity < budget)
-    warnings.push("Free time is shorter than your remaining focus budget.");
+  const protectedMinutes = sum(study);
   const priority = { High: 0, Normal: 1, Low: 2 };
   tasks.sort(
-    (a, b) =>
-      priority[a.priority] - priority[b.priority] ||
-      (a.order ?? Infinity) - (b.order ?? Infinity) ||
-      a.id.localeCompare(b.id),
+    (a, b) => (a.order !== undefined || b.order !== undefined)
+      ? (a.order ?? Infinity) - (b.order ?? Infinity) || priority[a.priority] - priority[b.priority] || a.id.localeCompare(b.id)
+      : priority[a.priority] - priority[b.priority] || a.id.localeCompare(b.id),
   );
   const reasons = new Map<string, string>();
   const suggestions = [...ranked];
@@ -248,61 +264,131 @@ export function proposeReplan({
           : Math.min(topic.minutes ?? day.blockMinutes, day.blockMinutes),
     });
   }
+  const committedTasks = tasks.filter((task) => task.startMinute !== undefined && task.slotMinutes !== undefined);
+  const flexibleTasks = tasks.filter((task) => task.startMinute === undefined || task.slotMinutes === undefined);
+  const retained: Task[] = [];
+  const movableCommitted: Task[] = [];
+  for (const task of [...committedTasks].sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.startMinute! - b.startMinute! || a.id.localeCompare(b.id))) {
+    const slot = { start: task.startMinute!, end: task.startMinute! + task.slotMinutes! };
+    const conflicts = fixed.some((other) => overlaps(other, slot)) || retained.some((other) => overlaps({ start: other.startMinute!, end: other.startMinute! + other.slotMinutes! }, slot));
+    if (task.startMinute! >= Math.max(day.startMinute, start) && slot.end <= day.endMinute && !conflicts) {
+      retained.push(task); fixed.push(slot);
+      if (isQualifyingStudyActivity(task.activityType)) study.push(slot);
+    } else movableCommitted.push(task);
+  }
+  const activePreview = activeSessionRunning && date === dayKey(now);
+  const committedToAllocate = activePreview ? [] : movableCommitted;
+  const committedStudyReserve = movableCommitted.filter((task) => isQualifyingStudyActivity(task.activityType)).reduce((total, task) => total + task.slotMinutes!, 0);
+  let activeAdditional = activePreview && !sessions.some((session) => session.id === activeSessionId) ? activeStudyMinutes : 0;
+  if (activeAdditional > 0 && activeSessionStartMinute !== undefined) {
+    const activeStart = Math.max(0, activeSessionStartMinute);
+    const activeEnd = Math.min(minuteOfDayColombo(now), activeStart + activeAdditional);
+    const reservedStudySlots = [
+      ...study,
+      ...movableCommitted.filter((task) => isQualifyingStudyActivity(task.activityType)).map((task) => ({ start: task.startMinute!, end: task.startMinute! + task.slotMinutes! })),
+    ];
+    const covered = reservedStudySlots.reduce((total, slot) => total + Math.max(0, Math.min(activeEnd, slot.end) - Math.max(activeStart, slot.start)), 0);
+    activeAdditional = Math.max(0, activeAdditional - covered);
+  }
+  if (actual + activeAdditional + sum(study) + committedStudyReserve > day.focusBudgetMinutes)
+    warnings.push("Existing scheduled study is preserved even though it exceeds the remaining focus budget.");
+  let budget = Math.max(0, day.focusBudgetMinutes - actual - activeAdditional - sum(study) - committedStudyReserve);
+  const fullWindow = { start: Math.max(day.startMinute, start), end: day.endMinute };
+  const free = availableSlots(fullWindow, fixed);
+  const capacity = sum(free);
+  if (capacity < budget) warnings.push("Free time is shorter than your remaining focus budget.");
+  const committedSourceIntervals = committedToAllocate.map((task) => ({ start: task.startMinute!, end: task.startMinute! + task.slotMinutes! }));
+  const committedFree = availableSlots(fullWindow, [...fixed, ...committedSourceIntervals]);
+  const committedAllocation = allocateStudyIntervals({
+    available: committedFree,
+    requests: committedToAllocate.map((task) => ({ id: task.id, minutes: task.slotMinutes!, order: task.order, priority: priority[task.priority], indivisible: true, budgetExempt: true })),
+    budgetMinutes: 0,
+    blockMinutes: day.blockMinutes,
+    breakMinutes: day.breakMinutes,
+  });
   const rows: ReplanChange[] = [];
   const unscheduled: string[] = [];
   const unallocatedActivities: ReplanUnallocated[] = [];
-  let lastEnd = -Infinity;
-  for (const task of tasks) {
+  if (activePreview) for (const task of movableCommitted) {
+    const reason = "An active session is in progress; leave this saved slot unchanged until it ends.";
+    unscheduled.push(task.title + " · " + reason);
+    unallocatedActivities.push({ task, reason });
+  }
+  const committedPlacementByTask = new Map(committedToAllocate.map((task) => [task.id, task]));
+  for (const placement of committedAllocation.placements) {
+    const task = committedPlacementByTask.get(placement.id)!;
+    if (task.startMinute !== placement.startMinute || task.slotMinutes !== placement.minutes)
+      rows.push({ task: { ...task, startMinute: placement.startMinute, slotMinutes: placement.minutes }, before: task.startMinute, partial: false });
+  }
+  for (const missing of committedAllocation.unplaced) {
+    const task = committedPlacementByTask.get(missing.id)!;
+    const reason = "No alternative interval fits the existing scheduled duration; its saved slot is preserved.";
+    unscheduled.push(task.title + " · " + reason);
+    unallocatedActivities.push({ task, reason });
+  }
+  const fallbackIds = new Set(committedAllocation.unplaced.map((entry) => entry.id));
+  const committedBusy = [
+    ...committedAllocation.placements.map((placement) => ({ start: placement.startMinute, end: placement.endMinute })),
+    ...committedAllocation.breakIntervals.map((interval) => ({ start: interval.startMinute, end: interval.endMinute })),
+    ...committedTasks.filter((task) => retained.includes(task)).map((task) => ({ start: task.startMinute!, end: task.startMinute! + task.slotMinutes! })),
+    ...committedToAllocate.filter((task) => fallbackIds.has(task.id)).map((task) => ({ start: task.startMinute!, end: task.startMinute! + task.slotMinutes! })),
+  ];
+  const flexibleFree = availableSlots(fullWindow, [...fixed, ...committedBusy]);
+  const flexibleRequests: Array<{ task: Task; minutes: number; reason?: string; review: boolean; estimate: number }> = [];
+  for (const task of flexibleTasks) {
     const reason = reasons.get(task.id);
     const estimate = remainingTaskMinutes(task, sessions);
     const review = task.purpose === "Revising";
-    const min = review ? estimate : Math.min(5, estimate ?? 0);
-    const limit = Math.min(estimate ?? 0, day.blockMinutes, budget);
-    const gap = free.find(
-      (s) =>
-        min &&
-        Math.min(
-          s.end - Math.max(s.start, lastEnd + day.breakMinutes),
-          limit,
-        ) >= min,
-    );
     const beyond = reason && review && (estimate ?? 0) > reviews;
-    if (!estimate || !gap || beyond) {
+    if (activeSessionRunning && date === dayKey(now) && task.id !== activeId) {
+      const reasonText = "An active session is in progress; leave this activity unchanged and replan after it ends.";
+      unscheduled.push(task.title + " · " + reasonText);
+      unallocatedActivities.push({ task, reason: reasonText });
+      continue;
+    }
+    if (estimate === undefined || estimate <= 0 || beyond) {
       const reasonText = estimate === undefined
         ? "Set an estimate"
-        : !estimate
+        : estimate <= 0
           ? "Estimate reached — review task"
           : beyond
             ? "Review budget reached"
             : "No room";
       unscheduled.push(task.title + " · " + reasonText);
       unallocatedActivities.push({ task, reason: reasonText });
-      if (task.startMinute !== undefined && day.focusBudgetMinutes > 0)
-        rows.push({
-          task: {
-            ...task,
-            startMinute: undefined,
-            slotMinutes: undefined,
-            locked: undefined,
-          },
-          before: task.startMinute,
-          partial: false,
-        });
       continue;
     }
-    const startMinute = Math.max(gap.start, lastEnd + day.breakMinutes);
-    const slotMinutes = Math.min(gap.end - startMinute, limit);
-    lastEnd = startMinute + slotMinutes;
-    budget -= slotMinutes;
-    if (reason && review) reviews -= slotMinutes;
-    if (task.startMinute !== startMinute || task.slotMinutes !== slotMinutes)
-      rows.push({
-        task: { ...task, startMinute, slotMinutes },
-        reason,
-        before: task.startMinute,
-        partial: slotMinutes < estimate,
-      });
+    const targetMinutes = Math.min(estimate, day.blockMinutes, isQualifyingStudyActivity(task.activityType) ? budget : estimate);
+    if (targetMinutes <= 0) {
+      unscheduled.push(task.title + " · Daily focus budget reached");
+      unallocatedActivities.push({ task, reason: "Daily focus budget reached." });
+      continue;
+    }
+    flexibleRequests.push({ task, minutes: targetMinutes, reason, review, estimate });
+    if (reason && review) reviews -= targetMinutes;
   }
+  const flexibleAllocation = allocateStudyIntervals({
+    available: flexibleFree,
+    requests: flexibleRequests.map(({ task, minutes, review }) => ({ id: task.id, minutes, order: task.order, priority: priority[task.priority], indivisible: review, minimumMinutes: review ? minutes : Math.min(5, minutes), maxChunkMinutes: day.blockMinutes, splitAcrossIntervals: false, budgetExempt: !isQualifyingStudyActivity(task.activityType) })),
+    budgetMinutes: budget,
+    blockMinutes: day.blockMinutes,
+    breakMinutes: day.breakMinutes,
+  });
+  const flexibleById = new Map(flexibleRequests.map((entry) => [entry.task.id, entry]));
+  for (const placement of flexibleAllocation.placements) {
+    const entry = flexibleById.get(placement.id)!;
+    const slotMinutes = placement.minutes;
+    const newTask = { ...entry.task, startMinute: placement.startMinute, slotMinutes };
+    if (entry.task.startMinute !== placement.startMinute || entry.task.slotMinutes !== slotMinutes)
+      rows.push({ task: newTask, reason: entry.reason, before: entry.task.startMinute, partial: slotMinutes < entry.estimate });
+  }
+  for (const missing of flexibleAllocation.unplaced) {
+    const entry = flexibleById.get(missing.id)!;
+    const reason = missing.reason === "budget" ? "Daily focus budget reached." : "No available interval can fit this work.";
+    unscheduled.push(entry.task.title + " · " + reason);
+    unallocatedActivities.push({ task: entry.task, reason });
+  }
+  budget = flexibleAllocation.remainingBudgetMinutes;
   const explanations: ReplanExplanation[] = rows.map((row) => {
     const unallocated = unallocatedActivities.find((activity) => activity.task.id === row.task.id);
     return {
@@ -311,7 +397,7 @@ export function proposeReplan({
       recordIds: [row.task.id],
     };
   });
-  const warningDetails = warnings.map((message) => ({ code: "schedule-warning", message }));
+  const warningDetails = warnings.map((message) => ({ code: message.startsWith("Existing scheduled") ? "over-budget-scheduled" : "schedule-warning", message }));
   return {
     rows,
     changes: rows.map((row) => row.task),

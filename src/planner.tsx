@@ -28,6 +28,7 @@ import {
   shiftDay,
   secondsForDay,
   formatDuration,
+  dayKey,
 } from "./calculations";
 import {
   agendaForDay,
@@ -38,7 +39,9 @@ import {
   planBaselines,
   remainingTaskMinutes,
   overlaps,
+  minuteOfDayColombo,
 } from "./planning";
+import { isQualifyingStudyActivity } from "./scheduling";
 import { StudyDialog, TopicPicker, useFocusLink, useToday } from "./study-ui";
 import { Masthead } from "./notebook-ui";
 import { useWorkspace } from "./workspace";
@@ -620,16 +623,25 @@ function Preview({ date, close }: { date: string; close: () => void }) {
   const [include, setInclude] = useState(true);
   const [excluded, setExcluded] = useState<string[]>([]);
   function generate(suggest: boolean, skip: string[]) {
+    const now = new Date();
+    const activeStudyMinutes = active && isQualifyingStudyActivity(active.activityType)
+      ? Math.floor((active.accumulated + (active.phase === "focus" && active.runWall !== null ? Math.max(0, now.getTime() - active.runWall) : 0)) / 60000)
+      : 0;
+    const activeSessionStartMinute = active && dayKey(new Date(active.started)) === date ? minuteOfDayColombo(new Date(active.started)) : undefined;
     const ranked = suggest
       ? recommendations(topics, lessons, prefs, itemsOf(items, "exam"), date)
       : [];
     const proposal = proposeReplan({
       date,
-      now: new Date(),
+      now,
       items,
       ranked,
       excluded: skip,
       activeId: active?.planId ?? active?.task,
+      activeSessionRunning: !!active,
+      activeStudyMinutes,
+      activeSessionStartMinute,
+      activeSessionId: active?.id,
     });
     return {
       ...proposal,
@@ -781,7 +793,8 @@ export function Agenda({
       setFocusTopic(topicIds[0]);
       return;
     }
-    focus({ track: context.track, subject: context.subject, topic: selectedTopic ?? topicIds[0], task: context.taskId, block: context.blockId, purpose: context.purpose, planId: context.taskId });
+    const topicIdsForLaunch = selectedTopic ? [selectedTopic] : topicIds;
+    focus({ track: context.track, subject: context.subject, topic: topicIdsForLaunch.length === 1 ? topicIdsForLaunch[0] : undefined, topicIds: topicIdsForLaunch, activityType: context.activityType, task: context.taskId, block: context.blockId, planId: context.taskId, recordingId: context.recordingId, paperPracticeId: context.paperPracticeId, paperStage: context.paperStage, purpose: context.purpose });
   }
   function launchPlaylistActivity(context: ActivityLaunchContext) {
     void navigate("/timer", { state: { activityContext: context } });
@@ -1229,7 +1242,9 @@ function Milestones({ date, days }: { date: string; days?: string[] }) {
 export function Planner({ projectDay, projectWeek }: { projectDay?: ProjectDay; projectWeek?: ProjectWeek } = {}) {
   const today = useToday(),
     { items, save, useTimer } = useWorkspace();
-  const activeSession = useTimer((state) => !!state.active);
+  const activeTimer = useTimer((state) => state.active);
+  const activeSession = !!activeTimer;
+  const activeTaskId = activeTimer?.task;
   const [params, setParams] = useSearchParams();
   const view = params.get("view") ?? "week";
   const [selected, setDate] = useState<string>();
@@ -1246,8 +1261,13 @@ export function Planner({ projectDay, projectWeek }: { projectDay?: ProjectDay; 
   };
   const weekStartDate = weekStart(date);
   const weekAvailability = Array.from({ length: 7 }, (_, index) => availabilityFor(shiftDay(weekStartDate, index)));
-  const dayProjection = projectDay?.({ date, records: items, availability: availabilityFor(date) });
-  const weekProjection = projectWeek?.({ startDate: weekStartDate, records: items, availability: weekAvailability });
+  const projectionNow = new Date();
+  const activeStudyMinutes = activeTimer && activeTimer.activityType !== "school" && activeTimer.activityType !== "live-class"
+    ? Math.floor((activeTimer.accumulated + (activeTimer.phase === "focus" && activeTimer.runWall !== null ? Math.max(0, projectionNow.getTime() - activeTimer.runWall) : 0)) / 60000)
+    : 0;
+  const activeSessionStartMinute = activeTimer && dayKey(new Date(activeTimer.started)) === today ? minuteOfDayColombo(new Date(activeTimer.started)) : undefined;
+  const dayProjection = projectDay?.({ date, records: items, availability: availabilityFor(date), now: projectionNow, activeTaskIds: activeTaskId ? [activeTaskId] : [], activeStudyMinutes, activeSessionRunning: !!activeTimer, activeSessionId: activeTimer?.id, activeSessionStartMinute });
+  const weekProjection = projectWeek?.({ startDate: weekStartDate, records: items, availability: weekAvailability, now: projectionNow, activeTaskIds: activeTaskId ? [activeTaskId] : [], activeStudyMinutes, activeSessionRunning: !!activeTimer, activeSessionId: activeTimer?.id, activeSessionStartMinute });
   const days = month
     ? monthDays(date.slice(0, 7))
     : view === "day" ? [date] : Array.from({ length: 7 }, (_, i) => shiftDay(weekStart(date), i));
