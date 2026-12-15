@@ -119,6 +119,14 @@ const topicIds = (max: number, min = 0) =>
       "Topic selections must be unique.",
     );
 const shortNote = z.string().max(500);
+const recordingRate = z.union([z.literal(0.5), z.literal(0.75), z.literal(1), z.literal(1.25), z.literal(1.5), z.literal(1.75), z.literal(2)]);
+export const backlogSourceSchema = z.object({
+  kind: z.enum(["lesson", "revision", "exam", "classroom", "weakness", "mistake", "continuing"]),
+  sourceId: id,
+  topicId: id.optional(),
+  eventId: id.optional(),
+});
+export type BacklogSource = z.infer<typeof backlogSourceSchema>;
 export const categories = [
   "study",
   "school",
@@ -194,6 +202,8 @@ export const models = {
     purpose: z.enum(PURPOSES).optional(),
     activityType: activityTypeSchema.optional(),
     topicIds: topicIds(300, 1).optional(),
+    backlogSource: backlogSourceSchema.optional(),
+    recordingId: id.optional(),
     locked: z.boolean().optional(),
     description: body.optional(),
     date: date.optional(),
@@ -209,6 +219,7 @@ export const models = {
     time: z.iso.time().length(5),
     minutes,
     task: id.optional(),
+    seriesId: id.optional(),
   }),
   event: named.extend({
     date,
@@ -321,6 +332,7 @@ export const models = {
     attendance: z.enum(["attended", "missed", "unknown"]),
     caughtUpTopicIds: topicIds(300),
     notes: shortNote.optional(),
+    blockId: id.optional(),
   }),
   exam: named.omit({ topic: true }).extend({
     track: alTrack,
@@ -358,11 +370,41 @@ export const models = {
     tuitionEnabled: z.record(id, z.boolean()),
     intervals: intervalsSchema,
   }),
+  recording: base.extend({
+    track: alTrack,
+    lessonId: id,
+    subject: id,
+    title,
+    url: z.url({ protocol: /^https?$/ }).optional(),
+    durationSeconds: z.number().int().min(1).max(86400),
+    playbackRate: recordingRate,
+    extraLearningMinutes: z.number().int().min(0).max(1440),
+    watchedSeconds: z.number().int().min(0).max(86400),
+  }).superRefine((recording, ctx) => {
+    if (recording.watchedSeconds > recording.durationSeconds) ctx.addIssue({ code: "custom", path: ["watchedSeconds"], message: "Playback progress cannot exceed the video duration." });
+  }),
+  commitmentSeries: base.extend({
+    track: alTrack,
+    title,
+    category: z.enum(["school", "tuition", "commute", "meal", "rest", "personal", "sleep"]),
+    subject: id.optional(),
+    weekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7).refine((days) => new Set(days).size === days.length, "Choose each weekday once."),
+    startDate: date,
+    endDate: date.optional(),
+    startMinute,
+    durationMinutes: z.number().int().min(1).max(1440),
+    archived: z.boolean().optional(),
+    skippedDates: z.array(date).max(366).refine((dates) => new Set(dates).size === dates.length, "Skipped dates must be unique.").optional(),
+  }).superRefine((series, ctx) => {
+    if (series.endDate && series.endDate < series.startDate) ctx.addIssue({ code: "custom", path: ["endDate"], message: "End date must be on or after start date." });
+    if (series.startMinute + series.durationMinutes > 1440) ctx.addIssue({ code: "custom", path: ["durationMinutes"], message: "Commitment must end by midnight." });
+    if (series.subject && !["school", "tuition"].includes(series.category)) ctx.addIssue({ code: "custom", path: ["subject"], message: "Only school and tuition commitments can have a subject." });
+  }),
 };
 export type Kind = keyof typeof models;
 export type EditorKind = Exclude<
   Kind,
-  "lesson" | "exam" | "topicReview" | "preferences" | "plannerDay" | "milestone"
+  "lesson" | "exam" | "topicReview" | "preferences" | "plannerDay" | "milestone" | "recording" | "commitmentSeries"
 >;
 type RecordUnion = {
   [P in Kind]: z.infer<(typeof models)[P]> & { kind: P };
@@ -392,6 +434,8 @@ export const itemSchema = z
     models.plannerDay.extend({ kind: z.literal("plannerDay") }),
     models.milestone.extend({ kind: z.literal("milestone") }),
     models.preferences.extend({ kind: z.literal("preferences") }),
+    models.recording.extend({ kind: z.literal("recording") }),
+    models.commitmentSeries.extend({ kind: z.literal("commitmentSeries") }),
   ])
   .superRefine((item, ctx) => {
     const reject = (message: string) =>
@@ -415,7 +459,7 @@ export const itemSchema = z
         reject("Choose a dated slot ending by midnight.");
       if (
         item.track !== "al-2028" &&
-        [item.startMinute, item.locked, item.purpose, item.activityType, item.topicIds].some(
+        [item.startMinute, item.locked, item.purpose, item.activityType, item.topicIds, item.backlogSource, item.recordingId].some(
           (v) => v !== undefined,
         )
       )
@@ -440,12 +484,13 @@ export const itemSchema = z
       const [h, m] = item.time.split(":").map(Number);
       if (item.track !== "al-2028" || h * 60 + m + item.minutes > 1440)
         reject("Commitments must end by midnight.");
-      if (
-        item.category !== "study" &&
-        (item.task || item.subject || item.topic)
-      )
+      if (item.category !== "study" && (item.task || item.topic || (item.subject && !["school", "tuition"].includes(item.category))))
         reject("Personal time cannot link to study.");
     }
+    if (item.kind === "block" && item.seriesId && (item.track !== "al-2028" || item.category === "study"))
+      reject("Recurring commitments must be A/L scheduled commitments.");
+    if (item.kind === "task" && item.recordingId && (item.track !== "al-2028" || item.activityType !== "watch-recording"))
+      reject("Recording plans require the A/L Watch recording activity.");
     if (
       item.kind === "lesson" &&
       item.caughtUpTopicIds.some((id) => !item.topicIds.includes(id))
@@ -637,6 +682,42 @@ export function validateGraph(
 ) {
   validateHierarchy(records);
   const byId = new Map(records.map((item) => [item.id, item]));
+  const recordingLessons = new Set<string>();
+  for (const recording of itemsOf(records, "recording")) {
+    const lesson = byId.get(recording.lessonId);
+    if (lesson?.kind !== "lesson" || lesson.track !== recording.track || lesson.subject !== recording.subject)
+      throw new Error("A recording must match an existing lesson and subject.");
+    if (recordingLessons.has(recording.lessonId)) throw new Error("Only one recording configuration can be active for a lesson.");
+    recordingLessons.add(recording.lessonId);
+  }
+  for (const series of itemsOf(records, "commitmentSeries")) if (series.subject) {
+    const subject = byId.get(series.subject);
+    if (subject?.kind !== "subject" || subject.track !== series.track)
+      throw new Error("Choose a subject in the same academic track.");
+  }
+  for (const block of itemsOf(records, "block")) {
+    if (block.subject) {
+      const subject = byId.get(block.subject);
+      if (subject?.kind !== "subject" || subject.track !== block.track || !["study", "school", "tuition"].includes(block.category ?? ""))
+        throw new Error("Only a school or tuition commitment can reference a subject.");
+    }
+    if (block.seriesId && itemsOf(records, "commitmentSeries").every((series) => series.id !== block.seriesId))
+      throw new Error("This recurring commitment series is no longer available.");
+  }
+  const attendanceBlocks = new Set<string>();
+  for (const lesson of itemsOf(records, "lesson")) if (lesson.blockId) {
+    const block = byId.get(lesson.blockId);
+    if (block?.kind !== "block" || !["school", "tuition"].includes(block.category ?? "") ||
+      block.date !== lesson.date || block.subject !== lesson.subject ||
+      (block.category === "school" ? "school" : "tuition") !== lesson.source || attendanceBlocks.has(block.id))
+      throw new Error("A lesson's scheduled class reference is incompatible or already used.");
+    attendanceBlocks.add(block.id);
+  }
+  for (const task of itemsOf(records, "task")) if (task.recordingId) {
+    const recording = byId.get(task.recordingId);
+    if (recording?.kind !== "recording" || recording.subject !== task.subject)
+      throw new Error("A task must reference a recording in the same subject.");
+  }
   const oldById = new Map(previous.map((item) => [item.id, item]));
   const parents = new Set<string>();
   const oldTracked = new Set(previous.flatMap(topicReferences));
@@ -652,6 +733,17 @@ export function validateGraph(
   }
   for (const item of changes) {
     const old = oldById.get(item.id);
+    if (item.kind === "task" && item.backlogSource) {
+      const source = byId.get(item.backlogSource.sourceId);
+      const topicSource = ["revision", "classroom", "weakness", "continuing"].includes(item.backlogSource.kind);
+      if ((item.backlogSource.kind === "lesson" && source?.kind !== "lesson") ||
+        (item.backlogSource.kind === "exam" && source?.kind !== "exam") ||
+        (item.backlogSource.kind === "mistake" && source?.kind !== "mistake") ||
+        (topicSource && (source?.kind !== "topic" || source.track !== item.track)) ||
+        (item.backlogSource.topicId && !topicReferences(item).includes(item.backlogSource.topicId)) ||
+        (item.backlogSource.eventId && !records.some((record) => record.kind === "topicReview" && record.id === item.backlogSource!.eventId)))
+        throw new Error("This task's academic backlog source is no longer available.");
+    }
     if (
       item.kind === "topic" &&
       item.parent &&
@@ -720,6 +812,7 @@ export function validateGraph(
         (old?.kind !== "task" ||
           old.subject !== item.subject ||
           old.topic !== item.topic)) ||
+      ((item.kind === "task" || item.kind === "session") && topicReferences(item).length > 0) ||
       item.kind === "lesson" ||
       item.kind === "exam" ||
       item.kind === "topicReview" ||
@@ -743,11 +836,8 @@ export function validateGraph(
     const oldRefs = old ? topicReferences(old) : [];
     for (const id of topicReferences(item)) {
       const topic = byId.get(id);
-      const explicitActivityTopic =
-        (item.kind === "task" || item.kind === "session") &&
-        item.topicIds?.includes(id);
       const historical =
-        (importing && !explicitActivityTopic) ||
+        importing ||
         (oldRefs.includes(id) &&
           "subject" in old! &&
           old.subject === item.subject);

@@ -177,6 +177,23 @@ test("activity metadata accepts supported types and rejects malformed selections
     topicIds: ["motion", "waves"],
   };
   await assertSucceeds(setDoc(target(db, "owner-test", legacySession.id), legacySession));
+  await assertFails(setDoc(target(db, "owner-test", "activity-on-event"), { ...value, id: "activity-on-event", kind: "event", activityType: "school" }));
+  await assertFails(setDoc(target(db, "owner-test", "bad-source"), { ...baseTask, id: "bad-source", backlogSource: { kind: "unknown", sourceId: "m" } }));
+  await assertSucceeds(setDoc(target(db, "owner-test", "source-task"), { ...baseTask, id: "source-task", backlogSource: { kind: "lesson", sourceId: "lesson-1", topicId: "motion" } }));
+});
+test("recording and recurring commitment contracts are bounded", async () => {
+  const db = env.authenticatedContext("owner-test", password).firestore();
+  const recording = { ...value, id: "recording-rule", kind: "recording", lessonId: "lesson-rule", subject: "physics", title: "Class replay", durationSeconds: 3600, playbackRate: 1.5, extraLearningMinutes: 20, watchedSeconds: 900 };
+  await assertSucceeds(setDoc(target(db, "owner-test", recording.id), recording));
+  await assertFails(setDoc(target(db, "owner-test", "recording-bad-url"), { ...recording, id: "recording-bad-url", url: "javascript:alert(1)" }));
+  await assertFails(setDoc(target(db, "owner-test", "recording-bad-progress"), { ...recording, id: "recording-bad-progress", watchedSeconds: 3601 }));
+  const series = { ...value, id: "series-rule", kind: "commitmentSeries", title: "Weekly class", category: "tuition", subject: "physics", weekdays: [2, 4], startDate: "2026-12-15", endDate: "2027-01-15", startMinute: 540, durationMinutes: 90 };
+  await assertSucceeds(setDoc(target(db, "owner-test", series.id), series));
+  await assertFails(setDoc(target(db, "owner-test", "series-bad-day"), { ...series, id: "series-bad-day", weekdays: [2, 2] }));
+  await assertFails(setDoc(target(db, "owner-test", "series-overflow"), { ...series, id: "series-overflow", startMinute: 1430, durationMinutes: 60 }));
+  const school = { ...value, id: "school-subject-block", kind: "block", category: "school", subject: "physics", date: "2026-12-15", time: "09:00", minutes: 90, seriesId: series.id };
+  await assertSucceeds(setDoc(target(db, "owner-test", school.id), school));
+  await assertFails(setDoc(target(db, "owner-test", "personal-subject-block"), { ...school, id: "personal-subject-block", category: "meal" }));
 });
 test("planning ranges, owner, fixed IDs and commitments", async () => {
   const db = env.authenticatedContext("owner-test", password).firestore();

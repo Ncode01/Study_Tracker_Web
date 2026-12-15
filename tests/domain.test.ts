@@ -171,6 +171,28 @@ describe("academic activity metadata", () => {
     expect(() => validateGraph(records, [{ ...prior, title: "Edited" }], records)).not.toThrow();
     expect(() => validateGraph(records, [{ ...prior, activityType: "revision" }], records, true)).not.toThrow();
     expect(() => validateGraph([...subjects, archived, task, { ...task, id: "new-archived", topicIds: [archived.id] }], [{ ...task, id: "new-archived", topicIds: [archived.id] }], [...subjects, archived, task])).toThrow("Choose a topic");
+    const legacySession: Item<"session"> = { kind: "session", id: "legacy-archived-session", created, track, subject, topic: archived.id, started: created, ended: "2026-12-15T00:01:00.000Z", seconds: 60, paused: 0, mode: "Manual" };
+    expect(() => validateGraph([...subjects, archived, legacySession], [legacySession], [...subjects, archived], true)).not.toThrow();
+    const missingSession = { ...legacySession, topic: "missing-topic" };
+    expect(() => validateGraph([...subjects, missingSession], [missingSession], subjects, true)).toThrow("Choose a topic");
+  });
+  it("imports archived topic references in historical activities with measured duration", () => {
+    const archived = { ...topicA, archived: true };
+    const sibling = { ...topicB, subject: topicA.subject };
+    const multi = { ...task, topicIds: [topicA.id, sibling.id], topic: topicA.id };
+    const session: Item<"session"> = {
+      kind: "session", id: "historical-session", created, track, subject,
+      topic: topicA.id, topicIds: [topicA.id, sibling.id], started: created,
+      ended: "2026-12-14T10:25:00.000Z", seconds: 1500, paused: 0, mode: "Manual",
+    };
+    const backup = backupSchema.parse({ version: 2, records: [...subjects, archived, sibling, multi, session] });
+    const imported = prepareImport(backup, []);
+    expect(imported.fresh.find((item) => item.kind === "task")).toMatchObject({ topicIds: [topicA.id, sibling.id] });
+    expect(imported.fresh.find((item) => item.kind === "session")).toMatchObject({ topicIds: [topicA.id, sibling.id], seconds: 1500 });
+  });
+  it("validates structured backlog source metadata", () => {
+    expect(itemSchema.safeParse({ ...task, backlogSource: { kind: "lesson", sourceId: "lesson-1", topicId: topicA.id } }).success).toBe(true);
+    expect(itemSchema.safeParse({ ...task, backlogSource: { kind: "unknown", sourceId: "lesson-1" } }).success).toBe(false);
   });
   it("preserves metadata through backup parsing and deduplicates topic references", () => {
     const selected = { ...task, topicIds: [topicA.id] };

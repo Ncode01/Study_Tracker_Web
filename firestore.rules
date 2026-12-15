@@ -71,11 +71,13 @@ service cloud.firestore {
         || (date(d.date) && bounded(d.startMinute,0,1439) && bounded(d.slotMinutes,1,1440-d.startMinute)));
     }
     function commitment(d) {
-      return !('category' in d) || (d.track == 'al-2028' && date(d.date)
+      return (!('category' in d) && !('seriesId' in d)) || (d.track == 'al-2028' && date(d.date)
         && d.time.matches('([01][0-9]|2[0-3]):[0-5][0-9]')
         && bounded(d.minutes,1,1440-int(d.time.split(':')[0])*60-int(d.time.split(':')[1]))
-        && (d.category == 'study' || (d.category in ['school','tuition','commute','meal','rest','personal','sleep']
-        && !d.keys().hasAny(['task','subject','topic']))));
+        && d.category in ['study','school','tuition','commute','meal','rest','personal','sleep']
+        && (!('seriesId' in d) || (id(d.seriesId) && 'category' in d && d.category != 'study'))
+        && (!('subject' in d) || (id(d.subject) && d.category in ['study','school','tuition']))
+        && (!d.keys().hasAny(['task','topic']) || d.category == 'study'));
     }
     function plannerDay(d) {
       return date(d.date) && d.id == 'planner-day-'+d.date
@@ -100,10 +102,42 @@ service cloud.firestore {
           && ('subject' in d) && id(d.subject)
           && (!('topic' in d) || d.topic in d.topicIds)));
     }
+    function backlogSource(s) {
+      return s is map && s.keys().hasOnly(['kind','sourceId','topicId','eventId'])
+        && s.kind in ['lesson','revision','exam','classroom','weakness','mistake','continuing']
+        && id(s.sourceId)
+        && (!('topicId' in s) || id(s.topicId))
+        && (!('eventId' in s) || id(s.eventId));
+    }
+    function recording(d) {
+      return d.track == 'al-2028' && id(d.lessonId) && id(d.subject)
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 200
+        && (!('url' in d) || (d.url is string && d.url.matches('https?://.*')))
+        && bounded(d.durationSeconds,1,86400)
+        && d.playbackRate in [0.5,0.75,1,1.25,1.5,1.75,2]
+        && bounded(d.extraLearningMinutes,0,1440)
+        && bounded(d.watchedSeconds,0,d.durationSeconds);
+    }
+    function commitmentSeries(d) {
+      return d.track == 'al-2028' && d.title is string && d.title.size() > 0 && d.title.size() <= 200
+        && d.category in ['school','tuition','commute','meal','rest','personal','sleep']
+        && (!('subject' in d) || (id(d.subject) && d.category in ['school','tuition']))
+        && d.weekdays is list && d.weekdays.size() >= 1 && d.weekdays.size() <= 7
+        && d.weekdays.toSet().size() == d.weekdays.size()
+        && d.weekdays.toSet().hasOnly([1,2,3,4,5,6,7])
+        && date(d.startDate) && (!('endDate' in d) || (date(d.endDate) && d.endDate >= d.startDate))
+        && bounded(d.startMinute,0,1439) && bounded(d.durationMinutes,1,1440-d.startMinute)
+        && (!('archived' in d) || d.archived is bool)
+        && (!('skippedDates' in d) || (d.skippedDates is list && d.skippedDates.size() <= 366));
+    }
     function valid(d) {
       let legacy = ['subject', 'topic', 'session', 'task', 'block', 'event', 'assessment',
         'problem', 'attempt', 'mistake', 'retest', 'note', 'deck', 'card', 'review', 'goal'];
       return (d.kind in legacy
+        && (!d.keys().hasAny(['recordingId']) || (d.kind == 'task' && d.track == 'al-2028' && d.activityType == 'watch-recording' && id(d.recordingId)))
+        && (!d.keys().hasAny(['blockId']) || (d.kind == 'lesson' && d.track == 'al-2028' && id(d.blockId)))
+        && (!d.keys().hasAny(['seriesId']) || (d.kind == 'block' && d.track == 'al-2028' && id(d.seriesId)))
+        && (!d.keys().hasAny(['activityType','backlogSource']) || d.kind in ['task','session'])
         && (d.kind != 'task' || plannedTask(d))
         && (d.kind != 'block' || commitment(d))
         && (!('learning' in d) || d.learning in ['Not started', 'Learning', 'Practicing', 'Confident'])
@@ -111,7 +145,8 @@ service cloud.firestore {
         && (!('schedule' in d) || schedule(d.schedule))
         && (!('purpose' in d) || d.purpose in ['Learning', 'Practicing', 'Revising'])
         && (d.kind != 'task' || activity(d))
-        && (d.kind != 'session' || activity(d)))
+        && (d.kind != 'session' || activity(d))
+        && (!('backlogSource' in d) || (d.kind == 'task' && d.track == 'al-2028' && backlogSource(d.backlogSource))))
         || (d.track == 'al-2028' && (
           (d.kind == 'plannerDay' && plannerDay(d)) ||
           (d.kind == 'milestone' && milestone(d)) ||
@@ -119,6 +154,8 @@ service cloud.firestore {
           (d.kind == 'exam' && exam(d)) ||
           (d.kind == 'topicReview' && topicReview(d)) ||
           (d.kind == 'preferences' && preferences(d))
+          || (d.kind == 'recording' && recording(d))
+          || (d.kind == 'commitmentSeries' && commitmentSeries(d))
         ));
     }
 

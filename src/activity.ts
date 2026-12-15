@@ -1,4 +1,4 @@
-import type { ActivityType, Item } from "./domain";
+import { backlogSourceSchema, type ActivityType, type BacklogSource, type Item } from "./domain";
 
 type ActivityRecord = Item<"task"> | Item<"session">;
 
@@ -12,4 +12,17 @@ export function getActivityType(item: ActivityRecord): ActivityType {
 export function getActivityTopicIds(item: ActivityRecord): string[] {
   if (item.topicIds) return [...item.topicIds];
   return item.topic ? [item.topic] : [];
+}
+
+export function makeBacklogSource(source: BacklogSource): BacklogSource {
+  return backlogSourceSchema.parse(source);
+}
+
+export function validBacklogSource(value: unknown): value is BacklogSource {
+  return backlogSourceSchema.safeParse(value).success;
+}
+
+export function sameBacklogSource(a: BacklogSource | undefined, b: BacklogSource | undefined): boolean {
+  return Boolean(a && b && a.kind === b.kind && a.sourceId === b.sourceId &&
+    a.topicId === b.topicId && a.eventId === b.eventId);
 }
