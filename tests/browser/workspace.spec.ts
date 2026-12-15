@@ -987,6 +987,21 @@ test("Today workload projections and measured study squares agree on synthetic r
   await page.screenshot({ path: info.outputPath("notebook-study-squares.png"), fullPage: true });
 });
 
+test("Today presents bounded revision rescue and examination scope, then protects the active session", async ({ page }) => {
+  const [topic, review] = dueTopic("rescue-topic", "Rescue mechanics");
+  const exam: Item<"exam"> = { kind: "exam", id: "rescue-exam", created, track, subject: pure, title: "Physics mock", date: shiftDay(today, 4), time: "09:00", scopeStatus: "confirmed", topicIds: [topic.id] };
+  const prefs = { ...defaultPreferences([...defaultSubjects()]), reviewBudgetMinutes: 15 };
+  await fixture([...defaultSubjects(), topic, review, exam, prefs]);
+  await openWorkspace(page, "/");
+  await expect(page.getByRole("region", { name: "Revision rescue" })).toContainText("1 overdue");
+  await expect(page.getByRole("region", { name: "Examination attention" })).toContainText("Confirmed scope");
+  await page.getByRole("region", { name: "Revision rescue" }).getByRole("button", { name: "Start review" }).click();
+  await expect(page).toHaveURL(/\/timer$/);
+  await expect(page.getByText("Rescue mechanics").first()).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "View timer" }).first()).toBeVisible();
+});
+
 test("full synthetic backup export clears and restores all fixture records", async ({ page, browser }) => {
   const topic = baseTopic("roundtrip-topic", "Round-trip topic");
   const session: Item<"session"> = {

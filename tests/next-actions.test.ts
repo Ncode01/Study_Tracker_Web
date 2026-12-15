@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultSubjects, type Item } from "../src/domain";
-import { deriveNextActions, dueRevisionBatch, examScopeSummary } from "../src/next-actions";
+import { deriveNextActions, dueRevisionBatch, examScopeSummary, isUpcomingExamAtTime } from "../src/next-actions";
 import { TopicIndex } from "../src/al";
 import { deriveRecordingRecovery } from "../src/recording-recovery";
 import { deriveRevisionRescue } from "../src/revision-rescue";
@@ -34,6 +34,12 @@ describe("academic next actions", () => {
     const child = { ...topic("leaf"), parent: parent.id, learning: "Practicing" as const };
     const exam: Item<"exam"> = { kind: "exam", id: "group-exam", created, track: "al-2028", subject: physics.id, title: "Grouped scope", date, scopeStatus: "confirmed", topicIds: [parent.id, child.id] };
     expect(examScopeSummary(exam, new TopicIndex([parent, child]), [], date)).toMatchObject({ topicIds: ["leaf"], counts: { Practicing: 1 }, due: 0 });
+  });
+  it("handles same-day exam time boundaries in Colombo minutes", () => {
+    const exam: Item<"exam"> = { kind: "exam", id: "today-exam", created, track: "al-2028", subject: physics.id, title: "This morning", date, time: "09:00", scopeStatus: "unknown", topicIds: [] };
+    expect(isUpcomingExamAtTime(exam, date, 8 * 60 + 59)).toBe(true);
+    expect(isUpcomingExamAtTime(exam, date, 9 * 60 + 1)).toBe(false);
+    expect(isUpcomingExamAtTime({ ...exam, time: undefined }, date, 23 * 60)).toBe(true);
   });
   it("keeps independent missed lessons and classifies recording recovery stages", () => {
     const l1 = lesson("missed1", ["a"]), l2 = lesson("missed2", ["b"], { date: "2026-12-11" });

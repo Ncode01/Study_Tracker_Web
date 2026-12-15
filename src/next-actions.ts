@@ -35,6 +35,13 @@ export type NextActionContext = {
   reviewBudgetMinutes?: number;
 };
 
+export function isUpcomingExamAtTime(exam: Item<"exam">, today: string, colomboMinute: number): boolean {
+  if (exam.archived || !exam.date || exam.date < today) return false;
+  if (exam.date !== today || !exam.time) return true;
+  const [hours, minutes] = exam.time.split(":").map(Number);
+  return Number.isFinite(hours) && Number.isFinite(minutes) && hours * 60 + minutes >= colomboMinute;
+}
+
 const actionType = (entry: BacklogItem): NextActionType => {
   if (entry.reason === "missed-lesson") return entry.recordingId ? "recording" : "lesson-catchup";
   if (entry.reason === "revision-due") return "revision";

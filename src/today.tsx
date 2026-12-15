@@ -23,6 +23,9 @@ import { useWorkspace } from "./workspace";
 import { deriveAcademicAttention, deriveAcademicWorkloadProjection } from "./academic-intelligence";
 import { deriveAcademicStatistics } from "./academic-statistics";
 import { minuteOfDayColombo } from "./planning";
+import { deriveNextActions, examScopeSummary, isUpcomingExamAtTime } from "./next-actions";
+import { deriveRevisionRescue } from "./revision-rescue";
+import { deriveRecordingRecovery } from "./recording-recovery";
 
 export function Today() {
   const { items, topics, lessons, prefs, user, useTimer, username } =
@@ -38,11 +41,14 @@ export function Today() {
       document.getElementById(hash.slice(1))?.scrollIntoView();
   }, [hash]);
   const activeTimer = useTimer((state) => state.active);
+  const activeState = useTimer();
   const running = !!activeTimer;
   const activeTaskId = activeTimer?.task;
   const [allNeeds, setAllNeeds] = useState(false),
     [allDue, setAllDue] = useState(false);
   const [queueView, setQueueView] = useState("due");
+  const [rescueSelection, setRescueSelection] = useState<string[]>([]);
+  const [rescueSelectionTouched, setRescueSelectionTouched] = useState(false);
   const [dismissed, setDismissed] = useState<Record<string, boolean>>(() => {
     try {
       return JSON.parse(
@@ -53,9 +59,11 @@ export function Today() {
     }
   });
   const exams = useMemo(
-    () => upcomingExams(itemsOf(items, "exam"), today),
-    [items, today],
+    () => upcomingExams(itemsOf(items, "exam"), today).filter((exam) => !pilot || !exam.date || isUpcomingExamAtTime(exam, today, minuteOfDayColombo(projectionNow))),
+    [items, today, projectionNow, pilot],
   );
+  const examAttention = exams.find((exam) => !!exam.date);
+  const examAttentionSummary = examAttention ? examScopeSummary(examAttention, topics, items, today) : undefined;
   const ranked = useMemo(
     () => recommendations(topics, lessons, prefs, exams, today),
     [topics, lessons, prefs, exams, today],
@@ -115,12 +123,25 @@ export function Today() {
   const next = latest ? topics.byId.get(latest.topic ?? "") : undefined;
   const plan = itemsOf(items, "task").filter((entry) => entry.date === today);
   const academicAttention = useMemo(() => deriveAcademicAttention(items, today), [items, today]);
+  const revisionRescue = useMemo(() => deriveRevisionRescue(items, today, prefs), [items, today, prefs]);
+  const selectedRescue = rescueSelectionTouched
+    ? revisionRescue.suggested.filter((entry) => rescueSelection.includes(entry.id))
+    : revisionRescue.suggested;
+  const recordingRecovery = useMemo(() => deriveRecordingRecovery(items, today), [items, today]);
   const hasAlRecords = items.some((item) => item.track === "al-2028");
   const activeStudyMinutes = activeTimer && activeTimer.activityType !== "school" && activeTimer.activityType !== "live-class"
     ? Math.floor((activeTimer.accumulated + (activeTimer.phase === "focus" && activeTimer.runWall !== null ? Math.max(0, projectionNow.getTime() - activeTimer.runWall) : 0)) / 60000)
     : 0;
   const activeSessionStartMinute = activeTimer && dayKey(new Date(activeTimer.started)) === today ? minuteOfDayColombo(new Date(activeTimer.started)) : undefined;
   const workload = useMemo(() => deriveAcademicWorkloadProjection(items, today, activeTaskId ? [activeTaskId] : [], activeStudyMinutes, !!activeTimer, activeTimer?.id, activeSessionStartMinute, projectionNow), [items, today, activeTaskId, activeStudyMinutes, activeTimer, activeSessionStartMinute, projectionNow]);
+  const nextActions = useMemo(() => deriveNextActions(items, {
+    date: today, currentTime: projectionNow,
+    currentMinute: minuteOfDayColombo(projectionNow),
+    activeExecution: activeTimer ? { active: true, taskId: activeTimer.task, sessionId: activeTimer.id } : undefined,
+    pendingCompletion: !!activeState.finish || !!activeState.recovered,
+    scheduling: workload.day,
+    reviewBudgetMinutes: prefs.reviewBudgetMinutes,
+  }), [items, today, projectionNow, activeTimer, activeState.finish, activeState.recovered, workload.day, prefs.reviewBudgetMinutes]);
   const events = itemsOf(items, "event").sort(
     (a, b) =>
       a.date.localeCompare(b.date) ||
@@ -276,6 +297,7 @@ export function Today() {
               dismiss={dismiss}
               date={today}
               latest={next}
+              nextActions={nextActions}
               ranked={ranked.filter(
                 (r) => !dismissed[today + "/" + r.topic.id],
               )}
@@ -442,22 +464,68 @@ export function Today() {
               {workload.weekUnknownEstimateActivities.length > 0 ? ` · ${workload.weekUnknownEstimateActivities.length} activities need estimates` : ""}
             </p>
           </section>}
-          {hasAlRecords && <section className="panel inset sf-stack" aria-labelledby="academic-attention-heading">
-            <h2 id="academic-attention-heading">Academic obligations</h2>
-            {!academicAttention.length ? <p>No unresolved academic obligations recorded.</p> : academicAttention.slice(0, 5).map((entry) => (
-              <article className="sf-row" key={entry.id}>
-                <div><strong>{entry.title}</strong><p>{entry.explanation}</p></div>
-                {entry.subject && <button className="secondary" onClick={() => focus({
-                  track: "al-2028", subject: entry.subject!,
-                  topic: entry.topicIds.length === 1 ? entry.topicIds[0] : undefined,
-                  topicIds: entry.topicIds, activityType: entry.activityType,
-                  purpose: entry.activityType === "revision" ? "Revising" : entry.activityType === "question-practice" || entry.activityType === "paper-practice" ? "Practicing" : "Learning",
-                  paperPracticeId: entry.paperPracticeId, paperStage: entry.paperStage,
-                  recordingId: entry.recordingId,
-                  task: entry.matchingOpenTaskIds[0],
-                })}>{running ? "View timer" : "Start activity"}</button>}
+          {pilot && hasAlRecords && <section className="panel inset sf-stack" aria-labelledby="academic-attention-heading">
+            <h2 id="academic-attention-heading">Next actions</h2>
+            {!academicAttention.length ? <p>No unresolved academic obligations recorded.</p> : nextActions.slice(0, 3).map((action) => (
+              <article className="sf-row" key={action.id}>
+                <div><strong>{action.title}</strong><p>{action.explanation}</p>{action.estimatedMinutes !== undefined && <small>{action.estimatedMinutes} min estimated</small>}</div>
+                {action.destination === "planner" && <Link className="secondary" to="/planner?view=backlog">{action.type === "lesson-catchup" ? "Resolve lesson catch-up" : "Plan activity"}</Link>}
+                {action.subjectId && action.destination !== "planner" && <button className="secondary" onClick={() => focus({
+                  track: "al-2028", subject: action.subjectId,
+                  topic: action.topicIds.length === 1 ? action.topicIds[0] : undefined,
+                  topicIds: action.topicIds, activityType: action.activityType,
+                  purpose: action.activityType === "revision" ? "Revising" : action.activityType === "question-practice" || action.activityType === "paper-practice" ? "Practicing" : "Learning",
+                  paperPracticeId: action.paperPracticeId, paperStage: action.paperStage,
+                  recordingId: action.recordingId, task: action.existingTaskId,
+                })}>{running ? "View timer" : action.recordingId ? "Continue recording" : "Start activity"}</button>}
               </article>
             ))}
+          </section>}
+          {pilot && <Link className="secondary" to={`/progress?date=${today}`}>Review today in Notebook</Link>}
+          {pilot && revisionRescue.overdue.length + revisionRescue.dueToday.length > 0 && <section className="panel inset sf-stack" aria-label="Revision rescue">
+            <h2>Revision rescue</h2>
+            <p>{revisionRescue.overdue.length} overdue · {revisionRescue.dueToday.length} due today. Proposed batch: {revisionRescue.suggested.length} topic{revisionRescue.suggested.length === 1 ? "" : "s"}, about {revisionRescue.estimatedMinutes} min.</p>
+            {revisionRescue.remaining.length > 0 && <p>{revisionRescue.remaining.length} topics remain outstanding after this batch.</p>}
+            {revisionRescue.suggested.length > 0 && <fieldset className="sf-picker"><legend>Adjust proposed topics</legend>
+              {revisionRescue.suggested.map((entry) => <label className="sf-inline" key={entry.id}><input type="checkbox" checked={selectedRescue.some((selected) => selected.id === entry.id)} onChange={(event) => {
+                setRescueSelectionTouched(true);
+                setRescueSelection((current) => {
+                  const selected = new Set(rescueSelectionTouched ? current : revisionRescue.suggested.map((item) => item.id));
+                  if (event.target.checked) selected.add(entry.id); else selected.delete(entry.id);
+                  return [...selected];
+                });
+              }} />{entry.title} · {entry.estimatedMinutes} min</label>)}
+            </fieldset>}
+            {selectedRescue.length > 0 && <button className="secondary" onClick={() => {
+              const first = selectedRescue[0]!;
+              const subjectEntries = selectedRescue.filter((entry) => entry.subject === first.subject);
+              const subjectTopics = subjectEntries.flatMap((entry) => entry.topicIds);
+              focus({ track: "al-2028", subject: first.subject, topicIds: subjectTopics, activityType: "revision", purpose: "Revising" });
+            }}>Start {selectedRescue.filter((entry) => entry.subject === selectedRescue[0]?.subject).length > 1 ? "subject revision batch" : "review"}</button>}
+          </section>}
+          {pilot && recordingRecovery.length > 0 && <section className="panel inset sf-stack" aria-label="Missed lesson recovery">
+            <h2>Missed lesson recovery</h2>
+            {recordingRecovery.slice(0, 3).map((recovery) => <article className="sf-row" key={recovery.lesson.id}>
+              <div><strong>{itemsOf(items, "subject").find((subject) => subject.id === recovery.lesson.subject)?.title ?? "Subject unavailable"} · {recovery.lesson.date}</strong>
+                <p>{recovery.unresolvedTopicIds.map((id) => topics.byId.get(id)?.title ?? id).join(", ") || "Catch-up resolved"}</p>
+                {recovery.recording && <small>{recovery.recording.url && <a href={recovery.recording.url} target="_blank" rel="noopener noreferrer">{recovery.recording.title}</a>}{!recovery.recording.url && recovery.recording.title} · {Math.ceil((recovery.totalDurationSeconds ?? 0) / 60)} min total · playback position {recovery.playbackPositionSeconds}s · {recovery.playbackSpeed}× · {recovery.additionalLearningMinutes} min additional learning · {recovery.remainingStudyMinutes} min study estimate remaining</small>}
+              </div>
+              {recovery.recording && recovery.stage === "playback-complete" && <Link className="secondary" to="/planner?view=backlog">Confirm topic catch-up</Link>}
+              {recovery.recording && recovery.stage !== "playback-complete" && <button className="secondary" onClick={() => focus({ track: "al-2028", subject: recovery.lesson.subject, topicIds: recovery.unresolvedTopicIds, activityType: "watch-recording", purpose: "Learning", recordingId: recovery.recording!.id, task: recovery.backlog?.matchingOpenTaskIds[0] })}>{recovery.stage === "available" || recovery.stage === "in-progress" ? "Continue recording" : "Open recording"}</button>}
+              {!recovery.recording && <Link className="secondary" to="/planner?view=backlog">Add recording details</Link>}
+            </article>)}
+          </section>}
+          {pilot && <section className="panel inset sf-stack" aria-label="Examination attention">
+            <h2>Examination attention</h2>
+            {examAttention ? <>
+              <p><strong>{examAttention.title}</strong> · {examAttention.date}{examAttention.time ? ` · ${examAttention.time}` : ""} · {examAttention.scopeStatus === "confirmed" ? "Confirmed scope" : examAttention.scopeStatus === "tentative" ? "Tentative scope" : "Scope unknown"}</p>
+              {examAttentionSummary && examAttention.scopeStatus !== "unknown" && <>
+                <p>{examAttentionSummary.counts["Not started"]} not started · {examAttentionSummary.counts.Learning} learning · {examAttentionSummary.counts.Practicing} practicing · {examAttentionSummary.counts.Confident} confident</p>
+                <p>{examAttentionSummary.due} scope topics due for revision · {examAttentionSummary.unresolvedPractice} unresolved practice mistakes</p>
+              </>}
+              {examAttention.scopeStatus === "unknown" && <p>Scope has not been recorded yet.</p>}
+              <Link className="secondary" to={`/syllabus/${examAttention.subject}?exam=${encodeURIComponent(examAttention.id)}`}>Open exam scope</Link>
+            </> : <p>No dated future examination recorded.</p>}
           </section>}
           {pilot ? (
             <Agenda date={today} compact />
