@@ -187,12 +187,66 @@ test("Planner backlog filters missed lessons and creates a confirmed single-topi
   await expect(page.getByRole("heading", { name: "Backlog", exact: true })).toBeVisible();
   await expect(page.getByText("1 outstanding activity")).toBeVisible();
   await expect(page.getByText("Backlog Topic A · Backlog Topic B")).toBeVisible();
+  await page.goto("/settings");
+  const refreshed = await exportBackup(page);
+  const refreshedTasks = refreshed.backup.records.filter((record) => record.kind === "task" && record.topic === "backlog-b");
+  expect(refreshedTasks).toHaveLength(1);
+  expect(refreshedTasks[0]).toMatchObject({ activityType: "self-study", subject: pure, topic: "backlog-b", date: today });
+  await page.goto("/planner?view=backlog");
   await page.locator("html").evaluate((html) => html.setAttribute("data-theme", "dark"));
   await page.screenshot({ path: test.info().outputPath("backlog-desktop-dark.png"), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator("html").evaluate((html) => html.setAttribute("data-theme", "light"));
   await page.screenshot({ path: test.info().outputPath("backlog-mobile-light.png"), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test("backlog refresh follows authoritative attendance and shows due revisions", async ({ page }) => {
+  const covered = baseTopic("backlog-covered", "Covered Topic");
+  const missed: Item<"lesson"> = {
+    kind: "lesson", id: "backlog-resolution", created, track, subject: pure,
+    source: "school", date: today, topicIds: [covered.id],
+    attendance: "missed", caughtUpTopicIds: [],
+  };
+  const [due, review] = dueTopic("backlog-due", "Due Topic");
+  await fixture([...defaultSubjects(), covered, missed, due, review]);
+  await openWorkspace(page, "/planner?view=backlog");
+  await expect(page.getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByText("Review Due Topic")).toBeVisible();
+  await fixture([...defaultSubjects(), covered, { ...missed, attendance: "attended", date: shiftDay(today, 1) }, due, review]);
+  await page.reload();
+  await expect(page.getByText("Review Due Topic")).toBeVisible();
+  await expect(page.getByText("Catch up: school lesson · " + today)).toHaveCount(0);
+});
+
+test("empty backlog has its own state and existing undated tasks open without duplication", async ({ page }) => {
+  await fixture(defaultSubjects());
+  await openWorkspace(page, "/planner?view=backlog");
+  await expect(page.getByText("Your study backlog will appear here as you record lessons, topics, exams, and tasks.")).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("backlog-empty.png"), fullPage: true });
+  await fixture([
+    ...defaultSubjects(),
+    baseTopic("legacy-plan-topic", "Legacy plan topic"),
+    {
+      kind: "task", id: "legacy-undated-task", created, track,
+      title: "Legacy revising task", priority: "Normal", subject: pure,
+      topic: "legacy-plan-topic", purpose: "Revising",
+    },
+  ]);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Open Legacy revising task" })).toBeVisible();
+  await page.getByRole("button", { name: "Open Legacy revising task" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Activity type")).toHaveValue("");
+  await dialog.getByLabel("Study title").fill("Edited existing task");
+  await dialog.getByRole("button", { name: "Save study" }).click();
+  await expect(dialog).toBeHidden();
+  await page.goto("/settings");
+  const { backup } = await exportBackup(page);
+  const saved = backup.records.filter((record) => record.kind === "task" && record.id === "legacy-undated-task");
+  expect(saved).toHaveLength(1);
+  expect(saved[0]).toMatchObject({ title: "Edited existing task", purpose: "Revising" });
+  expect(saved[0]).not.toHaveProperty("activityType");
 });
 
 test("creates syllabus, logs attendance and scope, and studies a topic", async ({
@@ -303,7 +357,7 @@ test("creates syllabus, logs attendance and scope, and studies a topic", async (
   await page.getByRole("button", { name: "Resume", exact: true }).click();
   await expect(page.getByLabel("Focus time")).not.toHaveText("00:00:00");
   await page.getByRole("button", { name: "Finish", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Session saved.");
+  await expect(page.getByText("Session saved.", { exact: false })).toBeVisible();
 
   await page.goto("/history");
   await expect(page).toHaveURL(/progress\?tab=history/);
@@ -358,30 +412,17 @@ test("due reviews support timer, manual entry, and current cross-tab state", asy
   ).toBeVisible();
 
   await page.goto(subjectPath + "?topic=manual-topic");
-  await page.getByRole("button", { name: "Log review", exact: true }).click();
+  await page.getByRole("button", { name: /Next revision/ }).click();
+  await page.getByRole("dialog", { name: "Revision" })
+    .getByRole("button", { name: "Record completed revision" }).click();
   const second = await context.newPage();
   await second.goto(subjectPath + "?topic=manual-topic");
-  await second.getByRole("button", { name: "Log review", exact: true }).click();
-  await choose(
-    second.getByRole("combobox", { name: "Review outcome" }),
-    "Struggled",
-  );
-  await second
-    .getByRole("button", { name: "Save review", exact: false })
-    .click();
-  await expect(second.getByText("Review saved.")).toBeVisible();
-  const dialog = page.getByRole("region", { name: "Gradients" });
-  await expect(
-    dialog.getByText(shiftDay(today, 1), { exact: true }),
-  ).toBeVisible();
-  await choose(
-    page.getByRole("combobox", { name: "Review outcome" }),
-    "Confident",
-  );
-  await page.getByRole("button", { name: "Save review", exact: false }).click();
-  await expect(page.getByRole("alert")).toContainText(
-    "Topic changed on another device",
-  );
+  await second.getByRole("button", { name: /Next revision/ }).click();
+  await second.getByRole("dialog", { name: "Revision" })
+    .getByRole("button", { name: "Record completed revision" }).click();
+  await second.getByRole("button", { name: "Struggled", exact: true }).click();
+  await expect(second.getByText("Revision saved.")).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("revision schedule changed");
   await second.goto("/settings");
   const { backup } = await exportBackup(second);
   expect(
@@ -1317,7 +1358,7 @@ test("quick observation reversal, unknown scope, and chapter selection", async (
   await expect(page.locator(".chapterMeta")).toContainText("Confident 2 / 3");
   await page.getByLabel("Select chapter").check();
   await bar.getByRole("button", { name: "Add to plan" }).click();
-  await action("Apply changes").click();
+  await dialog.getByRole("button", { name: "Add to plan", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await page.goto("/settings");
   const { backup } = await exportBackup(page);
@@ -1827,7 +1868,7 @@ test("search preserves grade disclosures, selection follows the subject and plan
   await search.press("Enter");
   const detail = page.locator(".inkDetail");
   await detail.getByRole("button", { name: "Add to plan" }).click();
-  const plan = detail.getByRole("group", { name: "Add to plan" });
+  const plan = page.getByRole("dialog", { name: "Add to plan" });
   await expect(plan.getByLabel("Date")).toHaveValue(today);
   await expect(plan.getByLabel("Minutes")).toHaveValue("30");
   await choose(

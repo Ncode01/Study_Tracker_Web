@@ -25,3 +25,22 @@ test("subscription cache handles metadata, invalid IDs, corrections, removals an
   expect(removed.doc.data).not.toHaveBeenCalled();
   expect(new SnapshotCache().apply([])).toEqual({ records: [], invalid: [] });
 });
+test("activity metadata remains unchanged in cached repository snapshots", () => {
+  const cache = new SnapshotCache();
+  const [subject] = defaultSubjects();
+  const task = {
+    kind: "task" as const,
+    id: "activity-task",
+    created: "2026-01-01T00:00:00.000Z",
+    track: "al-2028" as const,
+    title: "Practice",
+    priority: "Normal" as const,
+    subject: subject.id,
+    topic: "motion",
+    topicIds: ["motion", "waves"],
+    activityType: "question-practice" as const,
+  };
+  const snapshot = cache.apply([{ type: "added", doc: { id: task.id, data: () => task } }]);
+  expect(snapshot.records).toEqual([task]);
+  expect(JSON.parse(JSON.stringify(snapshot.records[0]))).toEqual(task);
+});
