@@ -4,6 +4,7 @@ import { buildBacklog, type BacklogItem, type BacklogReason } from "./backlog";
 import { useWorkspace } from "./workspace";
 import { palette } from "./pilot";
 import { subjectGroup } from "./notebook-data";
+import { getActivityTopicIds } from "./activity";
 
 const reasonLabels: Record<BacklogReason, string> = {
   "missed-lesson": "Missed lesson",
@@ -82,6 +83,9 @@ export function BacklogView({
             const subjectName = entry.subject ? labels.get(entry.subject) ?? "Subject unavailable" : "General study";
             const grouped = entry.reason === "missed-lesson" && entry.topicIds.length > 1;
             const planned = entry.matchingOpenTaskIds.map((id) => taskById.get(id)).filter((task): task is Item<"task"> => Boolean(task));
+            const plannedTopicIds = new Set(planned.flatMap(getActivityTopicIds));
+            const remainingTopicIds = entry.topicIds.filter((id) => !plannedTopicIds.has(id));
+            const fullyPlanned = planned.length > 0 && (!entry.topicIds.length || !remainingTopicIds.length);
             return (
               <li className="backlog-row" key={entry.id} style={entry.subject ? { borderInlineStart: `3px solid ${palette[subjectGroup(entry.subject)]}`, paddingInlineStart: 12 } : undefined}>
                 <div className="backlog-row-title">
@@ -103,22 +107,23 @@ export function BacklogView({
                   <span>{entry.estimatedMinutes ? `${entry.estimatedMinutes} min estimate` : ""}</span>
                   {entry.dueDate && <time dateTime={entry.dueDate}>{entry.dueDate}</time>}
                 </div>
-                {planned.length > 0 ? (
+                {planned.length > 0 && (
                   <div className="backlog-planned">
-                    <span role="status">Planned</span>
+                    <span role="status">{fullyPlanned ? "Planned" : "Partly planned"}</span>
                     {planned.map((task) => <button className="secondary" key={task.id} onClick={() => onOpenTask(task)}>Open {task.title}</button>)}
                   </div>
-                ) : (
+                )}
+                {!fullyPlanned && (
                   <div className="backlog-plan-actions">
-                    {grouped && (
+                    {grouped && remainingTopicIds.length > 0 && (
                       <label>
                         Topic to plan
-                        <select aria-label={`Choose a topic to plan from ${entry.title}`} value={topicChoice[entry.id] ?? firstTopic} onChange={(event) => setTopicChoice((previous) => ({ ...previous, [entry.id]: event.target.value }))}>
-                          {entry.topicIds.map((id) => <option key={id} value={id}>{topics.byId.get(id)?.title ?? id}</option>)}
+                        <select aria-label={`Choose a topic to plan from ${entry.title}`} value={remainingTopicIds.includes(topicChoice[entry.id]) ? topicChoice[entry.id] : remainingTopicIds[0]} onChange={(event) => setTopicChoice((previous) => ({ ...previous, [entry.id]: event.target.value }))}>
+                          {remainingTopicIds.map((id) => <option key={id} value={id}>{topics.byId.get(id)?.title ?? id}</option>)}
                         </select>
                       </label>
                     )}
-                    <button className="primary" onClick={() => onPlan(entry, grouped ? topicChoice[entry.id] ?? firstTopic : firstTopic, planDate)}>Plan activity</button>
+                    <button className="primary" onClick={() => onPlan(entry, grouped ? (remainingTopicIds.includes(topicChoice[entry.id]) ? topicChoice[entry.id] : remainingTopicIds[0]) : firstTopic, planDate)}>Plan activity</button>
                   </div>
                 )}
               </li>

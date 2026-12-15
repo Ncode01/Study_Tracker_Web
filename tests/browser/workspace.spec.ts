@@ -187,6 +187,9 @@ test("Planner backlog filters missed lessons and creates a confirmed single-topi
   await expect(page.getByRole("heading", { name: "Backlog", exact: true })).toBeVisible();
   await expect(page.getByText("1 outstanding activity")).toBeVisible();
   await expect(page.getByText("Backlog Topic A · Backlog Topic B")).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("Partly planned");
+  await expect(page.getByLabel(/Choose a topic to plan from Catch up/).getByRole("option")).toHaveCount(1);
+  await expect(page.getByLabel(/Choose a topic to plan from Catch up/)).toHaveValue("backlog-a");
   await page.goto("/settings");
   const refreshed = await exportBackup(page);
   const refreshedTasks = refreshed.backup.records.filter((record) => record.kind === "task" && record.topic === "backlog-b");

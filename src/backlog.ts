@@ -54,6 +54,10 @@ const reasons: Record<Gap, string> = {
 };
 const exactKey = (type: ActivityType, subject: string | undefined, ids: string[]) =>
   `${type}|${subject ?? ""}|${[...ids].sort().join(",")}`;
+const intendedKey = (type: ActivityType, subject: string | undefined, ids: string[], title: string) =>
+  `${exactKey(type, subject, ids)}|${title.trim().toLocaleLowerCase()}`;
+const topicKey = (type: ActivityType, subject: string | undefined, id: string, title: string) =>
+  `${type}|${subject ?? ""}|${id}|${title.trim().toLocaleLowerCase()}`;
 const stableId = (reason: BacklogReason, sourceIds: string[]) =>
   `backlog-${reason}-${[...sourceIds].sort().join("-")}`;
 
@@ -69,16 +73,32 @@ export function buildBacklog(items: Item[], today: string): BacklogItem[] {
   const tasks = itemsOf(al, "task");
   const openTasks = tasks.filter((task) => !task.completed);
   const taskIndex = new Map<string, string[]>();
+  const singleTopicTaskIndex = new Map<string, string[]>();
   for (const task of openTasks) {
     const type = getActivityType(task);
     const ids = getActivityTopicIds(task);
-    const key = exactKey(type, task.subject, ids);
-    taskIndex.set(key, [...(taskIndex.get(key) ?? []), task.id]);
+    const key = intendedKey(type, task.subject, ids, task.title);
+    const exact = taskIndex.get(key);
+    if (exact) exact.push(task.id);
+    else taskIndex.set(key, [task.id]);
+    if (ids.length === 1) {
+      const partialKey = topicKey(type, task.subject, ids[0], task.title);
+      const partial = singleTopicTaskIndex.get(partialKey);
+      if (partial) partial.push(task.id);
+      else singleTopicTaskIndex.set(partialKey, [task.id]);
+    }
   }
   const result: BacklogItem[] = [];
   const add = (item: Omit<BacklogItem, "matchingOpenTaskIds">) => {
-    const key = exactKey(item.activityType, item.subject, item.topicIds);
-    result.push({ ...item, matchingOpenTaskIds: [...(taskIndex.get(key) ?? [])].sort() });
+    const key = intendedKey(item.activityType, item.subject, item.topicIds, item.title);
+    const matching = new Set(taskIndex.get(key) ?? []);
+    if (item.reason === "missed-lesson" && item.topicIds.length > 1) {
+      for (const id of item.topicIds)
+        for (const taskId of singleTopicTaskIndex.get(topicKey(item.activityType, item.subject, id, item.title)) ?? [])
+          matching.add(taskId);
+    }
+    if (item.reason === "unscheduled-study") matching.add(item.sourceRefs[0]);
+    result.push({ ...item, matchingOpenTaskIds: [...matching].sort() });
   };
 
   // Missed attendance is unresolved per topic; group the remaining topics once per lesson.

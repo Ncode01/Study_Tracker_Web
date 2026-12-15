@@ -105,7 +105,17 @@ describe("derived academic backlog", () => {
     expect(first.map((item) => item.id)).toEqual(second.map((item) => item.id));
     expect(first.map((item) => item.id)).toEqual([...first].sort((a, b) => a.priorityTier - b.priorityTier || (a.dueDate ?? "~").localeCompare(b.dueDate ?? "~") || a.id.localeCompare(b.id)).map((item) => item.id));
     expect(first.find((item) => item.reason === "weak-topic")?.matchingOpenTaskIds).toEqual(["planned"]);
-    expect(first.find((item) => item.reason === "mistake-practice")?.matchingOpenTaskIds).toEqual(["planned"]);
+    expect(first.find((item) => item.reason === "mistake-practice")?.matchingOpenTaskIds).toEqual([]);
+  });
+  it("marks a precisely matching topic as partly planned without hiding missed lesson work", () => {
+    const title = "Catch up: school lesson · 2026-12-10";
+    const records: Item[] = [
+      ...base, topic("a"), topic("b"), lesson("lesson", ["a", "b"]),
+      { kind: "task", id: "planned-b", created, track: "al-2028", title, priority: "Normal", subject: physics.id, topic: "b", activityType: "self-study" },
+      { kind: "task", id: "generic-a", created, track: "al-2028", title: "General study", priority: "Normal", subject: physics.id, topic: "a", activityType: "self-study" },
+    ];
+    const recovery = buildBacklog(records, today).find((item) => item.reason === "missed-lesson");
+    expect(recovery).toMatchObject({ topicIds: ["a", "b"], matchingOpenTaskIds: ["planned-b"] });
   });
   it("supports multiple subjects without crossing topic references", () => {
     const records: Item[] = [...base, topic("phys", physics.id), topic("chem", chemistry.id)];
