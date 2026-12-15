@@ -64,17 +64,20 @@ export function ExamForm({
   exam,
   close,
   saved,
+  metadataOnly = false,
 }: {
   subject: Item<"subject">;
   exam?: Item<"exam">;
   close: () => void;
   saved: (id: string) => void;
+  metadataOnly?: boolean;
 }) {
   const { topics, saveExam, username } = useWorkspace();
   const [scopeStatus, setScopeStatus] = useState<Item<"exam">["scopeStatus"]>(
     exam?.scopeStatus ?? "unknown",
   );
   const [ids, setIds] = useState(exam?.topicIds ?? []);
+  const original = useRef(exam).current;
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const base = useRef(exam ?? makeBase());
@@ -111,9 +114,9 @@ export function ExamForm({
           scopeStatus,
           topicIds: scopeStatus === "unknown" ? [] : ids,
           notes: value("notes"),
-          archived: data.has("archived"),
+          archived: metadataOnly ? original?.archived : data.has("archived"),
         },
-        exam,
+        original,
       );
       saved(base.current.id);
       close();
@@ -125,7 +128,13 @@ export function ExamForm({
   }
   return (
     <StudyDialog
-      title={exam ? "Edit exam scope" : "Exam scope"}
+      title={
+        metadataOnly
+          ? "Edit exam details"
+          : exam
+            ? "Edit exam scope"
+            : "Exam scope"
+      }
       close={close}
       busy={busy}
     >
@@ -158,9 +167,21 @@ export function ExamForm({
               <InkSelect
                 label="Scope certainty"
                 items={[
-                  { value: "unknown", label: "Unknown" },
-                  { value: "tentative", label: "Tentative" },
-                  { value: "confirmed", label: "Confirmed" },
+                  {
+                    value: "unknown",
+                    label: "Unknown",
+                    disabled: metadataOnly && !!ids.length,
+                  },
+                  {
+                    value: "tentative",
+                    label: "Tentative",
+                    disabled: metadataOnly && !ids.length,
+                  },
+                  {
+                    value: "confirmed",
+                    label: "Confirmed",
+                    disabled: metadataOnly && !ids.length,
+                  },
                 ]}
                 value={scopeStatus}
                 onValue={(v) => setScopeStatus(v as typeof scopeStatus)}
@@ -179,19 +200,26 @@ export function ExamForm({
             )}
           </label>
         </div>
-        {scopeStatus !== "unknown" && (
-          <TopicPicker
-            subject={subject.id}
-            topics={topics}
-            selected={ids}
-            setSelected={setIds}
-          />
+        {metadataOnly ? (
+          <p>
+            {ids.length} included topics will stay unchanged. Use the flags in
+            Studies to adjust scope.
+          </p>
+        ) : (
+          scopeStatus !== "unknown" && (
+            <TopicPicker
+              subject={subject.id}
+              topics={topics}
+              selected={ids}
+              setSelected={setIds}
+            />
+          )
         )}
         <label>
           Exam notes
           <textarea name="notes" maxLength={500} defaultValue={exam?.notes} />
         </label>
-        {exam && (
+        {exam && !metadataOnly && (
           <label className="sf-inline">
             <input
               type="checkbox"

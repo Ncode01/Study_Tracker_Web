@@ -33,3 +33,9 @@
 - Production build passed with a Vite chunk-size warning. Pushed implementation d7b474c to main and deployed Hosting only to https://studyforge-web-spyem6.web.app. The live /syllabus route returned HTTP 200 and matched the built entry bundle.
 - No rule, index, authentication, plan or curriculum changes. Historical corrections use explicit confirmation, with subsequent edits available in lesson history. Offline writes require reconnecting and pending changes require keeping the tab open.
 - Phase 1 complete. Remaining release sections are outside this checkpoint.
+
+## Complete exam actions and consolidate curriculum tools
+
+Added an included-topic list, scope-preserving metadata editor, archive and history actions. Kept the original exam baseline during edits and moved lesson entry outside the exam controls. Removed duplicate curriculum groups.
+
+Typecheck and 12 marks tests passed. Next package covers revision and planning.

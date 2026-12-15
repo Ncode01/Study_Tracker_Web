@@ -630,28 +630,6 @@ function SubjectMap({ subject }: { subject: Item<"subject"> }) {
         open={params.has("context") || undefined}
       >
         <summary>More subject records and syllabus tools</summary>
-        {pilot && (
-          <details>
-            <summary>Edit curriculum groups</summary>
-            {ownTopics
-              .filter((t) => !t.archived && topics.children.has(t.id))
-              .map((t) => (
-                <p key={t.id}>
-                  <button
-                    className="bare"
-                    onClick={() => {
-                      setDialog({ kind: "topic", id: t.id });
-                    }}
-                  >
-                    {topics
-                      .breadcrumb(t.id)
-                      .map((i) => i.title)
-                      .join(" › ")}
-                  </button>
-                </p>
-              ))}
-          </details>
-        )}
         <h3>Lesson history</h3>
         {!lessonHistory.length && <p>No lessons recorded.</p>}
         {lessonHistory.map((lesson) => (
@@ -691,7 +669,9 @@ function SubjectMap({ subject }: { subject: Item<"subject"> }) {
             </div>
           </details>
         ))}
-        <h3>Exam history</h3>
+        <h3 id="examHistory" tabIndex={-1}>
+          Exam history
+        </h3>
         {!exams.length && <p>No exams recorded.</p>}
         {exams.map((entry) => (
           <details key={entry.id}>

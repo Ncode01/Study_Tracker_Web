@@ -1,3 +1,4 @@
+import { ExamForm } from "./exams";
 import { Pencil } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useLayoutEffect, useSyncExternalStore, useCallback } from "react";
@@ -217,6 +218,10 @@ export function PilotMap({
   const [bulkState, setBulkState] = useState<Learning>("Confident");
   const [certainty, setCertainty] = useState("");
   const [purpose, setPurpose] = useState("Learning");
+  const [examPanel, setExamPanel] = useState<{
+    exam: Exam;
+    mode: "details" | "scope";
+  }>();
   const [enable, setEnable] = useState(false);
 
   const navigate = useNavigate();
@@ -1065,6 +1070,11 @@ export function PilotMap({
                   </span>
                 </div>
               </div>
+              <div className="chapterActions">
+                <button onClick={() => openLesson()}>
+                  <BookOpen size={15} /> Update coverage
+                </button>
+              </div>
               <div className="examLine">
                 {visibleExams.length ? (
                   <InkSelect
@@ -1108,13 +1118,57 @@ export function PilotMap({
                     <Pencil size={17} />
                   </button>
                 )}
-                <button
-                  aria-label="Update coverage"
-                  title="Update coverage"
-                  onClick={() => openLesson()}
-                >
-                  <BookOpen size={18} />
-                </button>
+                <InkMenu
+                  label="Examination actions"
+                  commands={[
+                    ...(exam
+                      ? [
+                          {
+                            label:
+                              "Show included topics (" +
+                              exam.topicIds.length +
+                              ")",
+                            run: () => setExamPanel({ exam, mode: "scope" }),
+                          },
+                          {
+                            label: "Edit exam details",
+                            run: () => setExamPanel({ exam, mode: "details" }),
+                          },
+                        ]
+                      : []),
+                    { label: "Create examination", run: () => openExam() },
+                    {
+                      label: "Exam history",
+                      run: () => {
+                        openTools();
+                        document.getElementById("examHistory")?.focus();
+                      },
+                    },
+                    ...(exam
+                      ? [
+                          {
+                            label: "Archive examination",
+                            run: () => {
+                              if (
+                                confirm(
+                                  "Archive " +
+                                    exam.title +
+                                    " and keep its scope in exam history?",
+                                )
+                              )
+                                void run(async () => {
+                                  await w.saveExam(
+                                    { ...exam, archived: true },
+                                    exam,
+                                  );
+                                  chooseExam("");
+                                });
+                            },
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
               </div>
               {selection > 0 && (
                 <div
@@ -1398,6 +1452,48 @@ export function PilotMap({
         {current && <div hidden={!wide} className="sideDetail" ref={side} />}
         {details && createPortal(details, root)}
       </div>
+      {examPanel &&
+        (examPanel.mode === "details" ? (
+          <ExamForm
+            subject={subject}
+            exam={examPanel.exam}
+            metadataOnly
+            saved={chooseExam}
+            close={() => setExamPanel(undefined)}
+          />
+        ) : (
+          <StudyDialog
+            title={examPanel.exam.title}
+            close={() => setExamPanel(undefined)}
+          >
+            <p>
+              {examPanel.exam.topicIds.length} included topics ·{" "}
+              {examPanel.exam.scopeStatus}
+            </p>
+            <ol className="sf-checklist">
+              {examPanel.exam.topicIds.map((id) => {
+                const t = topics.byId.get(id);
+                return (
+                  <li key={id}>
+                    {t && topics.leafIds.has(id) ? (
+                      <button
+                        className="secondary"
+                        onClick={() => {
+                          setExamPanel(undefined);
+                          choose(t);
+                        }}
+                      >
+                        {breadcrumb(id, topics)}
+                      </button>
+                    ) : (
+                      (t?.title ?? id) + " · unavailable"
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          </StudyDialog>
+        ))}
       {enable && (
         <StudyDialog
           title="Enable Class tracking?"
