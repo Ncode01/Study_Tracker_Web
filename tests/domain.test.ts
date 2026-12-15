@@ -149,6 +149,9 @@ describe("academic activity metadata", () => {
     for (const activityType of ["school", "live-class", "watch-recording", "self-study", "revision", "question-practice", "paper-practice"] as const) {
       expect(itemSchema.safeParse({ ...task, activityType }).success).toBe(true);
     }
+    const generic = { ...task, subject: undefined, topic: undefined, activityType: "self-study" as const };
+    expect(itemSchema.safeParse(generic).success).toBe(true);
+    expect(() => validateGraph([...subjects, generic], [generic], subjects)).not.toThrow();
   });
   it("validates explicit topic IDs and their subject and active leaf references", () => {
     expect(itemSchema.safeParse({ ...task, topicIds: [topicA.id] }).success).toBe(true);

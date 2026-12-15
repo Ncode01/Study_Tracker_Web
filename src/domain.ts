@@ -717,7 +717,9 @@ export function validateGraph(
       item.kind === "topicReview" ||
       (item.kind === "assessment" && item.topicIds !== undefined) ||
       (item.kind === "session" && Boolean(item.purpose || item.reviewId)) ||
-      hasNewActivityMetadata;
+      (hasNewActivityMetadata &&
+        (!!item.subject ||
+          ("topicIds" in item && item.topicIds !== undefined)));
     if (
       item.kind === "preferences" &&
       Object.keys(item.tuitionEnabled).some((id) => {
