@@ -5,6 +5,8 @@ import { useWorkspace } from "./workspace";
 import { palette } from "./pilot";
 import { subjectGroup } from "./notebook-data";
 import { getActivityTopicIds } from "./activity";
+import { RecordingEditor } from "./recording-editor";
+import { playbackProgress, remainingStudyMinutes } from "./recordings";
 
 const reasonLabels: Record<BacklogReason, string> = {
   "missed-lesson": "Missed lesson",
@@ -26,7 +28,7 @@ export function BacklogView({
   onPlan: (item: BacklogItem, topicId: string | undefined, date: string) => void;
   onOpenTask: (task: Item<"task">) => void;
 }) {
-  const { items, topics } = useWorkspace();
+  const { items, topics, sync, syncError, markCatchUp } = useWorkspace();
   const backlog = useMemo(() => buildBacklog(items, today), [items, today]);
   const subjects = itemsOf(items, "subject");
   const labels = new Map(subjects.map((subject) => [subject.id, subject.title]));
@@ -42,6 +44,12 @@ export function BacklogView({
     ["topic", "lesson", "exam", "task", "session", "mistake"].includes(item.kind),
   );
   const taskById = new Map(itemsOf(items, "task").map((task) => [task.id, task]));
+  const lessonById = new Map(itemsOf(items, "lesson").map((lesson) => [lesson.id, lesson]));
+  const recordingByLesson = new Map(itemsOf(items, "recording").map((recording) => [recording.lessonId, recording]));
+  const [recordingLesson, setRecordingLesson] = useState<Item<"lesson">>();
+  const [catchupError, setCatchupError] = useState("");
+  const workspaceWritable = sync !== "Offline" && sync !== "Cached" && sync !== "Error";
+  const stale = sync === "Offline" || sync === "Cached" || sync === "Error";
 
   return (
     <section className="backlog" aria-labelledby="backlog-heading">
@@ -56,6 +64,7 @@ export function BacklogView({
           <input type="date" aria-label="Planning date" value={planDate} onChange={(event) => setPlanDate(event.target.value)} />
         </label>
       </div>
+      {stale && <p className="backlog-empty" role="status">{sync === "Error" ? `Could not verify the latest backlog${syncError ? `: ${syncError}` : "."}` : `Showing ${sync === "Cached" ? "cached" : "offline"} records. Connect to verify current backlog items.`} Actions that save changes are unavailable until synchronization is restored.</p>}
       <div className="sf-row backlog-filters">
         <label>
           Subject
@@ -74,6 +83,8 @@ export function BacklogView({
       </div>
       {!hasAcademicWork ? (
         <p className="backlog-empty">Your study backlog will appear here as you record lessons, topics, exams, and tasks.</p>
+      ) : !backlog.length ? (
+        <p className="backlog-empty">No outstanding academic activities right now.</p>
       ) : !visible.length ? (
         <p className="backlog-empty">No activities match these filters.</p>
       ) : (
@@ -85,7 +96,11 @@ export function BacklogView({
             const planned = entry.matchingOpenTaskIds.map((id) => taskById.get(id)).filter((task): task is Item<"task"> => Boolean(task));
             const plannedTopicIds = new Set(planned.flatMap(getActivityTopicIds));
             const remainingTopicIds = entry.topicIds.filter((id) => !plannedTopicIds.has(id));
-            const fullyPlanned = planned.length > 0 && (!entry.topicIds.length || !remainingTopicIds.length);
+            const unscheduledTask = entry.reason === "unscheduled-study" ? taskById.get(entry.sourceRefs[0]) : undefined;
+            const lesson = entry.reason === "missed-lesson" ? lessonById.get(entry.sourceRefs[0]) : undefined;
+            const recording = lesson ? recordingByLesson.get(lesson.id) : undefined;
+            const datedPlanned = planned.filter((task) => Boolean(task.date));
+            const fullyPlanned = entry.reason === "unscheduled-study" ? false : datedPlanned.length > 0 && (!entry.topicIds.length || !remainingTopicIds.length);
             return (
               <li className="backlog-row" key={entry.id} style={entry.subject ? { borderInlineStart: `3px solid ${palette[subjectGroup(entry.subject)]}`, paddingInlineStart: 12 } : undefined}>
                 <div className="backlog-row-title">
@@ -100,6 +115,16 @@ export function BacklogView({
                   </div>
                 </div>
                 <p>{entry.explanation}</p>
+                {lesson && <div className="backlog-recording">
+                  {recording ? <>
+                    <progress aria-label={`Recording playback progress for ${recording.title}`} value={playbackProgress(recording)} max={1} />
+                    <span>{Math.round(playbackProgress(recording) * 100)}% playback · {remainingStudyMinutes(recording)} min remaining study estimate</span>
+                    {recording.url && <a href={recording.url} target="_blank" rel="noopener noreferrer">Open recording</a>}
+                  </> : <p>No recording is configured for this missed lesson.</p>}
+                  <button className="secondary" disabled={!workspaceWritable} onClick={() => setRecordingLesson(lesson)}>{recording ? "Edit recording details" : "Add recording details"}</button>
+                  {recording && recording.watchedSeconds >= recording.durationSeconds && lesson.topicIds.some((id) => !lesson.caughtUpTopicIds.includes(id)) && <div className="actions"><span>Playback complete. Confirm lesson catch-up by topic:</span>{lesson.topicIds.filter((id) => entry.topicIds.includes(id) && !lesson.caughtUpTopicIds.includes(id)).map((id) => <button className="secondary" key={id} disabled={!workspaceWritable} onClick={() => { setCatchupError(""); void markCatchUp([lesson.id], id, true).catch((failure) => setCatchupError(String(failure))); }}>Mark {topics.byId.get(id)?.title ?? id} caught up</button>)}</div>}
+                </div>}
+                {catchupError && <p role="alert">{catchupError}</p>}
                 {entry.topicIds.length > 0 && (
                   <p className="backlog-topics">{entry.topicIds.map((id) => topics.byId.get(id)?.title ?? id).join(" · ")}</p>
                 )}
@@ -107,12 +132,10 @@ export function BacklogView({
                   <span>{entry.estimatedMinutes ? `${entry.estimatedMinutes} min estimate` : ""}</span>
                   {entry.dueDate && <time dateTime={entry.dueDate}>{entry.dueDate}</time>}
                 </div>
-                {planned.length > 0 && (
-                  <div className="backlog-planned">
-                    <span role="status">{fullyPlanned ? "Planned" : "Partly planned"}</span>
-                    {planned.map((task) => <button className="secondary" key={task.id} onClick={() => onOpenTask(task)}>Open {task.title}</button>)}
-                  </div>
-                )}
+                <div className="backlog-planned">
+                  <span role="status">{entry.reason === "unscheduled-study" ? "Unscheduled" : planned.length === 0 || !datedPlanned.length ? "Needs planning" : fullyPlanned ? "Planned" : "Partly planned"}</span>
+                  {entry.reason !== "unscheduled-study" && planned.map((task) => <button className="secondary" key={task.id} onClick={() => onOpenTask(task)}>Open {task.title}</button>)}
+                </div>
                 {!fullyPlanned && (
                   <div className="backlog-plan-actions">
                     {grouped && remainingTopicIds.length > 0 && (
@@ -123,7 +146,7 @@ export function BacklogView({
                         </select>
                       </label>
                     )}
-                    <button className="primary" onClick={() => onPlan(entry, grouped ? (remainingTopicIds.includes(topicChoice[entry.id]) ? topicChoice[entry.id] : remainingTopicIds[0]) : firstTopic, planDate)}>Plan activity</button>
+                    {unscheduledTask ? <button className="primary" disabled={!workspaceWritable} onClick={() => onOpenTask(unscheduledTask)}>Schedule activity</button> : <button className="primary" disabled={!workspaceWritable} onClick={() => onPlan(entry, grouped ? (remainingTopicIds.includes(topicChoice[entry.id]) ? topicChoice[entry.id] : remainingTopicIds[0]) : firstTopic, planDate)}>Plan activity</button>}
                   </div>
                 )}
               </li>
@@ -131,6 +154,7 @@ export function BacklogView({
           })}
         </ol>
       )}
+      {recordingLesson && <RecordingEditor key={recordingLesson.id} lesson={recordingLesson} recording={recordingByLesson.get(recordingLesson.id)} close={() => setRecordingLesson(undefined)} />}
     </section>
   );
 }

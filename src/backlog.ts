@@ -1,6 +1,7 @@
 import {
   itemsOf,
   type ActivityType,
+  type BacklogSource,
   type Item,
 } from "./domain";
 import {
@@ -14,6 +15,8 @@ import {
   type Gap,
 } from "./al";
 import { getActivityTopicIds, getActivityType } from "./activity";
+import { sameBacklogSource } from "./activity";
+import { remainingStudyMinutes } from "./recordings";
 
 export type BacklogReason =
   | "missed-lesson"
@@ -37,6 +40,8 @@ export type BacklogItem = {
   explanation: string;
   priorityTier: number;
   matchingOpenTaskIds: string[];
+  backlogSource?: BacklogSource;
+  recordingId?: string;
 };
 
 const reasons: Record<Gap, string> = {
@@ -67,6 +72,7 @@ export function buildBacklog(items: Item[], today: string): BacklogItem[] {
   const recordsById = new Map(items.map((item) => [item.id, item]));
   const topicIndex = new TopicIndex(topics);
   const lessons = itemsOf(al, "lesson");
+  const recordings = itemsOf(al, "recording");
   const lessonIndex = new LessonIndex(lessons);
   const exams = itemsOf(al, "exam");
   const preferences = itemsOf(al, "preferences")[0] ?? defaultPreferences(al);
@@ -91,11 +97,25 @@ export function buildBacklog(items: Item[], today: string): BacklogItem[] {
   const result: BacklogItem[] = [];
   const add = (item: Omit<BacklogItem, "matchingOpenTaskIds">) => {
     const key = intendedKey(item.activityType, item.subject, item.topicIds, item.title);
-    const matching = new Set(taskIndex.get(key) ?? []);
-    if (item.reason === "missed-lesson" && item.topicIds.length > 1) {
-      for (const id of item.topicIds)
-        for (const taskId of singleTopicTaskIndex.get(topicKey(item.activityType, item.subject, id, item.title)) ?? [])
-          matching.add(taskId);
+    const sourceRecord = items.find((record) => record.id === item.sourceRefs[0]);
+    const legacyAmbiguous = item.reason === "missed-lesson" && sourceRecord?.kind === "lesson" && lessons.filter((lesson) =>
+      lesson.date === sourceRecord.date && lesson.subject === item.subject,
+    ).length > 1;
+    const matches = legacyAmbiguous ? [] : (taskIndex.get(key) ?? []).filter((id) => !tasks.find((task) => task.id === id)?.backlogSource);
+    const matching = new Set(matches.length === 1 ? matches : []);
+    for (const task of openTasks) {
+      const source = task.backlogSource;
+      if (sameBacklogSource(source, item.backlogSource) ||
+        (item.backlogSource?.kind === "lesson" && source?.kind === "lesson" &&
+          source.sourceId === item.backlogSource.sourceId &&
+          Boolean(source.topicId && getActivityTopicIds(task).includes(source.topicId)))) matching.add(task.id);
+    }
+    if (!legacyAmbiguous && item.reason === "missed-lesson" && item.topicIds.length > 1) {
+      for (const id of item.topicIds) {
+        const legacy = (singleTopicTaskIndex.get(topicKey(item.activityType, item.subject, id, item.title)) ?? [])
+          .filter((taskId) => !tasks.find((task) => task.id === taskId)?.backlogSource);
+        if (legacy.length === 1) matching.add(legacy[0]);
+      }
     }
     if (item.reason === "unscheduled-study") matching.add(item.sourceRefs[0]);
     result.push({ ...item, matchingOpenTaskIds: [...matching].sort() });
@@ -118,16 +138,23 @@ export function buildBacklog(items: Item[], today: string): BacklogItem[] {
     const ids = [...(missed.get(lesson.id) ?? [])].sort();
     if (!ids.length) continue;
     const sourceLabel = lesson.source === "school" ? "school" : "class";
+    const recording = recordings.find((entry) => entry.lessonId === lesson.id);
+    const unfinishedRecording = recording && recording.watchedSeconds < recording.durationSeconds;
     add({
       id: stableId("missed-lesson", [lesson.id]),
-      activityType: "self-study",
+      activityType: unfinishedRecording ? "watch-recording" : "self-study",
       reason: "missed-lesson",
-      title: `Catch up: ${sourceLabel} lesson · ${lesson.date}`,
+      title: unfinishedRecording ? `Watch recording: ${recording.title}` : `Catch up: ${sourceLabel} lesson · ${lesson.date}`,
       subject: lesson.subject,
       topicIds: ids,
       dueDate: lesson.date,
-      sourceRefs: [lesson.id],
-      explanation: `This ${sourceLabel} lesson was missed. ${ids.length} covered topic${ids.length === 1 ? " remains" : "s remain"} without a later attendance or catch-up record.`,
+      estimatedMinutes: unfinishedRecording ? remainingStudyMinutes(recording) : recording?.extraLearningMinutes || undefined,
+      recordingId: recording?.id,
+      sourceRefs: [lesson.id, ...(recording ? [recording.id] : [])],
+      backlogSource: { kind: "lesson", sourceId: lesson.id },
+      explanation: unfinishedRecording
+        ? `A recording is configured for this missed ${sourceLabel} lesson. Playback progress is recorded separately from lesson catch-up.`
+        : `This ${sourceLabel} lesson was missed. ${ids.length} covered topic${ids.length === 1 ? " remains" : "s remain"} without a later attendance or catch-up record.${recording ? " Playback is complete; confirm catch-up for each topic separately." : ""}`,
       priorityTier: 1,
     });
   }
@@ -143,12 +170,13 @@ export function buildBacklog(items: Item[], today: string): BacklogItem[] {
       estimatedMinutes: reviewEstimate(topic, preferences),
       dueDate: topic.schedule!.due,
       sourceRefs: [topic.id, topic.schedule!.lastEventId],
+      backlogSource: { kind: "revision", sourceId: topic.id, topicId: topic.id, eventId: topic.schedule!.lastEventId },
       explanation: `The recorded revision schedule is ${topic.schedule!.due < today ? "overdue" : "due today"}.`,
       priorityTier: topic.schedule!.due < today ? 2 : 4,
     });
   }
 
-  const recommended = recommendations(topicIndex, lessonIndex, preferences, exams, today);
+  const recommended = recommendations(topicIndex, lessonIndex, preferences, exams, today, true);
   for (const rec of recommended) {
     const topic = rec.topic;
     const examReason = rec.reason === "exam-unready" || rec.reason === "exam-review";
@@ -161,7 +189,7 @@ export function buildBacklog(items: Item[], today: string): BacklogItem[] {
     const activityType: ActivityType = examReason && rec.purpose === "Revising" ? "revision" : rec.purpose === "Practicing" ? "question-practice" : "self-study";
     const confirmed = exam?.scopeStatus === "confirmed";
     const tier = examReason
-      ? confirmed && rec.examDays <= 7 ? 0 : confirmed ? 3 : rec.examDays <= 7 ? 3 : 6
+      ? confirmed && rec.examDays <= 7 ? 0 : confirmed ? 1 : rec.examDays <= 7 ? 2 : 3
       : classroom ? 1 : weak ? 5 : 6;
     const dueDate = exam?.date;
     add({
@@ -173,6 +201,13 @@ export function buildBacklog(items: Item[], today: string): BacklogItem[] {
       topicIds: [topic.id],
       dueDate,
       sourceRefs: examReason && exam ? [exam.id, topic.id] : [topic.id],
+      backlogSource: examReason && exam
+        ? { kind: "exam", sourceId: exam.id, topicId: topic.id }
+        : classroom
+          ? { kind: "classroom", sourceId: topic.id, topicId: topic.id }
+          : weak
+            ? { kind: "weakness", sourceId: topic.id, topicId: topic.id }
+            : { kind: "continuing", sourceId: topic.id, topicId: topic.id },
       explanation: `${reasons[rec.reason]}${examReason && exam ? ` ${confirmed ? "Confirmed" : "Tentative"} scope${dueDate ? `; exam date ${dueDate}` : ""}.` : ""}`,
       priorityTier: tier,
     });
@@ -197,6 +232,7 @@ export function buildBacklog(items: Item[], today: string): BacklogItem[] {
       subject: mistake.subject,
       topicIds,
       sourceRefs: [mistake.id, ...(latest ? [latest.id] : [])],
+      backlogSource: { kind: "mistake", sourceId: mistake.id, ...(mistake.topic ? { topicId: mistake.topic } : {}) },
       explanation: latest ? "The latest recorded retest still needs practice." : "No retest is recorded for this mistake yet.",
       priorityTier: 5,
     });

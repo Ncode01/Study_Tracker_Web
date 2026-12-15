@@ -63,8 +63,18 @@ describe("derived academic backlog", () => {
     ];
     const examItems = buildBacklog(records, today).filter((item) => item.reason === "exam-readiness");
     expect(examItems.find((item) => item.topicIds[0] === "confirmed")?.priorityTier).toBe(0);
-    expect(examItems.find((item) => item.topicIds[0] === "tentative")?.priorityTier).toBe(3);
+    expect(examItems.find((item) => item.topicIds[0] === "tentative")?.priorityTier).toBe(2);
     expect(examItems.some((item) => item.topicIds.includes("unknown"))).toBe(false);
+  });
+  it("prefers a confirmed exam scope over a nearer tentative scope for Backlog", () => {
+    const scoped = topic("scope-topic");
+    const records: Item[] = [
+      ...base, scoped,
+      { kind: "exam", id: "tentative-sooner", created, track: "al-2028", subject: physics.id, title: "Soon tentative", date: "2026-12-16", scopeStatus: "tentative", topicIds: [scoped.id] },
+      { kind: "exam", id: "confirmed-later", created, track: "al-2028", subject: physics.id, title: "Confirmed", date: "2026-12-24", scopeStatus: "confirmed", topicIds: [scoped.id] },
+    ];
+    const item = buildBacklog(records, today).find((entry) => entry.reason === "exam-readiness");
+    expect(item).toMatchObject({ title: "Confirmed: scope-topic", sourceRefs: ["confirmed-later", "scope-topic"], priorityTier: 1 });
   });
   it("shows evidenced classroom gaps and demonstrated weaknesses", () => {
     const records: Item[] = [
@@ -116,6 +126,29 @@ describe("derived academic backlog", () => {
     ];
     const recovery = buildBacklog(records, today).find((item) => item.reason === "missed-lesson");
     expect(recovery).toMatchObject({ topicIds: ["a", "b"], matchingOpenTaskIds: ["planned-b"] });
+  });
+  it("uses stable source IDs after task titles change and leaves same-day lesson legacy matches ambiguous", () => {
+    const weak = topic("provenance", physics.id, { learning: "Practicing", status: "Completed", mastery: "Developing" });
+    const task: Item<"task"> = { kind: "task", id: "renamed", created, track: "al-2028", title: "My renamed practice", priority: "Normal", subject: physics.id, topic: weak.id, activityType: "question-practice", backlogSource: { kind: "weakness", sourceId: weak.id, topicId: weak.id } };
+    const lessonRecords: Item[] = [
+      ...base, topic("missed-topic"), lesson("missed-one", ["missed-topic"]), lesson("missed-two", ["missed-topic"]),
+      { kind: "task", id: "ambiguous-legacy", created, track: "al-2028", title: `Catch up: school lesson · 2026-12-10`, priority: "Normal", subject: physics.id, topic: "missed-topic", activityType: "self-study" },
+      weak, task,
+    ];
+    const backlog = buildBacklog(lessonRecords, today);
+    expect(backlog.filter((item) => item.reason === "missed-lesson")).toHaveLength(2);
+    expect(backlog.filter((item) => item.reason === "missed-lesson").every((item) => item.matchingOpenTaskIds.length === 0)).toBe(true);
+    expect(backlog.find((item) => item.reason === "weak-topic")?.matchingOpenTaskIds).toEqual(["renamed"]);
+  });
+  it("substitutes configured unfinished recordings and keeps playback separate from catch-up", () => {
+    const missed = lesson("recorded-missed", ["recording-topic"]);
+    const recording: Item<"recording"> = { kind: "recording", id: "recording-config", created, track: "al-2028", lessonId: missed.id, subject: physics.id, title: "Missed class recording", durationSeconds: 3600, playbackRate: 2, extraLearningMinutes: 15, watchedSeconds: 1800 };
+    const records: Item[] = [...base, topic("recording-topic"), missed, recording];
+    expect(buildBacklog(records, today)).toMatchObject([{ reason: "missed-lesson", activityType: "watch-recording", recordingId: recording.id, estimatedMinutes: 30 }]);
+    const completedPlayback = { ...recording, watchedSeconds: recording.durationSeconds };
+    const suggestion = buildBacklog([...base, topic("recording-topic"), missed, completedPlayback], today)[0];
+    expect(suggestion).toMatchObject({ reason: "missed-lesson", activityType: "self-study", estimatedMinutes: 15 });
+    expect(suggestion).not.toHaveProperty("completed");
   });
   it("supports multiple subjects without crossing topic references", () => {
     const records: Item[] = [...base, topic("phys", physics.id), topic("chem", chemistry.id)];

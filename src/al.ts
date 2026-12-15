@@ -387,12 +387,22 @@ export function recommendations(
   prefs: Preferences,
   exams: Exam[],
   today: string,
+  backlogRanking = false,
 ) {
   const rank = ["Not started", "Learning", "Practicing", "Confident"];
   const examByTopic = new Map<string, Exam>();
-  for (const exam of upcomingExams(exams, today)) {
+  const applicableExams = upcomingExams(exams, today);
+  if (backlogRanking) applicableExams.sort((a, b) => {
+    const priority = (exam: Exam) => exam.scopeStatus === "confirmed"
+      ? exam.date && dayDistance(today, exam.date) <= 7 ? 0 : 1
+      : exam.scopeStatus === "tentative"
+        ? exam.date && dayDistance(today, exam.date) <= 7 ? 2 : 3
+        : 4;
+    return priority(a) - priority(b) || (a.date ?? "~").localeCompare(b.date ?? "~") || a.id.localeCompare(b.id);
+  });
+  for (const exam of applicableExams) {
     for (const id of exam.topicIds)
-      if (!examByTopic.has(id)) examByTopic.set(id, exam);
+      if ((!backlogRanking || exam.scopeStatus !== "unknown") && !examByTopic.has(id)) examByTopic.set(id, exam);
   }
   return activeLeaves(topics)
     .flatMap((topic, order) => {
