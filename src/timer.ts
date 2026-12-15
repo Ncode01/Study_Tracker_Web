@@ -1,12 +1,18 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { makeBase, type Track, type Item } from "./domain";
+import type { ActivityType } from "./domain";
 
-export type Mode = "Stopwatch" | "Countdown" | "Pomodoro";
+export type Mode = "Stopwatch" | "Countdown" | "Pomodoro" | "Target" | "Exam";
 export type TimerConfig = {
   track: Track;
   subject: string;
   topic?: string;
+  topicIds?: string[];
+  activityType?: ActivityType;
+  recordingId?: string;
+  paperPracticeId?: string;
+  paperStage?: Item<"session">["paperStage"];
   task?: string;
   block?: string;
   goal: string;
@@ -16,6 +22,9 @@ export type TimerConfig = {
   mode: Mode;
   focus: number;
   rest: number;
+  targetSeconds?: number;
+  examDeadline?: string;
+  intervalsEnabled?: boolean;
 };
 type Phase = "focus" | "break";
 type Active = TimerConfig & {
@@ -41,12 +50,14 @@ export const initialTimer: TimerConfig = {
 export const elapsed = (active: Active, mono: number) =>
   active.accumulated +
   (active.runMono === null ? 0 : Math.max(0, mono - active.runMono));
-export const cap = (active: Active, ms: number) =>
-  active.phase === "break"
+export const cap = (active: Active, ms: number) => {
+  if (active.phase === "break") return ms;
+  if (active.mode === "Exam" && active.examDeadline)
+    return Math.min(ms, Math.max(0, Date.parse(active.examDeadline) - active.started - active.paused));
+  return active.mode === "Stopwatch" || active.mode === "Target"
     ? ms
-    : active.mode === "Stopwatch"
-      ? ms
-      : Math.min(ms, active.roundStart + active.focus * 60000);
+    : Math.min(ms, active.roundStart + active.focus * 60000);
+};
 export const recover = (
   active: Active,
   wall: number,
@@ -100,7 +111,7 @@ export function freezeSession(
   );
   if (seconds < 1)
     throw new Error("Focus for at least one second before finishing.");
-  const paused = Math.floor(
+  const rawPaused = Math.floor(
     (active.paused +
       (active.pauseWall === null ? 0 : Math.max(0, wall - active.pauseWall)) +
       (active.phase === "break" && active.runMono !== null
@@ -108,13 +119,17 @@ export function freezeSession(
         : 0)) /
       1000,
   );
+  const paused = active.mode === "Exam" && active.examDeadline
+    ? Math.min(rawPaused, Math.max(0, Date.parse(active.examDeadline) - active.started - seconds * 1000) / 1000)
+    : rawPaused;
+  const endedAt = active.mode === "Exam" && active.examDeadline
+    ? Math.min(wall, Date.parse(active.examDeadline))
+    : Math.max(wall, active.started + (seconds + paused) * 1000);
   return {
     sessionId: active.id,
     seconds,
     paused,
-    ended: new Date(
-      Math.max(wall, active.started + (seconds + paused) * 1000),
-    ).toISOString(),
+    ended: new Date(endedAt).toISOString(),
   };
 }
 
@@ -159,9 +174,11 @@ export const createTimer = (workspace: string) =>
           if (active || !config.subject) return;
           const { id } = makeBase();
           const now = Date.now();
+          if (config.mode === "Exam" && (!config.examDeadline || Date.parse(config.examDeadline) <= now)) return;
           set({
             active: {
               ...config,
+              examDeadline: config.mode === "Exam" ? config.examDeadline : undefined,
               id,
               workspace,
               started: now,
@@ -200,6 +217,7 @@ export const createTimer = (workspace: string) =>
           const a = get().active;
           if (!a || get().finish || a.runMono !== null) return;
           const now = Date.now();
+          if (a.mode === "Exam" && a.examDeadline && now >= Date.parse(a.examDeadline)) return;
           set({
             active: {
               ...a,
@@ -243,17 +261,21 @@ export const createTimer = (workspace: string) =>
           if (
             !a ||
             get().recovered ||
-            a.runMono === null ||
-            a.mode === "Stopwatch"
+            a.runMono === null
           )
             return;
           const now = Date.now(),
             mono = performance.now();
+          if (a.mode === "Exam" && a.examDeadline && now >= Date.parse(a.examDeadline)) {
+            get().pause();
+            return;
+          }
+          if ((a.mode === "Stopwatch" || a.mode === "Target" || a.mode === "Exam") && !a.intervalsEnabled) return;
           if (
             a.phase === "focus" &&
             elapsed(a, mono) >= a.roundStart + a.focus * 60000
           ) {
-            if (a.mode === "Countdown") {
+            if (a.mode === "Countdown" || !a.intervalsEnabled) {
               get().pause();
               return;
             }
@@ -303,9 +325,12 @@ export const createTimer = (workspace: string) =>
               // A corrupt legacy timer should not block the workspace.
             }
           }
+          const config = previous?.config ? { ...initialTimer, ...previous.config } : current.config;
           return {
             ...current,
             ...previous,
+            config,
+            active: previous?.active ? { ...previous.active, topicIds: previous.active.topicIds ?? (previous.active.topic ? [previous.active.topic] : []), intervalsEnabled: previous.active.intervalsEnabled ?? previous.active.mode === "Pomodoro" } : null,
             finish:
               previous?.finish?.sessionId === previous?.active?.id
                 ? (previous?.finish ?? null)
