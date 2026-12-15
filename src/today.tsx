@@ -20,7 +20,8 @@ import { itemsOf, makeBase, type Item } from "./domain";
 import { ExamSummary } from "./exams";
 import { useFocusLink, useToday } from "./study-ui";
 import { useWorkspace } from "./workspace";
-import { deriveAcademicAttention } from "./academic-intelligence";
+import { deriveAcademicAttention, deriveAcademicWorkloadProjection } from "./academic-intelligence";
+import { deriveAcademicStatistics } from "./academic-statistics";
 
 export function Today() {
   const { items, topics, lessons, prefs, user, useTimer, username } =
@@ -94,6 +95,7 @@ export function Today() {
   );
   const sessions = itemsOf(items, "session");
   const focusToday = secondsForDay(sessions, today);
+  const measuredStudyToday = useMemo(() => deriveAcademicStatistics(items, today).measuredStudySeconds, [items, today]);
   const latest = [...sessions]
     .sort((a, b) => b.ended.localeCompare(a.ended))
     .find((session) => {
@@ -109,6 +111,7 @@ export function Today() {
   const plan = itemsOf(items, "task").filter((entry) => entry.date === today);
   const academicAttention = useMemo(() => deriveAcademicAttention(items, today), [items, today]);
   const hasAlRecords = items.some((item) => item.track === "al-2028");
+  const workload = useMemo(() => deriveAcademicWorkloadProjection(items, today), [items, today]);
   const events = itemsOf(items, "event").sort(
     (a, b) =>
       a.date.localeCompare(b.date) ||
@@ -413,6 +416,22 @@ export function Today() {
           </section>
         </div>
         <div className="sf-stack">
+          {hasAlRecords && <section className="panel inset sf-stack" aria-labelledby="workload-heading">
+            <h2 id="workload-heading">Study workload</h2>
+            <p>Actual measured study today · <strong>{formatDuration(measuredStudyToday)}</strong></p>
+            <p>Initial free capacity before scheduled study · <strong>{workload.initialFreeCapacityMinutes === undefined ? "No availability recorded" : `${workload.initialFreeCapacityMinutes} min`}</strong></p>
+            <p>Scheduled study slots · <strong>{workload.scheduledMinutes} min</strong></p>
+            <p>Flexible projected study · <strong>{workload.flexibleProjectedMinutes} min</strong></p>
+            <p>Free capacity after commitments and scheduled study · <strong>{workload.freeCapacityAfterScheduledMinutes === undefined ? "No availability recorded" : `${workload.freeCapacityAfterScheduledMinutes} min`}</strong></p>
+            <p>Known remaining workload today · <strong>{workload.knownRemainingMinutes} min estimated</strong></p>
+            {workload.unknownEstimateActivities.length > 0 && <div>
+              <p>{workload.unknownEstimateActivities.length} {workload.unknownEstimateActivities.length === 1 ? "activity needs" : "activities need"} an estimate; unknown time is not counted as zero.</p>
+              {workload.unknownEstimateActivities.map((activity) => <p key={activity.id}><Link to={pilot ? `/planner?task=${encodeURIComponent(activity.id)}` : "/#plan"}>{pilot ? "Open in Planner to add estimate" : "Open My plan"}: {activity.title}</Link></p>)}
+            </div>}
+            <p>This week · {workload.weekKnownRemainingMinutes} min estimated remaining
+              {workload.weekUnknownEstimateActivities.length > 0 ? ` · ${workload.weekUnknownEstimateActivities.length} activities need estimates` : ""}
+            </p>
+          </section>}
           {hasAlRecords && <section className="panel inset sf-stack" aria-labelledby="academic-attention-heading">
             <h2 id="academic-attention-heading">Academic obligations</h2>
             {!academicAttention.length ? <p>No unresolved academic obligations recorded.</p> : academicAttention.slice(0, 5).map((entry) => (
