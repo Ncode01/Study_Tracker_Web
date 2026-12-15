@@ -1,5 +1,5 @@
 import { useState, useEffect, type FormEvent } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ChevronLeft,
   ChevronRight,
@@ -47,6 +47,10 @@ import { palette } from "./pilot";
 import { getActivityTopicIds, getActivityType, sameBacklogSource } from "./activity";
 import { RecurringCommitments } from "./recurring-commitments";
 import { ScheduledAttendanceEditor } from "./scheduled-attendance";
+import { StudyPlaylist } from "./planner-playlist";
+import { PlannerDay } from "./planner-day";
+import { PlannerWeek } from "./planner-week";
+import { type ActivityLaunchContext, type DailyAvailability, type ProjectDay, type ProjectWeek } from "./rhythm-contracts";
 
 type Entry = Item<"task" | "block" | "milestone" | "plannerDay">;
 type Draft = {
@@ -73,17 +77,21 @@ const pretty = (
   },
 ) =>
   new Date(date).toLocaleDateString("en-GB", { ...options, timeZone: "UTC" });
-export function focusPlan(item: Item<"task" | "block">, items: Item[]) {
+export function focusPlan(item: Item<"task" | "block">, items: Item[]): ActivityLaunchContext {
   const task =
     item.kind === "task"
       ? item
       : itemsOf(items, "task").find((t) => t.id === item.task);
   return {
+    track: item.track,
     subject: item.subject ?? task?.subject,
-    topic: item.topic ?? task?.topic,
-    planId: task?.id,
-    task: task?.id,
-    block: item.kind === "block" ? item.id : undefined,
+    topicIds: item.topic ? [item.topic] : task?.topicIds ?? (task?.topic ? [task.topic] : []),
+    activityType: task ? getActivityType(task) : item.kind === "block" && item.category === "school" ? "school" : item.kind === "block" && item.category === "tuition" ? "live-class" : undefined,
+    taskId: task?.id,
+    blockId: item.kind === "block" ? item.id : undefined,
+    recordingId: task?.recordingId,
+    paperPracticeId: task?.paperPracticeId,
+    paperStage: task?.paperStage,
     purpose: task?.purpose ?? ("Learning" as const),
   };
 }
@@ -758,9 +766,24 @@ export function Agenda({
   const active = useTimer((s) => !!s.active);
   const today = useToday();
   const focus = useFocusLink();
+  const navigate = useNavigate();
   const [draft, edit] = useState<Draft>(),
     [preview, setPreview] = useState(false),
     [error, setError] = useState("");
+  const [focusContext, setFocusContext] = useState<ActivityLaunchContext>();
+  const [focusTopic, setFocusTopic] = useState("");
+  function launchActivity(context: ActivityLaunchContext, selectedTopic?: string) {
+    const topicIds = context.topicIds ?? [];
+    if (topicIds.length > 1 && !selectedTopic) {
+      setFocusContext(context);
+      setFocusTopic(topicIds[0]);
+      return;
+    }
+    focus({ track: context.track, subject: context.subject, topic: selectedTopic ?? topicIds[0], task: context.taskId, block: context.blockId, purpose: context.purpose, planId: context.taskId });
+  }
+  function launchPlaylistActivity(context: ActivityLaunchContext) {
+    void navigate("/timer", { state: { activityContext: context } });
+  }
   const [attendanceBlock, setAttendanceBlock] = useState<(Item<"block"> & { subject: string })>();
   const rows = agendaForDay(items, date);
   const linkedRow =
@@ -879,10 +902,7 @@ export function Agenda({
             {task?.carriedFrom && <small>From {task.carriedFrom}</small>}
             {item.kind === "block" && item.seriesId && <small>Recurring commitment</small>}
           </div>
-          {study && !task?.completed && (task?.topicIds?.length ?? 0) > 1 && (
-            <small role="note">Choose one topic before starting a focused session. Multi-topic execution is not available yet.</small>
-          )}
-          {study && !task?.completed && (task?.topicIds?.length ?? 0) <= 1 && (
+          {study && !task?.completed && (
             <button
               aria-label={
                 (active
@@ -891,7 +911,7 @@ export function Agenda({
                     ? "Study "
                     : "Choose subject · ") + item.title
               }
-              onClick={() => focus(focusPlan(item, items))}
+              onClick={() => launchActivity(focusPlan(item, items))}
             >
               <Play size={16} />
             </button>
@@ -1002,6 +1022,15 @@ export function Agenda({
             ))}
           </details>
         )}
+      {!compact && <StudyPlaylist
+        date={date}
+        tasks={tasks}
+        launch={launchPlaylistActivity}
+        save={async (task, baseline) => { await save(task, baseline); }}
+        reorder={orderPlan}
+        linkedTaskIds={fixed.flatMap((block) => block.task ? [block.task] : [])}
+        edit={(task) => edit({ kind: "task", entry: task })}
+      />}
       </section>
       {!compact && (
         <section className="budget sf-stack">
@@ -1106,6 +1135,13 @@ export function Agenda({
       )}
       {preview && <Preview date={date} close={() => setPreview(false)} />}
       {attendanceBlock && <ScheduledAttendanceEditor key={attendanceBlock.id} block={attendanceBlock} lesson={itemsOf(items, "lesson").find((lesson) => lesson.blockId === attendanceBlock.id)} close={() => setAttendanceBlock(undefined)} />}
+      {focusContext && <StudyDialog title="Choose a topic for Focus" close={() => setFocusContext(undefined)}>
+        <div className="sf-stack">
+          {(focusContext.topicIds ?? []).map((id) => <label key={id}><input type="radio" name="focus-topic" value={id} checked={focusTopic === id} onChange={() => setFocusTopic(id)} />{items.find((record) => record.kind === "topic" && record.id === id)?.title ?? id}</label>)}
+          <p>This activity covers multiple topics. Choose the topic for this Focus session.</p>
+          <button className="primary" onClick={() => { launchActivity(focusContext, focusTopic); setFocusContext(undefined); }}>Start Focus</button>
+        </div>
+      </StudyDialog>}
     </div>
   );
 }
@@ -1188,9 +1224,10 @@ function Milestones({ date, days }: { date: string; days?: string[] }) {
     </section>
   );
 }
-export function Planner() {
+export function Planner({ projectDay, projectWeek }: { projectDay?: ProjectDay; projectWeek?: ProjectWeek } = {}) {
   const today = useToday(),
-    { items } = useWorkspace();
+    { items, save, useTimer } = useWorkspace();
+  const activeSession = useTimer((state) => !!state.active);
   const [params, setParams] = useSearchParams();
   const view = params.get("view") ?? "week";
   const [selected, setDate] = useState<string>();
@@ -1201,14 +1238,22 @@ export function Planner() {
     : undefined;
   const date = selected ?? linkedDay ?? today;
   const month = view === "month";
+  const availabilityFor = (day: string): DailyAvailability => {
+    const stored = dayAvailability(items, day);
+    return { date: day, available: stored ? [{ startMinute: stored.startMinute, endMinute: stored.endMinute }] : [], fixedIntervals: [] };
+  };
+  const weekStartDate = weekStart(date);
+  const weekAvailability = Array.from({ length: 7 }, (_, index) => availabilityFor(shiftDay(weekStartDate, index)));
+  const dayProjection = projectDay?.({ date, records: items, availability: availabilityFor(date) });
+  const weekProjection = projectWeek?.({ startDate: weekStartDate, records: items, availability: weekAvailability });
   const days = month
     ? monthDays(date.slice(0, 7))
-    : Array.from({ length: 7 }, (_, i) => shiftDay(weekStart(date), i));
+    : view === "day" ? [date] : Array.from({ length: 7 }, (_, i) => shiftDay(weekStart(date), i));
   const jump = (n: number) =>
     setDate(
       month
         ? shiftDay(n < 0 ? days[0] : days.at(-1)!, n)
-        : shiftDay(date, 7 * n),
+        : shiftDay(date, (view === "day" ? 1 : 7) * n),
     );
   return (
     <>
@@ -1219,7 +1264,7 @@ export function Planner() {
       />
       <div className="sf-row">
         <div className="switcher">
-          {["week", "month", "goals", "backlog"].map((v) => (
+          {["day", "week", "month", "goals", "backlog"].map((v) => (
             <button
               key={v}
               aria-pressed={view === v}
@@ -1255,14 +1300,24 @@ export function Planner() {
       {view === "backlog" ? (
         <BacklogView
           today={today}
-          onPlan={(suggestion, topicId, planDate) => {
+          onPlan={(suggestion, topicIds, planDate) => {
             setDate(planDate);
-            setBacklogDraft({ kind: "task", backlog: { ...suggestion, topicIds: topicId ? [topicId] : [], backlogSource: suggestion.backlogSource && topicId ? { ...suggestion.backlogSource, topicId } : suggestion.backlogSource }, selectedDate: planDate });
+            const uniqueTopicIds = [...new Set(topicIds)];
+            setBacklogDraft({ kind: "task", backlog: { ...suggestion, topicIds: uniqueTopicIds, backlogSource: suggestion.backlogSource && uniqueTopicIds.length ? { ...suggestion.backlogSource, topicId: uniqueTopicIds[0] } : suggestion.backlogSource }, selectedDate: planDate });
           }}
           onOpenTask={(task) => setBacklogDraft({ kind: "task", entry: task, selectedDate: task.date ?? date })}
         />
       ) : view !== "goals" && (
         <>
+          {view === "week" && <PlannerWeek
+            startDate={weekStartDate}
+            projection={weekProjection}
+            tasks={itemsOf(items, "task")}
+            sessions={itemsOf(items, "session")}
+            linkedTaskIds={itemsOf(items, "block").flatMap((block) => block.task ? [block.task] : [])}
+            onSelectDay={(selectedDate) => { setDate(selectedDate); setParams({ view: "day" }); }}
+            onSaveTask={async (task, baseline) => { await save(task, baseline); }}
+          />}
           <div className={month ? "dates month" : "dates"}>
             {days.map((d, i) => {
               const mins = agendaForDay(items, d).reduce(
@@ -1298,11 +1353,9 @@ export function Planner() {
               agenda.
             </p>
           )}
-          <Agenda
-            key={date}
-            date={date}
-            linkedTask={selected ? undefined : (requestedTask ?? undefined)}
-          />
+          {view === "day" ? <PlannerDay date={date} projection={dayProjection} sessions={itemsOf(items, "session")} tasks={itemsOf(items, "task")} active={activeSession}>
+            <Agenda key={date} date={date} linkedTask={selected ? undefined : (requestedTask ?? undefined)} />
+          </PlannerDay> : <Agenda key={date} date={date} linkedTask={selected ? undefined : (requestedTask ?? undefined)} />}
         </>
       )}
       {view !== "backlog" && view !== "goals" && <RecurringCommitments today={today} />}

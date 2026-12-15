@@ -25,7 +25,7 @@ export function BacklogView({
   onOpenTask,
 }: {
   today: string;
-  onPlan: (item: BacklogItem, topicId: string | undefined, date: string) => void;
+  onPlan: (item: BacklogItem, topicIds: string[], date: string) => void;
   onOpenTask: (task: Item<"task">) => void;
 }) {
   const { items, topics, sync, syncError, markCatchUp } = useWorkspace();
@@ -35,7 +35,7 @@ export function BacklogView({
   const [subject, setSubject] = useState("all");
   const [reason, setReason] = useState("all");
   const [planDate, setPlanDate] = useState(today);
-  const [topicChoice, setTopicChoice] = useState<Record<string, string>>({});
+  const [topicChoice, setTopicChoice] = useState<Record<string, string[]>>({});
   const visible = backlog.filter((entry) =>
     (subject === "all" || entry.subject === subject) &&
     (reason === "all" || entry.reason === reason),
@@ -88,8 +88,14 @@ export function BacklogView({
       ) : !visible.length ? (
         <p className="backlog-empty">No activities match these filters.</p>
       ) : (
-        <ol className="backlog-list">
-          {visible.map((entry) => {
+        <div className="backlog-groups">
+          {[...new Set(visible.map((entry) => entry.subject ?? "general"))].map((groupId) => {
+            const groupEntries = visible.filter((entry) => (entry.subject ?? "general") === groupId);
+            const groupTitle = groupId === "general" ? "General study" : labels.get(groupId) ?? "Subject unavailable";
+            return <details key={groupId} open>
+              <summary>{groupTitle} · {groupEntries.length} obligations</summary>
+              <ol className="backlog-list">
+          {groupEntries.map((entry) => {
             const firstTopic = entry.topicIds[0];
             const subjectName = entry.subject ? labels.get(entry.subject) ?? "Subject unavailable" : "General study";
             const grouped = entry.reason === "missed-lesson" && entry.topicIds.length > 1;
@@ -101,9 +107,11 @@ export function BacklogView({
             const recording = lesson ? recordingByLesson.get(lesson.id) : undefined;
             const datedPlanned = planned.filter((task) => Boolean(task.date));
             const fullyPlanned = entry.reason === "unscheduled-study" ? false : datedPlanned.length > 0 && (!entry.topicIds.length || !remainingTopicIds.length);
+            const undatedMatch = planned.find((task) => !task.date);
             return (
               <li className="backlog-row" key={entry.id} style={entry.subject ? { borderInlineStart: `3px solid ${palette[subjectGroup(entry.subject)]}`, paddingInlineStart: 12 } : undefined}>
-                <div className="backlog-row-title">
+                <details open className="backlog-obligation">
+                <summary className="backlog-row-title">
                   <span className="backlog-tier" aria-label={`Priority ${entry.priorityTier + 1}`}>{entry.priorityTier + 1}</span>
                   <div>
                     <h3>{entry.title}</h3>
@@ -113,7 +121,7 @@ export function BacklogView({
                       <span>{reasonLabels[entry.reason]}</span>
                     </div>
                   </div>
-                </div>
+                </summary>
                 <p>{entry.explanation}</p>
                 {lesson && <div className="backlog-recording">
                   {recording ? <>
@@ -139,20 +147,35 @@ export function BacklogView({
                 {!fullyPlanned && (
                   <div className="backlog-plan-actions">
                     {grouped && remainingTopicIds.length > 0 && (
-                      <label>
-                        Topic to plan
-                        <select aria-label={`Choose a topic to plan from ${entry.title}`} value={remainingTopicIds.includes(topicChoice[entry.id]) ? topicChoice[entry.id] : remainingTopicIds[0]} onChange={(event) => setTopicChoice((previous) => ({ ...previous, [entry.id]: event.target.value }))}>
-                          {remainingTopicIds.map((id) => <option key={id} value={id}>{topics.byId.get(id)?.title ?? id}</option>)}
-                        </select>
-                      </label>
+                      <fieldset className="sf-picker">
+                        <legend>Topics for one activity</legend>
+                        {remainingTopicIds.map((id) => {
+                          const chosen = topicChoice[entry.id] ?? [remainingTopicIds[0]];
+                          return <label key={id}>
+                            <input type="checkbox" checked={chosen.includes(id)} onChange={(event) => setTopicChoice((previous) => {
+                              const current = previous[entry.id] ?? [remainingTopicIds[0]];
+                              const next = event.target.checked ? [...current, id] : current.filter((topic) => topic !== id);
+                              return { ...previous, [entry.id]: next.length ? next : current };
+                            })} />
+                            {topics.byId.get(id)?.title ?? id}
+                          </label>;
+                        })}
+                      </fieldset>
                     )}
-                    {unscheduledTask ? <button className="primary" disabled={!workspaceWritable} onClick={() => onOpenTask(unscheduledTask)}>Schedule activity</button> : <button className="primary" disabled={!workspaceWritable} onClick={() => onPlan(entry, grouped ? (remainingTopicIds.includes(topicChoice[entry.id]) ? topicChoice[entry.id] : remainingTopicIds[0]) : firstTopic, planDate)}>Plan activity</button>}
+                    {unscheduledTask || undatedMatch ? <button className="primary" disabled={!workspaceWritable} onClick={() => onOpenTask(unscheduledTask ?? undatedMatch!)}>Schedule activity</button> : <button className="primary" disabled={!workspaceWritable} onClick={() => {
+                      const chosen = (topicChoice[entry.id] ?? [remainingTopicIds[0]]).filter((id) => remainingTopicIds.includes(id));
+                      onPlan(entry, grouped ? (chosen.length ? chosen : [remainingTopicIds[0]]) : firstTopic ? [firstTopic] : [], planDate);
+                    }}>Plan activity</button>}
                   </div>
                 )}
+                </details>
               </li>
             );
           })}
-        </ol>
+              </ol>
+            </details>;
+          })}
+        </div>
       )}
       {recordingLesson && <RecordingEditor key={recordingLesson.id} lesson={recordingLesson} recording={recordingByLesson.get(recordingLesson.id)} close={() => setRecordingLesson(undefined)} />}
     </section>
