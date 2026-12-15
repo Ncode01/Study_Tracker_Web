@@ -65,6 +65,7 @@ type Workspace = {
   prefs: Item<"preferences">;
   save: (item: Item, baseline?: Item | null) => Promise<void>;
   saveNewRecords: (items: Item[]) => Promise<void>;
+  generateCommitments: (series: Item<"commitmentSeries">, baseline: Item<"commitmentSeries"> | null, rangeStart: string, rangeEnd: string, expectedIds: string[], expectedConflicts: string[]) => Promise<void>;
   saveLesson: (
     lesson: Item<"lesson">,
     baseline?: Item<"lesson">,
@@ -483,6 +484,13 @@ function SignedInWorkspace({
       for (const record of records) itemSchema.parse(record);
       validateGraph([...allRecords, ...records], records, allRecords);
       await repo.batch(records, true);
+    },
+    generateCommitments: async (series, baseline, rangeStart, rangeEnd, expectedIds, expectedConflicts) => {
+      ensureWritable();
+      itemSchema.parse(series);
+      const next = [...allRecords.filter((record) => record.id !== series.id), series];
+      validateGraph(next, [series], allRecords);
+      await repo.generateCommitments(series, baseline, rangeStart, rangeEnd, expectedIds, expectedConflicts);
     },
     edit: (kind, defaults, record) => setDraft({ kind, defaults, record }),
     logout: async () => {

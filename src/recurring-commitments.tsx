@@ -8,7 +8,7 @@ const week = [[1, "Mon"], [2, "Tue"], [3, "Wed"], [4, "Thu"], [5, "Fri"], [6, "S
 type Category = Item<"commitmentSeries">["category"];
 
 export function RecurringCommitments({ today }: { today: string }) {
-  const { items, save, saveNewRecords, sync } = useWorkspace();
+  const { items, save, generateCommitments, sync } = useWorkspace();
   const series = useMemo(() => itemsOf(items, "commitmentSeries").filter((entry) => !entry.archived), [items]);
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState<Item<"commitmentSeries">>();
@@ -28,6 +28,7 @@ export function RecurringCommitments({ today }: { today: string }) {
   const [preview, setPreview] = useState<OccurrencePreview>();
   const [previewKey, setPreviewKey] = useState("");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const writable = sync === "Synced";
 
   function edit(entry?: Item<"commitmentSeries">) {
@@ -58,7 +59,7 @@ export function RecurringCommitments({ today }: { today: string }) {
       weekdays, startDate, endDate: endDate || undefined,
       startMinute: hour * 60 + minute, durationMinutes: Number(duration),
       archived: false,
-      ...(skippedDates.length ? { skippedDates } : {}),
+      skippedDates,
     };
   }
   function prepare() {
@@ -67,7 +68,7 @@ export function RecurringCommitments({ today }: { today: string }) {
       const prepared = itemSchema.parse(record());
       if (prepared.kind !== "commitmentSeries") throw new Error("Invalid recurrence details.");
       const preparedSeries = prepared;
-      const key = JSON.stringify([preparedSeries, rangeStart, rangeEnd]);
+      const key = JSON.stringify([preparedSeries, rangeStart, rangeEnd, items.filter((item) => item.kind === "block" || item.kind === "task").map((item) => [item.id, item.kind, item.date, item.kind === "block" ? item.time : item.startMinute, item.minutes, item.kind === "task" ? item.slotMinutes : undefined])]);
       setPreview(previewOccurrences(preparedSeries, rangeStart, rangeEnd, items));
       setPreviewKey(key);
     }
@@ -75,22 +76,35 @@ export function RecurringCommitments({ today }: { today: string }) {
   }
   async function confirmGeneration(event: FormEvent) {
     event.preventDefault();
-    if (!preview || !writable) return;
+    if (!preview || !writable || busy) return;
+    setBusy(true);
     setError("");
     try {
       const saved = record();
-      if (JSON.stringify([itemSchema.parse(saved), rangeStart, rangeEnd]) !== previewKey)
+      const currentKey = JSON.stringify([itemSchema.parse(saved), rangeStart, rangeEnd, items.filter((item) => item.kind === "block" || item.kind === "task").map((item) => [item.id, item.kind, item.date, item.kind === "block" ? item.time : item.startMinute, item.minutes, item.kind === "task" ? item.slotMinutes : undefined])]);
+      if (currentKey !== previewKey)
         throw new Error("The recurrence changed after preview. Review the dates again.");
-      if (current) {
-        await save(saved, current);
-        await saveNewRecords(preview.proposed);
-      } else {
-        await saveNewRecords([saved, ...preview.proposed]);
-      }
+      const expectedConflicts = preview.conflicts.map(({ occurrence, conflictingIds }) => `${occurrence.id}:${[...conflictingIds].sort().join(",")}`);
+      await generateCommitments(saved, current ?? null, rangeStart, rangeEnd, preview.proposed.map((block) => block.id), expectedConflicts);
       setCurrent(saved);
       setPreview(undefined);
       setError("");
+    } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); setPreview(undefined); }
+    finally { setBusy(false); }
+  }
+  async function saveSeries() {
+    if (busy || !writable) return;
+    setBusy(true);
+    setError("");
+    try {
+      const saved = itemSchema.parse(record());
+      if (saved.kind !== "commitmentSeries") throw new Error("Invalid recurrence details.");
+      await save(saved, current ?? null);
+      setCurrent(saved);
+      setPreview(undefined);
+      setPreviewKey("");
     } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); }
+    finally { setBusy(false); }
   }
   async function archive(entry: Item<"commitmentSeries">) {
     try { await save({ ...entry, archived: true }, entry); }
@@ -109,8 +123,8 @@ export function RecurringCommitments({ today }: { today: string }) {
       <fieldset><legend>Weekdays (Monday = 1)</legend><div className="actions">{week.map(([day, label]) => <label key={day}><input type="checkbox" checked={weekdays.includes(day)} onChange={() => setWeekdays((days) => days.includes(day) ? days.filter((value) => value !== day) : [...days, day].sort())} />{label}</label>)}</div></fieldset>
       <div className="sf-fields"><label>Effective start<input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label><label>End date (optional)<input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} /></label><label>Preview from<input type="date" value={rangeStart} onChange={(event) => setRangeStart(event.target.value)} /></label><label>Preview through<input type="date" value={rangeEnd} onChange={(event) => setRangeEnd(event.target.value)} /></label></div>
       <fieldset><legend>Skip a future occurrence</legend><div className="actions"><label>Skip date<input type="date" value={skipDate} onChange={(event) => setSkipDate(event.target.value)} /></label><button type="button" className="secondary" disabled={!skipDate || skippedDates.includes(skipDate)} onClick={() => { setSkippedDates((dates) => [...dates, skipDate].sort()); setSkipDate(""); setPreview(undefined); }}>Add skipped date</button></div>{skippedDates.map((date) => <button type="button" className="bare" key={date} onClick={() => { setSkippedDates((dates) => dates.filter((value) => value !== date)); setPreview(undefined); }}>Remove skip · {date}</button>)}</fieldset>
-      <div className="actions"><button type="button" className="secondary" disabled={!writable} onClick={prepare}>Preview dates</button><button type="button" className="secondary" onClick={() => { setOpen(false); setPreview(undefined); }}>Cancel</button></div>
-      {preview && <div role="status"><p>{preview.proposed.length} occurrence{preview.proposed.length === 1 ? "" : "s"} ready · {preview.existing.length} already present · {preview.skipped.length} skipped.</p>{preview.conflicts.map(({ occurrence, conflictingIds }) => <p key={occurrence.id}>Excluded {occurrence.date}: conflicts with {conflictingIds.join(", ")}.</p>)}<form onSubmit={confirmGeneration}><button className="primary" disabled={!writable || !preview.proposed.length}>Confirm adding occurrences</button></form></div>}
+      <div className="actions"><button type="button" className="primary" disabled={!writable || busy} onClick={() => void saveSeries()}>Save series</button><button type="button" className="secondary" disabled={!writable || busy} onClick={prepare}>Preview dates</button><button type="button" className="secondary" disabled={busy} onClick={() => { setOpen(false); setPreview(undefined); }}>Cancel</button></div>
+      {preview && <div role="status"><p>{preview.proposed.length} occurrence{preview.proposed.length === 1 ? "" : "s"} ready · {preview.existing.length} already present · {preview.skipped.length} skipped.</p>{preview.conflicts.map(({ occurrence, conflictingIds }) => <p key={occurrence.id}>Excluded {occurrence.date}: conflicts with {conflictingIds.join(", ")}.</p>)}<form onSubmit={confirmGeneration}><button className="primary" disabled={!writable || busy || !preview.proposed.length}>Save series and generate occurrences</button></form></div>}
       {error && <p role="alert">{error}</p>}
       {!writable && <p role="status">Connect and sync before changing recurring commitments.</p>}
     </div>}

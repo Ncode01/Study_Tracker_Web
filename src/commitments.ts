@@ -57,6 +57,7 @@ export function previewOccurrences(
     const id = occurrenceId(series.id, date);
     const already = existingById.get(id);
     if (already?.kind === "block") { existing.push(already); continue; }
+    if (already) throw new Error("A different record already uses a recurring occurrence ID. Review the series before generating.");
     const occurrence: Item<"block"> = {
       kind: "block", id, created: series.created, track: series.track,
       title: series.title, subject: series.subject, category: series.category,

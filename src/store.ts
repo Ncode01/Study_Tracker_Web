@@ -19,6 +19,7 @@ import {
   runTransaction,
   writeBatch,
 } from "firebase/firestore";
+import { previewOccurrences } from "./commitments";
 import {
   DEFAULT_INTERVALS,
   defaultSubjects,
@@ -63,6 +64,7 @@ export interface Repository {
   commitMark(write: MarkWrite): Promise<void>;
   put(item: Item, baseline?: Item): Promise<void>;
   batch(items: Item[], insertOnly?: boolean): Promise<void>;
+  generateCommitments(series: Item<"commitmentSeries">, baseline: Item<"commitmentSeries"> | null, rangeStart: string, rangeEnd: string, expectedIds: string[], expectedConflicts: string[]): Promise<void>;
   remove(ids: string[]): Promise<void>;
   archiveTopics(ids: string[]): Promise<void>;
   commitChanges(
@@ -430,6 +432,52 @@ export const cloudRepository = (uid: string): Repository => {
       const batch = writeBatch(db);
       for (const item of items) batch.set(ref(item.id), clean(item));
       await batch.commit();
+    },
+    async generateCommitments(series, baseline, rangeStart, rangeEnd, expectedIds, expectedConflicts) {
+      const serverSnapshot = await getDocsFromServer(records);
+      const rawById = new Map(serverSnapshot.docs.map((document) => [document.id, document.data()]));
+      const current = serverSnapshot.docs.flatMap((document) => {
+        const parsed = itemSchema.safeParse(document.data());
+        return parsed.success ? [parsed.data] : [];
+      });
+      const validIds = new Set(current.map((record) => record.id));
+      const fresh = previewOccurrences(series, rangeStart, rangeEnd, current);
+      const actualIds = fresh.proposed.map((block) => block.id).sort();
+      const actualConflicts = fresh.conflicts.map(({ occurrence, conflictingIds }) => `${occurrence.id}:${[...conflictingIds].sort().join(",")}`).sort();
+      if (!equal(actualIds, [...expectedIds].sort()) || !equal(actualConflicts, [...expectedConflicts].sort()))
+        throw Error("The schedule changed after preview. Review the dates again before generating occurrences.");
+      if (actualIds.some((id) => rawById.has(id)))
+        throw Error("An occurrence ID is occupied by a record that cannot be validated. Review the workspace before generating occurrences.");
+      const occurrenceDates = new Set([
+        ...fresh.proposed,
+        ...fresh.existing,
+        ...fresh.conflicts.map(({ occurrence }) => occurrence),
+      ].map((block) => block.date));
+      for (const document of serverSnapshot.docs) {
+        if (validIds.has(document.id)) continue;
+        const raw = document.data();
+        if ((raw.kind === "block" || raw.kind === "task") && typeof raw.date === "string" && occurrenceDates.has(raw.date))
+          throw Error("A scheduled record in this range cannot be validated. Review the workspace before generating occurrences.");
+      }
+      const relevant = current.filter((item) => (item.kind === "block" || item.kind === "task") && Boolean(item.date && occurrenceDates.has(item.date)));
+      const expected = new Map<string, unknown>([[series.id, rawById.get(series.id)]]);
+      for (const item of relevant) expected.set(item.id, rawById.get(item.id));
+      for (const id of actualIds) expected.set(id, rawById.get(id));
+      if (expected.size > 400) throw Error("Too many scheduled records to safely verify this occurrence window. Narrow the date range and retry.");
+      await runTransaction(db, async (transaction) => {
+        const documents = await Promise.all([...expected.keys()].map((id) => transaction.get(ref(id))));
+        const actual = new Map(documents.map((document) => [document.id, document.exists() ? document.data() : undefined]));
+        if ([...expected].some(([id, raw]) => !equal(actual.get(id), raw)))
+          throw Error("The schedule changed after preview. Review the dates again before generating occurrences.");
+        const actualSeriesRaw = actual.get(series.id);
+        const actualSeries = actualSeriesRaw ? itemSchema.safeParse(actualSeriesRaw) : undefined;
+        if (baseline ? !actualSeries?.success || !equal(actualSeries.data, baseline) : actualSeriesRaw !== undefined)
+          throw Error(stale);
+        const writes = [series, ...fresh.proposed];
+        if (writes.length > 32) throw Error("Generate occurrences for no more than 31 days at a time.");
+        transaction.set(ref(series.id), clean(series));
+        fresh.proposed.forEach((block) => transaction.set(ref(block.id), clean(block)));
+      });
     },
     async remove(ids) {
       if (ids.length > 400)
