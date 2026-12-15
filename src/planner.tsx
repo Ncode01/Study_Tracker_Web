@@ -245,6 +245,8 @@ export function EntryForm({
           topicIds: (task?.topicIds !== undefined || selectedChanged || draft.backlog) && selected.length ? selected : undefined,
           backlogSource: sourceCompatible ? priorSource : undefined,
           recordingId: activityType === "watch-recording" ? draft.backlog?.recordingId ?? task?.recordingId : undefined,
+          paperPracticeId: activityType === "paper-practice" ? task?.paperPracticeId ?? draft.backlog?.paperPracticeId : undefined,
+          paperStage: activityType === "paper-practice" ? task?.paperStage ?? draft.backlog?.paperStage : undefined,
           priority: str("priority") as Item<"task">["priority"],
           minutes: num("estimate") || undefined,
           purpose: str("purpose") as Item<"task">["purpose"],

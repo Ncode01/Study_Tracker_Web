@@ -27,7 +27,7 @@ export function monthDays(month: string) {
 const empty = () => ({ Maths: 0, Chemistry: 0, Physics: 0, Other: 0 });
 export function dayStudy(sessions: Item<"session">[], date: string) {
   const values = empty();
-  for (const s of sessions)
+  for (const s of new Map(sessions.map((session) => [session.id, session])).values())
     if (s.track === "al-2028")
       values[subjectGroup(s.subject)] += secondsForDay([s], date);
   return {

@@ -17,6 +17,7 @@ import {
 import { getActivityTopicIds, getActivityType } from "./activity";
 import { sameBacklogSource } from "./activity";
 import { remainingStudyMinutes } from "./recordings";
+import { paperObligations } from "./paper-workflow";
 
 export type BacklogReason =
   | "missed-lesson"
@@ -26,7 +27,9 @@ export type BacklogReason =
   | "weak-topic"
   | "mistake-practice"
   | "continuing-study"
-  | "unscheduled-study";
+  | "unscheduled-study"
+  | "paper-marking"
+  | "paper-correction";
 export type BacklogItem = {
   id: string;
   activityType: ActivityType;
@@ -42,6 +45,8 @@ export type BacklogItem = {
   matchingOpenTaskIds: string[];
   backlogSource?: BacklogSource;
   recordingId?: string;
+  paperPracticeId?: string;
+  paperStage?: "marking" | "correction";
 };
 
 const reasons: Record<Gap, string> = {
@@ -239,6 +244,28 @@ export function buildBacklog(items: Item[], today: string): BacklogItem[] {
     });
   }
 
+  for (const paper of itemsOf(al, "paperPractice")) {
+    for (const obligation of paperObligations(items, paper)) {
+      const reason: BacklogReason = obligation.paperStage === "marking" ? "paper-marking" : "paper-correction";
+      add({
+        id: obligation.id,
+        activityType: obligation.activityType,
+        reason,
+        title: obligation.title,
+        subject: obligation.subject,
+        topicIds: obligation.topicIds,
+        sourceRefs: [paper.id],
+        explanation: obligation.paperStage === "marking"
+          ? "This attempted paper has no recorded assessment yet. Record its actual marks before reviewing corrections."
+          : "The paper has recorded marks and still needs its correction review completed.",
+        priorityTier: obligation.paperStage === "marking" ? 3 : 4,
+        backlogSource: obligation.backlogSource,
+        paperPracticeId: obligation.paperPracticeId,
+        paperStage: obligation.paperStage,
+      });
+    }
+  }
+
   for (const task of openTasks) {
     if (task.date) continue;
     add({
@@ -264,4 +291,9 @@ export function buildBacklog(items: Item[], today: string): BacklogItem[] {
     (a.dueDate ?? "~").localeCompare(b.dueDate ?? "~") ||
     sourceDate(a).localeCompare(sourceDate(b)) ||
     a.id.localeCompare(b.id));
+}
+
+/** Canonical ordered recommendations; every entry is backed by the shared backlog. */
+export function deriveAcademicAttention(records: Item[], date: string): BacklogItem[] {
+  return buildBacklog(records, date);
 }
