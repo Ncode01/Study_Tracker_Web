@@ -312,6 +312,8 @@ export const StudyRow = memo(function StudyRow({
             " · " +
             topic.title
           }
+          aria-haspopup="dialog"
+          aria-description="Open revision actions and history"
           onClick={() => action(topic, "review")}
         >
           {revision}

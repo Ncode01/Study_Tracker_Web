@@ -1,3 +1,6 @@
+import { Link } from "react-router-dom";
+import { PlanFields } from "./ink-plan";
+import { eligible, ActiveSession } from "./ink-revision";
 import { InkSelect, InkPopover, options } from "./ink";
 import type { Learning } from "./marks";
 import { Play, Clock3, CalendarPlus, X } from "lucide-react";
@@ -190,6 +193,7 @@ export function TopicDetail({
 }: {
   notebook?: {
     state: Learning;
+    revision: () => void;
     change: (state: Learning) => void;
     through: () => void;
     coverage: ReturnType<typeof coverageForTopic>;
@@ -201,13 +205,16 @@ export function TopicDetail({
 }) {
   const workspace = useWorkspace();
   const { items, topics, lessons, prefs, save, edit, useTimer } = workspace;
-  const running = useTimer((state) => Boolean(state.active));
+  const running = useTimer((state) =>
+    Boolean(state.active || state.finish || state.recovered),
+  );
   const today = useToday();
   const focus = useFocusLink();
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
     [error, setError] = useState("");
-  const [reviewOutcome, setReviewOutcome] = useState("");
+  const [planned, setPlanned] = useState<Item<"task">>();
+  const [planBase, setPlanBase] = useState(makeBase);
   const [review, setReview] = useState<"normal" | "correct">();
   const operationId = useRef<string | undefined>(undefined);
   const studyDraft = useRef(topic);
@@ -220,8 +227,11 @@ export function TopicDetail({
   const schedule = topic.schedule;
   const [chosen, setChosen] = useState<Item<"task">["purpose"]>();
   const purpose =
-    chosen ??
-    (schedule && schedule.due <= today
+    (chosen === "Revising" && !eligible(topic, today) ? undefined : chosen) ??
+    (notebook?.state === "Confident" &&
+    schedule &&
+    schedule.due <= today &&
+    eligible(topic, today)
       ? "Revising"
       : notebook?.state === "Practicing" || notebook?.state === "Confident"
         ? "Practicing"
@@ -229,7 +239,7 @@ export function TopicDetail({
   const purposes = options([
     "Learning",
     "Practicing",
-    ...(schedule ? ["Revising"] : []),
+    ...(eligible(topic, today) ? ["Revising"] : []),
   ]);
 
   const history = itemsOf(items, "topicReview")
@@ -262,7 +272,7 @@ export function TopicDetail({
       sequence: topic.revisionSeq ?? 0,
       eventId: topic.schedule?.lastEventId,
     };
-    setReviewOutcome(mode === "correct" ? (history[0]?.outcome ?? "") : "");
+
     setReview(mode);
   }
   function submitReview(event: FormEvent<HTMLFormElement>) {
@@ -371,19 +381,25 @@ export function TopicDetail({
             </label>
           )}
           {notebook && (
-            <div className="nextReview" tabIndex={-1}>
+            <button
+              className="nextReview"
+              aria-haspopup="dialog"
+              onClick={notebook.revision}
+            >
               <Clock3 size={17} />
               {schedule ? (
                 <>
                   Next revision <strong>{schedule.due}</strong>
                 </>
               ) : (
-                "No revision scheduled"
-              )}
-            </div>
+                "Schedule revision"
+              )}{" "}
+              <span aria-hidden>›</span>
+            </button>
           )}
           {notebook ? (
             <div className="studyActions">
+              {running && <ActiveSession />}
               <div className="startAction">
                 <button
                   className="primary"
@@ -397,12 +413,14 @@ export function TopicDetail({
                 >
                   <Play size={17} />
                   {running
-                    ? "Resume focus"
+                    ? "Resume active session"
                     : purpose === "Revising"
                       ? "Revise"
                       : purpose === "Practicing"
                         ? "Practice"
-                        : "Study"}
+                        : notebook.state === "Learning"
+                          ? "Continue studying"
+                          : "Study"}
                 </button>
                 {!running && (
                   <InkSelect
@@ -429,9 +447,20 @@ export function TopicDetail({
                     topic={topic}
                     dismiss={dismiss}
                     initial={purpose}
+                    base={planBase}
+                    completed={(task) => {
+                      setPlanned(task);
+                      setPlanBase(makeBase());
+                    }}
                   />
                 )}
               </InkPopover>
+              {planned && (
+                <div role="status">
+                  Added · {planned.date} · {planned.minutes} min ·{" "}
+                  {planned.purpose} <Link to="/planner">View Planner</Link>
+                </div>
+              )}
             </div>
           ) : (
             <div className="actions">
@@ -469,70 +498,72 @@ export function TopicDetail({
             </div>
           )}
 
-          <div>
-            {!notebook &&
-              (schedule ? (
-                <p>
-                  Next review <strong>{schedule.due}</strong>
-                </p>
-              ) : (
-                <p>
-                  Review schedule starts when you mark this topic as learned.
-                </p>
-              ))}
-            <div className="actions">
-              {!schedule && (
-                <button
-                  className="secondary"
-                  disabled={busy}
-                  onClick={() => {
-                    const eventId = (operationId.current ??= makeBase().id);
-                    void run(
-                      () =>
-                        workspace.enrollTopic({
-                          topicId: topic.id,
-                          expected: topic.revisionSeq ?? 0,
-                          eventId,
-                          date: today,
-                          intervals: prefs.intervals,
-                        }),
-                      "Enrolled for review.",
-                    );
-                  }}
-                >
-                  Mark as learned
-                </button>
-              )}
-              {schedule && (
-                <button
-                  className="secondary"
-                  disabled={
-                    busy ||
-                    today <= (schedule.lastReviewed ?? schedule.enrolled)
-                  }
-                  onClick={() => setupReview("normal")}
-                >
-                  Log review
-                </button>
-              )}
-              {schedule && history[0]?.outcome === "Learned" && (
-                <button
-                  className="secondary"
-                  disabled={busy}
-                  onClick={() => {
-                    if (
-                      confirm(
-                        "Undo enrollment and remove the initial schedule?",
+          {!notebook && (
+            <div>
+              {!notebook &&
+                (schedule ? (
+                  <p>
+                    Next review <strong>{schedule.due}</strong>
+                  </p>
+                ) : (
+                  <p>
+                    Review schedule starts when you mark this topic as learned.
+                  </p>
+                ))}
+              <div className="actions">
+                {!schedule && (
+                  <button
+                    className="secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      const eventId = (operationId.current ??= makeBase().id);
+                      void run(
+                        () =>
+                          workspace.enrollTopic({
+                            topicId: topic.id,
+                            expected: topic.revisionSeq ?? 0,
+                            eventId,
+                            date: today,
+                            intervals: prefs.intervals,
+                          }),
+                        "Enrolled for review.",
+                      );
+                    }}
+                  >
+                    Mark as learned
+                  </button>
+                )}
+                {schedule && (
+                  <button
+                    className="secondary"
+                    disabled={
+                      busy ||
+                      today <= (schedule.lastReviewed ?? schedule.enrolled)
+                    }
+                    onClick={() => setupReview("normal")}
+                  >
+                    Log review
+                  </button>
+                )}
+                {schedule && history[0]?.outcome === "Learned" && (
+                  <button
+                    className="secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        confirm(
+                          "Undo enrollment and remove the initial schedule?",
+                        )
                       )
-                    )
-                      void run(() => workspace.undoEnrollment(topic));
-                  }}
-                >
-                  Undo enrollment
-                </button>
-              )}
+                        void run(() => workspace.undoEnrollment(topic));
+                    }}
+                  >
+                    Undo enrollment
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
+          )}
           {notebook && <TopicNotes topic={topic} />}
           {sources.map((source) => (
             <div key={source}>
@@ -591,34 +622,18 @@ export function TopicDetail({
             <form className="sf-form sf-box" onSubmit={submitReview}>
               <label>
                 Review outcome
-                {notebook ? (
-                  <InkSelect
-                    label="Review outcome"
-                    name="outcome"
-                    required
-                    value={reviewOutcome}
-                    onValue={setReviewOutcome}
-                    items={[
-                      { value: "", label: "Choose outcome", disabled: true },
-                      ...options(REVIEW_OUTCOMES),
-                    ]}
-                  />
-                ) : (
-                  <select
-                    name="outcome"
-                    defaultValue={
-                      review === "correct" ? history[0]?.outcome : ""
-                    }
-                    required
-                  >
-                    <option value="" disabled>
-                      Choose outcome
-                    </option>
-                    {REVIEW_OUTCOMES.map((result) => (
-                      <option key={result}>{result}</option>
-                    ))}
-                  </select>
-                )}
+                <select
+                  name="outcome"
+                  defaultValue={review === "correct" ? history[0]?.outcome : ""}
+                  required
+                >
+                  <option value="" disabled>
+                    Choose outcome
+                  </option>
+                  {REVIEW_OUTCOMES.map((result) => (
+                    <option key={result}>{result}</option>
+                  ))}
+                </select>
               </label>
               {review === "normal" && (
                 <>
@@ -761,7 +776,8 @@ export function TopicDetail({
             {event.note && " · " + event.note}
           </p>
         ))}
-        {!inactive &&
+        {!notebook &&
+          !inactive &&
           history.length > 0 &&
           history[0].outcome !== "Learned" && (
             <button
@@ -839,15 +855,17 @@ function TopicPlan({
   topic,
   dismiss,
   initial,
+  base,
+  completed,
 }: {
   topic: Item<"topic">;
   dismiss: () => void;
   initial: string;
+  base: ReturnType<typeof makeBase>;
+  completed: (task: Item<"task">) => void;
 }) {
   const { saveMarks } = useWorkspace();
-  const today = useToday();
-  const [base] = useState(makeBase);
-  const [purpose, setPurpose] = useState(initial);
+
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   return (
@@ -859,23 +877,20 @@ function TopicPlan({
         const data = new FormData(e.currentTarget);
         setBusy(true);
         try {
-          await saveMarks(
-            [
-              {
-                ...base,
-                kind: "task",
-                subject: topic.subject,
-                track: "al-2028",
-                topic: topic.id,
-                title: topic.title,
-                priority: "Normal",
-                date: String(data.get("date")),
-                minutes: Number(data.get("minutes")),
-                purpose: purpose as Item<"task">["purpose"],
-              },
-            ],
-            [topic],
-          );
+          const task: Item<"task"> = {
+            ...base,
+            kind: "task",
+            subject: topic.subject,
+            track: "al-2028",
+            topic: topic.id,
+            title: topic.title,
+            priority: "Normal",
+            date: String(data.get("date")),
+            minutes: Number(data.get("minutes")),
+            purpose: data.get("purpose") as Item<"task">["purpose"],
+          };
+          await saveMarks([task], [topic]);
+          completed(task);
           dismiss();
         } catch (e) {
           setError(String(e));
@@ -885,30 +900,7 @@ function TopicPlan({
       }}
     >
       <strong>{topic.title}</strong>
-      <label>
-        Date
-        <input type="date" required name="date" defaultValue={today} />
-      </label>
-      <label>
-        Minutes
-        <input
-          type="number"
-          required
-          min="1"
-          max="1440"
-          name="minutes"
-          defaultValue={topic.reviewMinutes ?? 30}
-        />
-      </label>
-      <label>
-        Purpose
-        <InkSelect
-          label="Plan purpose"
-          value={purpose}
-          onValue={setPurpose}
-          items={options(["Learning", "Practicing", "Revising"])}
-        />
-      </label>
+      <PlanFields initial={initial} minutes={topic.reviewMinutes ?? 30} />
       {error && <p role="alert">{error}</p>}
       <button className="primary" disabled={busy}>
         Add study

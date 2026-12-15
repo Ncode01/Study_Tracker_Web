@@ -244,7 +244,11 @@ test("creates syllabus, logs attendance and scope, and studies a topic", async (
   await expect(
     page.getByRole("button", { name: "Clear catch-up" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Mark as learned" }).click();
+  await page.getByRole("button", { name: "Schedule revision" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Schedule revision" })
+    .click();
   await expect(
     page.getByText(shiftDay(today, 1), { exact: true }).last(),
   ).toBeVisible();

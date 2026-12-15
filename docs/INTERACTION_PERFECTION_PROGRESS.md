@@ -39,3 +39,9 @@
 Added an included-topic list, scope-preserving metadata editor, archive and history actions. Kept the original exam baseline during edits and moved lesson entry outside the exam controls. Removed duplicate curriculum groups.
 
 Typecheck and 12 marks tests passed. Next package covers revision and planning.
+
+## Connect revision cells, study sessions and planning presets
+
+Added direct schedule, start, record, history, latest correction and eligible enrollment reversal. Reused the revision transactions and timer. Added suggested purposes, active session context, date and length shortcuts and total duration for separate per-topic tasks.
+
+Typecheck and lint passed. Next package covers note reliability and contextual records.

@@ -1,3 +1,5 @@
+import { InkRevision } from "./ink-revision";
+import { PlanFields } from "./ink-plan";
 import { ExamForm } from "./exams";
 import { Pencil } from "lucide-react";
 import { createPortal } from "react-dom";
@@ -217,7 +219,19 @@ export function PilotMap({
   const [notice, setNotice] = useState("");
   const [bulkState, setBulkState] = useState<Learning>("Confident");
   const [certainty, setCertainty] = useState("");
-  const [purpose, setPurpose] = useState("Learning");
+  const [revision, setRevision] = useState<{
+    topic: Topic;
+    anchor: HTMLElement | null;
+  }>();
+  function revise(topic: Topic) {
+    setRevision({
+      topic,
+      anchor:
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null,
+    });
+  }
   const [examPanel, setExamPanel] = useState<{
     exam: Exam;
     mode: "details" | "scope";
@@ -482,7 +496,7 @@ export function PilotMap({
     setError("");
     setRetry(undefined);
     setCertainty("");
-    setPurpose("Learning");
+
     setBulkState("Confident");
     if (action === "Add to plan")
       rows = rows.map((t) => overlay.learning.get(t.id) ?? t);
@@ -663,10 +677,7 @@ export function PilotMap({
           show(current === topic ? undefined : topic);
           break;
         case "review":
-          show(topic);
-          requestAnimationFrame(() =>
-            root.querySelector<HTMLElement>(".nextReview")?.focus(),
-          );
+          revise(topic);
           break;
         case "select": {
           const ids = all.map((t) => t.id),
@@ -787,6 +798,9 @@ export function PilotMap({
       }
     }
     if (p.bulk && p.action === "Add to plan") {
+      setNotice(
+        list.length + " added to Planner · " + String(data.get("date")),
+      );
       setSelected([]);
       setAnchor("");
       setSkipped([]);
@@ -797,9 +811,16 @@ export function PilotMap({
     <TopicDetail
       key={current.id}
       topic={current}
-      close={() => show()}
+      close={() => {
+        show();
+        document
+          .getElementById("row-" + current.id)
+          ?.querySelector<HTMLButtonElement>(".topicCell button")
+          ?.focus({ preventScroll: true });
+      }}
       notebook={{
         state: learning(current),
+        revision: () => revise(current),
         coverage: coverage.get(current.id)!,
         catchUp: (source, lesson) =>
           attempt(() => {
@@ -1452,6 +1473,15 @@ export function PilotMap({
         {current && <div hidden={!wide} className="sideDetail" ref={side} />}
         {details && createPortal(details, root)}
       </div>
+      {revision && (
+        <InkRevision
+          {...revision}
+          close={(message) => {
+            setRevision(undefined);
+            if (message) setNotice(message);
+          }}
+        />
+      )}
       {examPanel &&
         (examPanel.mode === "details" ? (
           <ExamForm
@@ -1557,38 +1587,7 @@ export function PilotMap({
               </label>
             )}
             {preview.action === "Add to plan" && (
-              <div className="sf-fields">
-                <label>
-                  Date
-                  <input
-                    name="date"
-                    type="date"
-                    required
-                    defaultValue={today}
-                  />
-                </label>
-                <label>
-                  Minutes per topic
-                  <input
-                    name="minutes"
-                    type="number"
-                    required
-                    min={1}
-                    max={1440}
-                    defaultValue={30}
-                  />
-                </label>
-                <label>
-                  Purpose
-                  <InkSelect
-                    label="Purpose"
-                    items={options(["Learning", "Practicing", "Revising"])}
-                    value={purpose}
-                    onValue={setPurpose}
-                    name="purpose"
-                  />
-                </label>
-              </div>
+              <PlanFields count={preview.rows.length} initial="Learning" />
             )}
             {preview.action.endsWith("covered") && (
               <p>
