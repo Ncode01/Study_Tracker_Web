@@ -675,6 +675,9 @@
 .backlog-tags span { border: var(--rule); border-radius: 20px; padding: 2px 8px; }
 .backlog-topics { color: var(--muted); font-size: 13px; }
 .backlog-meta { color: var(--muted); font-size: 12px; }
+.backlog-recording { display: grid; gap: 8px; padding-inline-start: 10px; border-inline-start: 2px solid var(--border); color: var(--muted); font-size: 13px; }
+.backlog-recording progress { width: min(100%, 360px); accent-color: var(--accent); }
+.backlog-recording a { width: fit-content; }
 .backlog-planned,
 .backlog-plan-actions { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; }
 .backlog-planned > span { color: var(--accent); font-weight: 650; }
