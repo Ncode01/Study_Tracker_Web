@@ -39,7 +39,7 @@ export function deriveAcademicStatistics(records: Item[], date: string): Academi
   const sessions = new Map(itemsOf(records, "session").map((session) => [session.id, session]));
   for (const session of sessions.values()) {
     const seconds = secondsForDay([session], date);
-    if (!seconds || session.track !== "al-2028") continue;
+    if (!seconds) continue;
     result.measuredStudySeconds += seconds;
     const activity = getActivityType(session);
     if (activity === "revision") result.revisionSeconds += seconds;
