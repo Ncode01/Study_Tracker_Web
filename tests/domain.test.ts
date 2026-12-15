@@ -155,8 +155,11 @@ describe("academic activity metadata", () => {
   });
   it("validates explicit topic IDs and their subject and active leaf references", () => {
     expect(itemSchema.safeParse({ ...task, topicIds: [topicA.id] }).success).toBe(true);
+    expect(itemSchema.safeParse({ ...task, topicIds: [topicB.id] }).success).toBe(false);
     expect(itemSchema.safeParse({ ...task, topicIds: [] }).success).toBe(false);
     expect(itemSchema.safeParse({ ...task, topicIds: [topicA.id, topicA.id] }).success).toBe(false);
+    expect(itemSchema.safeParse({ ...task, topicIds: Array.from({ length: 301 }, (_, index) => `id-${index}`), topic: undefined }).success).toBe(false);
+    expect(itemSchema.safeParse({ ...task, topicIds: ["invalid id"], topic: undefined }).success).toBe(false);
     expect(itemSchema.safeParse({ ...task, track: "ai-olympiads", activityType: "self-study" }).success).toBe(false);
     expect(itemSchema.safeParse({ ...task, subject: undefined, topic: undefined, topicIds: [topicA.id] }).success).toBe(false);
     expect(() => validateGraph([...subjects, topicA, topicB, task, { ...task, id: "wrong-subject", subject, topicIds: [topicB.id] }], [{ ...task, id: "wrong-subject", subject, topicIds: [topicB.id] }], [...subjects, topicA, topicB, task])).toThrow("Choose a topic");
@@ -166,6 +169,7 @@ describe("academic activity metadata", () => {
     const prior = { ...task, topicIds: [archived.id] };
     const records = [...subjects, archived, prior];
     expect(() => validateGraph(records, [{ ...prior, title: "Edited" }], records)).not.toThrow();
+    expect(() => validateGraph(records, [{ ...prior, activityType: "revision" }], records, true)).not.toThrow();
     expect(() => validateGraph([...subjects, archived, task, { ...task, id: "new-archived", topicIds: [archived.id] }], [{ ...task, id: "new-archived", topicIds: [archived.id] }], [...subjects, archived, task])).toThrow("Choose a topic");
   });
   it("preserves metadata through backup parsing and deduplicates topic references", () => {

@@ -428,6 +428,14 @@ export const itemSchema = z
     if ((item.kind === "task" || item.kind === "session") &&
       item.topicIds !== undefined && !item.subject)
       reject("Choose a subject for these topics.");
+    if ((item.kind === "task" || item.kind === "session") &&
+      item.topicIds !== undefined && item.topic !== undefined &&
+      !item.topicIds.includes(item.topic))
+      ctx.addIssue({
+        code: "custom",
+        path: ["topicIds"],
+        message: "Include the selected legacy topic in the topic selections.",
+      });
     if (item.kind === "block" && item.category) {
       const [h, m] = item.time.split(":").map(Number);
       if (item.track !== "al-2028" || h * 60 + m + item.minutes > 1440)
@@ -735,8 +743,11 @@ export function validateGraph(
     const oldRefs = old ? topicReferences(old) : [];
     for (const id of topicReferences(item)) {
       const topic = byId.get(id);
+      const explicitActivityTopic =
+        (item.kind === "task" || item.kind === "session") &&
+        item.topicIds?.includes(id);
       const historical =
-        (importing && !hasNewActivityMetadata) ||
+        (importing && !explicitActivityTopic) ||
         (oldRefs.includes(id) &&
           "subject" in old! &&
           old.subject === item.subject);
