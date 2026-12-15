@@ -15,6 +15,9 @@ import { subjectGroup } from "./notebook-data";
 import { palette } from "./pilot";
 import { csv } from "./records";
 import { AssessmentChart } from "./dashboard";
+import { PaperPractice } from "./paper-practice";
+import { activityFocusLaunchState } from "./focus-session";
+import { useNavigate } from "react-router-dom";
 
 const percent = (score: number, max: number) =>
   Number(((score / max) * 100).toFixed(2)) + "%";
@@ -307,6 +310,7 @@ export function AssessmentEditor({
 }
 
 export function Results() {
+  const navigate = useNavigate();
   const [trends, setTrends] = useState(false);
   const { items, edit, removeRecord } = useWorkspace();
   const [subject, setSubject] = useState("");
@@ -335,6 +339,7 @@ export function Results() {
     );
   return (
     <section className="results">
+      <PaperPractice launch={(context) => navigate("/timer", { state: activityFocusLaunchState(context) })} />
       <header>
         <h2>Assessment history</h2>
         <button

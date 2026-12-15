@@ -1,5 +1,6 @@
 import { Results } from "./assessments";
 import { Planner } from "./planner";
+import { projectDay, projectWeek } from "./planner-projections";
 import { Notebook } from "./notebook";
 import { Masthead } from "./notebook-ui";
 import { useEffect, useState } from "react";
@@ -309,7 +310,7 @@ function Shell() {
                 />
               ),
             )}
-            {pilot && <Route path="/planner" element={<Planner />} />}
+            {pilot && <Route path="/planner" element={<Planner projectDay={projectDay} projectWeek={projectWeek} />} />}
             {(pilot
               ? ["/tasks", "/events"]
               : ["/planner", "/tasks", "/events"]
