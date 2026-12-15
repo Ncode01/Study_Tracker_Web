@@ -120,8 +120,11 @@ const topicIds = (max: number, min = 0) =>
     );
 const shortNote = z.string().max(500);
 const recordingRate = z.union([z.literal(0.5), z.literal(0.75), z.literal(1), z.literal(1.25), z.literal(1.5), z.literal(1.75), z.literal(2)]);
+export const paperStages = ["attempt", "marking", "correction"] as const;
+export const paperStageSchema = z.enum(paperStages);
+export type PaperStage = (typeof paperStages)[number];
 export const backlogSourceSchema = z.object({
-  kind: z.enum(["lesson", "lesson-recording", "lesson-catchup", "revision", "exam", "classroom", "weakness", "mistake", "continuing"]),
+  kind: z.enum(["lesson", "lesson-recording", "lesson-catchup", "revision", "exam", "classroom", "weakness", "mistake", "continuing", "paper-marking", "paper-correction"]),
   sourceId: id,
   topicId: id.optional(),
   eventId: id.optional(),
@@ -168,7 +171,12 @@ export const models = {
     ended: moment,
     seconds: z.number().int().positive(),
     paused: z.number().int().nonnegative(),
-    mode: z.enum(["Stopwatch", "Countdown", "Pomodoro", "Manual"]),
+    mode: z.enum(["Stopwatch", "Countdown", "Pomodoro", "Manual", "Target", "Exam"]),
+    recordingId: id.optional(),
+    paperPracticeId: id.optional(),
+    paperStage: paperStageSchema.optional(),
+    targetSeconds: z.number().int().positive().max(2147483647).optional(),
+    examDeadline: moment.optional(),
     rating: z.number().int().min(1).max(5).optional(),
     notes: body.optional(),
     purpose: z.enum(PURPOSES).optional(),
@@ -204,6 +212,8 @@ export const models = {
     topicIds: topicIds(300, 1).optional(),
     backlogSource: backlogSourceSchema.optional(),
     recordingId: id.optional(),
+    paperPracticeId: id.optional(),
+    paperStage: paperStageSchema.optional(),
     locked: z.boolean().optional(),
     description: body.optional(),
     date: date.optional(),
@@ -242,6 +252,19 @@ export const models = {
     unanswered: z.number().int().nonnegative().optional(),
     topicIds: topicIds(300).optional(),
     notes: body.optional(),
+  }),
+  paperPractice: named.omit({ topic: true }).extend({
+    track: alTrack,
+    subject: id,
+    topicIds: topicIds(300).optional(),
+    source: title.optional(),
+    year: z.number().int().min(1900).max(2200).optional(),
+    term: z.enum(TERMS).optional(),
+    paper: z.enum(PAPERS).optional(),
+    intendedMinutes: minutes.optional(),
+    attemptedAt: moment.optional(),
+    assessmentId: id.optional(),
+    correctionsReviewedAt: moment.optional(),
   }),
   problem: named.extend({
     source: title.optional(),
@@ -330,6 +353,7 @@ export const models = {
     date,
     topicIds: topicIds(300, 1),
     attendance: z.enum(["attended", "missed", "unknown"]),
+    attendanceMinutes: z.number().int().min(1).max(1440).optional(),
     caughtUpTopicIds: topicIds(300),
     notes: shortNote.optional(),
     blockId: id.optional(),
@@ -404,7 +428,7 @@ export const models = {
 export type Kind = keyof typeof models;
 export type EditorKind = Exclude<
   Kind,
-  "lesson" | "exam" | "topicReview" | "preferences" | "plannerDay" | "milestone" | "recording" | "commitmentSeries"
+  "lesson" | "exam" | "topicReview" | "preferences" | "plannerDay" | "milestone" | "recording" | "commitmentSeries" | "paperPractice"
 >;
 type RecordUnion = {
   [P in Kind]: z.infer<(typeof models)[P]> & { kind: P };
@@ -419,6 +443,7 @@ export const itemSchema = z
     models.block.extend({ kind: z.literal("block") }),
     models.event.extend({ kind: z.literal("event") }),
     models.assessment.extend({ kind: z.literal("assessment") }),
+    models.paperPractice.extend({ kind: z.literal("paperPractice") }),
     models.problem.extend({ kind: z.literal("problem") }),
     models.attempt.extend({ kind: z.literal("attempt") }),
     models.mistake.extend({ kind: z.literal("mistake") }),
@@ -459,7 +484,7 @@ export const itemSchema = z
         reject("Choose a dated slot ending by midnight.");
       if (
         item.track !== "al-2028" &&
-        [item.startMinute, item.locked, item.purpose, item.activityType, item.topicIds, item.backlogSource, item.recordingId].some(
+        [item.startMinute, item.locked, item.purpose, item.activityType, item.topicIds, item.backlogSource, item.recordingId, item.paperPracticeId, item.paperStage].some(
           (v) => v !== undefined,
         )
       )
@@ -480,6 +505,24 @@ export const itemSchema = z
         path: ["topicIds"],
         message: "Include the selected legacy topic in the topic selections.",
       });
+    if ((item.kind === "task" || item.kind === "session") &&
+      Boolean(item.paperPracticeId) !== Boolean(item.paperStage))
+      reject("Paper practice links require a stage.");
+    if ((item.kind === "task" || item.kind === "session") && item.paperPracticeId &&
+      (item.track !== "al-2028" || item.activityType !== "paper-practice"))
+      reject("Paper practice links require the A/L Paper practice activity.");
+    if (item.kind === "session" &&
+      ((item.mode === "Target" && (!item.targetSeconds || item.targetSeconds <= 0)) ||
+       (item.mode !== "Target" && item.targetSeconds !== undefined) ||
+       (item.mode === "Exam" && !item.examDeadline) ||
+       (item.mode !== "Exam" && item.examDeadline !== undefined)))
+      reject("Target sessions need a positive target and Exam sessions need a fixed deadline.");
+    if (item.kind === "session" &&
+      ((item.recordingId !== undefined && (item.track !== "al-2028" || item.activityType !== "watch-recording")) ||
+       (item.mode === "Exam" && item.examDeadline !== undefined && !Number.isFinite(Date.parse(item.examDeadline)))))
+      reject("Check the session recording or exam deadline.");
+    if (item.kind === "lesson" && item.attendanceMinutes !== undefined && item.attendance !== "attended")
+      reject("Attendance duration is only valid for attended lessons.");
     if (item.kind === "block" && item.category) {
       const [h, m] = item.time.split(":").map(Number);
       if (item.track !== "al-2028" || h * 60 + m + item.minutes > 1440)
@@ -605,35 +648,48 @@ export function prepareImport(input: unknown, existing: Item[]) {
     if (imported && session.ended > lastImportedEnd)
       lastImportedEnd = session.ended;
   }
-  const linked = new Map<string, Item[]>();
-  const independent: Item[] = [];
-  const reviewIds = new Map(
-    itemsOf(merged, "topicReview").map((event) => [event.id, event.topic]),
-  );
+  const freshById = new Map(fresh.map((item) => [item.id, item]));
+  const root = new Map(fresh.map((item) => [item.id, item.id]));
+  const find = (id: string): string => {
+    const parent = root.get(id);
+    if (!parent) return id;
+    if (parent === id) return id;
+    const representative = find(parent);
+    root.set(id, representative);
+    return representative;
+  };
+  const connect = (a?: string, b?: string) => {
+    if (a && b && freshById.has(a) && freshById.has(b)) root.set(find(a), find(b));
+  };
   for (const item of fresh) {
-    const key =
-      item.kind === "topicReview"
-        ? item.topic
-        : item.kind === "topic" && item.schedule
-          ? item.id
-          : item.kind === "session" && item.reviewId
-            ? reviewIds.get(item.reviewId)
-            : undefined;
-    if (!key) {
-      independent.push(item);
-      continue;
+    if (item.kind === "topicReview") connect(item.id, item.topic), connect(item.id, item.sessionId);
+    if (item.kind === "topic") connect(item.id, item.parent);
+    if (item.kind === "topic" && item.schedule) connect(item.id, item.schedule.lastEventId);
+    if (item.kind === "session") connect(item.id, item.reviewId), connect(item.id, item.paperPracticeId), connect(item.id, item.recordingId);
+    if (item.kind === "task") connect(item.id, item.paperPracticeId), connect(item.id, item.recordingId);
+    if (item.kind === "paperPractice") connect(item.id, item.assessmentId);
+    if (item.kind === "assessment") {
+      const paper = itemsOf(fresh, "paperPractice").find((candidate) => candidate.assessmentId === item.id);
+      connect(item.id, paper?.id);
     }
-    const group = linked.get(key) ?? [];
-    group.push(item);
-    linked.set(key, group);
+    if (item.kind === "task" && item.backlogSource?.kind.startsWith("paper-")) connect(item.id, item.backlogSource.sourceId);
   }
-  if ([...linked.values()].some((group) => group.length > 400))
-    throw new Error(
-      "A linked review history exceeds the 400-record import limit.",
-    );
-  const groups = [...linked.values()];
-  const subjects = independent.filter((item) => item.kind === "subject");
-  const topics = itemsOf(independent, "topic");
+  const components = new Map<string, Item[]>();
+  for (const item of fresh) {
+    const representative = find(item.id);
+    const component = components.get(representative) ?? [];
+    component.push(item);
+    components.set(representative, component);
+  }
+  if ([...components.values()].some((group) => group.length > 400))
+    throw new Error("A linked academic history exceeds the 400-record import limit.");
+  const groups = [...components.values()].filter((group) => group.length > 1);
+  const groupedIds = new Set(groups.flatMap((group) => group.map((item) => item.id)));
+  const standaloneTopics = itemsOf(fresh, "topic").filter((topic) => !groupedIds.has(topic.id) && !topic.schedule);
+  const subjectItems = itemsOf(fresh, "subject");
+  const standaloneTopicIds = new Set(standaloneTopics.map((item) => item.id));
+  const independent = fresh.filter((item) => !groupedIds.has(item.id) && !standaloneTopicIds.has(item.id));
+  const subjects = subjectItems;
   const depth = (topic: Item<"topic">): number =>
     topic.parent
       ? 1 +
@@ -642,10 +698,12 @@ export function prepareImport(input: unknown, existing: Item[]) {
   const topicById = new Map(
     itemsOf(merged, "topic").map((topic) => [topic.id, topic]),
   );
-  topics.sort((a, b) => depth(a) - depth(b));
-  const rest = independent.filter(
-    (item) => item.kind !== "subject" && item.kind !== "topic",
-  );
+  standaloneTopics.sort((a, b) => depth(a) - depth(b));
+  const componentDepth = (group: Item[]) => Math.min(...group
+    .filter((item): item is Item<"topic"> => item.kind === "topic")
+    .map(depth), Number.MAX_SAFE_INTEGER);
+  groups.sort((a, b) => componentDepth(a) - componentDepth(b));
+  const rest = independent.filter((item) => item.kind !== "subject");
   const batch = (items: Item[]) =>
     Array.from({ length: Math.ceil(items.length / 400) }, (_, index) =>
       items.slice(index * 400, (index + 1) * 400),
@@ -653,7 +711,7 @@ export function prepareImport(input: unknown, existing: Item[]) {
   return {
     fresh,
     duplicates: records.length - fresh.length,
-    groups: [...batch([...subjects, ...topics]), ...groups, ...batch(rest)],
+    groups: [...batch(subjects), ...batch(standaloneTopics), ...groups, ...batch(rest)],
   };
 }
 export const topicReferences = (item: Item): string[] => [...new Set([
@@ -690,6 +748,37 @@ export function validateGraph(
     if (recordingLessons.has(recording.lessonId)) throw new Error("Only one recording configuration can be active for a lesson.");
     recordingLessons.add(recording.lessonId);
   }
+  const papers = itemsOf(records, "paperPractice");
+  const linkedAssessments = new Set<string>();
+  for (const paper of papers) {
+    const subject = byId.get(paper.subject);
+    if (subject?.kind !== "subject" || subject.track !== paper.track)
+      throw new Error("A paper practice record must reference a subject in its track.");
+    for (const topicId of paper.topicIds ?? []) {
+      const topic = byId.get(topicId);
+      if (topic?.kind !== "topic" || topic.subject !== paper.subject || topic.track !== paper.track)
+        throw new Error("Paper practice topics must belong to its subject.");
+    }
+    if (paper.assessmentId) {
+      const assessment = byId.get(paper.assessmentId);
+      if (assessment?.kind !== "assessment" || assessment.track !== paper.track || assessment.subject !== paper.subject || linkedAssessments.has(assessment.id))
+        throw new Error("A paper practice assessment link is missing, incompatible, or already claimed.");
+      linkedAssessments.add(assessment.id);
+    }
+  }
+  for (const item of [...itemsOf(records, "task"), ...itemsOf(records, "session")])
+    if (item.paperPracticeId) {
+      const paper = byId.get(item.paperPracticeId);
+      if (paper?.kind !== "paperPractice" || paper.track !== item.track || paper.subject !== item.subject ||
+        item.activityType !== "paper-practice" || !item.paperStage ||
+        (paper.topicIds !== undefined && (item.topicIds ?? (item.topic ? [item.topic] : [])).some((topicId) => !paper.topicIds!.includes(topicId))))
+        throw new Error("A paper practice activity must match its linked attempt and selected topics.");
+    }
+  for (const session of itemsOf(records, "session")) if (session.recordingId) {
+    const recording = byId.get(session.recordingId);
+    if (recording?.kind !== "recording" || recording.track !== session.track || recording.subject !== session.subject || session.activityType !== "watch-recording")
+      throw new Error("A recording session must match its linked recording and subject.");
+  }
   for (const series of itemsOf(records, "commitmentSeries")) if (series.subject) {
     const subject = byId.get(series.subject);
     if (subject?.kind !== "subject" || subject.track !== series.track)
@@ -719,6 +808,15 @@ export function validateGraph(
       throw new Error("A task must reference a recording in the same subject.");
   }
   const oldById = new Map(previous.map((item) => [item.id, item]));
+  const openPaperObligations = new Set<string>();
+  for (const task of itemsOf(records, "task"))
+    if (!task.completed && task.backlogSource &&
+      (task.backlogSource.kind === "paper-marking" || task.backlogSource.kind === "paper-correction")) {
+      const obligationKey = `${task.backlogSource.sourceId}:${task.backlogSource.kind}`;
+      if (openPaperObligations.has(obligationKey))
+        throw new Error("Only one open task can represent each paper marking or correction obligation.");
+      openPaperObligations.add(obligationKey);
+    }
   const deletedIds = new Set(
     previous
       .filter((item) => !byId.has(item.id))
@@ -731,7 +829,8 @@ export function validateGraph(
           (deletedIds.has(task.backlogSource.sourceId) ||
             (task.backlogSource.eventId &&
               deletedIds.has(task.backlogSource.eventId)))) ||
-        (task.recordingId && deletedIds.has(task.recordingId)),
+        (task.recordingId && deletedIds.has(task.recordingId)) ||
+        (task.paperPracticeId && deletedIds.has(task.paperPracticeId)),
     )
   )
     throw new Error(
@@ -751,16 +850,22 @@ export function validateGraph(
   }
   for (const item of changes) {
     const old = oldById.get(item.id);
+    if (item.kind === "session" && item.topicIds?.length &&
+      (old?.kind !== "session" || old.topic !== item.topic || (old.topicIds ?? []).join("\0") !== item.topicIds.join("\0"))) {
+      if ((item.topicIds.length === 1 && item.topic !== item.topicIds[0]) || (item.topicIds.length > 1 && item.topic !== undefined))
+        throw new Error("Use topicIds as the session selection; keep legacy topic only for a single topic.");
+    }
     if (item.kind === "task" && item.backlogSource) {
       const source = byId.get(item.backlogSource.sourceId);
       const topicSource = ["revision", "classroom", "weakness", "continuing"].includes(item.backlogSource.kind);
-      const obligation = ["exam", "lesson", "lesson-recording", "lesson-catchup", "mistake"].includes(item.backlogSource.kind);
-      const compatibleTopics = source?.kind === "lesson" || source?.kind === "exam"
-        ? source.topicIds
+      const obligation = ["exam", "lesson", "lesson-recording", "lesson-catchup", "mistake", "paper-marking", "paper-correction"].includes(item.backlogSource.kind);
+      const compatibleTopics = source?.kind === "lesson" || source?.kind === "exam" || source?.kind === "paperPractice"
+        ? source.topicIds ?? []
         : source?.kind === "mistake" && source.topic ? [source.topic] : [];
       if ((["lesson", "lesson-recording", "lesson-catchup"].includes(item.backlogSource.kind) && source?.kind !== "lesson") ||
         (item.backlogSource.kind === "exam" && source?.kind !== "exam") ||
         (item.backlogSource.kind === "mistake" && source?.kind !== "mistake") ||
+        (["paper-marking", "paper-correction"].includes(item.backlogSource.kind) && (source?.kind !== "paperPractice" || source.track !== item.track || source.subject !== item.subject || item.activityType !== "paper-practice" || item.paperPracticeId !== source.id || item.paperStage !== (item.backlogSource.kind === "paper-marking" ? "marking" : "correction"))) ||
         (item.backlogSource.kind === "lesson-recording" && item.activityType !== "watch-recording") ||
         (item.backlogSource.kind === "lesson-catchup" && item.activityType === "watch-recording") ||
         (item.backlogSource.kind === "lesson-recording" && (item.recordingId === undefined || byId.get(item.recordingId)?.kind !== "recording" || (byId.get(item.recordingId) as Item<"recording">).lessonId !== item.backlogSource.sourceId)) ||
@@ -911,11 +1016,10 @@ export function validateGraph(
       parents.has(event.topic) ||
       (event.sessionId &&
         (session?.kind !== "session" ||
-          session.reviewId !== event.id ||
-          session.topic !== topic.id ||
           session.subject !== topic.subject ||
           session.track !== topic.track ||
-          session.purpose !== "Revising"))
+          session.purpose !== "Revising" ||
+          !topicReferences(session).includes(topic.id)))
     )
       throw new Error(
         "The backup has an incompatible topic review or session link.",

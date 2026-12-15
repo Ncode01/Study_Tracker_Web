@@ -44,6 +44,14 @@ service cloud.firestore {
           && linkedRecord(d.backlogSource.sourceId).data.subject == d.subject
           && (!linkedRecord(d.backlogSource.sourceId).data.keys().hasAny(['topic'])
             || taskTopics(d).toSet().hasOnly([linkedRecord(d.backlogSource.sourceId).data.topic])))
+        || (d.backlogSource.kind in ['paper-marking','paper-correction']
+          && linkedRecord(d.backlogSource.sourceId).data.kind == 'paperPractice'
+          && linkedRecord(d.backlogSource.sourceId).data.subject == d.subject
+          && (!linkedRecord(d.backlogSource.sourceId).data.keys().hasAny(['topicIds'])
+            || taskTopics(d).toSet().hasOnly(linkedRecord(d.backlogSource.sourceId).data.topicIds))
+          && d.activityType == 'paper-practice'
+          && d.paperPracticeId == d.backlogSource.sourceId
+          && d.paperStage == (d.backlogSource.kind == 'paper-marking' ? 'marking' : 'correction'))
         || (d.backlogSource.kind in ['revision','classroom','weakness','continuing']
           && linkedRecord(d.backlogSource.sourceId).data.kind == 'topic'
           && linkedRecord(d.backlogSource.sourceId).data.subject == d.subject
@@ -67,6 +75,29 @@ service cloud.firestore {
         && (!d.keys().hasAny(['seriesId']) || (existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/records/$(d.seriesId))
           && linkedRecord(d.seriesId).data.kind == 'commitmentSeries'
           && linkedRecord(d.seriesId).data.track == d.track))
+        && (!d.keys().hasAny(['paperPracticeId']) || (existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/records/$(d.paperPracticeId))
+          && linkedRecord(d.paperPracticeId).data.kind == 'paperPractice'
+          && linkedRecord(d.paperPracticeId).data.track == d.track
+          && linkedRecord(d.paperPracticeId).data.subject == d.subject
+          && d.activityType == 'paper-practice'
+          && d.paperStage in ['attempt','marking','correction']))
+        && (d.keys().hasAny(['paperPracticeId']) == d.keys().hasAny(['paperStage']))
+        && (d.kind != 'paperPractice' || !d.keys().hasAny(['assessmentId']) ||
+          (existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/records/$(d.assessmentId))
+            && linkedRecord(d.assessmentId).data.kind == 'assessment'
+            && linkedRecord(d.assessmentId).data.track == d.track
+            && linkedRecord(d.assessmentId).data.subject == d.subject))
+        && (d.kind != 'paperPractice' ||
+          (existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/records/$(d.subject))
+            && linkedRecord(d.subject).data.kind == 'subject'
+            && linkedRecord(d.subject).data.track == d.track))
+        && (d.kind != 'topicReview' || !d.keys().hasAny(['sessionId']) ||
+          (existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/records/$(d.sessionId))
+            && linkedRecord(d.sessionId).data.kind == 'session'
+            && linkedRecord(d.sessionId).data.track == d.track
+            && linkedRecord(d.sessionId).data.subject == d.subject
+            && linkedRecord(d.sessionId).data.purpose == 'Revising'
+            && taskTopics(linkedRecord(d.sessionId).data).hasAny([d.topic])))
         && (d.kind != 'recording' || (existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/records/$(d.lessonId))
           && linkedRecord(d.lessonId).data.kind == 'lesson'
           && linkedRecord(d.lessonId).data.track == d.track
@@ -96,6 +127,7 @@ service cloud.firestore {
     function lesson(d) {
       return id(d.subject) && date(d.date) && d.source in ['school', 'tuition']
         && d.attendance in ['attended', 'missed', 'unknown']
+        && (!d.keys().hasAny(['attendanceMinutes']) || (d.attendance == 'attended' && bounded(d.attendanceMinutes,1,1440)))
         && d.topicIds is list && d.topicIds.size() > 0 && d.topicIds.size() <= 300
         && d.topicIds.toSet().size() == d.topicIds.size()
         && d.caughtUpTopicIds is list && d.caughtUpTopicIds.size() <= 300
@@ -117,7 +149,8 @@ service cloud.firestore {
         && d.sequence is int && d.sequence > 0 && bounded(d.intervalDays, 1, 365)
         && schedule(d.after) && d.after.lastEventId == d.id
         && (!('before' in d) || schedule(d.before))
-        && (!('intervalsUsed' in d) || intervals(d.intervalsUsed));
+        && (!('intervalsUsed' in d) || intervals(d.intervalsUsed))
+        && (!('sessionId' in d) || id(d.sessionId));
     }
     function preferences(d) {
       return d.id == 'al-preferences' && bounded(d.dailyTargetMinutes, 0, 1440)
@@ -164,7 +197,7 @@ service cloud.firestore {
     }
     function backlogSource(s) {
       return s is map && s.keys().hasOnly(['kind','sourceId','topicId','eventId'])
-        && s.kind in ['lesson','lesson-recording','lesson-catchup','revision','exam','classroom','weakness','mistake','continuing']
+        && s.kind in ['lesson','lesson-recording','lesson-catchup','revision','exam','classroom','weakness','mistake','continuing','paper-marking','paper-correction']
         && id(s.sourceId)
         && (!('topicId' in s) || id(s.topicId))
         && (!('eventId' in s) || id(s.eventId));
@@ -180,9 +213,11 @@ service cloud.firestore {
     }
     function metadataOwned(d) {
       return (!d.keys().hasAny(['activityType','topicIds','backlogSource']) || d.kind in ['task','session'])
-        && (!d.keys().hasAny(['recordingId']) || d.kind == 'task')
+        && (!d.keys().hasAny(['recordingId']) || d.kind in ['task','session'])
         && (!d.keys().hasAny(['blockId']) || d.kind == 'lesson')
-        && (!d.keys().hasAny(['seriesId']) || d.kind == 'block');
+        && (!d.keys().hasAny(['seriesId']) || d.kind == 'block')
+        && (!d.keys().hasAny(['paperPracticeId','paperStage']) || d.kind in ['task','session'])
+        && (!d.keys().hasAny(['attendanceMinutes']) || d.kind == 'lesson');
     }
     function commitmentSeries(d) {
       return d.track == 'al-2028' && d.title is string && d.title.size() > 0 && d.title.size() <= 200
@@ -197,14 +232,38 @@ service cloud.firestore {
         && (!('skippedDates' in d) || (d.skippedDates is list && d.skippedDates.size() <= 366
           && d.skippedDates.toSet().size() == d.skippedDates.size()));
     }
+    function paperPractice(d) {
+      return d.track == 'al-2028' && id(d.subject)
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 200
+        && (!('topicIds' in d) || (d.topicIds is list && d.topicIds.size() <= 300
+          && d.topicIds.toSet().size() == d.topicIds.size()))
+        && (!('source' in d) || (d.source is string && d.source.size() > 0 && d.source.size() <= 200))
+        && (!('year' in d) || bounded(d.year,1900,2200))
+        && (!('term' in d) || d.term in ['Term 1','Term 2','Term 3'])
+        && (!('paper' in d) || d.paper in ['Class weekly paper','School term test','Class term test'])
+        && (!('intendedMinutes' in d) || bounded(d.intendedMinutes,1,1440))
+        && (!('attemptedAt' in d) || (d.attemptedAt is string && d.attemptedAt.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}T.*(Z|[+-][0-9]{2}:[0-9]{2})')))
+        && (!('assessmentId' in d) || id(d.assessmentId))
+        && (!('correctionsReviewedAt' in d) || (d.correctionsReviewedAt is string && d.correctionsReviewedAt.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}T.*(Z|[+-][0-9]{2}:[0-9]{2})')));
+    }
+    function session(d) {
+      return d.mode in ['Stopwatch','Countdown','Pomodoro','Manual','Target','Exam']
+        && (!('targetSeconds' in d) || (d.mode == 'Target' && bounded(d.targetSeconds,1,2147483647)))
+        && (d.mode != 'Target' || ('targetSeconds' in d))
+        && (!('examDeadline' in d) || (d.mode == 'Exam' && d.examDeadline is string && d.examDeadline.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}T.*(Z|[+-][0-9]{2}:[0-9]{2})')))
+        && (d.mode != 'Exam' || ('examDeadline' in d))
+        && (!('paperStage' in d) || d.paperStage in ['attempt','marking','correction']);
+    }
     function valid(d) {
       let legacy = ['subject', 'topic', 'session', 'task', 'block', 'event', 'assessment',
         'problem', 'attempt', 'mistake', 'retest', 'note', 'deck', 'card', 'review', 'goal'];
       return metadataOwned(d) && referencesValid(d) && ((d.kind in legacy
-        && (!d.keys().hasAny(['recordingId']) || (d.kind == 'task' && d.track == 'al-2028' && d.activityType == 'watch-recording' && id(d.recordingId)))
+        && (!d.keys().hasAny(['recordingId']) || (d.kind in ['task','session'] && d.track == 'al-2028' && d.activityType == 'watch-recording' && id(d.recordingId)))
         && (!d.keys().hasAny(['blockId']) || (d.kind == 'lesson' && d.track == 'al-2028' && id(d.blockId)))
         && (!d.keys().hasAny(['seriesId']) || (d.kind == 'block' && d.track == 'al-2028' && id(d.seriesId)))
         && (!d.keys().hasAny(['activityType','backlogSource']) || d.kind in ['task','session'])
+        && (!d.keys().hasAny(['recordingId']) || d.kind in ['task','session'])
+        && (!d.keys().hasAny(['paperPracticeId','paperStage']) || d.kind in ['task','session'])
         && (d.kind != 'task' || plannedTask(d))
         && (d.kind != 'block' || commitment(d))
         && (!('learning' in d) || d.learning in ['Not started', 'Learning', 'Practicing', 'Confident'])
@@ -213,6 +272,7 @@ service cloud.firestore {
         && (!('purpose' in d) || d.purpose in ['Learning', 'Practicing', 'Revising'])
         && (d.kind != 'task' || activity(d))
         && (d.kind != 'session' || activity(d))
+        && (d.kind != 'session' || session(d))
         && (!('backlogSource' in d) || (d.kind == 'task' && d.track == 'al-2028' && backlogSource(d.backlogSource))))
         || (d.track == 'al-2028' && (
           (d.kind == 'plannerDay' && plannerDay(d)) ||
@@ -223,6 +283,7 @@ service cloud.firestore {
           (d.kind == 'preferences' && preferences(d))
           || (d.kind == 'recording' && recording(d))
           || (d.kind == 'commitmentSeries' && commitmentSeries(d))
+          || (d.kind == 'paperPractice' && paperPractice(d))
         ));
     }
 
