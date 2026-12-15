@@ -1952,3 +1952,77 @@ test("Academic Ink bulk Class operations affect only selected topics", async ({
   const { backup } = await exportBackup(page);
   expect(backup.records.filter((r) => r.kind === "lesson")).toHaveLength(2);
 });
+
+test("Studies shortcuts keep scope and save real revisions, notes and plans", async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  const chapter = baseTopic("chapter", "Mechanics");
+  const [topic, event] = dueTopic("speed", "Speed");
+  await fixture([
+    ...defaultSubjects(),
+    chapter,
+    { ...topic, parent: chapter.id },
+    event,
+    { ...baseTopic("motion", "Motion"), parent: chapter.id },
+    {
+      kind: "exam",
+      id: "paper",
+      title: "Mock",
+      subject: pure,
+      track,
+      created,
+      scopeStatus: "tentative",
+      topicIds: ["speed"],
+    },
+  ]);
+  await openWorkspace(page, subjectPath + "?exam=paper");
+  const search = page.getByLabel("Search topics");
+  await search.fill("Mechanics");
+  await search.press("Enter");
+  await expect(page.locator(".chapterTitle h2")).toHaveText("Mechanics");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("1 review due").click();
+  await expect(page.locator(".inkTable tbody tr")).toHaveCount(1);
+  await page.getByRole("button", { name: /^Revision .* Speed/ }).click();
+  await button("Record completed revision").click();
+  await button("Struggled").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await button("All topics").click();
+  await button("Examination actions").click();
+  await page.getByRole("menuitem", { name: "Edit exam details" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Title").fill("Mock two");
+  await button("Save exam").click();
+  await expect(dialog).toHaveCount(0);
+  await button("Motion").click();
+  await page.getByLabel("Study note", { exact: true }).fill("Check the units");
+  await expect(page.locator(".noteState")).toContainText("Saved");
+  await page
+    .locator(".inkDetail")
+    .getByRole("button", { name: "Add to plan" })
+    .click();
+  await button("Tomorrow").click();
+  await button("60m").click();
+  await button("Add study").click();
+  await expect(page.locator(".inkDetail")).toContainText("View Planner");
+  await page.goto("/settings");
+  const { backup } = await exportBackup(page);
+  expect(backup.records.find((t) => t.id === "paper")).toMatchObject({
+    title: "Mock two",
+    scopeStatus: "tentative",
+    topicIds: ["speed"],
+  });
+  expect(backup.records.find((t) => t.id === "motion")).toMatchObject({
+    studyNote: "Check the units",
+  });
+  expect(backup.records.find((t) => t.kind === "task")).toMatchObject({
+    topic: "motion",
+    minutes: 60,
+    date: shiftDay(today, 1),
+  });
+  expect(
+    backup.records.find((t) => t.kind === "topicReview" && t.id !== event.id),
+  ).toMatchObject({ topic: "speed", outcome: "Struggled", sequence: 2 });
+});

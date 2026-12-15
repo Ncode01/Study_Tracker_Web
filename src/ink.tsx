@@ -229,9 +229,13 @@ export function InkSelect({
 export function InkMenu({
   label,
   commands,
+  heading,
+  context,
   children,
 }: {
   label: string;
+  heading?: string;
+  context?: string;
   commands: {
     label: string;
     run: () => void;
@@ -244,9 +248,13 @@ export function InkMenu({
   const { anchor, surface, open, show, close } = usePopup();
   const focus = (i: number) =>
     surface.ref.current?.querySelectorAll("button")[i]?.focus();
+  const initial = useRef(0);
+  useLayoutEffect(() => {
+    if (open) focus(initial.current);
+  }, [open]);
   function launch(i = 0) {
+    initial.current = i;
     show();
-    focus(i);
   }
   return (
     <div className="inkMenu">
@@ -303,28 +311,35 @@ export function InkMenu({
             (e.target as HTMLElement).click();
         }}
       >
-        {commands.map((c) => (
-          <button
-            key={c.label}
-            type="button"
-            tabIndex={-1}
-            role="menuitem"
-            aria-label={c.label}
-            aria-description={c.description}
-            aria-current={c.current || undefined}
-            onClick={() => {
-              close();
-              c.run();
-            }}
-          >
-            {c.icon}
-            <span>
-              {c.label}
-              {c.description && <small>{c.description}</small>}
-            </span>
-            {c.current && <Check size={16} />}
-          </button>
-        ))}
+        {open && heading && (
+          <div className="inkMenuTitle" role="presentation">
+            <strong>{heading}</strong>
+            <small>{context}</small>
+          </div>
+        )}
+        {open &&
+          commands.map((c) => (
+            <button
+              key={c.label}
+              type="button"
+              tabIndex={-1}
+              role="menuitem"
+              aria-label={c.label}
+              aria-description={c.description}
+              aria-current={c.current || undefined}
+              onClick={() => {
+                close();
+                c.run();
+              }}
+            >
+              {c.icon}
+              <span>
+                {c.label}
+                {c.description && <small>{c.description}</small>}
+              </span>
+              {c.current && <Check size={16} />}
+            </button>
+          ))}
       </div>
     </div>
   );

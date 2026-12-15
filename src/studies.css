@@ -1172,3 +1172,101 @@ dialog.sf-dialog.inkLessonSheet {
   font: 500 16px/26px var(--sans);
   min-height: 84px;
 }
+
+.atlasSearch {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.atlasSearch input::-webkit-search-cancel-button {
+  display: none;
+}
+.atlasSearch button {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  height: 38px;
+}
+.findResults [role="option"][aria-selected="true"] {
+  background: var(--wash);
+  box-shadow: inset 3px 0 var(--pencil);
+}
+.findResults [role="option"] {
+  scroll-margin-top: 48px;
+  overflow-wrap: anywhere;
+}
+.findResults h3 {
+  margin: 12px 6px 4px;
+  font: 600 16px var(--serif);
+}
+.chapterActions button:last-child {
+  margin-inline-start: auto;
+}
+.emptyInk {
+  text-align: center;
+  padding: 14px;
+}
+.emptyInk button {
+  text-decoration: underline;
+}
+.contextEditor details label {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.inkPair .inkMenuTitle {
+  padding: 7px 10px 10px;
+  border-bottom: var(--faint);
+  max-width: 285px;
+}
+.inkPair .inkMenuTitle strong {
+  font: 600 italic 18px var(--serif);
+}
+.inkPair .inkMenuTitle small {
+  margin-top: 4px;
+  color: var(--muted);
+}
+.inkPair .inkPopup [aria-current="true"] {
+  background: color-mix(in srgb, var(--pencil) 24%, var(--panel));
+}
+.inkPair .inkPopup [role="menuitem"]:has(.missed):is(:hover, :focus) {
+  background: color-mix(in srgb, #dc5757 15%, var(--panel));
+}
+.inkSelection .inkPopup [role="menuitem"] {
+  justify-content: flex-start;
+}
+.inkDetail .linkedRecords {
+  min-width: 0;
+}
+.inkDetail .studyNotes :is(input, textarea) {
+  min-width: 0;
+}
+@container studies (max-width:759px) {
+  .atlas.expanded:has(.findResults:not([hidden])) {
+    max-height: 70dvh;
+    overflow-y: auto;
+  }
+  .chapterActions button {
+    min-height: 40px;
+    font-size: 12px;
+    padding: 5px 8px;
+  }
+  .chapterActions button:last-child {
+    margin-inline-start: 0;
+  }
+  .examLine > .inkSelect {
+    min-width: 0;
+  }
+  .inkSelection > .inkMenu > button,
+  .inkSelection > button {
+    min-height: 40px;
+  }
+}
+@media (forced-colors: active) {
+  .findResults [aria-selected="true"],
+  .presets [aria-pressed="true"],
+  .chapterActions [aria-pressed="true"] {
+    outline: 2px solid Highlight;
+  }
+}

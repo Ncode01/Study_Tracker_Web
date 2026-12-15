@@ -1,3 +1,4 @@
+import { AtlasSearch } from "./atlas-search";
 import { InkRevision } from "./ink-revision";
 import { PlanFields } from "./ink-plan";
 import { ExamForm } from "./exams";
@@ -54,7 +55,6 @@ import {
   List,
   Minus,
   Plus,
-  Search,
 } from "lucide-react";
 import {
   breadcrumb,
@@ -284,36 +284,40 @@ export function PilotMap({
   const [error, setError] = useState("");
   const [retry, setRetry] = useState<() => Promise<void>>();
   const lock = useRef(false);
-  const current = rows.find((t) => t.id === target);
+
   const disabled = prefs.tuitionEnabled[subject.id] === false;
   const selectedIds = useMemo(() => new Set(selected), [selected]);
   const all = topics.under(subject.id);
   const selectedRows = all.filter((t) => selectedIds.has(t.id));
-  const visible = rows.filter((t) => selectedIds.has(t.id)).length;
+
   const count = rows.filter((t) => learning(t) === "Confident").length;
-  const searchIndex = useMemo(() => {
-    const names = new Map(subjects.map((s) => [s.id, s.title]));
-    return topics.leaves.map((t) => ({
-      t,
-      title: t.title.toLowerCase(),
-      path: (
-        names.get(t.subject) +
-        " " +
-        breadcrumb(t.id, topics)
-      ).toLowerCase(),
-    }));
-  }, [topics, subjects]);
-  const words = query.toLowerCase().trim().split(/\s+/);
-  const found = query.trim()
-    ? searchIndex
-        .filter((r) => words.every((w) => r.path.includes(w)))
-        .sort(
-          (a, b) =>
-            Number(words.every((w) => b.title.includes(w))) -
-            Number(words.every((w) => a.title.includes(w))),
-        )
-        .map((r) => r.t)
-    : [];
+  const atlasScroll = useRef(0);
+  const atlasRef = useRef<HTMLElement>(null);
+  const searching = !!query.trim();
+  useLayoutEffect(() => {
+    const el = atlasRef.current;
+    if (!el) return;
+    el.scrollTop = searching ? 0 : atlasScroll.current;
+  }, [searching]);
+  useEffect(() => {
+    function shortcut(e: KeyboardEvent) {
+      if (
+        !(e.metaKey || e.ctrlKey) ||
+        e.key.toLowerCase() !== "k" ||
+        document.querySelector("dialog[open]") ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLInputElement
+      )
+        return;
+      e.preventDefault();
+      setContents(true);
+      requestAnimationFrame(() =>
+        atlasRef.current?.querySelector("input")?.focus(),
+      );
+    }
+    document.addEventListener("keydown", shortcut);
+    return () => document.removeEventListener("keydown", shortcut);
+  }, []);
   const scope = new Set(exam?.topicIds);
   const inkLessons = useMemo(() => {
     if (!overlay.lessons.size) return lessons;
@@ -358,7 +362,40 @@ export function PilotMap({
       .trim();
   const defaults = { track: "al-2028", subject: subject.id };
   const selection = selectedRows.length;
-  const selectedChapter = visible > 0 && visible === rows.length;
+  const filters = [
+    {
+      id: "missed",
+      label: "missed",
+      Icon: CircleSlash,
+      rows: rows.filter((t) =>
+        sources.some((source) => observation(t, source) === "Covered · Missed"),
+      ),
+    },
+    {
+      id: "due",
+      label: "reviews due",
+      Icon: Clock3,
+      rows: rows.filter((t) => t.schedule && t.schedule.due <= today),
+    },
+    {
+      id: "study",
+      label: "not confident",
+      Icon: CircleDot,
+      rows: rows.filter((t) => learning(t) !== "Confident"),
+    },
+  ];
+  const filter = filters.find((f) => f.id === params.get("filter"));
+  const shown = filter?.rows ?? rows;
+  const current = shown.find((t) => t.id === target);
+  const visible = shown.filter((t) => selectedIds.has(t.id)).length;
+  const selectedChapter = visible > 0 && visible === shown.length;
+  function toggleFilter(id?: string) {
+    const next = new URLSearchParams(params);
+    if (!id || id === filter?.id) next.delete("filter");
+    else next.set("filter", id);
+    if (chapter) next.set("chapter", chapter.id);
+    setParams(next, { replace: true });
+  }
   const visibleExams = exams.filter((e) => !e.archived);
   const status = exam?.scopeStatus;
   const examLabel =
@@ -430,8 +467,9 @@ export function PilotMap({
     target?.scrollIntoView({ block: "center" });
     target?.focus();
   }
-  function show(topic?: Topic, which = chapter) {
+  function show(topic?: Topic, which = chapter, reset = false) {
     const next = new URLSearchParams(params);
+    if (reset) next.delete("filter");
     if (topic) next.set("topic", topic.id);
     else next.delete("topic");
     if (which) next.set("chapter", which.id);
@@ -440,7 +478,7 @@ export function PilotMap({
   function pick(c: Chapter) {
     remember(chapterKey, c.id);
     remember(chapterKey + ":topic", "");
-    show(undefined, c);
+    show(undefined, c, true);
     setContents(false);
     setQuery("");
     const el = document.querySelector(".chapterPage");
@@ -449,7 +487,7 @@ export function PilotMap({
   function choose(t: Topic) {
     setContents(false);
     setQuery("");
-    if (t.subject === subject.id) show(t, byLeaf.get(t.id));
+    if (t.subject === subject.id) show(t, byLeaf.get(t.id), true);
     else navigate("/syllabus/" + t.subject + "?topic=" + t.id);
   }
   function clear() {
@@ -680,12 +718,14 @@ export function PilotMap({
           revise(topic);
           break;
         case "select": {
-          const ids = all.map((t) => t.id),
+          const ids = (filter ? shown : all).map((t) => t.id),
             a = ids.indexOf(anchor),
             b = ids.indexOf(topic.id);
           select(
             (shift || range) && a >= 0
-              ? ids.slice(Math.min(a, b), Math.max(a, b) + 1)
+              ? ids
+                  .slice(Math.min(a, b), Math.max(a, b) + 1)
+                  .filter((id) => id === topic.id || !skipped.includes(id))
               : [topic.id],
             range || !selectedIds.has(topic.id),
           );
@@ -906,6 +946,10 @@ export function PilotMap({
               }
             }
           }}
+          ref={atlasRef}
+          onScroll={(e) => {
+            if (!searching) atlasScroll.current = e.currentTarget.scrollTop;
+          }}
           id="atlas"
           className={"atlas" + (contents ? " expanded" : "")}
         >
@@ -913,40 +957,32 @@ export function PilotMap({
             <BookOpen size={20} />
             Curriculum Atlas
           </h2>
-          <label className="atlasSearch">
-            <Search size={17} />
-            <input
-              type="search"
-              placeholder="Find a topic…"
-              aria-label="Search topics"
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && found[0]) choose(found[0]);
-              }}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </label>
-          {query.trim() && (
-            <div className="findResults">
-              {found.length
-                ? found.length + (found.length === 1 ? " result" : " results")
-                : "No matches. Try another topic or subject."}
-              {found.map((t) => (
-                <button key={t.id} onClick={() => choose(t)}>
-                  <b>{t.title}</b>
-                  <small>
-                    {[
-                      subjects.find((s) => s.id === t.subject)?.title,
-                      ...topics
-                        .breadcrumb(t.id)
-                        .slice(0, -1)
-                        .map((n) => n.title),
-                    ].join(" / ")}
-                  </small>
-                </button>
-              ))}
-            </div>
-          )}
+          <AtlasSearch
+            query={query}
+            change={setQuery}
+            open={(result) => {
+              if (result.topic) choose(result.topic);
+              else if (result.subject === subject.id) pick(result.chapter);
+              else
+                navigate(
+                  "/syllabus/" +
+                    result.subject +
+                    "?chapter=" +
+                    result.chapter.id,
+                );
+              requestAnimationFrame(() => {
+                if (result.topic)
+                  document
+                    .getElementById("row-" + result.topic.id)
+                    ?.querySelector<HTMLButtonElement>(".topicCell button")
+                    ?.focus({ preventScroll: true });
+                else
+                  document
+                    .querySelector<HTMLElement>(".chapterTitle h2")
+                    ?.focus();
+              });
+            }}
+          />
           <div hidden={!!query.trim()}>
             <Atlas chapters={chapters} chapter={chapter} select={pick} />
           </div>
@@ -968,6 +1004,9 @@ export function PilotMap({
               Add topic
             </button>
           )}
+          <button className="addLine" onClick={() => openTools(true)}>
+            <Settings2 size={16} /> Curriculum tools
+          </button>
           <Hills />
         </aside>
         <section className="chapterPage">
@@ -980,7 +1019,7 @@ export function PilotMap({
                       .filter(Boolean)
                       .join(" · ") || "Chapter"}
                   </span>
-                  <h2>{chapter.title}</h2>
+                  <h2 tabIndex={-1}>{chapter.title}</h2>
                 </div>
                 <InkMenu
                   label="Chapter tools"
@@ -1092,7 +1131,27 @@ export function PilotMap({
                   </span>
                 </div>
               </div>
-              <div className="chapterActions">
+              <div
+                className="chapterActions"
+                role="group"
+                aria-label="Chapter filters"
+              >
+                {filters.map(({ id, label, Icon, rows }) => (
+                  <button
+                    key={id}
+                    aria-pressed={filter?.id === id}
+                    onClick={() => toggleFilter(id)}
+                  >
+                    <Icon size={15} />
+                    {rows.length}{" "}
+                    {id === "due" && rows.length === 1 ? "review due" : label}
+                  </button>
+                ))}
+                {!!filter && (
+                  <button onClick={() => toggleFilter()}>
+                    <X size={15} /> All topics
+                  </button>
+                )}
                 <button onClick={() => openLesson()}>
                   <BookOpen size={15} /> Update coverage
                 </button>
@@ -1335,7 +1394,10 @@ export function PilotMap({
                       <label>
                         <input
                           type="checkbox"
-                          aria-label="Select chapter"
+                          disabled={!shown.length}
+                          aria-label={
+                            filter ? "Select visible topics" : "Select chapter"
+                          }
                           ref={(el) => {
                             if (el)
                               el.indeterminate = !!visible && !selectedChapter;
@@ -1343,7 +1405,7 @@ export function PilotMap({
                           checked={selectedChapter}
                           onChange={() =>
                             select(
-                              rows.map((t) => t.id),
+                              shown.map((t) => t.id),
                               !selectedChapter,
                             )
                           }
@@ -1359,7 +1421,7 @@ export function PilotMap({
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((topic) => {
+                  {shown.map((topic) => {
                     const active = current === topic;
                     const section = topics.breadcrumb(topic.id).slice(0, -1);
                     const context = chapter.branch
@@ -1406,6 +1468,14 @@ export function PilotMap({
                   })}
                 </tbody>
               </table>
+              {!shown.length && (
+                <p role="status" className="emptyInk">
+                  No topics match this filter.{" "}
+                  <button onClick={() => toggleFilter()}>
+                    Show all topics
+                  </button>
+                </p>
+              )}
               <div className="inkKey">
                 <span>
                   <HelpCircle />

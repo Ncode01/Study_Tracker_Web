@@ -222,6 +222,8 @@ export const StudyRow = memo(function StudyRow({
                 label={
                   "Options for " + sourceLabels[source] + " · " + topic.title
                 }
+                heading={sourceLabels[source] + " coverage"}
+                context={topic.title}
                 commands={
                   status === "Tracking off"
                     ? [
@@ -267,6 +269,8 @@ export const StudyRow = memo(function StudyRow({
             <small>Me</small>
           </button>
           <InkMenu
+            heading="My understanding"
+            context={topic.title}
             label={"Learning options · " + topic.title}
             commands={learningCommands((value) => action(topic, value), state)}
           >

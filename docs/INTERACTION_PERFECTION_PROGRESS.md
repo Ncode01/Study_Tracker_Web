@@ -51,3 +51,9 @@ Typecheck and lint passed. Next package covers note reliability and contextual r
 Quick notes now save after 1.2 seconds of idle editing, retain account-scoped drafts across switches and show conflicts. In-flight saves preserve later typing. Added linked notes, resources, practice attempts, safe note deletion and contextual access to the existing assessment editor. Review estimates moved to Revision.
 
 Typecheck, lint and two draft tests passed. Next work covers chapter search, filters and responsive controls.
+
+## Add chapter search, study filters and accessible Ink menus
+
+Added ranked cross-subject chapter and topic results with keyboard selection, filter chips for missed, due and unfinished topics, and selection limited to visible ranges while filtering. Kept hidden selections visible in the count. Added notebook popover headings and mounted menu items only while open.
+
+Typecheck and lint passed. Focused emulator checks for the combined interactions are in progress.
