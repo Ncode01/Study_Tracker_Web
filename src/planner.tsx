@@ -1152,7 +1152,7 @@ export function Agenda({
       {attendanceBlock && <ScheduledAttendanceEditor key={attendanceBlock.id} block={attendanceBlock} lesson={itemsOf(items, "lesson").find((lesson) => lesson.blockId === attendanceBlock.id)} close={() => setAttendanceBlock(undefined)} />}
       {focusContext && <StudyDialog title="Choose a topic for Focus" close={() => setFocusContext(undefined)}>
         <div className="sf-stack">
-          {(focusContext.topicIds ?? []).map((id) => <label key={id}><input type="radio" name="focus-topic" value={id} checked={focusTopic === id} onChange={() => setFocusTopic(id)} />{items.find((record) => record.kind === "topic" && record.id === id)?.title ?? id}</label>)}
+          {(focusContext.topicIds ?? []).map((id) => <label key={id}><input type="radio" name="focus-topic" value={id} checked={focusTopic === id} onChange={() => setFocusTopic(id)} />{itemsOf(items, "topic").find((record) => record.id === id)?.title ?? id}</label>)}
           <p>This activity covers multiple topics. Choose the topic for this Focus session.</p>
           <button className="primary" onClick={() => { launchActivity(focusContext, focusTopic); setFocusContext(undefined); }}>Start Focus</button>
         </div>

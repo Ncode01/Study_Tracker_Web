@@ -300,7 +300,7 @@ export function proposeReplan({
   const committedSourceIntervals = committedToAllocate.map((task) => ({ start: task.startMinute!, end: task.startMinute! + task.slotMinutes! }));
   const committedFree = availableSlots(fullWindow, [...fixed, ...committedSourceIntervals]);
   const committedAllocation = allocateStudyIntervals({
-    available: committedFree,
+    available: committedFree.map(({ start, end }) => ({ startMinute: start, endMinute: end })),
     requests: committedToAllocate.map((task) => ({ id: task.id, minutes: task.slotMinutes!, order: task.order, priority: priority[task.priority], indivisible: true, budgetExempt: true })),
     budgetMinutes: 0,
     blockMinutes: day.blockMinutes,
@@ -368,7 +368,7 @@ export function proposeReplan({
     if (reason && review) reviews -= targetMinutes;
   }
   const flexibleAllocation = allocateStudyIntervals({
-    available: flexibleFree,
+    available: flexibleFree.map(({ start, end }) => ({ startMinute: start, endMinute: end })),
     requests: flexibleRequests.map(({ task, minutes, review }) => ({ id: task.id, minutes, order: task.order, priority: priority[task.priority], indivisible: review, minimumMinutes: review ? minutes : Math.min(5, minutes), maxChunkMinutes: day.blockMinutes, splitAcrossIntervals: false, budgetExempt: !isQualifyingStudyActivity(task.activityType) })),
     budgetMinutes: budget,
     blockMinutes: day.blockMinutes,

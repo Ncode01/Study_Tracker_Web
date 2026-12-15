@@ -1,4 +1,4 @@
-import { itemsOf, type Item } from "./domain";
+import { type Item } from "./domain";
 import { deriveAcademicAttention as deriveBacklogAttention } from "./backlog";
 import type { BacklogItem } from "./backlog";
 import { projectDay, projectWeek } from "./planner-projections";

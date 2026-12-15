@@ -264,7 +264,7 @@ service cloud.firestore {
     function valid(d) {
       let legacy = ['subject', 'topic', 'session', 'task', 'block', 'event', 'assessment',
         'problem', 'attempt', 'mistake', 'retest', 'note', 'deck', 'card', 'review', 'goal'];
-      return metadataOwned(d) && referencesValid(d) && ((d.kind in legacy
+      return metadataOwned(d) && referencesValid(d) && (d.kind in legacy
         && (!d.keys().hasAny(['recordingId']) || (d.kind in ['task','session'] && d.track == 'al-2028' && d.activityType == 'watch-recording' && id(d.recordingId)))
         && (!d.keys().hasAny(['blockId']) || (d.kind == 'lesson' && d.track == 'al-2028' && id(d.blockId)))
         && (!d.keys().hasAny(['seriesId']) || (d.kind == 'block' && d.track == 'al-2028' && id(d.seriesId)))
@@ -280,7 +280,7 @@ service cloud.firestore {
         && (d.kind != 'task' || activity(d))
         && (d.kind != 'session' || activity(d))
         && (d.kind != 'session' || session(d))
-        && (!('backlogSource' in d) || (d.kind == 'task' && d.track == 'al-2028' && backlogSource(d.backlogSource))))
+        && (!('backlogSource' in d) || d.kind == 'task' && d.track == 'al-2028' && backlogSource(d.backlogSource))
         || (d.track == 'al-2028' && (
           (d.kind == 'plannerDay' && plannerDay(d)) ||
           (d.kind == 'milestone' && milestone(d)) ||
@@ -291,7 +291,7 @@ service cloud.firestore {
           || (d.kind == 'recording' && recording(d))
           || (d.kind == 'commitmentSeries' && commitmentSeries(d))
           || (d.kind == 'paperPractice' && paperPractice(d))
-        ));
+        )));
     }
 
     match /users/{uid}/records/{recordId} {

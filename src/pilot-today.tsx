@@ -39,7 +39,7 @@ export function TodayLead({
     (r) =>
       r.study &&
       !itemsOf(items, "task").find(
-        (t) => t.id === focusPlan(r.item, items).planId,
+        (t) => t.id === focusPlan(r.item, items).taskId,
       )?.completed,
   );
   const task =
@@ -50,7 +50,7 @@ export function TodayLead({
   const rec = ranked.find((r) => r.tier < 2) ?? (!task ? ranked[0] : undefined);
   const topic = rec?.topic ?? latest;
   const match =
-    rec && plan.find((r) => focusPlan(r.item, items).topic === rec.topic.id);
+    rec && plan.find((r) => focusPlan(r.item, items).topicIds?.includes(rec.topic.id));
   const planned = rec ? match : task;
   const action = planned
     ? {

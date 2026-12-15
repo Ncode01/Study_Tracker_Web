@@ -24,8 +24,11 @@ export function PlannerWeek({ startDate, projection, tasks, sessions, linkedTask
   });
   const move = (task: Item<"task">, date: string) => {
     if (!dates.includes(date) || date === task.date || task.locked || linkedTaskIds.includes(task.id)) return;
-    const { startMinute: _start, slotMinutes: _slot, locked: _locked, ...rest } = task;
-    void onSaveTask({ ...rest, date, carriedFrom: task.date ?? task.carriedFrom }, task).then(() => { setMoving(""); setError(""); }).catch((failure) => setError(failure instanceof Error ? failure.message : String(failure)));
+    const moved = { ...task, date, carriedFrom: task.date ?? task.carriedFrom };
+    delete moved.startMinute;
+    delete moved.slotMinutes;
+    delete moved.locked;
+    void onSaveTask(moved, task).then(() => { setMoving(""); setError(""); }).catch((failure) => setError(failure instanceof Error ? failure.message : String(failure)));
   };
   return <section className="sf-stack" aria-label="Week workload">
     <h2>Week workload</h2>
