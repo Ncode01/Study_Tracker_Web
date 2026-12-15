@@ -58,7 +58,6 @@ export function allocateStudyIntervals(input: {
         return true;
       }
       slotIndex++;
-      cursor = input.available[slotIndex]?.startMinute ?? 0;
     }
     return false;
   };
@@ -108,7 +107,6 @@ export function allocateStudyIntervals(input: {
       const chunk = Math.min(remaining, room, chunkCap);
       if (chunk < (request.minimumMinutes ?? 1)) {
         slotIndex++;
-        cursor = input.available[slotIndex]?.startMinute ?? 0;
         continue;
       }
       if (chunk <= 0) break;

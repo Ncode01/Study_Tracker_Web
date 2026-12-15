@@ -163,6 +163,13 @@ test("activity metadata accepts supported types and rejects malformed selections
     if (data.topic === undefined) delete data.topic;
     await assertFails(setDoc(target(db, "owner-test", data.id), data));
   }
+  await assertFails(setDoc(target(db, "owner-test", "missing-recording-task"), {
+    ...baseTask,
+    id: "missing-recording-task",
+    activityType: "watch-recording",
+    topicIds: ["motion"],
+    recordingId: "missing-recording",
+  }));
   const legacySession = {
     ...value,
     id: "activity-session",
@@ -179,10 +186,38 @@ test("activity metadata accepts supported types and rejects malformed selections
   await assertSucceeds(setDoc(target(db, "owner-test", legacySession.id), legacySession));
   await assertFails(setDoc(target(db, "owner-test", "activity-on-event"), { ...value, id: "activity-on-event", kind: "event", activityType: "school" }));
   await assertFails(setDoc(target(db, "owner-test", "bad-source"), { ...baseTask, id: "bad-source", backlogSource: { kind: "unknown", sourceId: "m" } }));
+  await assertSucceeds(setDoc(target(db, "owner-test", "lesson-1"), {
+    ...value,
+    id: "lesson-1",
+    kind: "lesson",
+    subject: "physics",
+    date: "2026-12-13",
+    source: "school",
+    attendance: "missed",
+    topicIds: ["motion"],
+    caughtUpTopicIds: [],
+  }));
   await assertSucceeds(setDoc(target(db, "owner-test", "source-task"), { ...baseTask, id: "source-task", backlogSource: { kind: "lesson", sourceId: "lesson-1", topicId: "motion" } }));
 });
 test("recording and recurring commitment contracts are bounded", async () => {
   const db = env.authenticatedContext("owner-test", password).firestore();
+  await assertSucceeds(setDoc(target(db, "owner-test", "physics"), {
+    ...value,
+    id: "physics",
+    kind: "subject",
+    title: "Physics",
+  }));
+  await assertSucceeds(setDoc(target(db, "owner-test", "lesson-rule"), {
+    ...value,
+    id: "lesson-rule",
+    kind: "lesson",
+    subject: "physics",
+    date: "2026-12-15",
+    source: "tuition",
+    attendance: "attended",
+    topicIds: ["motion"],
+    caughtUpTopicIds: [],
+  }));
   const recording = { ...value, id: "recording-rule", kind: "recording", lessonId: "lesson-rule", subject: "physics", title: "Class replay", durationSeconds: 3600, playbackRate: 1.5, extraLearningMinutes: 20, watchedSeconds: 900 };
   await assertSucceeds(setDoc(target(db, "owner-test", recording.id), recording));
   await assertFails(setDoc(target(db, "owner-test", "recording-bad-url"), { ...recording, id: "recording-bad-url", url: "javascript:alert(1)" }));

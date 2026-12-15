@@ -100,6 +100,9 @@ export type ProjectWeekInput = {
   now?: Date;
   activeTaskIds?: string[];
   activeStudyMinutes?: number;
+  activeSessionRunning?: boolean;
+  activeSessionId?: string;
+  activeSessionStartMinute?: number;
 };
 /** Integration boundaries: Agent C supplies the implementation. */
 export type ProjectDay = (input: ProjectDayInput) => DayProjection;

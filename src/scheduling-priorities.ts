@@ -28,7 +28,7 @@ export function schedulingPriority(task: Task, date: string, records: Item[]) {
       item.kind === "exam" &&
       !item.archived &&
       item.scopeStatus === "confirmed" &&
-      item.date &&
+      typeof item.date === "string" &&
       item.date >= date &&
       item.date <= shiftDate(date, 21) &&
       item.topicIds.some((id) => taskTopics.has(id)),

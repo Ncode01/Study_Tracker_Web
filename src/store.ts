@@ -184,7 +184,7 @@ const firestore = app
     })
   : null;
 
-if (env.MODE === "test" && auth && firestore) {
+if ((env.MODE === "test" || env.VITE_FIREBASE_USE_EMULATORS === "true") && auth && firestore) {
   connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
   connectFirestoreEmulator(firestore, "127.0.0.1", 8180);
 }

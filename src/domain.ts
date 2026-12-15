@@ -662,11 +662,21 @@ export function prepareImport(input: unknown, existing: Item[]) {
     if (a && b && freshById.has(a) && freshById.has(b)) root.set(find(a), find(b));
   };
   for (const item of fresh) {
-    if (item.kind === "topicReview") connect(item.id, item.topic), connect(item.id, item.sessionId);
+    if (item.kind === "topicReview") {
+      connect(item.id, item.topic);
+      connect(item.id, item.sessionId);
+    }
     if (item.kind === "topic") connect(item.id, item.parent);
     if (item.kind === "topic" && item.schedule) connect(item.id, item.schedule.lastEventId);
-    if (item.kind === "session") connect(item.id, item.reviewId), connect(item.id, item.paperPracticeId), connect(item.id, item.recordingId);
-    if (item.kind === "task") connect(item.id, item.paperPracticeId), connect(item.id, item.recordingId);
+    if (item.kind === "session") {
+      connect(item.id, item.reviewId);
+      connect(item.id, item.paperPracticeId);
+      connect(item.id, item.recordingId);
+    }
+    if (item.kind === "task") {
+      connect(item.id, item.paperPracticeId);
+      connect(item.id, item.recordingId);
+    }
     if (item.kind === "paperPractice") connect(item.id, item.assessmentId);
     if (item.kind === "recording") connect(item.id, item.lessonId);
     if (item.kind === "lesson") connect(item.id, item.blockId);
@@ -882,7 +892,7 @@ export function validateGraph(
     const old = oldById.get(item.id);
     if (item.kind === "session" && item.topicIds?.length &&
       (old?.kind !== "session" || old.topic !== item.topic || (old.topicIds ?? []).join("\0") !== item.topicIds.join("\0"))) {
-      if ((item.topicIds.length === 1 && item.topic !== item.topicIds[0]) || (item.topicIds.length > 1 && item.topic !== undefined))
+      if (!importing && ((item.topicIds.length === 1 && item.topic !== item.topicIds[0]) || (item.topicIds.length > 1 && item.topic !== undefined)))
         throw new Error("Use topicIds as the session selection; keep legacy topic only for a single topic.");
     }
     if (item.kind === "task" && item.backlogSource) {

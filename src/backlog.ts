@@ -111,6 +111,9 @@ export function buildBacklog(items: Item[], today: string): BacklogItem[] {
     for (const task of openTasks) {
       const source = task.backlogSource;
       if (sameBacklogSource(source, item.backlogSource) ||
+        ((item.backlogSource?.kind === "lesson-recording" || item.backlogSource?.kind === "lesson-catchup") && source?.kind === item.backlogSource.kind &&
+          source.sourceId === item.backlogSource.sourceId &&
+          (!source.topicId || getActivityTopicIds(task).includes(source.topicId))) ||
         ((item.backlogSource?.kind === "lesson-recording" || item.backlogSource?.kind === "lesson-catchup") && source?.kind === "lesson" &&
           getActivityType(task) === item.activityType &&
           source.sourceId === item.backlogSource.sourceId &&
