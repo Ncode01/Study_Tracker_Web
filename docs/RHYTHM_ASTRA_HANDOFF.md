@@ -44,7 +44,7 @@ This handoff describes the source at the finalization branch tip. It is based on
 - Focus launch and measured save: `src/study-ui.tsx`, `src/focus-session.ts`, `src/focus.tsx`, `src/timer.ts`, `src/activity-completion.ts`.
 - Completion/outcomes and local revision batch: `src/activity-completion-view.tsx`, `src/revision-batch.ts`.
 - Planner and scheduling: `src/planner.tsx`, `src/planner-playlist.tsx`, `src/planner-projections.ts`, `src/planning.ts`, `src/scheduling.ts`, `src/scheduling-priorities.ts`, `src/academic-intelligence.ts`.
-- Studies/revision: `src/ink-revision.tsx`, `src/studies.tsx`, `src/topic-detail.tsx`.
+- Studies/revision: `src/ink-revision.tsx`, `src/syllabus.tsx`, `src/topic-detail.tsx`.
 - Missed classes and recording recovery: `src/backlog.ts`, `src/backlog-view.tsx`, `src/recordings.ts`, `src/recording-editor.tsx`.
 - Paper lifecycle: `src/paper-workflow.ts`, `src/paper-practice.tsx`, `src/paper-marking.tsx`, `src/paper-corrections.tsx`, `src/mark-feedback.tsx`.
 - Academic summaries: `src/today.tsx`, `src/academic-statistics.ts`, `src/notebook-data.ts`.
