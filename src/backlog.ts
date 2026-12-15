@@ -1,0 +1,210 @@
+import {
+  itemsOf,
+  type ActivityType,
+  type Item,
+} from "./domain";
+import {
+  coverageForTopic,
+  defaultPreferences,
+  dueRevisions,
+  LessonIndex,
+  recommendations,
+  reviewEstimate,
+  TopicIndex,
+  type Gap,
+} from "./al";
+import { getActivityTopicIds, getActivityType } from "./activity";
+
+export type BacklogReason =
+  | "missed-lesson"
+  | "revision-due"
+  | "classroom-readiness"
+  | "exam-readiness"
+  | "weak-topic"
+  | "mistake-practice"
+  | "continuing-study"
+  | "unscheduled-study";
+export type BacklogItem = {
+  id: string;
+  activityType: ActivityType;
+  reason: BacklogReason;
+  title: string;
+  subject?: string;
+  topicIds: string[];
+  estimatedMinutes?: number;
+  dueDate?: string;
+  sourceRefs: string[];
+  explanation: string;
+  priorityTier: number;
+  matchingOpenTaskIds: string[];
+};
+
+const reasons: Record<Gap, string> = {
+  "exam-unready": "This topic is in a recorded upcoming exam scope and is not yet confident.",
+  "exam-review": "A scheduled review for this exam topic is due.",
+  "school-backlog": "School coverage is recorded, while this topic is still being learned.",
+  "tuition-backlog": "Class coverage is recorded, while this topic is still being learned.",
+  "missed-school": "A missed school lesson still includes this topic.",
+  "missed-tuition": "A missed class still includes this topic.",
+  weak: "Recorded learning state shows this topic needs more practice.",
+  "review-due": "The topic's revision schedule is due.",
+  continue: "Continue the recorded learning already started for this topic.",
+  "ahead-school": "Learning is ahead of the recorded school coverage.",
+  "ahead-tuition": "Learning is ahead of the recorded class coverage.",
+};
+const exactKey = (type: ActivityType, subject: string | undefined, ids: string[]) =>
+  `${type}|${subject ?? ""}|${[...ids].sort().join(",")}`;
+const stableId = (reason: BacklogReason, sourceIds: string[]) =>
+  `backlog-${reason}-${[...sourceIds].sort().join("-")}`;
+
+export function buildBacklog(items: Item[], today: string): BacklogItem[] {
+  const al = items.filter((item) => item.track === "al-2028");
+  const topics = itemsOf(al, "topic");
+  const recordsById = new Map(items.map((item) => [item.id, item]));
+  const topicIndex = new TopicIndex(topics);
+  const lessons = itemsOf(al, "lesson");
+  const lessonIndex = new LessonIndex(lessons);
+  const exams = itemsOf(al, "exam");
+  const preferences = itemsOf(al, "preferences")[0] ?? defaultPreferences(al);
+  const tasks = itemsOf(al, "task");
+  const openTasks = tasks.filter((task) => !task.completed);
+  const taskIndex = new Map<string, string[]>();
+  for (const task of openTasks) {
+    const type = getActivityType(task);
+    const ids = getActivityTopicIds(task);
+    const key = exactKey(type, task.subject, ids);
+    taskIndex.set(key, [...(taskIndex.get(key) ?? []), task.id]);
+  }
+  const result: BacklogItem[] = [];
+  const add = (item: Omit<BacklogItem, "matchingOpenTaskIds">) => {
+    const key = exactKey(item.activityType, item.subject, item.topicIds);
+    result.push({ ...item, matchingOpenTaskIds: [...(taskIndex.get(key) ?? [])].sort() });
+  };
+
+  // Missed attendance is unresolved per topic; group the remaining topics once per lesson.
+  const missed = new Map<string, Set<string>>();
+  for (const topic of topicIndex.leaves) {
+    const coverage = coverageForTopic(topic, lessonIndex, preferences);
+    for (const source of ["school", "tuition"] as const) {
+      if (source === "tuition" && preferences.tuitionEnabled[topic.subject] === false) continue;
+      for (const lesson of coverage[source].missed) {
+        const ids = missed.get(lesson.id) ?? new Set<string>();
+        ids.add(topic.id);
+        missed.set(lesson.id, ids);
+      }
+    }
+  }
+  for (const lesson of lessons) {
+    const ids = [...(missed.get(lesson.id) ?? [])].sort();
+    if (!ids.length) continue;
+    const sourceLabel = lesson.source === "school" ? "school" : "class";
+    add({
+      id: stableId("missed-lesson", [lesson.id]),
+      activityType: "self-study",
+      reason: "missed-lesson",
+      title: `Catch up: ${sourceLabel} lesson · ${lesson.date}`,
+      subject: lesson.subject,
+      topicIds: ids,
+      dueDate: lesson.date,
+      sourceRefs: [lesson.id],
+      explanation: `This ${sourceLabel} lesson was missed. ${ids.length} covered topic${ids.length === 1 ? " remains" : "s remain"} without a later attendance or catch-up record.`,
+      priorityTier: 1,
+    });
+  }
+
+  for (const topic of dueRevisions(topicIndex, today)) {
+    add({
+      id: stableId("revision-due", [topic.id, topic.schedule!.lastEventId]),
+      activityType: "revision",
+      reason: "revision-due",
+      title: `Review ${topic.title}`,
+      subject: topic.subject,
+      topicIds: [topic.id],
+      estimatedMinutes: reviewEstimate(topic, preferences),
+      dueDate: topic.schedule!.due,
+      sourceRefs: [topic.id, topic.schedule!.lastEventId],
+      explanation: `The recorded revision schedule is ${topic.schedule!.due < today ? "overdue" : "due today"}.`,
+      priorityTier: topic.schedule!.due < today ? 2 : 4,
+    });
+  }
+
+  const recommended = recommendations(topicIndex, lessonIndex, preferences, exams, today);
+  for (const rec of recommended) {
+    const topic = rec.topic;
+    const examReason = rec.reason === "exam-unready" || rec.reason === "exam-review";
+    const classroom = rec.reason === "school-backlog" || rec.reason === "tuition-backlog";
+    const weak = rec.reason === "weak";
+    const continuing = rec.reason === "continue";
+    if (!examReason && !classroom && !weak && !continuing) continue;
+    const exam = rec.exam;
+    const reason: BacklogReason = examReason ? "exam-readiness" : classroom ? "classroom-readiness" : weak ? "weak-topic" : "continuing-study";
+    const activityType: ActivityType = examReason && rec.purpose === "Revising" ? "revision" : rec.purpose === "Practicing" ? "question-practice" : "self-study";
+    const confirmed = exam?.scopeStatus === "confirmed";
+    const tier = examReason
+      ? confirmed && rec.examDays <= 7 ? 0 : confirmed ? 3 : rec.examDays <= 7 ? 3 : 6
+      : classroom ? 1 : weak ? 5 : 6;
+    const dueDate = exam?.date;
+    add({
+      id: stableId(reason, [examReason && exam ? exam.id : topic.id, topic.id, rec.reason]),
+      activityType,
+      reason,
+      title: examReason && exam ? `${exam.title}: ${topic.title}` : `${activityType === "question-practice" ? "Practice" : "Study"} ${topic.title}`,
+      subject: topic.subject,
+      topicIds: [topic.id],
+      dueDate,
+      sourceRefs: examReason && exam ? [exam.id, topic.id] : [topic.id],
+      explanation: `${reasons[rec.reason]}${examReason && exam ? ` ${confirmed ? "Confirmed" : "Tentative"} scope${dueDate ? `; exam date ${dueDate}` : ""}.` : ""}`,
+      priorityTier: tier,
+    });
+  }
+
+  const mistakes = itemsOf(al, "mistake");
+  const retestsByMistake = new Map<string, Item<"retest">[]>();
+  for (const retest of itemsOf(al, "retest")) {
+    const group = retestsByMistake.get(retest.mistake) ?? [];
+    group.push(retest);
+    retestsByMistake.set(retest.mistake, group);
+  }
+  for (const mistake of mistakes) {
+    const latest = (retestsByMistake.get(mistake.id) ?? []).sort((a, b) => b.date.localeCompare(a.date) || b.created.localeCompare(a.created) || b.id.localeCompare(a.id))[0];
+    if (latest?.outcome === "Solved independently") continue;
+    const topicIds = mistake.topic ? [mistake.topic] : [];
+    add({
+      id: stableId("mistake-practice", [mistake.id]),
+      activityType: "question-practice",
+      reason: "mistake-practice",
+      title: `Revisit ${mistake.title}`,
+      subject: mistake.subject,
+      topicIds,
+      sourceRefs: [mistake.id, ...(latest ? [latest.id] : [])],
+      explanation: latest ? "The latest recorded retest still needs practice." : "No retest is recorded for this mistake yet.",
+      priorityTier: 5,
+    });
+  }
+
+  for (const task of openTasks) {
+    if (task.date) continue;
+    add({
+      id: stableId("unscheduled-study", [task.id]),
+      activityType: getActivityType(task),
+      reason: "unscheduled-study",
+      title: task.title,
+      subject: task.subject,
+      topicIds: getActivityTopicIds(task),
+      estimatedMinutes: task.minutes,
+      sourceRefs: [task.id],
+      explanation: "This existing study task is incomplete and has no planned date.",
+      priorityTier: 6,
+    });
+  }
+
+  const sourceDate = (item: BacklogItem) => item.sourceRefs
+    .map((id) => recordsById.get(id))
+    .filter((record): record is Item => Boolean(record))
+    .map((record) => ("date" in record ? record.date : undefined) ?? record.created)
+    .sort()[0] ?? "~";
+  return result.sort((a, b) => a.priorityTier - b.priorityTier ||
+    (a.dueDate ?? "~").localeCompare(b.dueDate ?? "~") ||
+    sourceDate(a).localeCompare(sourceDate(b)) ||
+    a.id.localeCompare(b.id));
+}
