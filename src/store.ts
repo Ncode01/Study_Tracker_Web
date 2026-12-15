@@ -48,6 +48,7 @@ export type ReviewInput = {
   note?: string;
   minutes?: number;
   session?: Item<"session">;
+  sessionId?: string;
 };
 export type Correction = {
   topicId: string;
@@ -81,6 +82,27 @@ export interface Repository {
 }
 const clean = (item: Item): Record<string, unknown> =>
   JSON.parse(JSON.stringify(itemSchema.parse(item)));
+function enforceRuleAccessBudget(items: Item[]) {
+  const ids = new Set<string>();
+  const add = (value?: string) => { if (value) ids.add(value); };
+  for (const item of items) {
+    if (item.kind === "paperPractice") { add(item.subject); add(item.assessmentId); }
+    if (item.kind === "task" || item.kind === "session") {
+      add(item.recordingId); add(item.paperPracticeId);
+      if (item.kind === "task" && item.backlogSource) {
+        add(item.backlogSource.sourceId); add(item.backlogSource.eventId);
+      }
+      if (item.kind === "session" && item.reviewId) add(item.reviewId);
+    }
+    if (item.kind === "topicReview") add(item.sessionId);
+    if (item.kind === "lesson") add(item.blockId);
+    if (item.kind === "recording") add(item.lessonId);
+    if (item.kind === "block") add(item.seriesId);
+    if (item.kind === "commitmentSeries") add(item.subject);
+  }
+  if (ids.size > 20)
+    throw new Error("This linked change exceeds Firestore's transaction security-rule access limit. Save a smaller compatible group.");
+}
 // Firestore's default query order is document ID. Keep references stable
 // across metadata events and replace only documents whose content changed.
 export class SnapshotCache {
@@ -409,6 +431,7 @@ export const cloudRepository = (uid: string): Repository => {
       if (items.length > 400)
         throw new Error("Save at most 400 records together.");
       if (!items.length) return;
+      enforceRuleAccessBudget(items);
       if (insertOnly) {
         await runTransaction(db, async (transaction) => {
           const documents = await Promise.all(
@@ -493,12 +516,17 @@ export const cloudRepository = (uid: string): Repository => {
       await this.commitChanges(changes, baselines);
     },
     async commitChanges(changes, baselines, deleted = []) {
+      if (new Set(changes.map((item) => item.id)).size !== changes.length ||
+          new Set(baselines.map((item) => item.id)).size !== baselines.length ||
+          new Set(deleted).size !== deleted.length)
+        throw Error("Each record may appear only once in a transaction.");
       const expected = new Map(baselines.map((b) => [b.id, clean(b)]));
       const next = new Map(changes.map((t) => [t.id, clean(t)]));
       const ids = [...new Set([...expected.keys(), ...next.keys()])];
+      enforceRuleAccessBudget(changes);
       if (deleted.some((id) => !expected.has(id) || next.has(id)))
         throw Error(stale);
-      if (changes.length + deleted.length > 400)
+      if (ids.length > 400 || changes.length + deleted.length > 400)
         throw Error("Too many records for one preview.");
       await runTransaction(db, async (tx) => {
         const docs = await Promise.all(ids.map((id) => tx.get(ref(id))));
@@ -589,14 +617,18 @@ export const cloudRepository = (uid: string): Repository => {
         note,
         minutes,
         session,
+        sessionId,
       } = input;
+      if (session && sessionId && session.id !== sessionId)
+        throw new Error("Choose one focus session for this review.");
+      const linkedSessionId = session?.id ?? sessionId;
       const topicRef = ref(topicId),
         eventRef = ref(eventId);
       await runTransaction(db, async (transaction) => {
         const [topicDoc, eventDoc, sessionDoc] = await Promise.all([
           transaction.get(topicRef),
           transaction.get(eventRef),
-          session ? transaction.get(ref(session.id)) : undefined,
+          linkedSessionId ? transaction.get(ref(linkedSessionId)) : undefined,
         ]);
         const linked = session && { ...session, reviewId: eventId };
         if (eventDoc.exists()) {
@@ -606,7 +638,11 @@ export const cloudRepository = (uid: string): Repository => {
             event.topic === topicId &&
             event.outcome === outcome &&
             event.date === date &&
-            event.sessionId === session?.id &&
+            event.note === note &&
+            event.minutes === minutes &&
+            (!event.intervalsUsed || equal(event.intervalsUsed, intervals)) &&
+            event.sessionId === linkedSessionId &&
+            (!linkedSessionId || sessionDoc?.exists()) &&
             (!linked || equal(sessionDoc?.data(), clean(linked)))
           )
             return;
@@ -622,16 +658,19 @@ export const cloudRepository = (uid: string): Repository => {
           (topic.revisionSeq ?? 0) !== expected
         )
           throw new Error(staleReview);
-        if (
-          linked &&
-          (linked.track !== topic.track ||
-            linked.subject !== topic.subject ||
-            linked.topic !== topic.id ||
-            linked.purpose !== "Revising" ||
-            outcome === "Learned" ||
-            (sessionDoc?.exists() && !equal(sessionDoc.data(), clean(linked))))
-        )
+        const measured = sessionDoc?.exists() ? itemSchema.parse(sessionDoc.data()) : undefined;
+        if (linked && (linked.track !== topic.track || linked.subject !== topic.subject ||
+            !(linked.topicIds ?? (linked.topic ? [linked.topic] : [])).includes(topic.id) ||
+            linked.purpose !== "Revising" || outcome === "Learned" ||
+            (measured && !equal(measured, clean(linked)))))
           throw new Error("The focus session does not match this review.");
+        if (sessionId && !session) {
+          if (measured?.kind !== "session" || measured.track !== topic.track || measured.subject !== topic.subject ||
+            measured.purpose !== "Revising" ||
+            !(measured.topicIds ?? (measured.topic ? [measured.topic] : [])).includes(topic.id) ||
+            (measured.reviewId && measured.reviewId !== eventId) || outcome === "Learned")
+            throw new Error("The saved focus session does not match this review.");
+        }
         const { after, before, sequence, learning, intervalDays } =
           reviewChange(topic, date, outcome, eventId, intervals);
         const event: Item<"topicReview"> = {
@@ -650,7 +689,7 @@ export const cloudRepository = (uid: string): Repository => {
           intervalsUsed: intervals,
           note,
           minutes,
-          sessionId: session?.id,
+          sessionId: linkedSessionId,
         };
         transaction.update(topicRef, {
           schedule: after,

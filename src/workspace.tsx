@@ -1,5 +1,6 @@
 import { memoryOnly, unsavedNotes } from "./note-drafts";
 import { MarkQueue } from "./marks";
+import { equal } from "./equal";
 import { dayKey } from "./calculations";
 import { validatePlanChanges, checkCollision } from "./planning";
 import {
@@ -65,6 +66,8 @@ type Workspace = {
   prefs: Item<"preferences">;
   save: (item: Item, baseline?: Item | null) => Promise<void>;
   saveNewRecords: (items: Item[]) => Promise<void>;
+  saveMeasuredSession: (session: Item<"session">) => Promise<void>;
+  commitAcademicChanges: (changes: Item[], baselines: Item[], deleted?: string[]) => Promise<void>;
   generateCommitments: (series: Item<"commitmentSeries">, baseline: Item<"commitmentSeries"> | null, rangeStart: string, rangeEnd: string, expectedIds: string[], expectedConflicts: string[]) => Promise<void>;
   saveLesson: (
     lesson: Item<"lesson">,
@@ -458,6 +461,33 @@ function SignedInWorkspace({
     }
     await repo.commitReview(input);
   };
+  const commitAcademicChanges: Workspace["commitAcademicChanges"] = async (changes, baselines, deleted = []) => {
+    ensureWritable();
+    const ids = [...changes.map((item) => item.id), ...deleted];
+    if (new Set(ids).size !== ids.length || new Set(baselines.map((item) => item.id)).size !== baselines.length)
+      throw new Error("Each academic record may appear only once in a transaction.");
+    if (changes.some((item) => deleted.includes(item.id)) || deleted.some((id) => !baselines.some((item) => item.id === id)))
+      throw new Error("Provide a matching baseline for each deleted record.");
+    const baselineIds = new Set(baselines.map((item) => item.id));
+    if (changes.some((item) => allRecords.some((current) => current.id === item.id) && !baselineIds.has(item.id)))
+      throw new Error("Provide the current baseline before updating an academic record.");
+    const next = allRecords.filter((item) => !deleted.includes(item.id) && !changes.some((change) => change.id === item.id));
+    next.push(...changes);
+    for (const item of changes) itemSchema.parse(item);
+    validateGraph(next, changes, allRecords);
+    for (const session of itemsOf(changes, "session"))
+      validateSave(session, next.filter((item) => item.id !== session.id));
+    await repo.commitChanges(changes, baselines, deleted);
+  };
+  const saveMeasuredSession: Workspace["saveMeasuredSession"] = async (session) => {
+    ensureWritable();
+    const normalized = JSON.parse(JSON.stringify(itemSchema.parse(session))) as Item<"session">;
+    const existing = allRecords.find((item) => item.id === normalized.id);
+    if (existing && !equal(existing, normalized))
+      throw new Error("This session ID already belongs to different content.");
+    validateSave(normalized, allRecords);
+    await repo.commitChanges([normalized], [], []);
+  };
   const value: Workspace = {
     marks,
     items,
@@ -473,6 +503,8 @@ function SignedInWorkspace({
     username,
     useTimer,
     save,
+    saveMeasuredSession,
+    commitAcademicChanges,
     saveNewRecords: async (records) => {
       ensureWritable();
       const ids = new Set<string>();
