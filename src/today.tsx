@@ -20,6 +20,7 @@ import { itemsOf, makeBase, type Item } from "./domain";
 import { ExamSummary } from "./exams";
 import { useFocusLink, useToday } from "./study-ui";
 import { useWorkspace } from "./workspace";
+import { deriveAcademicAttention } from "./academic-intelligence";
 
 export function Today() {
   const { items, topics, lessons, prefs, user, useTimer, username } =
@@ -106,6 +107,8 @@ export function Today() {
     });
   const next = latest ? topics.byId.get(latest.topic ?? "") : undefined;
   const plan = itemsOf(items, "task").filter((entry) => entry.date === today);
+  const academicAttention = useMemo(() => deriveAcademicAttention(items, today), [items, today]);
+  const hasAlRecords = items.some((item) => item.track === "al-2028");
   const events = itemsOf(items, "event").sort(
     (a, b) =>
       a.date.localeCompare(b.date) ||
@@ -410,6 +413,21 @@ export function Today() {
           </section>
         </div>
         <div className="sf-stack">
+          {hasAlRecords && <section className="panel inset sf-stack" aria-labelledby="academic-attention-heading">
+            <h2 id="academic-attention-heading">Academic obligations</h2>
+            {!academicAttention.length ? <p>No unresolved academic obligations recorded.</p> : academicAttention.slice(0, 5).map((entry) => (
+              <article className="sf-row" key={entry.id}>
+                <div><strong>{entry.title}</strong><p>{entry.explanation}</p></div>
+                {entry.subject && <button className="secondary" onClick={() => focus({
+                  track: "al-2028", subject: entry.subject!,
+                  topic: entry.topicIds.length === 1 ? entry.topicIds[0] : undefined,
+                  topicIds: entry.topicIds, activityType: entry.activityType,
+                  purpose: entry.activityType === "revision" ? "Revising" : entry.activityType === "question-practice" || entry.activityType === "paper-practice" ? "Practicing" : "Learning",
+                  paperPracticeId: entry.paperPracticeId, paperStage: entry.paperStage,
+                })}>{running ? "View timer" : "Start activity"}</button>}
+              </article>
+            ))}
+          </section>}
           {pilot ? (
             <Agenda date={today} compact />
           ) : (

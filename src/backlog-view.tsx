@@ -17,6 +17,8 @@ const reasonLabels: Record<BacklogReason, string> = {
   "mistake-practice": "Unresolved mistake",
   "continuing-study": "Continue studying",
   "unscheduled-study": "Unscheduled study",
+  "paper-marking": "Paper marking",
+  "paper-correction": "Paper corrections",
 };
 
 export function BacklogView({
@@ -41,7 +43,7 @@ export function BacklogView({
     (reason === "all" || entry.reason === reason),
   );
   const hasAcademicWork = items.some((item) =>
-    ["topic", "lesson", "exam", "task", "session", "mistake"].includes(item.kind),
+    ["topic", "lesson", "exam", "task", "session", "mistake", "paperPractice"].includes(item.kind),
   );
   const taskById = new Map(itemsOf(items, "task").map((task) => [task.id, task]));
   const lessonById = new Map(itemsOf(items, "lesson").map((lesson) => [lesson.id, lesson]));
@@ -100,13 +102,15 @@ export function BacklogView({
             const subjectName = entry.subject ? labels.get(entry.subject) ?? "Subject unavailable" : "General study";
             const grouped = entry.reason === "missed-lesson" && entry.topicIds.length > 1;
             const planned = entry.matchingOpenTaskIds.map((id) => taskById.get(id)).filter((task): task is Item<"task"> => Boolean(task));
-            const plannedTopicIds = new Set(planned.flatMap(getActivityTopicIds));
-            const remainingTopicIds = entry.topicIds.filter((id) => !plannedTopicIds.has(id));
+            const existingTaskCoverage = new Set(planned.flatMap(getActivityTopicIds));
+            const datedPlanningCoverage = new Set(planned.filter((task) => task.date).flatMap(getActivityTopicIds));
+            const remainingTopicIds = entry.topicIds.filter((id) => !existingTaskCoverage.has(id));
+            const remainingDatedTopics = entry.topicIds.filter((id) => !datedPlanningCoverage.has(id));
             const unscheduledTask = entry.reason === "unscheduled-study" ? taskById.get(entry.sourceRefs[0]) : undefined;
             const lesson = entry.reason === "missed-lesson" ? lessonById.get(entry.sourceRefs[0]) : undefined;
             const recording = lesson ? recordingByLesson.get(lesson.id) : undefined;
             const datedPlanned = planned.filter((task) => Boolean(task.date));
-            const fullyPlanned = entry.reason === "unscheduled-study" ? false : datedPlanned.length > 0 && (!entry.topicIds.length || !remainingTopicIds.length);
+            const fullyPlanned = entry.reason === "unscheduled-study" ? false : datedPlanned.length > 0 && (!entry.topicIds.length || !remainingDatedTopics.length);
             const undatedMatch = planned.find((task) => !task.date);
             return (
               <li className="backlog-row" key={entry.id} style={entry.subject ? { borderInlineStart: `3px solid ${palette[subjectGroup(entry.subject)]}`, paddingInlineStart: 12 } : undefined}>
