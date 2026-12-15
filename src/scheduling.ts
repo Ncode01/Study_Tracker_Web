@@ -4,7 +4,18 @@ import type { FixedInterval, MinuteInterval } from "./rhythm-contracts";
 export type TimedInterval = MinuteInterval;
 
 export function subtractIntervals(windows: MinuteInterval[], busy: MinuteInterval[]) {
-  let free = windows.filter((window) => window.endMinute > window.startMinute).map((window) => ({ ...window }));
+  const ordered = windows
+    .filter((window) => window.endMinute > window.startMinute)
+    .map((window) => ({ ...window }))
+    .sort((a, b) => a.startMinute - b.startMinute || a.endMinute - b.endMinute);
+  const normalized: MinuteInterval[] = [];
+  for (const window of ordered) {
+    const previous = normalized.at(-1);
+    if (previous && window.startMinute <= previous.endMinute)
+      previous.endMinute = Math.max(previous.endMinute, window.endMinute);
+    else normalized.push(window);
+  }
+  let free = normalized;
   for (const block of [...busy].sort((a, b) => a.startMinute - b.startMinute || a.endMinute - b.endMinute)) {
     free = free.flatMap((slot) => {
       if (block.endMinute <= slot.startMinute || block.startMinute >= slot.endMinute) return [slot];

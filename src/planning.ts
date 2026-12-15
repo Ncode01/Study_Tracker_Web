@@ -92,6 +92,14 @@ type Options = {
   excluded?: string[];
   activeId?: string;
 };
+export type ReplanChange = {
+  task: Task;
+  reason?: string;
+  before?: number;
+  partial: boolean;
+};
+export type ReplanUnallocated = { task: Task; reason: string };
+export type ReplanExplanation = { code: string; message: string; recordIds: string[] };
 const sum = (slots: Slot[]) => slots.reduce((n, s) => n + s.end - s.start, 0);
 function earliest(date: string, now: Date) {
   if (date < dayKey(now)) throw Error("Choose today or a future day.");
@@ -240,13 +248,9 @@ export function proposeReplan({
           : Math.min(topic.minutes ?? day.blockMinutes, day.blockMinutes),
     });
   }
-  const rows: {
-    task: Task;
-    reason?: string;
-    before?: number;
-    partial: boolean;
-  }[] = [];
+  const rows: ReplanChange[] = [];
   const unscheduled: string[] = [];
+  const unallocatedActivities: ReplanUnallocated[] = [];
   let lastEnd = -Infinity;
   for (const task of tasks) {
     const reason = reasons.get(task.id);
@@ -264,17 +268,15 @@ export function proposeReplan({
     );
     const beyond = reason && review && (estimate ?? 0) > reviews;
     if (!estimate || !gap || beyond) {
-      unscheduled.push(
-        task.title +
-          " · " +
-          (estimate === undefined
-            ? "Set an estimate"
-            : !estimate
-              ? "Estimate reached — review task"
-              : beyond
-                ? "Review budget reached"
-                : "No room"),
-      );
+      const reasonText = estimate === undefined
+        ? "Set an estimate"
+        : !estimate
+          ? "Estimate reached — review task"
+          : beyond
+            ? "Review budget reached"
+            : "No room";
+      unscheduled.push(task.title + " · " + reasonText);
+      unallocatedActivities.push({ task, reason: reasonText });
       if (task.startMinute !== undefined && day.focusBudgetMinutes > 0)
         rows.push({
           task: {
@@ -301,10 +303,23 @@ export function proposeReplan({
         partial: slotMinutes < estimate,
       });
   }
+  const explanations: ReplanExplanation[] = rows.map((row) => {
+    const unallocated = unallocatedActivities.find((activity) => activity.task.id === row.task.id);
+    return {
+      code: unallocated ? "unallocated" : row.reason ? "priority-replan" : "fit-replan",
+      message: unallocated?.reason ?? row.reason ?? (row.partial ? "Partially allocated to fit available time." : "Moved to fit the remaining day."),
+      recordIds: [row.task.id],
+    };
+  });
+  const warningDetails = warnings.map((message) => ({ code: "schedule-warning", message }));
   return {
     rows,
+    changes: rows.map((row) => row.task),
     warnings,
+    warningDetails,
     unscheduled,
+    unallocatedActivities,
+    explanations,
     actual,
     capacity,
     budget,
@@ -326,7 +341,7 @@ export function planBaselines(
     (i) =>
       ("date" in i &&
         i.date === date &&
-        ["plannerDay", "task", "block"].includes(i.kind)) ||
+        ["plannerDay", "task", "block", "event"].includes(i.kind)) ||
       i.kind === "preferences" ||
       (i.kind === "topic" && topics.has(i.id)) ||
       (i.kind === "session" &&

@@ -74,12 +74,13 @@ export function projectDay(input: ProjectDayInput): ProjectedDay {
     if (remaining > 0) unallocated.push({ task: candidate.task, reason: placed ? `Only ${candidate.minutes - remaining} of ${candidate.minutes} remaining minutes fit.` : "No available time remains." });
   }
   const totalRemaining = tasks.reduce((sum, task) => sum + (remainingMinutes(task, sessions) ?? 0), 0);
+  const flexibleRemaining = tasks.reduce((sum, task) => task.startMinute === undefined ? sum + (remainingMinutes(task, sessions) ?? 0) : sum, 0);
   const bySubject: Record<string, number> = {};
   for (const task of tasks) if (task.subject) bySubject[task.subject] = (bySubject[task.subject] ?? 0) + (remainingMinutes(task, sessions) ?? 0);
   const warnings = [] as DayProjection["warnings"];
   if (unknown) warnings.push({ code: "unknown-estimate", message: "Some activities need an estimate and are not treated as zero work.", recordIds: unallocated.filter((row) => row.reason.startsWith("Add a time")).map((row) => row.task.id) });
   const capacity = totalMinutes(freeIntervals);
-  if (totalRemaining > capacity) warnings.push({ code: "over-capacity", message: `${totalRemaining} minutes of estimated work remain for ${capacity} available minutes.` });
+  if (flexibleRemaining > capacity) warnings.push({ code: "over-capacity", message: `${flexibleRemaining} minutes of unscheduled estimated work remain for ${capacity} free minutes after existing scheduled activities.` });
   if (fixedIntervals.some((interval) => interval.endMinute > 1440 || interval.startMinute < 0)) warnings.push({ code: "invalid-fixed-interval", message: "A protected interval extends outside the day." });
   const protectedRows = [...fixedIntervals, ...scheduledActivities.map(({ task, startMinute, endMinute }) => ({ id: task.id, title: task.title, startMinute, endMinute }))];
   const collisions = protectedRows.filter((row, index) => protectedRows.slice(index + 1).some((other) => row.startMinute < other.endMinute && other.startMinute < row.endMinute));
