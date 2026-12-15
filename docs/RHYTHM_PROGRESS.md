@@ -1,7 +1,9 @@
 # Rhythm Release — Batch 02
 
-Branch: `rhythm/02-academic-foundation`  
-Base: `965958385e0babf01a778e4e6566bd04e9423b8f`  
+Branch: `rhythm/02-academic-foundation`
+
+Base: `965958385e0babf01a778e4e6566bd04e9423b8f`
+
 Implementation status: verified locally; production deployment blocked by the live-rules safety gate.
 
 ## Completed
