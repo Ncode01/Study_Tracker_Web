@@ -22,7 +22,7 @@ import {
 } from "./focus-session";
 import type { ActivityLaunchContext } from "./rhythm-contracts";
 import { clearActivityCompletionDraft, readActivityCompletionDraft, writeActivityCompletionDraft } from "./activity-completion";
-import { ActivityCompletion } from "./activity-completion";
+import { ActivityCompletion } from "./activity-completion-view";
 
 export function TimerDriver() {
   const { useTimer } = useWorkspace();

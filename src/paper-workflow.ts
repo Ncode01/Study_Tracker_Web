@@ -6,11 +6,18 @@ export type PaperLifecycle = { paper: Item<"paperPractice">; state: PaperState; 
 
 export function paperState(items: Item[], paper: Item<"paperPractice">): PaperLifecycle {
   const assessment = paper.assessmentId ? items.find((x): x is Item<"assessment"> => x.kind === "assessment" && x.id === paper.assessmentId) : undefined;
-  const mistakes = itemsOf(items, "mistake").filter((m) => m.assessment === assessment?.id);
-  const retests = itemsOf(items, "retest").filter((r) => mistakes.some((m) => m.id === r.mistake));
-  const outstanding = mistakes.filter((m) => !retests.some((r) => r.mistake === m.id && r.outcome === "Solved independently"));
-  const active = itemsOf(items, "task").some((t) => t.paperPracticeId === paper.id && t.paperStage === "attempt" && !t.completed);
-  const state: PaperState = active ? "Attempt in progress" : !paper.attemptedAt ? "Planned" : !assessment ? "Attempted, awaiting marking" : !paper.correctionsReviewedAt ? "Corrections outstanding" : outstanding.some((m) => !retests.some((r) => r.mistake === m.id)) ? "Corrections outstanding" : outstanding.length ? "Retest outstanding" : "Complete";
+  // An unmarked paper has no assessment identity to own mistake evidence.
+  const mistakes = assessment ? itemsOf(items, "mistake").filter((m) => m.assessment === assessment.id) : [];
+  const mistakeIds = new Set(mistakes.map((m) => m.id));
+  const retests = itemsOf(items, "retest").filter((r) => mistakeIds.has(r.mistake));
+  const latestByMistake = new Map<string, Item<"retest">>();
+  for (const retest of retests.sort((a, b) => a.date.localeCompare(b.date) || a.created.localeCompare(b.created) || a.id.localeCompare(b.id)))
+    latestByMistake.set(retest.mistake, retest);
+  const outstanding = mistakes.filter((mistake) => latestByMistake.get(mistake.id)?.outcome !== "Solved independently");
+  // A planned task is not proof that execution has started. The persisted paper
+  // lifecycle currently has no active-session pointer, so only attempt evidence
+  // can advance this derived state.
+  const state: PaperState = !paper.attemptedAt ? "Planned" : !assessment ? "Attempted, awaiting marking" : !paper.correctionsReviewedAt ? "Corrections outstanding" : outstanding.length ? "Retest outstanding" : "Complete";
   return { paper, state, assessment, mistakes, retests };
 }
 

@@ -2,7 +2,7 @@ import type { Item } from "./domain";
 import type { ActivityLaunchContext } from "./rhythm-contracts";
 import type { TimerConfig } from "./timer";
 export { completionHandoff, saveMeasuredSessionAndHandoff } from "./activity-completion";
-export type { ActivityCompletionHandoff } from "./activity-completion";
+export type { ActivityCompletionHandoff } from "./rhythm-contracts";
 
 export type ActivityFocusLaunchState = { activityContext: ActivityLaunchContext };
 
