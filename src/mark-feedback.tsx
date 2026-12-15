@@ -1,3 +1,5 @@
+import { createPortal } from "react-dom";
+import { useLayoutEffect, type ReactNode } from "react";
 import { useSyncExternalStore, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useWorkspace } from "./workspace";
@@ -11,6 +13,11 @@ import { itemsOf } from "./domain";
 import { learningOf } from "./al";
 import { equal } from "./equal";
 
+export function InkFeedback({ children }: { children: ReactNode }) {
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => setHost(document.getElementById("ink-notices")), []);
+  return host ? createPortal(children, host) : null;
+}
 export function MarkFeedback() {
   const { marks, sync } = useWorkspace();
   const ops = useSyncExternalStore(marks.subscribe, marks.snapshot);
@@ -56,40 +63,47 @@ export function MarkFeedback() {
         {failed ? "A change needs attention" : slow ? status : ""}
       </span>
       {(failed || message || slow || marks.undoable) && (
-        <div className="syncNotice" role={failed ? "alert" : undefined}>
-          {failed ? (
-            <Failure key={failed.id} op={failed} perform={perform} />
-          ) : slow && waiting ? (
-            <span>Still waiting for confirmation. Keep this tab open.</span>
-          ) : (
-            marks.undoable && (
-              <>
-                {marks.undoable.topics.length}{" "}
-                {marks.undoable.kind === "coverage"
-                  ? "coverage"
-                  : marks.undoable.kind === "learning"
-                    ? "learning"
-                    : marks.undoable.kind === "exam"
-                      ? "exam"
-                      : "catch-up"}{" "}
-                {marks.undoable.topics.length === 1 ? "change" : "changes"}
-                <button onClick={() => perform(() => marks.undo())}>
-                  Undo
-                </button>
-                <button
-                  aria-label="Dismiss undo"
-                  onClick={() => {
-                    marks.dismissUndo();
-                    setMessage("");
-                  }}
-                >
-                  ×
-                </button>
-              </>
-            )
-          )}
-          {message.trim() && <span>{message}</span>}
-        </div>
+        <InkFeedback>
+          <div className="syncNotice" role={failed ? "alert" : "status"}>
+            {failed ? (
+              <Failure key={failed.id} op={failed} perform={perform} />
+            ) : slow && waiting ? (
+              <span>
+                {status === "Offline"
+                  ? "Reconnect to finish syncing."
+                  : "Still waiting for confirmation."}{" "}
+                Keep this tab open.
+              </span>
+            ) : (
+              marks.undoable && (
+                <>
+                  {marks.undoable.topics.length}{" "}
+                  {marks.undoable.kind === "coverage"
+                    ? "coverage"
+                    : marks.undoable.kind === "learning"
+                      ? "learning"
+                      : marks.undoable.kind === "exam"
+                        ? "exam"
+                        : "catch-up"}{" "}
+                  {marks.undoable.topics.length === 1 ? "change" : "changes"}
+                  <button onClick={() => perform(() => marks.undo())}>
+                    Undo
+                  </button>
+                  <button
+                    aria-label="Dismiss undo"
+                    onClick={() => {
+                      marks.dismissUndo();
+                      setMessage("");
+                    }}
+                  >
+                    ×
+                  </button>
+                </>
+              )
+            )}
+            {message.trim() && <span>{message}</span>}
+          </div>
+        </InkFeedback>
       )}
     </>
   );

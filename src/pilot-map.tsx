@@ -1,6 +1,7 @@
+import { InkFeedback } from "./mark-feedback";
 import { AtlasSearch } from "./atlas-search";
 import { InkRevision } from "./ink-revision";
-import { PlanFields } from "./ink-plan";
+import { StudyPlanForm } from "./ink-plan";
 import { ExamForm } from "./exams";
 import { Pencil } from "lucide-react";
 import { createPortal } from "react-dom";
@@ -67,7 +68,7 @@ import {
   sourceLabels,
   type Source,
 } from "./al";
-import { LEARNING, makeBase, type Item } from "./domain";
+import { LEARNING, type Item } from "./domain";
 import { subjectGroup } from "./notebook-data";
 import { palette } from "./pilot";
 import { StudyDialog, useToday } from "./study-ui";
@@ -112,7 +113,6 @@ type Preview = {
   rows: Topic[];
   exam?: Exam;
   bulk: boolean;
-  bases: ReturnType<typeof makeBase>[];
 };
 const marker = (subject: string) =>
   ({ "--pencil": palette[subjectGroup(subject)] }) as CSSProperties;
@@ -198,11 +198,6 @@ export function PilotMap({
 }: Props) {
   const w = useWorkspace();
   const { topics, user, lessons, prefs, edit } = w;
-  // Retry against current connectivity and validation, retaining the original write baselines.
-  const live = useRef(w);
-  useEffect(() => {
-    live.current = w;
-  }, [w]);
   const { subjects } = w;
   const today = useToday();
   const { marks } = w;
@@ -293,14 +288,27 @@ export function PilotMap({
   const selectedRows = all.filter((t) => selectedIds.has(t.id));
 
   const count = rows.filter((t) => learning(t) === "Confident").length;
-  const atlasScroll = useRef(0);
+  const atlasScroll = useRef(Number(recall(chapterKey + ":scroll")) || 0);
   const atlasRef = useRef<HTMLElement>(null);
   const searching = !!query.trim();
   useLayoutEffect(() => {
     const el = atlasRef.current;
     if (!el) return;
     el.scrollTop = searching ? 0 : atlasScroll.current;
-  }, [searching]);
+    if (searching || !el.clientHeight) return;
+    const selectedChapter = el.querySelector<HTMLElement>(
+      ".chapters [aria-pressed=true]",
+    );
+    if (!selectedChapter) return;
+    const view = el.getBoundingClientRect(),
+      row = selectedChapter.getBoundingClientRect();
+    if (row.top < view.top + 48 || row.bottom > view.bottom)
+      el.scrollTop += row.top - view.top - el.clientHeight / 2;
+  }, [searching, chapter?.id, contents]);
+  useLayoutEffect(
+    () => () => remember(chapterKey + ":scroll", String(atlasScroll.current)),
+    [chapterKey],
+  );
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
       if (
@@ -364,6 +372,7 @@ export function PilotMap({
       .trim();
   const defaults = { track: "al-2028", subject: subject.id };
   const selection = selectedRows.length;
+  const skippedIds = new Set(skipped);
   const filters = [
     {
       id: "missed",
@@ -393,11 +402,14 @@ export function PilotMap({
   const selectedChapter = visible > 0 && visible === shown.length;
   function toggleFilter(id?: string) {
     const next = new URLSearchParams(params);
+    setRange(false);
     if (!id || id === filter?.id) next.delete("filter");
     else next.set("filter", id);
     if (chapter) next.set("chapter", chapter.id);
     setParams(next, { replace: true });
   }
+  const rangeAvailable =
+    anchor && (!filter || shown.some((t) => t.id === anchor));
   const visibleExams = exams.filter((e) => !e.archived);
   const status = exam?.scopeStatus;
   const examLabel =
@@ -460,6 +472,9 @@ export function PilotMap({
         el.scrollIntoView({ block: "center" });
     }
   }, [target, current?.id]);
+  useLayoutEffect(() => {
+    if (current) side.current?.scrollTo(0, 0);
+  }, [current?.id]);
   function openTools(tree = false) {
     const d = document.getElementById("subjectTools") as HTMLDetailsElement;
     d.open = true;
@@ -501,9 +516,10 @@ export function PilotMap({
   function select(ids: string[], on = true) {
     const set = new Set(selected);
     const removed = ids.filter((id) => set.has(id));
+    const added = new Set(ids);
     setSkipped((prev) =>
       on
-        ? prev.filter((id) => !ids.includes(id))
+        ? prev.filter((id) => !added.has(id))
         : [...new Set([...prev, ...removed])],
     );
     for (const id of ids)
@@ -540,7 +556,7 @@ export function PilotMap({
     setBulkState("Confident");
     if (action === "Add to plan")
       rows = rows.map((t) => overlay.learning.get(t.id) ?? t);
-    setPreview({ action, rows, exam, bulk, bases: rows.map(() => makeBase()) });
+    setPreview({ action, rows, exam, bulk });
   }
   function attempt(fn: () => void) {
     try {
@@ -558,8 +574,8 @@ export function PilotMap({
     }
     const fresh = list.filter((t) => observation(t, source) === "Unknown");
     if (fresh.length > 400) throw Error("Select at most 400 uncovered topics.");
-    if (fresh.length)
-      marks.enqueue(quickChange(fresh, source, w.allRecords), bulk);
+    if (!fresh.length) return setNotice("Already covered.");
+    marks.enqueue(quickChange(fresh, source, w.allRecords), bulk);
   }
   function hasQuick(t: Topic, source: Source) {
     return (
@@ -715,6 +731,12 @@ export function PilotMap({
           break;
         case "open":
           show(current === topic ? undefined : topic);
+          if (current !== topic) {
+            const panel = root.querySelector<HTMLElement>(".inkDetail");
+            panel?.focus({ preventScroll: true });
+            if (panel && panel.getBoundingClientRect().top > innerHeight - 180)
+              panel.scrollIntoView({ block: "start" });
+          }
           break;
         case "review":
           revise(topic);
@@ -727,9 +749,9 @@ export function PilotMap({
             (shift || range) && a >= 0
               ? ids
                   .slice(Math.min(a, b), Math.max(a, b) + 1)
-                  .filter((id) => id === topic.id || !skipped.includes(id))
+                  .filter((id) => id === topic.id || !skippedIds.has(id))
               : [topic.id],
-            range || !selectedIds.has(topic.id),
+            (range && a >= 0) || !selectedIds.has(topic.id),
           );
           setRange(false);
           setAnchor(topic.id);
@@ -738,6 +760,7 @@ export function PilotMap({
       }
     }),
   );
+
   function bulk(action: Action) {
     if (
       selection !== visible ||
@@ -785,7 +808,7 @@ export function PilotMap({
       return true;
     }).length;
   }
-  async function apply(p: Preview, data: FormData) {
+  async function apply(p: Preview) {
     const list = p.rows;
     if (list.some((t) => !topics.leafIds.has(t.id)))
       throw Error("Check your topic selection again.");
@@ -819,36 +842,6 @@ export function PilotMap({
           certainty as Exam["scopeStatus"],
         );
         break;
-      case "Add to plan": {
-        if (list.length > 100) throw Error("Add up to 100 studies at a time.");
-        await live.current.saveMarks(
-          list.map((t, i) => ({
-            ...p.bases[i],
-            kind: "task",
-            track: "al-2028",
-            subject: subject.id,
-            topic: t.id,
-            title: t.title,
-            priority: "Normal",
-            date: String(data.get("date")),
-            minutes: Number(data.get("minutes")),
-            purpose: data.get("purpose") as Item<"task">["purpose"],
-          })),
-          list,
-        );
-        break;
-      }
-    }
-    if (p.bulk && p.action === "Add to plan") {
-      setNotice(
-        <>
-          {list.length} added · {String(data.get("date"))}{" "}
-          <Link to={"/planner?task=" + p.bases[0].id}>View Planner</Link>
-        </>,
-      );
-      setSelected([]);
-      setAnchor("");
-      setSkipped([]);
     }
     setPreview(undefined);
   }
@@ -861,10 +854,20 @@ export function PilotMap({
         document
           .getElementById("row-" + current.id)
           ?.querySelector<HTMLButtonElement>(".topicCell button")
-          ?.focus({ preventScroll: true });
+          ?.focus();
       }}
       notebook={{
         state: learning(current),
+        exam: exam
+          ? status === "unknown"
+            ? "Scope unknown"
+            : scope.has(current.id)
+              ? "Included"
+              : "Outside scope"
+          : "No exam selected",
+        school: observation(current, "school"),
+        tuition: observation(current, "tuition"),
+        planTopic: overlay.learning.get(current.id) ?? current,
         revision: () => revise(current),
         coverage: coverage.get(current.id)!,
         catchUp: (source, lesson) =>
@@ -878,7 +881,14 @@ export function PilotMap({
         through: () =>
           select(
             scopeSelection(
-              { subject: subject.id, throughId: current.id },
+              {
+                subject: subject.id,
+                throughId: current.id,
+                selectedIds: filter ? shown.map((t) => t.id) : undefined,
+                excludedIds: skipped.filter(
+                  (id) => id !== current.id && topics.leafIds.has(id),
+                ),
+              },
               topics,
             ),
           ),
@@ -902,6 +912,16 @@ export function PilotMap({
   ) : null;
   return (
     <div ref={page} className="studies" style={marker(subject.id)}>
+      {!preview && !history && !enable && (
+        <InkFeedback>
+          {feedback ??
+            (notice && (
+              <div role="status" className="inkFeedback">
+                {notice}
+              </div>
+            ))}
+        </InkFeedback>
+      )}
       <header className="studyTitle">
         <div>
           <h1>My Studies</h1>
@@ -953,7 +973,8 @@ export function PilotMap({
           }}
           ref={atlasRef}
           onScroll={(e) => {
-            if (!searching) atlasScroll.current = e.currentTarget.scrollTop;
+            if (!searching && e.currentTarget.clientHeight)
+              atlasScroll.current = e.currentTarget.scrollTop;
           }}
           id="atlas"
           className={"atlas" + (contents ? " expanded" : "")}
@@ -1230,7 +1251,9 @@ export function PilotMap({
                       label: "Exam history",
                       run: () => {
                         openTools();
-                        document.getElementById("examHistory")?.focus();
+                        const history = document.getElementById("examHistory");
+                        history?.scrollIntoView({ block: "start" });
+                        history?.focus();
                       },
                     },
                     ...(exam
@@ -1274,12 +1297,26 @@ export function PilotMap({
                         : "")
                     }
                   >
-                    {() => (
+                    {(dismiss) => (
                       <>
-                        <b>Selected topics</b>
+                        <b>
+                          {visible} visible · {selection - visible} hidden
+                        </b>
                         <ol>
                           {selectedRows.map((t) => (
-                            <li key={t.id}>{breadcrumb(t.id, topics)}</li>
+                            <li className="reviewSelection" key={t.id}>
+                              <span>{breadcrumb(t.id, topics)}</span>
+                              <button
+                                type="button"
+                                aria-label={"Exclude " + t.title}
+                                onClick={() => {
+                                  if (selection === 1) dismiss();
+                                  select([t.id], false);
+                                }}
+                              >
+                                <X size={16} />
+                              </button>
+                            </li>
                           ))}
                         </ol>
                         {skipped.length > 0 && (
@@ -1293,7 +1330,7 @@ export function PilotMap({
                       </>
                     )}
                   </InkPopover>
-                  {anchor && (
+                  {rangeAvailable && (
                     <button
                       aria-pressed={range}
                       onClick={() => setRange(!range)}
@@ -1389,12 +1426,7 @@ export function PilotMap({
                   </button>
                 </div>
               )}
-              {!preview && !history && !enable && feedback}
-              {notice && (
-                <div role="status" className="inkFeedback">
-                  {notice}
-                </div>
-              )}
+
               <table className="inkTable">
                 <thead>
                   <tr>
@@ -1691,106 +1723,141 @@ export function PilotMap({
             setError("");
           }}
         >
-          <form
-            className="sf-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const data = new FormData(e.currentTarget);
-              void run(() => apply(preview, data));
-            }}
-          >
-            {preview.action === "Set personal learning" && (
-              <label>
-                My learning
-                <InkSelect
-                  label="My learning"
-                  items={options(LEARNING)}
-                  value={bulkState}
-                  onValue={(v) => setBulkState(v as Learning)}
-                />
-              </label>
-            )}
-            {preview.action === "Add to plan" && (
-              <PlanFields count={preview.rows.length} initial="Learning" />
-            )}
-            {preview.action.endsWith("covered") && (
-              <p>
-                Record coverage as of {today} with unknown attendance. Existing
-                observations stay unchanged.
-              </p>
-            )}
-            {preview.action.includes("exam") && preview.exam && (
-              <>
-                <b>
-                  {preview.exam.title} · {preview.exam.scopeStatus}
-                </b>
-                {preview.exam.scopeStatus === "unknown" && (
-                  <label>
-                    Scope certainty
-                    <InkSelect
-                      label="Scope certainty"
-                      required
-                      value={certainty}
-                      onValue={setCertainty}
-                      items={[
-                        {
-                          value: "",
-                          label: "Choose certainty",
-                          disabled: true,
-                        },
-                        { value: "tentative", label: "Tentative" },
-                        { value: "confirmed", label: "Confirmed" },
-                      ]}
-                    />
-                  </label>
-                )}
-                {preview.action === "Remove from exam" &&
-                  preview.exam.topicIds.every((id) =>
-                    preview.rows.some((t) => t.id === id),
-                  ) && <p>This clears the scope and returns it to Unknown.</p>}
-              </>
-            )}
-            {preview.bulk && skipped.length > 0 && (
+          {preview.action === "Add to plan" ? (
+            <div className="sf-stack">
               <details>
-                <summary>{skipped.length} skipped</summary>
-                <ul className="sf-checklist">
-                  {skipped.map((id) => (
-                    <li key={id}>{breadcrumb(id, topics) || id}</li>
+                <summary>
+                  {preview.rows.length} selected · {selection - visible} hidden
+                  · {skipped.length} skipped
+                </summary>
+                <ol className="sf-checklist">
+                  {preview.rows.map((t) => (
+                    <li key={t.id}>{breadcrumb(t.id, topics)}</li>
                   ))}
-                </ul>
+                </ol>
               </details>
-            )}
+              <StudyPlanForm
+                bulk
+                rows={preview.rows}
+                initial={
+                  preview.rows.every((t) =>
+                    ["Practicing", "Confident"].includes(learningOf(t)),
+                  )
+                    ? "Practicing"
+                    : "Learning"
+                }
+                completed={(task) => {
+                  setNotice(
+                    <>
+                      {preview.rows.length} added · {task.date}{" "}
+                      <Link to={"/planner?task=" + task.id}>View Planner</Link>
+                    </>,
+                  );
+                  clear();
+                  setPreview(undefined);
+                }}
+              />
+            </div>
+          ) : (
+            <form
+              className="sf-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run(() => apply(preview));
+              }}
+            >
+              {preview.action === "Set personal learning" && (
+                <label>
+                  My learning
+                  <InkSelect
+                    label="My learning"
+                    items={options(LEARNING)}
+                    value={bulkState}
+                    onValue={(v) => setBulkState(v as Learning)}
+                  />
+                </label>
+              )}
+              {preview.action.endsWith("covered") && (
+                <p>
+                  Record coverage as of {today} with unknown attendance.
+                  Existing observations stay unchanged.
+                </p>
+              )}
+              {preview.action.includes("exam") && preview.exam && (
+                <>
+                  <b>
+                    {preview.exam.title} · {preview.exam.scopeStatus}
+                  </b>
+                  {preview.exam.scopeStatus === "unknown" && (
+                    <label>
+                      Scope certainty
+                      <InkSelect
+                        label="Scope certainty"
+                        required
+                        value={certainty}
+                        onValue={setCertainty}
+                        items={[
+                          {
+                            value: "",
+                            label: "Choose certainty",
+                            disabled: true,
+                          },
+                          { value: "tentative", label: "Tentative" },
+                          { value: "confirmed", label: "Confirmed" },
+                        ]}
+                      />
+                    </label>
+                  )}
+                  {preview.action === "Remove from exam" &&
+                    preview.exam.topicIds.every((id) =>
+                      preview.rows.some((t) => t.id === id),
+                    ) && (
+                      <p>This clears the scope and returns it to Unknown.</p>
+                    )}
+                </>
+              )}
+              {preview.bulk && skipped.length > 0 && (
+                <details>
+                  <summary>{skipped.length} skipped</summary>
+                  <ul className="sf-checklist">
+                    {skipped.map((id) => (
+                      <li key={id}>{breadcrumb(id, topics) || id}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
 
-            {preview.action.endsWith("quick marks") && (
-              <p>
-                Remove quick observations only. Recorded lessons and attendance
-                stay unchanged.
-              </p>
-            )}
-            {preview.bulk && preview.action !== "Add to plan" && (
-              <p>
-                {previewCount(preview)} to change ·{" "}
-                {preview.rows.length - previewCount(preview)} already set or
-                ineligible · {selection - visible} hidden
-              </p>
-            )}
-            <details>
-              <summary>
-                {preview.rows.length} selected · Only these topics
-              </summary>
-              <ol className="sf-checklist">
-                {preview.rows.map((t) => (
-                  <li key={t.id}>{breadcrumb(t.id, topics)}</li>
-                ))}
-              </ol>
-            </details>
-            {feedback}
-            <footer>
-              <button className="primary" disabled={busy}>
-                Apply changes
-              </button>
-            </footer>
-          </form>
+              {preview.action.endsWith("quick marks") && (
+                <p>
+                  Remove quick observations only. Recorded lessons and
+                  attendance stay unchanged.
+                </p>
+              )}
+              {preview.bulk && (
+                <p>
+                  {previewCount(preview)} to change ·{" "}
+                  {preview.rows.length - previewCount(preview)} already set or
+                  ineligible · {selection - visible} hidden
+                </p>
+              )}
+              <details>
+                <summary>
+                  {preview.rows.length} selected · Only these topics
+                </summary>
+                <ol className="sf-checklist">
+                  {preview.rows.map((t) => (
+                    <li key={t.id}>{breadcrumb(t.id, topics)}</li>
+                  ))}
+                </ol>
+              </details>
+              {feedback}
+              <footer>
+                <button className="primary" disabled={busy}>
+                  Apply changes
+                </button>
+              </footer>
+            </form>
+          )}
         </StudyDialog>
       )}
     </div>

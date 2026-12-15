@@ -1280,3 +1280,145 @@ dialog.sf-dialog.inkLessonSheet {
 .inkDetail .studyNotes summary {
   min-height: 40px;
 }
+
+.atlasScopes {
+  display: flex;
+  gap: 2px;
+  margin: 8px 0 0;
+  border-bottom: var(--faint);
+}
+.atlasScopes button {
+  flex: auto;
+  min-height: 38px;
+  padding: 4px 2px;
+  font: 600 12px var(--sans);
+  border-radius: 6px 6px 0 0;
+}
+.atlasScopes button[aria-pressed="true"] {
+  background: var(--wash);
+  box-shadow: inset 0 -2px var(--accent);
+}
+.atlasScopes small {
+  font-variant-numeric: tabular-nums;
+  display: block;
+}
+.atlasSearch {
+  background: var(--panel);
+}
+.inkSelection .reviewSelection {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  border-bottom: var(--faint);
+}
+.reviewSelection button {
+  flex: none;
+  min-width: 36px;
+}
+.sideDetail {
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 5px 0;
+}
+.studies:has(.inkSelection) .sideDetail {
+  max-height: calc(100dvh - 132px);
+}
+.topicSnapshot {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 8px 0;
+  margin: 6px 0 12px;
+  border-block: var(--faint);
+  font: 500 12px/1.4 var(--sans);
+  text-align: center;
+}
+.topicSnapshot div + div {
+  border-left: var(--faint);
+}
+.topicSnapshot dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.topicSnapshot dt {
+  font-weight: 700;
+}
+.inkDetail {
+  scroll-margin-block: 16px 120px;
+  overflow-wrap: anywhere;
+}
+.inkDetail:focus-visible {
+  outline-offset: -3px;
+}
+.inkDetail :is(.lastAttempt, .activeStudy),
+.attemptPrompt {
+  background: var(--wash);
+  padding: 8px 10px;
+  border-radius: 6px;
+}
+.dialog fieldset.form-grid {
+  border: 0;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+}
+.contextEditor .inkSelect {
+  width: 100%;
+  min-width: 0;
+}
+.contextEditor .inkSelect > button {
+  width: 100%;
+}
+.contextEditor .attemptPrompt {
+  margin-block: 12px;
+}
+@container studies (max-width:759px) {
+  .atlas.expanded {
+    max-height: 68dvh;
+    overflow-y: auto;
+  }
+  .inkTable tr:not(.inlineDetail) {
+    grid-template-columns: repeat(3, minmax(0, 1.25fr)) minmax(
+        40px,
+        0.85fr
+      ) minmax(48px, 1fr);
+  }
+  .inkPair .inkMark small {
+    font-size: 11px;
+    letter-spacing: -0.03em;
+  }
+  .inkPair {
+    grid-template-columns: minmax(0, 1fr) 24px;
+  }
+  .inkPair .inkMenu > button {
+    min-height: 48px;
+  }
+  .inkSelection {
+    max-height: 35dvh;
+    overflow: auto;
+  }
+  .inkSelection > .inkPopover > button {
+    min-height: 40px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .inkPopup:popover-open,
+  .inkDetail,
+  .inkFeedback,
+  .syncNotice {
+    animation: inkReveal 130ms ease-out;
+  }
+  .learningSquares i,
+  .inkTable tr {
+    transition: background-color 130ms ease;
+  }
+  @keyframes inkReveal {
+    from {
+      opacity: 0.45;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}

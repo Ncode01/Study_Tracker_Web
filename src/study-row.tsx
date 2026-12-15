@@ -182,6 +182,7 @@ export const StudyRow = memo(function StudyRow({
           </label>
           <button
             aria-expanded={active}
+            aria-controls={active ? "active-topic-detail" : undefined}
             aria-label={topic.title}
             onClick={() => action(topic, "open")}
           >

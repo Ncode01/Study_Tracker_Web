@@ -1,8 +1,9 @@
+import { InkSelect, options } from "./ink";
 import { SingleTopic } from "./topic-picker";
 import { AssessmentEditor } from "./assessments";
 import { profileFor } from "./pilot";
 import { useEffect, useRef, useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { X } from "lucide-react";
 import { itemsOf, itemSchema, makeBase, type EditorKind } from "./domain";
 import { colomboTime, dayKey } from "./calculations";
@@ -176,7 +177,7 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
       ? "studyforge-note-draft:" +
         user.uid +
         ":" +
-        (record?.id ?? defaults?.topic ?? "new")
+        (record?.id ?? defaults?.topic ?? defaults?.subject ?? "new")
       : "";
   const [noteDraft] = useState(() => {
     if (!noteDraftKey) return {};
@@ -185,7 +186,13 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
       return value &&
         typeof value.title === "string" &&
         typeof value.content === "string"
-        ? { title: value.title, content: value.content }
+        ? {
+            title: value.title,
+            content: value.content,
+            ...(typeof value.reference === "string"
+              ? { reference: value.reference }
+              : {}),
+          }
         : {};
     } catch {
       return {};
@@ -218,24 +225,36 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
     ...Object.fromEntries(
       forms[kind].filter((x) => x[3]).map((x) => [x[0], x[3]?.[0]]),
     ),
+    ...(kind === "retest" && defaults?.topic && profileFor(username)
+      ? { outcome: "" }
+      : {}),
     ...defaults,
     ...record,
     ...noteDraft,
     ...(savedSession ? { minutes: savedSession.seconds / 60 } : null),
   };
-  const { register, watch, subscribe, setValue, handleSubmit, formState } =
-    useForm({
-      defaultValues,
-    });
+  const {
+    control,
+    register,
+    watch,
+    subscribe,
+    setValue,
+    handleSubmit,
+    formState,
+  } = useForm({
+    defaultValues,
+  });
   const subject = watch("subject") as string;
   const selection = watch("topic") as string;
   useEffect(() => {
-    ref.current?.showModal();
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
   }, []);
   useEffect(() => {
     if (!noteDraftKey) return;
     return subscribe({
-      name: ["title", "content"],
+      name: ["title", "content", "reference"],
       formState: { values: true },
       callback: ({ values }) => {
         try {
@@ -244,6 +263,7 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
             JSON.stringify({
               title: String(values.title ?? ""),
               content: String(values.content ?? ""),
+              reference: String(values.reference ?? ""),
             }),
           );
           setDraftStatus("Draft saved in this browser.");
@@ -270,6 +290,10 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
   const submit = handleSubmit(async (values) => {
     setError("");
     try {
+      if (kind === "retest" && !values.outcome)
+        throw Error("Choose the result of your attempt.");
+      if (kind === "retest" && String(values.date) > dayKey())
+        throw Error("A retest cannot be recorded in the future.");
       const data = Object.fromEntries(
         Object.entries(values).filter(
           ([, v]) =>
@@ -309,7 +333,13 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
             .join("\n"),
         );
       await save(result.data, record ?? null);
-      if (noteDraftKey) localStorage.removeItem(noteDraftKey);
+      if (noteDraftKey) {
+        try {
+          localStorage.removeItem(noteDraftKey);
+        } catch {
+          /* The record was saved. */
+        }
+      }
       close();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -357,6 +387,37 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
       label = "Better approach";
     if (contextual && kind === "note" && id === "content") label = "Note";
 
+    if (contextual && (type === "select" || id === "assessment")) {
+      const choices =
+        id === "assessment"
+          ? [
+              { value: "", label: "No assessment" },
+              ...references.assessment.map((a) => ({
+                value: a.id,
+                label: a.title,
+              })),
+            ]
+          : options(values ?? []);
+      return (
+        <label key={id}>
+          {label}
+          <Controller
+            name={id}
+            control={control}
+            render={({ field }) => (
+              <InkSelect
+                label={label}
+                items={choices}
+                value={String(field.value ?? "")}
+                onValue={field.onChange}
+                required={id === "outcome"}
+                disabled={formState.isSubmitting}
+              />
+            )}
+          />
+        </label>
+      );
+    }
     const field = register(id, { valueAsNumber: type === "number" });
     if (id === "topic" && subject && profileFor(username))
       return (
@@ -419,7 +480,11 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
   return (
     <dialog
       ref={ref}
-      onCancel={close}
+      aria-labelledby="entry-heading"
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!formState.isSubmitting) close();
+      }}
       className={"dialog" + (contextual ? " sf-dialog contextEditor" : "")}
     >
       <form onSubmit={submit}>
@@ -430,7 +495,7 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
                 ? topics.byId.get(String(defaults?.topic))?.title
                 : "WORKSPACE ENTRY"}
             </div>
-            <h2>
+            <h2 id="entry-heading">
               {contextual && kind === "retest"
                 ? "Record retest"
                 : (record ? "Edit " : "Add ") + labels[kind]}
@@ -440,12 +505,18 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
             type="button"
             className="icon-button"
             aria-label="Close"
+            disabled={formState.isSubmitting}
             onClick={close}
           >
             <X size={20} />
           </button>
         </header>
-        <div className="form-grid">
+        {contextual && kind === "retest" && (
+          <p className="attemptPrompt">
+            {references.mistake.find((m) => m.id === defaults?.mistake)?.title}
+          </p>
+        )}
+        <fieldset disabled={formState.isSubmitting} className="form-grid">
           {contextual && kind === "mistake" ? (
             <>
               {fields.filter(([id]) => !advanced.includes(id)).map(renderField)}
@@ -459,7 +530,7 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
           ) : (
             fields.map(renderField)
           )}
-        </div>
+        </fieldset>
         {error && (
           <p className="error" role="alert">
             {error}
@@ -471,7 +542,12 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
           </p>
         )}
         <footer>
-          <button type="button" className="secondary" onClick={close}>
+          <button
+            type="button"
+            className="secondary"
+            disabled={formState.isSubmitting}
+            onClick={close}
+          >
             Cancel
           </button>
           <button className="primary" disabled={formState.isSubmitting}>

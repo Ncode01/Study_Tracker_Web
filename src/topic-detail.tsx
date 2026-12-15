@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { PlanFields } from "./ink-plan";
+import { StudyPlanForm, usePlanRequest } from "./ink-plan";
 import { eligible, ActiveSession } from "./ink-revision";
 import { InkSelect, InkPopover, options } from "./ink";
 import type { Learning } from "./marks";
@@ -15,7 +15,7 @@ import {
   sourceLabels,
   sources,
 } from "./al";
-import { formatDuration } from "./calculations";
+import { formatDuration, dayKey } from "./calculations";
 import {
   itemsOf,
   LEARNING,
@@ -59,6 +59,12 @@ export function ContextRecords({
       b.created.localeCompare(a.created) ||
       b.id.localeCompare(a.id),
   );
+  const attempts = new Map<string, typeof retests>();
+  for (const attempt of retests) {
+    const list = attempts.get(attempt.mistake) ?? [];
+    list.push(attempt);
+    attempts.set(attempt.mistake, list);
+  }
   function open(
     kind: "note" | "mistake" | "retest" | "assessment",
     record?: Item,
@@ -114,7 +120,7 @@ export function ContextRecords({
           </button>
         )}
         {mistakes.map((mistake) => {
-          const history = retests.filter((item) => item.mistake === mistake.id);
+          const history = attempts.get(mistake.id) ?? [];
           return (
             <details key={mistake.id}>
               <summary>
@@ -123,10 +129,18 @@ export function ContextRecords({
                   ? "Resolved"
                   : "Open"}
               </summary>
+              {history.length > 0 && (
+                <p className="lastAttempt">
+                  {history.length}{" "}
+                  {history.length === 1 ? "attempt" : "attempts"} ·{" "}
+                  {history[0].date} · {history[0].outcome}
+                </p>
+              )}
               <p>
                 {mistake.category}
                 {mistake.question && " · " + mistake.question}
               </p>
+              {mistake.source && <p>Source · {mistake.source}</p>}
               {mistake.description && <p>{mistake.description}</p>}
               {mistake.cause && <p>Why it happened · {mistake.cause}</p>}
               {mistake.approach && <p>Better approach · {mistake.approach}</p>}
@@ -208,6 +222,10 @@ export function TopicDetail({
 }: {
   notebook?: {
     state: Learning;
+    school: string;
+    tuition: string;
+    exam: string;
+    planTopic: Item<"topic">;
     revision: () => void;
     change: (state: Learning) => void;
     through: () => void;
@@ -228,8 +246,8 @@ export function TopicDetail({
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
     [error, setError] = useState("");
-  const [planned, setPlanned] = useState<Item<"task">>();
-  const [planBase, setPlanBase] = useState(makeBase);
+  const { state: plan, saved: planSaved } = usePlanRequest([topic]);
+  const planned = planSaved ? plan?.tasks[0] : undefined;
   const [review, setReview] = useState<"normal" | "correct">();
   const operationId = useRef<string | undefined>(undefined);
   const studyDraft = useRef(topic);
@@ -343,7 +361,16 @@ export function TopicDetail({
       (item) =>
         ("topic" in item && item.topic && set.has(item.topic)) ||
         ("topicIds" in item && item.topicIds?.some((id) => set.has(id))) ||
-        (item.kind === "topic" && set.has(item.id) && item.schedule),
+        (item.kind === "topic" &&
+          set.has(item.id) &&
+          (item.schedule ||
+            item.studyNote ||
+            item.practiceReference ||
+            item.revisionSeq ||
+            item.revised ||
+            item.minutes ||
+            learningOf(item) !== "Not started" ||
+            item.mastery !== "Untested")),
     );
     if (
       confirm(
@@ -365,6 +392,25 @@ export function TopicDetail({
       {topic.archived && (
         <p>Archived topic. Study history and saved references are retained.</p>
       )}
+      {inactive &&
+        (topic.studyNote || topic.practiceReference || topic.reference) && (
+          <section className="sf-stack">
+            {topic.studyNote && (
+              <>
+                <strong>My notes</strong>
+                <p style={{ whiteSpace: "pre-wrap" }}>{topic.studyNote}</p>
+              </>
+            )}
+            {topic.practiceReference && (
+              <p>Practice reference · {topic.practiceReference}</p>
+            )}
+            {topic.reference && (
+              <a href={topic.reference} target="_blank" rel="noreferrer">
+                Curriculum reference ↗
+              </a>
+            )}
+          </section>
+        )}
       {!inactive && (
         <>
           {notebook ? (
@@ -457,19 +503,19 @@ export function TopicDetail({
                 }
               >
                 {(dismiss) => (
-                  <TopicPlan
-                    key={topic.id}
-                    topic={topic}
-                    dismiss={dismiss}
+                  <StudyPlanForm
+                    rows={[notebook.planTopic]}
                     initial={purpose}
-                    base={planBase}
-                    completed={(task) => {
-                      setPlanned(task);
-                      setPlanBase(makeBase());
-                    }}
+                    completed={dismiss}
                   />
                 )}
               </InkPopover>
+              {plan?.busy && <small role="status">Saving your plan…</small>}
+              {plan?.error && !planSaved && (
+                <small role="alert">
+                  Open Add to plan to review the unsynced study.
+                </small>
+              )}
               {planned && (
                 <div role="status">
                   Added · {planned.date} · {planned.minutes} min ·{" "}
@@ -747,7 +793,11 @@ export function TopicDetail({
         </>
       )}
       {notebook ? (
-        <ContextRecords subject={topic.subject} topic={topic.id} />
+        <ContextRecords
+          subject={topic.subject}
+          topic={topic.id}
+          readOnly={!!inactive}
+        />
       ) : (
         <ContextRecords
           subject={topic.subject}
@@ -776,8 +826,8 @@ export function TopicDetail({
         {!history.length && !sessions.length && <p>No history yet.</p>}
         {sessions.map((session) => (
           <p key={session.id}>
-            {session.started.slice(0, 10)} · {formatDuration(session.seconds)} ·{" "}
-            {session.purpose ?? "Focus"}
+            {dayKey(new Date(session.started))} ·{" "}
+            {formatDuration(session.seconds)} · {session.purpose ?? "Focus"}
             {session.notes && " · " + session.notes}
           </p>
         ))}
@@ -823,6 +873,17 @@ export function TopicDetail({
               className="secondary"
               disabled={busy}
               onClick={() => {
+                if (
+                  !branch &&
+                  (learningOf(topic) !== "Not started" ||
+                    topic.studyNote ||
+                    topic.practiceReference ||
+                    topic.mastery !== "Untested") &&
+                  !confirm(
+                    "This topic will become a group. Its marks will stop counting towards chapter progress. Existing notes stay with the group. Continue?",
+                  )
+                )
+                  return;
                 close();
                 edit("topic", { ...defaults, parent: topic.id });
               }}
@@ -852,13 +913,48 @@ export function TopicDetail({
   );
   if (notebook)
     return (
-      <aside role="region" aria-label={topic.title} className="inkDetail">
+      <aside
+        role="region"
+        id="active-topic-detail"
+        tabIndex={-1}
+        aria-label={topic.title}
+        className="inkDetail"
+        onKeyDown={(e) => {
+          if (
+            e.key === "Escape" &&
+            !e.defaultPrevented &&
+            !e.nativeEvent.isComposing &&
+            !e.currentTarget.querySelector(":popover-open")
+          ) {
+            e.stopPropagation();
+            close();
+          }
+        }}
+      >
         <header>
           <h2>{topic.title}</h2>
           <button aria-label="Close details" onClick={close}>
             <X size={17} />
           </button>
         </header>
+        <dl className="topicSnapshot">
+          {[
+            ["School", notebook.school],
+            ["Class", notebook.tuition],
+            ["Exam", notebook.exam],
+          ].map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value.replace("Covered · ", "")}</dd>
+            </div>
+          ))}
+        </dl>
+        {topic.description && (
+          <details>
+            <summary>Topic information</summary>
+            <p>{topic.description}</p>
+          </details>
+        )}
         {detail}
       </aside>
     );
@@ -866,63 +962,5 @@ export function TopicDetail({
     <StudyDialog title={topic.title} close={close} busy={busy}>
       {detail}
     </StudyDialog>
-  );
-}
-
-function TopicPlan({
-  topic,
-  dismiss,
-  initial,
-  base,
-  completed,
-}: {
-  topic: Item<"topic">;
-  dismiss: () => void;
-  initial: string;
-  base: ReturnType<typeof makeBase>;
-  completed: (task: Item<"task">) => void;
-}) {
-  const { saveMarks } = useWorkspace();
-
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  return (
-    <form
-      className="sf-form"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (busy) return;
-        const data = new FormData(e.currentTarget);
-        setBusy(true);
-        try {
-          const task: Item<"task"> = {
-            ...base,
-            kind: "task",
-            subject: topic.subject,
-            track: "al-2028",
-            topic: topic.id,
-            title: topic.title,
-            priority: "Normal",
-            date: String(data.get("date")),
-            minutes: Number(data.get("minutes")),
-            purpose: data.get("purpose") as Item<"task">["purpose"],
-          };
-          await saveMarks([task], [topic]);
-          completed(task);
-          dismiss();
-        } catch (e) {
-          setError(String(e));
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      <strong>{topic.title}</strong>
-      <PlanFields initial={initial} minutes={topic.reviewMinutes ?? 30} />
-      {error && <p role="alert">{error}</p>}
-      <button className="primary" disabled={busy}>
-        Add study
-      </button>
-    </form>
   );
 }

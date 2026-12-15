@@ -31,8 +31,12 @@ export function AtlasSearch({
   const { subjects, topics } = useWorkspace();
   const input = useRef<HTMLInputElement>(null);
   const [index, setIndex] = useState(0);
+  const [scope, setScope] = useState("All");
+  const [limit, setLimit] = useState(40);
+  const searching = !!query.trim();
   const catalog = useMemo(() => {
     const results: AtlasResult[] = [];
+    if (!searching) return results;
     for (const s of subjects) {
       for (const chapter of chaptersFor(s, topics)) {
         const context = [s.title, chapter.grade, chapter.term]
@@ -56,7 +60,7 @@ export function AtlasSearch({
       }
     }
     return results;
-  }, [subjects, topics]);
+  }, [subjects, topics, searching]);
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase().replace(/\s+/g, " ");
     if (!q) return [];
@@ -73,18 +77,27 @@ export function AtlasSearch({
       .filter((g) => g.items.length)
       .sort((a, b) => a.items[0].score - b.items[0].score);
   }, [query, catalog]);
-  const matches = groups.flatMap((g) => g.items);
+  const visibleGroups = groups.filter(
+    (g) => scope === "All" || scope === g.label,
+  );
+  const matches = visibleGroups.flatMap((g) => g.items);
   const active = Math.min(index, matches.length - 1);
   const id = (i: number) => "atlas-match-" + i;
   useLayoutEffect(() => {
     if (active >= 0 && document.activeElement === input.current)
       document.getElementById(id(active))?.scrollIntoView({ block: "nearest" });
-  }, [active]);
+  }, [active, scope, query]);
   function search(q: string) {
     change(q);
+    setScope("All");
+    setLimit(40);
     setIndex(0);
   }
   let position = 0;
+  const activeGroup = active < (visibleGroups[0]?.items.length ?? 0) ? 0 : 1;
+  const activeOffset = activeGroup
+    ? active - visibleGroups[0].items.length
+    : active;
   return (
     <>
       <div className="atlasSearch">
@@ -108,7 +121,15 @@ export function AtlasSearch({
               search("");
               return;
             }
-            if (!matches.length) return;
+            if (!matches.length || e.nativeEvent.isComposing) return;
+            if (e.key === "Home" && e.ctrlKey) {
+              e.preventDefault();
+              setIndex(0);
+            }
+            if (e.key === "End" && e.ctrlKey) {
+              e.preventDefault();
+              setIndex(matches.length - 1);
+            }
             if (e.key === "Enter") {
               e.preventDefault();
               open(matches[active].result);
@@ -135,6 +156,33 @@ export function AtlasSearch({
           </button>
         )}
       </div>
+      {searching && (
+        <div className="atlasScopes" role="group" aria-label="Search in">
+          {["All", "Chapters", "Topics"].map((label) => {
+            const count = groups.reduce(
+              (total, g) =>
+                total +
+                (label === "All" || label === g.label ? g.items.length : 0),
+              0,
+            );
+            return (
+              <button
+                type="button"
+                key={label}
+                aria-pressed={scope === label}
+                onClick={() => {
+                  setScope(label);
+                  setIndex(0);
+                  setLimit(40);
+                  input.current?.focus({ preventScroll: true });
+                }}
+              >
+                {label} <small>{count}</small>
+              </button>
+            );
+          })}
+        </div>
+      )}
       <div
         id="atlas-results"
         role="listbox"
@@ -150,38 +198,61 @@ export function AtlasSearch({
         {!matches.length && (
           <p role="status">No matches. Try another topic or subject.</p>
         )}
-        {groups.map((g) => (
-          <div role="group" key={g.label} aria-label={g.label}>
-            <h3>
-              {g.label} · {g.items.length}
-            </h3>
-            {g.items.map(({ result }) => {
-              const n = position++;
-              return (
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  role="option"
-                  aria-selected={n === active}
-                  id={id(n)}
-                  key={
-                    result.subject +
-                    ":" +
-                    (result.topic?.id ?? result.chapter.id)
-                  }
-                  onClick={() => {
-                    open(result);
-                    setIndex(0);
-                  }}
-                >
-                  <b>{result.title}</b>
-                  <small>{result.context}</small>
-                </button>
-              );
-            })}
-          </div>
-        ))}
+        {visibleGroups.map((g, groupIndex) => {
+          const start = position;
+          position += g.items.length;
+          const size = Math.max(
+            limit,
+            activeGroup === groupIndex ? activeOffset + 1 : 0,
+          );
+          return (
+            <div role="group" key={g.label} aria-label={g.label}>
+              <h3>
+                {g.label} · {g.items.length}
+              </h3>
+              {g.items.slice(0, size).map(({ result }, offset) => {
+                const n = start + offset;
+                return (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    role="option"
+                    aria-selected={n === active}
+                    aria-posinset={offset + 1}
+                    aria-setsize={g.items.length}
+                    id={id(n)}
+                    key={
+                      result.subject +
+                      ":" +
+                      (result.topic?.id ?? result.chapter.id)
+                    }
+                    onClick={() => {
+                      open(result);
+                      setIndex(0);
+                    }}
+                  >
+                    <b>{result.title}</b>
+                    <small>{result.context}</small>
+                  </button>
+                );
+              })}
+            </div>
+          );
+        })}
       </div>
+      {visibleGroups.some(
+        (g, i) =>
+          g.items.length >
+          Math.max(limit, i === activeGroup ? activeOffset + 1 : 0),
+      ) && (
+        <button
+          type="button"
+          className="addLine"
+          onClick={() => setLimit(limit + 40)}
+        >
+          Show more results
+        </button>
+      )}
     </>
   );
 }

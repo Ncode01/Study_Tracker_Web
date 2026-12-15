@@ -172,7 +172,10 @@ function Shell() {
     >
       <TimerDriver />
       {pilot ? (
-        <Binding profile={pilot} />
+        <>
+          <Binding profile={pilot} />
+          <div id="ink-notices" />
+        </>
       ) : (
         <>
           {menu && (

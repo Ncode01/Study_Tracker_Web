@@ -31,22 +31,23 @@ function usePopup<T extends HTMLElement = HTMLDivElement>() {
     function place() {
       const r = button.getBoundingClientRect(),
         width = document.documentElement.clientWidth,
-        height = innerHeight;
-      if (r.bottom < 0 || r.top > height) {
+        top = window.visualViewport?.offsetTop ?? 0,
+        height = top + (window.visualViewport?.height ?? innerHeight);
+      if (r.bottom < top || r.top > height) {
         close(false);
         return;
       }
       popup.style.minWidth =
         Math.min(width - 24, Math.max(r.width, 192)) + "px";
       const above =
-        r.top > height - r.bottom &&
+        r.top - top > height - r.bottom &&
         height - r.bottom < Math.min(320, popup.scrollHeight + 20);
       popup.style.maxHeight =
         Math.max(
           64,
           Math.min(
-            height - 24,
-            above ? r.top - 16 : height - r.bottom - 16,
+            height - top - 24,
+            above ? r.top - top - 16 : height - r.bottom - 16,
             400,
           ),
         ) + "px";
@@ -54,7 +55,7 @@ function usePopup<T extends HTMLElement = HTMLDivElement>() {
         Math.max(12, Math.min(r.left, width - popup.offsetWidth - 12)) + "px";
       popup.style.top =
         Math.max(
-          8,
+          top + 8,
           Math.min(
             height - popup.offsetHeight - 8,
             above ? r.top - popup.offsetHeight - 5 : r.bottom + 5,
@@ -62,12 +63,16 @@ function usePopup<T extends HTMLElement = HTMLDivElement>() {
         ) + "px";
     }
     place();
+    window.visualViewport?.addEventListener("resize", place);
+    window.visualViewport?.addEventListener("scroll", place);
     window.addEventListener("resize", place);
     window.addEventListener("scroll", place, true);
     const observer = new ResizeObserver(place);
     observer.observe(popup);
     return () => {
       observer.disconnect();
+      window.visualViewport?.removeEventListener("resize", place);
+      window.visualViewport?.removeEventListener("scroll", place);
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
@@ -189,7 +194,8 @@ export function InkSelect({
         role="combobox"
         aria-label={label}
         aria-required={required}
-        disabled={disabled}
+        disabled={disabled || !enabled.length}
+        aria-description={items[selected]?.label}
         value={value}
         aria-activedescendant={open ? optionId(active) : undefined}
         onKeyDown={keyboard}
@@ -200,27 +206,28 @@ export function InkSelect({
       </button>
       {name && <input type="hidden" name={name} value={value} />}
       <span {...surface} role="listbox" aria-label={label} className="inkPopup">
-        {items.map((o, i) => (
-          <span
-            key={o.value}
-            role="option"
-            id={optionId(i)}
-            aria-selected={selected === i}
-            aria-disabled={!!o.disabled}
-            data-active={active === i}
-            onPointerDown={(e) => {
-              if (e.pointerType === "mouse") e.preventDefault();
-            }}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              commit(i);
-            }}
-          >
-            {selected === i ? <Check size={16} /> : <span />}
-            {o.label}
-          </span>
-        ))}
+        {open &&
+          items.map((o, i) => (
+            <span
+              key={o.value}
+              role="option"
+              id={optionId(i)}
+              aria-selected={selected === i}
+              aria-disabled={!!o.disabled}
+              data-active={active === i}
+              onPointerDown={(e) => {
+                if (e.pointerType === "mouse") e.preventDefault();
+              }}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                commit(i);
+              }}
+            >
+              {selected === i ? <Check size={16} /> : <span />}
+              {o.label}
+            </span>
+          ))}
       </span>
     </span>
   );
@@ -354,12 +361,16 @@ export function InkPopover({
   children: (close: () => void) => ReactNode;
 }) {
   const { anchor, surface, open, show, close } = usePopup();
+  useLayoutEffect(() => {
+    if (open) surface.ref.current?.focus({ preventScroll: true });
+  }, [open]);
   return (
     <div className="inkPopover">
       <button
         {...anchor}
         type="button"
         aria-label={label}
+        aria-haspopup="dialog"
         className="secondary"
         onClick={() => (open ? close() : show())}
       >
@@ -368,7 +379,8 @@ export function InkPopover({
       <div
         {...surface}
         className="inkPopup inkSheet"
-        role="group"
+        role="dialog"
+        tabIndex={-1}
         aria-label={label}
         onKeyDown={(e) => {
           if (e.key === "Escape") {

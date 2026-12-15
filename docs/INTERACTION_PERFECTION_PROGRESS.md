@@ -63,3 +63,13 @@ Typecheck and lint passed. Focused emulator checks for the combined interactions
 Added links to the saved task’s day for individual and bulk plans, chapter curriculum information using actual references, and native dialog focus restoration. The task model stores one topic, so bulk plans intentionally create separate tasks. Autosave pauses on navigation and restores unfinished drafts on return.
 
 Typecheck, lint, 43 unit tests and production build passed. Vite warned about the bundle size. Seven focused emulator browser scenarios passed before the final Planner link and focus refinements. Full release-wide visual verification remains deferred. Next check if continuing is a full populated browser pass including practice, retests, late acknowledgements and linked Planner dates.
+
+## Studies interaction refinements · local checkpoint
+
+- Atlas search now builds its catalog on demand, filters by result type and renders long lists progressively. The Atlas remembers scroll position by account and subject. Filtered range selection respects exclusions, and the selection review supports removing individual topics.
+- Individual and bulk planning share one form. Requests retain their task IDs and payloads across route changes in the signed-in workspace. Retry uses those IDs and checks the selected topics. Planner links highlight and focus the linked agenda entry. Bulk planning still creates one task per topic.
+- Topic details show coverage and exam state, support Escape and focus restoration, and display previous practice outcomes. Retests require an explicit result. Long-note drafts include their reference. Topic deletion checks record baselines, and archived notes remain readable.
+- Ink popups account for the mobile viewport. Feedback shares a single region. MarkQueue can reconcile a delayed confirmed snapshot after an accepted write times out.
+- Changed files under `src/` include `atlas-search.tsx`, `pilot-map.tsx`, `study-row.tsx`, `topic-detail.tsx`, `editor.tsx`, `ink-plan.tsx`, `planner.tsx`, `ink.tsx`, `main.tsx`, `mark-feedback.tsx`, `marks.ts`, `workspace.tsx`, `studies.css` and `notebook.css`.
+- Typecheck, lint and local production build passed. Vite still warns about chunks over 500 kB. No tests, push or deployment in this checkpoint. No Firebase configuration or rule changes.
+- Pending plan requests live in memory. Keep the tab open during sync. Browser verification remains outstanding for mobile layout, keyboard focus, retests, delayed acknowledgements and Planner links. No interaction latency measurements were taken.

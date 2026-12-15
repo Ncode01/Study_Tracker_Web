@@ -703,9 +703,11 @@ function Preview({ date, close }: { date: string; close: () => void }) {
   );
 }
 export function Agenda({
+  linkedTask,
   date,
   compact = false,
 }: {
+  linkedTask?: string;
   date: string;
   compact?: boolean;
 }) {
@@ -717,6 +719,17 @@ export function Agenda({
     [preview, setPreview] = useState(false),
     [error, setError] = useState("");
   const rows = agendaForDay(items, date);
+  const linkedRow =
+    linkedTask &&
+    rows.find(
+      ({ item }) => (item.kind === "task" ? item.id : item.task) === linkedTask,
+    )?.item.id;
+  useEffect(() => {
+    if (!linkedRow) return;
+    const target = document.getElementById("linked-study");
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "center" });
+  }, [linkedRow]);
   const tasks = itemsOf(items, "task");
   const sessions = itemsOf(items, "session");
   const fixed = itemsOf(items, "block");
@@ -763,6 +776,9 @@ export function Agenda({
     return (
       <article
         className="agendaLine"
+        id={item.id === linkedRow ? "linked-study" : undefined}
+        tabIndex={item.id === linkedRow ? -1 : undefined}
+        aria-label={item.id === linkedRow ? task?.title : undefined}
         key={item.id}
         style={{ "--marker": color } as React.CSSProperties}
       >
@@ -1212,7 +1228,17 @@ export function Planner() {
               );
             })}
           </div>
-          <Agenda key={date} date={date} />
+          {requestedTask && !linkedDay && !selected && (
+            <p role="status">
+              The linked study has no date or is unavailable. Showing today’s
+              agenda.
+            </p>
+          )}
+          <Agenda
+            key={date}
+            date={date}
+            linkedTask={selected ? undefined : (requestedTask ?? undefined)}
+          />
         </>
       )}
       <Milestones date={date} days={view === "goals" ? undefined : days} />

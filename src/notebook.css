@@ -1529,6 +1529,29 @@
 .inkSheet li {
   margin: 6px 0;
 }
+#ink-notices {
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+  max-height: min(55dvh, 460px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 45;
+  border-radius: 10px;
+  box-shadow: 0 6px 22px #12234c22;
+}
+#ink-notices:empty {
+  display: none;
+}
+#ink-notices > * {
+  position: static;
+  overflow-wrap: anywhere;
+  min-height: 0;
+  box-shadow: none;
+}
 .syncNotice,
 .inkFeedback {
   position: fixed;
@@ -1568,8 +1591,7 @@
   box-shadow: none;
 }
 @media (max-width: 760px) {
-  .syncNotice,
-  .inkFeedback {
+  #ink-notices {
     right: 12px;
     bottom: calc(80px + env(safe-area-inset-bottom));
   }
@@ -1613,16 +1635,14 @@
   color: var(--error);
   font-size: 14px;
 }
-:root:has(.inkSelection) .syncNotice,
-.studies:has(.inkSelection) > .inkFeedback,
-.studies:has(.inkSelection) .chapterPage > .inkFeedback {
-  bottom: 88px;
+:root:has(.inkSelection) #ink-notices {
+  bottom: 96px;
 }
-@media (max-width: 1000px) {
-  :root:has(.inkSelection) .syncNotice,
-  .studies:has(.inkSelection) .chapterPage > .inkFeedback {
+@media (max-width: 1000px), (max-height: 560px) {
+  :root:has(.inkSelection) #ink-notices {
     bottom: auto;
     top: 10px;
+    max-height: 32dvh;
   }
 }
 :root:has([data-workspace]) .sf-dialog > header > button {
@@ -1637,4 +1657,11 @@
   .chapterMeta[aria-busy="true"]::after {
     border: 2px solid Highlight;
   }
+}
+
+#linked-study {
+  border-radius: 8px;
+  background: var(--wash);
+  box-shadow: inset 3px 0 var(--marker);
+  scroll-margin-block: 96px;
 }

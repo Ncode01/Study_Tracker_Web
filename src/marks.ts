@@ -39,6 +39,7 @@ export type Operation = {
   state: "queued" | "writing" | "reconciling" | "failed";
   error?: string;
   write?: MarkWrite;
+  accepted?: boolean;
   bulk: boolean;
   undo?: boolean;
 };
@@ -267,7 +268,8 @@ export class MarkQueue {
     this.confirmations.forEach((check) => check());
     for (const op of [...this.ops])
       if (
-        op.state === "reconciling" &&
+        (op.state === "reconciling" ||
+          (op.state === "failed" && op.accepted)) &&
         op.write &&
         applied(op.write, this.records)
       )
@@ -379,6 +381,9 @@ export class MarkQueue {
       if (!this.online)
         throw Error("Reconnect and retry to check this change.");
       await this.commit(op.write);
+      // A delayed confirmed snapshot can still settle an accepted transaction
+      // after the listener timeout. Never infer acceptance for rejected writes.
+      op.accepted = true;
       op.state = "reconciling";
       if (this.online && applied(op.write, this.records))
         return this.complete(op);
@@ -434,6 +439,7 @@ export class MarkQueue {
             ...base,
             intent,
             write: undefined,
+            accepted: undefined,
             state: "queued",
             error: undefined,
           }
