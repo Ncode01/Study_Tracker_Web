@@ -118,7 +118,7 @@ export function Today() {
   const activeStudyMinutes = activeTimer && activeTimer.activityType !== "school" && activeTimer.activityType !== "live-class"
     ? Math.floor((activeTimer.accumulated + (activeTimer.phase === "focus" && activeTimer.runWall !== null ? Math.max(0, projectionNow.getTime() - activeTimer.runWall) : 0)) / 60000)
     : 0;
-  const workload = useMemo(() => deriveAcademicWorkloadProjection(items, today, activeTaskId ? [activeTaskId] : [], activeStudyMinutes, projectionNow), [items, today, activeTaskId, activeStudyMinutes, projectionNow]);
+  const workload = useMemo(() => deriveAcademicWorkloadProjection(items, today, activeTaskId ? [activeTaskId] : [], activeStudyMinutes, !!activeTimer, projectionNow), [items, today, activeTaskId, activeStudyMinutes, activeTimer, projectionNow]);
   const events = itemsOf(items, "event").sort(
     (a, b) =>
       a.date.localeCompare(b.date) ||

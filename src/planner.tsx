@@ -630,6 +630,7 @@ function Preview({ date, close }: { date: string; close: () => void }) {
       ranked,
       excluded: skip,
       activeId: active?.planId ?? active?.task,
+      activeSessionRunning: !!active,
     });
     return {
       ...proposal,
@@ -1253,8 +1254,8 @@ export function Planner({ projectDay, projectWeek }: { projectDay?: ProjectDay; 
   const activeStudyMinutes = activeTimer && activeTimer.activityType !== "school" && activeTimer.activityType !== "live-class"
     ? Math.floor((activeTimer.accumulated + (activeTimer.phase === "focus" && activeTimer.runWall !== null ? Math.max(0, projectionNow.getTime() - activeTimer.runWall) : 0)) / 60000)
     : 0;
-  const dayProjection = projectDay?.({ date, records: items, availability: availabilityFor(date), now: projectionNow, activeTaskIds: activeTaskId ? [activeTaskId] : [], activeStudyMinutes });
-  const weekProjection = projectWeek?.({ startDate: weekStartDate, records: items, availability: weekAvailability, now: projectionNow, activeTaskIds: activeTaskId ? [activeTaskId] : [], activeStudyMinutes });
+  const dayProjection = projectDay?.({ date, records: items, availability: availabilityFor(date), now: projectionNow, activeTaskIds: activeTaskId ? [activeTaskId] : [], activeStudyMinutes, activeSessionRunning: !!activeTimer });
+  const weekProjection = projectWeek?.({ startDate: weekStartDate, records: items, availability: weekAvailability, now: projectionNow, activeTaskIds: activeTaskId ? [activeTaskId] : [], activeStudyMinutes, activeSessionRunning: !!activeTimer });
   const days = month
     ? monthDays(date.slice(0, 7))
     : view === "day" ? [date] : Array.from({ length: 7 }, (_, i) => shiftDay(weekStart(date), i));

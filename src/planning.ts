@@ -110,6 +110,7 @@ type Options = {
   ranked?: ReturnType<typeof recommendations>;
   excluded?: string[];
   activeId?: string;
+  activeSessionRunning?: boolean;
 };
 export type ReplanChange = {
   task: Task;
@@ -134,6 +135,7 @@ export function proposeReplan({
   ranked = [],
   excluded = [],
   activeId,
+  activeSessionRunning = false,
 }: Options) {
   const day = dayAvailability(items, date);
   if (!day) throw Error("Confirm your availability first.");
@@ -284,6 +286,12 @@ export function proposeReplan({
         ) >= min,
     );
     const beyond = reason && review && (estimate ?? 0) > reviews;
+    if (activeSessionRunning && date === dayKey(now) && task.id !== activeId) {
+      const reasonText = "An active session is in progress; leave this activity unchanged and replan after it ends.";
+      unscheduled.push(task.title + " · " + reasonText);
+      unallocatedActivities.push({ task, reason: reasonText });
+      continue;
+    }
     if (!workMinutes || !gap || beyond) {
       const reasonText = workMinutes === undefined
         ? "Set an estimate"

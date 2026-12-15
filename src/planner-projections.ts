@@ -73,6 +73,10 @@ export function projectDay(input: ProjectDayInput): ProjectedDay {
   const breakIntervals: Array<{ startMinute: number; endMinute: number }> = [];
   for (const candidate of candidates) {
     explanations.push(candidate.priority.explanation);
+    if (currentDate && input.activeSessionRunning) {
+      unallocated.push({ task: candidate.task, reason: "An active focus session is in progress; reproject flexible work when it ends." });
+      continue;
+    }
     if (candidate.minutes === undefined) {
       unknown = true;
       unallocated.push({ task: candidate.task, reason: "Add a time estimate before scheduling this activity." });
@@ -138,7 +142,7 @@ export function projectDay(input: ProjectDayInput): ProjectedDay {
 
 /** Projects each supplied day independently; input availability is authoritative. */
 export function projectWeek(input: ProjectWeekInput): ProjectedWeek {
-  const days = input.availability.filter((day) => day.date >= input.startDate).sort((a, b) => a.date.localeCompare(b.date)).map((availability) => projectDay({ date: availability.date, records: input.records, availability, now: input.now, activeTaskIds: input.activeTaskIds, activeStudyMinutes: input.activeStudyMinutes }));
+  const days = input.availability.filter((day) => day.date >= input.startDate).sort((a, b) => a.date.localeCompare(b.date)).map((availability) => projectDay({ date: availability.date, records: input.records, availability, now: input.now, activeTaskIds: input.activeTaskIds, activeStudyMinutes: input.activeStudyMinutes, activeSessionRunning: input.activeSessionRunning }));
   const endDate = days.at(-1)?.date ?? input.startDate;
   const totalMinutes = days.reduce((sum, day) => sum + day.remainingWorkload.totalMinutes, 0);
   const bySubject: Record<string, number> = {};

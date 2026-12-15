@@ -62,6 +62,7 @@ export type DayProjection = {
   capacityAfterScheduledMinutes?: number;
   actualStudyMinutes?: number;
   activeStudyMinutes?: number;
+  activeSessionRunning?: boolean;
   scheduledStudyMinutes?: number;
   projectedStudyMinutes?: number;
   remainingFreeMinutes?: number;
@@ -86,6 +87,7 @@ export type ProjectDayInput = {
   /** Active in-memory execution tasks are protected even before session persistence. */
   activeTaskIds?: string[];
   activeStudyMinutes?: number;
+  activeSessionRunning?: boolean;
 };
 export type ProjectWeekInput = {
   startDate: string;
