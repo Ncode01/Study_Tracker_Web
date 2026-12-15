@@ -183,10 +183,7 @@ export function proposeReplan({
     }
   }
   if (reviews < 0) warnings.push("Planned reviews exceed the revision budget.");
-  const protectedMinutes =
-    1440 -
-    Math.min(start, 1440) -
-    sum(availableSlots({ start, end: 1440 }, study));
+  const protectedMinutes = sum(study);
   let budget = Math.max(0, day.focusBudgetMinutes - actual - protectedMinutes);
   const free = availableSlots(
     { start: Math.max(day.startMinute, start), end: day.endMinute },
@@ -197,10 +194,9 @@ export function proposeReplan({
     warnings.push("Free time is shorter than your remaining focus budget.");
   const priority = { High: 0, Normal: 1, Low: 2 };
   tasks.sort(
-    (a, b) =>
-      priority[a.priority] - priority[b.priority] ||
-      (a.order ?? Infinity) - (b.order ?? Infinity) ||
-      a.id.localeCompare(b.id),
+    (a, b) => (a.order !== undefined || b.order !== undefined)
+      ? (a.order ?? Infinity) - (b.order ?? Infinity) || priority[a.priority] - priority[b.priority] || a.id.localeCompare(b.id)
+      : priority[a.priority] - priority[b.priority] || a.id.localeCompare(b.id),
   );
   const reasons = new Map<string, string>();
   const suggestions = [...ranked];
@@ -274,9 +270,11 @@ export function proposeReplan({
   for (const task of tasks) {
     const reason = reasons.get(task.id);
     const estimate = remainingTaskMinutes(task, sessions);
+    const committedMinutes = task.startMinute !== undefined && task.slotMinutes !== undefined ? task.slotMinutes : 0;
+    const workMinutes = estimate ?? (committedMinutes > 0 ? committedMinutes : undefined);
     const review = task.purpose === "Revising";
-    const min = review ? estimate : Math.min(5, estimate ?? 0);
-    const limit = Math.min(estimate ?? 0, day.blockMinutes, budget);
+    const min = committedMinutes > 0 ? committedMinutes : review ? workMinutes : Math.min(5, workMinutes ?? 0);
+    const limit = committedMinutes > 0 ? committedMinutes : Math.min(workMinutes ?? 0, day.blockMinutes, budget);
     const gap = free.find(
       (s) =>
         min &&
@@ -286,17 +284,17 @@ export function proposeReplan({
         ) >= min,
     );
     const beyond = reason && review && (estimate ?? 0) > reviews;
-    if (!estimate || !gap || beyond) {
-      const reasonText = estimate === undefined
+    if (!workMinutes || !gap || beyond) {
+      const reasonText = workMinutes === undefined
         ? "Set an estimate"
-        : !estimate
+        : !workMinutes
           ? "Estimate reached — review task"
           : beyond
             ? "Review budget reached"
             : "No room";
       unscheduled.push(task.title + " · " + reasonText);
       unallocatedActivities.push({ task, reason: reasonText });
-      if (task.startMinute !== undefined && day.focusBudgetMinutes > 0)
+      if (task.startMinute !== undefined && task.slotMinutes !== undefined && day.focusBudgetMinutes > 0 && committedMinutes === 0)
         rows.push({
           task: {
             ...task,
@@ -310,7 +308,11 @@ export function proposeReplan({
       continue;
     }
     const startMinute = Math.max(gap.start, lastEnd + day.breakMinutes);
-    const slotMinutes = Math.min(gap.end - startMinute, limit);
+    const slotMinutes = committedMinutes > 0 ? committedMinutes : Math.min(gap.end - startMinute, limit);
+    if (startMinute + slotMinutes > gap.end) {
+      unallocatedActivities.push({ task, reason: "The existing scheduled duration does not fit; the saved activity was preserved." });
+      continue;
+    }
     lastEnd = startMinute + slotMinutes;
     budget -= slotMinutes;
     if (reason && review) reviews -= slotMinutes;
@@ -319,7 +321,7 @@ export function proposeReplan({
         task: { ...task, startMinute, slotMinutes },
         reason,
         before: task.startMinute,
-        partial: slotMinutes < estimate,
+        partial: slotMinutes < (workMinutes ?? 0),
       });
   }
   const explanations: ReplanExplanation[] = rows.map((row) => {
@@ -330,7 +332,8 @@ export function proposeReplan({
       recordIds: [row.task.id],
     };
   });
-  const warningDetails = warnings.map((message) => ({ code: "schedule-warning", message }));
+  if (budget < 0) warnings.push("Existing scheduled study is preserved even though it exceeds the remaining focus budget.");
+  const warningDetails = warnings.map((message) => ({ code: message.startsWith("Existing scheduled") ? "over-budget-scheduled" : "schedule-warning", message }));
   return {
     rows,
     changes: rows.map((row) => row.task),

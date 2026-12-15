@@ -1230,7 +1230,9 @@ function Milestones({ date, days }: { date: string; days?: string[] }) {
 export function Planner({ projectDay, projectWeek }: { projectDay?: ProjectDay; projectWeek?: ProjectWeek } = {}) {
   const today = useToday(),
     { items, save, useTimer } = useWorkspace();
-  const activeSession = useTimer((state) => !!state.active);
+  const activeTimer = useTimer((state) => state.active);
+  const activeSession = !!activeTimer;
+  const activeTaskId = activeTimer?.task;
   const [params, setParams] = useSearchParams();
   const view = params.get("view") ?? "week";
   const [selected, setDate] = useState<string>();
@@ -1247,8 +1249,12 @@ export function Planner({ projectDay, projectWeek }: { projectDay?: ProjectDay; 
   };
   const weekStartDate = weekStart(date);
   const weekAvailability = Array.from({ length: 7 }, (_, index) => availabilityFor(shiftDay(weekStartDate, index)));
-  const dayProjection = projectDay?.({ date, records: items, availability: availabilityFor(date) });
-  const weekProjection = projectWeek?.({ startDate: weekStartDate, records: items, availability: weekAvailability });
+  const projectionNow = new Date();
+  const activeStudyMinutes = activeTimer && activeTimer.activityType !== "school" && activeTimer.activityType !== "live-class"
+    ? Math.floor((activeTimer.accumulated + (activeTimer.phase === "focus" && activeTimer.runWall !== null ? Math.max(0, projectionNow.getTime() - activeTimer.runWall) : 0)) / 60000)
+    : 0;
+  const dayProjection = projectDay?.({ date, records: items, availability: availabilityFor(date), now: projectionNow, activeTaskIds: activeTaskId ? [activeTaskId] : [], activeStudyMinutes });
+  const weekProjection = projectWeek?.({ startDate: weekStartDate, records: items, availability: weekAvailability, now: projectionNow, activeTaskIds: activeTaskId ? [activeTaskId] : [], activeStudyMinutes });
   const days = month
     ? monthDays(date.slice(0, 7))
     : view === "day" ? [date] : Array.from({ length: 7 }, (_, i) => shiftDay(weekStart(date), i));

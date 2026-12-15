@@ -5,14 +5,14 @@ import { projectDay, projectWeek } from "./planner-projections";
 import type { ProjectedDay, ProjectedWeek } from "./planner-projections";
 import type { DailyAvailability } from "./rhythm-contracts";
 import { dayAvailability, normalizeLinkedPlanRecords } from "./planning";
-import { shiftDay, weekStart } from "./calculations";
-import { subtractIntervals, totalMinutes } from "./scheduling";
+import { dayKey, shiftDay, weekStart } from "./calculations";
 
 export type AcademicWorkloadProjection = {
   day: ProjectedDay;
   week: ProjectedWeek;
   initialFreeCapacityMinutes?: number;
   freeCapacityAfterScheduledMinutes?: number;
+  remainingFreeMinutes: number;
   scheduledMinutes: number;
   flexibleProjectedMinutes: number;
   knownRemainingMinutes: number;
@@ -22,7 +22,7 @@ export type AcademicWorkloadProjection = {
 };
 
 /** Uses the canonical projection functions and the same saved availability input as Planner. */
-export function deriveAcademicWorkloadProjection(records: Item[], date: string): AcademicWorkloadProjection {
+export function deriveAcademicWorkloadProjection(records: Item[], date: string, activeTaskIds: string[] = [], activeStudyMinutes = 0, currentTime = new Date()): AcademicWorkloadProjection {
   const normalizedRecords = normalizeLinkedPlanRecords(records);
   const availabilityFor = (day: string): DailyAvailability => {
     const saved = dayAvailability(normalizedRecords, day);
@@ -30,8 +30,9 @@ export function deriveAcademicWorkloadProjection(records: Item[], date: string):
   };
   const startDate = weekStart(date);
   const availability = Array.from({ length: 7 }, (_, index) => availabilityFor(shiftDay(startDate, index)));
-  const day = projectDay({ date, records: normalizedRecords, availability: availabilityFor(date) });
-  const week = projectWeek({ startDate, records: normalizedRecords, availability });
+  const now = date === dayKey(currentTime) ? currentTime : undefined;
+  const day = projectDay({ date, records: normalizedRecords, availability: availabilityFor(date), now, activeTaskIds, activeStudyMinutes });
+  const week = projectWeek({ startDate, records: normalizedRecords, availability, now, activeTaskIds, activeStudyMinutes });
   const flexibleByTask = new Map<string, number>();
   for (const entry of day.flexibleProjections)
     flexibleByTask.set(entry.task.id, (flexibleByTask.get(entry.task.id) ?? 0) + entry.projectedMinutes);
@@ -40,12 +41,9 @@ export function deriveAcademicWorkloadProjection(records: Item[], date: string):
     .map((row) => ({ id: row.task.id, title: row.task.title, date: row.task.date }));
   return {
     day, week,
-    initialFreeCapacityMinutes: day.availability.available.length
-      ? totalMinutes(subtractIntervals(day.availability.available, day.fixedIntervals))
-      : undefined,
-    freeCapacityAfterScheduledMinutes: day.availability.available.length
-      ? day.freeIntervals.reduce((sum, interval) => sum + interval.endMinute - interval.startMinute, 0)
-      : undefined,
+    initialFreeCapacityMinutes: day.initialCapacityMinutes,
+    freeCapacityAfterScheduledMinutes: day.capacityAfterScheduledMinutes,
+    remainingFreeMinutes: day.remainingFreeMinutes ?? 0,
     scheduledMinutes: day.scheduledActivities.reduce((sum, entry) => sum + entry.endMinute - entry.startMinute, 0),
     flexibleProjectedMinutes: [...flexibleByTask.values()].reduce((sum, minutes) => sum + minutes, 0),
     knownRemainingMinutes: day.remainingWorkload.totalMinutes,

@@ -28,13 +28,17 @@ export function Today() {
     useWorkspace();
   const pilot = profileFor(username);
   const today = useToday();
+  const [projectionNow, setProjectionNow] = useState(() => new Date());
+  useEffect(() => { const handle = window.setInterval(() => setProjectionNow(new Date()), 60000); return () => window.clearInterval(handle); }, []);
   const focus = useFocusLink();
   const hash = useLocation().hash;
   useEffect(() => {
     if (hash === "#plan" || hash === "#deadlines")
       document.getElementById(hash.slice(1))?.scrollIntoView();
   }, [hash]);
-  const running = useTimer((state) => !!state.active);
+  const activeTimer = useTimer((state) => state.active);
+  const running = !!activeTimer;
+  const activeTaskId = activeTimer?.task;
   const [allNeeds, setAllNeeds] = useState(false),
     [allDue, setAllDue] = useState(false);
   const [queueView, setQueueView] = useState("due");
@@ -111,7 +115,10 @@ export function Today() {
   const plan = itemsOf(items, "task").filter((entry) => entry.date === today);
   const academicAttention = useMemo(() => deriveAcademicAttention(items, today), [items, today]);
   const hasAlRecords = items.some((item) => item.track === "al-2028");
-  const workload = useMemo(() => deriveAcademicWorkloadProjection(items, today), [items, today]);
+  const activeStudyMinutes = activeTimer && activeTimer.activityType !== "school" && activeTimer.activityType !== "live-class"
+    ? Math.floor((activeTimer.accumulated + (activeTimer.phase === "focus" && activeTimer.runWall !== null ? Math.max(0, projectionNow.getTime() - activeTimer.runWall) : 0)) / 60000)
+    : 0;
+  const workload = useMemo(() => deriveAcademicWorkloadProjection(items, today, activeTaskId ? [activeTaskId] : [], activeStudyMinutes, projectionNow), [items, today, activeTaskId, activeStudyMinutes, projectionNow]);
   const events = itemsOf(items, "event").sort(
     (a, b) =>
       a.date.localeCompare(b.date) ||
@@ -422,6 +429,7 @@ export function Today() {
             <p>Initial free capacity before scheduled study · <strong>{workload.initialFreeCapacityMinutes === undefined ? "No availability recorded" : `${workload.initialFreeCapacityMinutes} min`}</strong></p>
             <p>Scheduled study slots · <strong>{workload.scheduledMinutes} min</strong></p>
             <p>Flexible projected study · <strong>{workload.flexibleProjectedMinutes} min</strong></p>
+            <p>Free time after projections and breaks · <strong>{workload.remainingFreeMinutes} min</strong></p>
             <p>Free capacity after commitments and scheduled study · <strong>{workload.freeCapacityAfterScheduledMinutes === undefined ? "No availability recorded" : `${workload.freeCapacityAfterScheduledMinutes} min`}</strong></p>
             <p>Known remaining workload today · <strong>{workload.knownRemainingMinutes} min estimated</strong></p>
             {workload.unknownEstimateActivities.length > 0 && <div>
@@ -443,6 +451,7 @@ export function Today() {
                   topicIds: entry.topicIds, activityType: entry.activityType,
                   purpose: entry.activityType === "revision" ? "Revising" : entry.activityType === "question-practice" || entry.activityType === "paper-practice" ? "Practicing" : "Learning",
                   paperPracticeId: entry.paperPracticeId, paperStage: entry.paperStage,
+                  recordingId: entry.recordingId,
                 })}>{running ? "View timer" : "Start activity"}</button>}
               </article>
             ))}
