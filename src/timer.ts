@@ -147,7 +147,7 @@ type TimerState = {
   active: Active | null;
   recovered: boolean;
   setConfig: (v: Partial<TimerConfig>) => void;
-  start: (workspace: string) => void;
+  start: (workspace: string, sessionId?: string) => void;
   pause: () => void;
   resume: () => void;
   clear: () => void;
@@ -175,10 +175,10 @@ export const createTimer = (workspace: string) =>
             finish: state.finish ? { ...state.finish, ...patch } : null,
           })),
         setConfig: (v) => set((s) => ({ config: { ...s.config, ...v } })),
-        start: (workspace) => {
+        start: (workspace, sessionId) => {
           const { config, active } = get();
           if (active || !config.subject) return;
-          const { id } = makeBase();
+          const id = sessionId ?? makeBase().id;
           const now = Date.now();
           if (config.mode === "Exam" && (!config.examDeadline || Date.parse(config.examDeadline) <= now)) return;
           set({

@@ -6,8 +6,8 @@ import { PaperMarking } from "./paper-marking";
 import { PaperCorrections } from "./paper-corrections";
 import { useWorkspace } from "./workspace";
 import {
-  advanceRevisionBatch, clearRevisionBatch, createRevisionBatch, markRevisionBatchEntry,
-  pauseRevisionBatch, readRevisionBatch, setRevisionBatchOutcome, writeRevisionBatch,
+  clearRevisionBatch, createRevisionBatch, markRevisionBatchEntry,
+  readRevisionBatch, writeRevisionBatch,
   type RevisionBatch, type RevisionBatchOutcome,
 } from "./revision-batch";
 import { readActivityCompletionDraft, writeActivityCompletionDraft } from "./activity-completion";
@@ -68,8 +68,7 @@ export function ActivityCompletion({ session, onDone }: { session: Item<"session
     const current = readActivityCompletionDraft(accountId);
     if (current) writeActivityCompletionDraft({ ...current, ...patch, updatedAt: new Date().toISOString() });
   }
-  const activeBatch = batch?.session?.id === session.id ? batch : null;
-  const batchEntry = activeBatch?.entries[activeBatch.current];
+  const activeBatch = batch?.sessionId === session.id ? batch : null;
   const eligibleTopics = selectedTopics.filter((topic) => expectedSequence(topic.id) !== undefined && (topic.revisionSeq ?? 0) === expectedSequence(topic.id) && !!topic.schedule && completionDate > (topic.schedule.lastReviewed ?? topic.schedule.enrolled));
   const todayEligible = (topic: Item<"topic">) => !!topic.schedule && completionDate > (topic.schedule.lastReviewed ?? topic.schedule.enrolled);
   const commitCatchup = (topicId: string) => run(async () => {
@@ -88,28 +87,11 @@ export function ActivityCompletion({ session, onDone }: { session: Item<"session
           const next = createRevisionBatch(accountId, session, eligibleTopics.map((topic) => ({ id: topic.id, revisionSeq: draft?.expectedSequenceByTopic?.[topic.id] ?? topic.revisionSeq ?? 0 })));
           setBatchState(next);
         }}>Start batch ({eligibleTopics.length} eligible)</button> : <>
-          <p>{activeBatch.entries.filter((entry) => entry.status === "saved").length} of {activeBatch.entries.length} saved · {activeBatch.paused ? "Paused" : `Topic ${Math.min(activeBatch.current + 1, activeBatch.entries.length)} of ${activeBatch.entries.length}`}</p>
+          <p>{activeBatch.entries.filter((entry) => entry.status === "saved").length} of {activeBatch.entries.length} outcomes saved. Unselected and skipped topics remain outstanding.</p>
           <div className="actions">
-            <button className="secondary" disabled={busy} onClick={() => setBatchState(pauseRevisionBatch(activeBatch, !activeBatch.paused))}>{activeBatch.paused ? "Resume" : "Pause"}</button>
             <button className="secondary" onClick={() => { clearRevisionBatch(accountId); setBatch(null); }}>End batch</button>
           </div>
-          {batchEntry && !activeBatch.paused && <>
-            <strong>{topics.byId.get(batchEntry.topicId)?.title ?? "Topic unavailable"}</strong>
-            <div className="actions">{(["Forgot", "Struggled", "Confident"] as const).map((outcome) => <button key={outcome} className="secondary" disabled={busy || (!!batchEntry.outcome && batchEntry.outcome !== outcome)} onClick={() => {
-              const chosen = setRevisionBatchOutcome(activeBatch, batchEntry.topicId, outcome); setBatchState(chosen);
-              void run(async () => {
-                const entry = chosen.entries[chosen.current];
-                await recordReview(entry.topicId, outcome, entry.eventId, entry.expected);
-                const saved = markRevisionBatchEntry(chosen, entry.topicId, "saved");
-                setBatchState(advanceRevisionBatch(saved));
-              });
-            }}>{outcome}</button>)}</div>
-            <button className="secondary" disabled={busy} onClick={() => setBatchState(advanceRevisionBatch(markRevisionBatchEntry(activeBatch, batchEntry.topicId, "skipped")))}>Skip topic</button>
-            {batchEntry.outcome && <button className="secondary" disabled={busy} onClick={() => void run(async () => {
-              await recordReview(batchEntry.topicId, batchEntry.outcome!, batchEntry.eventId, batchEntry.expected);
-              setBatchState(advanceRevisionBatch(markRevisionBatchEntry(activeBatch, batchEntry.topicId, "saved")));
-            })}>Retry saved outcome</button>}
-          </>}
+          {activeBatch.entries.map((entry) => <div className="sf-stack" key={entry.topicId}><strong>{topics.byId.get(entry.topicId)?.title ?? "Topic unavailable"}</strong>{entry.status === "saved" ? <p>Outcome saved.</p> : entry.status === "skipped" ? <p>Skipped · left outstanding.</p> : entry.outcome ? <button className="secondary" disabled={busy} onClick={() => void run(async () => { await recordReview(entry.topicId, entry.outcome!, entry.eventId, entry.expected); setBatchState(markRevisionBatchEntry(readRevisionBatch(accountId) ?? activeBatch, entry.topicId, "saved")); })}>Save deferred {entry.outcome} outcome</button> : <p>No outcome selected · left outstanding.</p>}</div>)}
         </>}
       </section>
     )}
