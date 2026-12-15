@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { Printer } from "lucide-react";
 import { itemsOf } from "./domain";
 import { useToday } from "./study-ui";
@@ -13,6 +13,7 @@ import {
   type dayStudy,
 } from "./notebook-data";
 import { palette } from "./pilot";
+import { DayReplayView } from "./day-replay-view";
 export const timeText = (n: number) =>
   formatDuration(Math.round(n)).replace("h 0m", "h");
 type Day = ReturnType<typeof dayStudy>;
@@ -74,8 +75,16 @@ export function Notebook() {
     ...itemsOf(allRecords, "session"),
   ];
   const today = useToday();
+  const [searchParams] = useSearchParams();
   const [month, setMonth] = useState(today.slice(0, 7)),
     [unit, setUnit] = useState(30);
+  const requestedMonth = searchParams.get("month");
+  useEffect(() => {
+    if (requestedMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth)) setMonth(requestedMonth);
+  }, [requestedMonth]);
+  const replayDate = searchParams.get("date");
+  if (replayDate && /^\d{4}-(0[1-9]|1[0-2])-[0-3]\d$/.test(replayDate) && replayDate <= today)
+    return <div className="notebook"><DayReplayView records={items} date={replayDate} /></div>;
   const data = monthStudyData(itemsOf(items, "session"), month);
   const count = Math.max(
     1,
@@ -152,9 +161,9 @@ export function Notebook() {
                         : "")
                   }
                 >
-                  <span aria-current={row.date === today ? "date" : undefined}>
+                  {row.date <= today ? <Link aria-current={row.date === today ? "date" : undefined} aria-label={`Open Day Replay for ${row.date}`} to={`/progress?date=${row.date}`}>
                     {Number(row.date.slice(-2))}
-                  </span>
+                  </Link> : <span aria-label={`${row.date}, future date`}>{Number(row.date.slice(-2))}</span>}
                   <Squares row={row} count={count} unit={unit} />
                 </div>
               ))}
@@ -173,7 +182,7 @@ export function Notebook() {
           <details className="tools">
             <summary>Daily breakdown</summary>
             {data.rows.map((r) => (
-              <p key={r.date}>{describe(r)}</p>
+              <p key={r.date}><Link to={`/progress?date=${r.date}`}>{describe(r)}</Link></p>
             ))}
           </details>
         </section>
