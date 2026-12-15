@@ -1,5 +1,4 @@
 import { useLeaveGuard } from "./use-leave-guard";
-import { useStartFocus } from "./study-ui";
 import { useLocation } from "react-router-dom";
 import { nextTopicSchedule } from "./al";
 import type { FinishDraft } from "./timer";
@@ -18,6 +17,13 @@ import {
 } from "./domain";
 import { cap, elapsed } from "./timer";
 import { useWorkspace } from "./workspace";
+import {
+  applyActivityLaunchContext,
+  createMeasuredSession,
+  deadlineToLocalInput,
+  saveMeasuredSessionAndHandoff,
+} from "./focus-session";
+import type { ActivityLaunchContext } from "./rhythm-contracts";
 
 export function TimerDriver() {
   const { useTimer } = useWorkspace();
@@ -41,18 +47,25 @@ export function TimerDriver() {
 
 export function Focus() {
   const workspace = useWorkspace();
-  const { items, topics, prefs, save, useTimer, sync } = workspace;
+  const { items, topics, prefs, save, saveMeasuredSession, useTimer, sync } = workspace;
   const pilot = profileFor(workspace.username);
   const timer = useTimer();
   const { active, config, recovered, finish } = timer;
   const [clock, setClock] = useState(0),
     [busy, setBusy] = useState(false);
-  const begin = useStartFocus();
   const [details, update] = useState<Partial<FinishDraft>>({});
+  const location = useLocation();
+  const launchContext = location.state?.activityContext as
+    | ActivityLaunchContext
+    | undefined;
   useLeaveGuard(
     !!pilot && !!active && !finish && Object.values(details).some(Boolean),
   );
-  const [error, setError] = useState<string>(useLocation().state?.error ?? ""),
+  useEffect(() => {
+    if (launchContext && !active && !finish)
+      timer.setConfig(applyActivityLaunchContext(config, launchContext));
+  }, [launchContext]);
+  const [error, setError] = useState<string>(location.state?.error ?? ""),
     [message, setMessage] = useState("");
   useEffect(() => {
     if (!active || finish || recovered || active.runMono === null) return;
@@ -86,7 +99,9 @@ export function Focus() {
     Math.floor(
       (active?.phase === "break"
         ? Math.max(0, active.rest * 60000 - (clock - (active.runMono ?? clock)))
-        : active && active.mode !== "Stopwatch"
+        : active?.mode === "Exam" && active.examDeadline
+          ? Math.max(0, Date.parse(active.examDeadline) - Date.now())
+          : active && (active.mode === "Countdown" || active.mode === "Pomodoro")
           ? Math.max(0, active.focus * 60000 - (focusMs - active.roundStart))
           : focusMs) / 1000,
     );
@@ -118,19 +133,42 @@ export function Focus() {
   const activePath = activeTopic && breadcrumb(activeTopic.id, topics);
   function start() {
     setMessage("");
-    if (!subject) return;
-    const usable = config.track === "al-2028" && config.subject === subject.id;
-    setError(
-      begin({
-        ...config,
-        subject: subject.id,
-        topic: pilot ? config.topic : leaf?.id,
-        purpose,
-        task: usable ? config.task : undefined,
-        planId: usable ? config.planId : undefined,
-        block: usable ? config.block : undefined,
-      }),
-    );
+    const launchConfig = launchContext ? applyActivityLaunchContext(config, launchContext) : config;
+    const launchSubject = subjects.find((item) => item.id === launchConfig.subject);
+    if (!launchSubject) return setError("Choose a subject.");
+    const primaryTopic = launchConfig.topic ?? (launchConfig.topicIds?.length === 1 ? launchConfig.topicIds[0] : undefined);
+    const topicRecord = primaryTopic ? topics.byId.get(primaryTopic) : undefined;
+    const chosenTopics = [...new Set(launchConfig.topicIds ?? (primaryTopic ? [primaryTopic] : []))];
+    if (launchConfig.track !== "al-2028" && chosenTopics.length > 1)
+      return setError("Choose one topic for this legacy track.");
+    if (chosenTopics.some((id) => {
+      const topic = topics.byId.get(id);
+      return !topic || topic.subject !== launchSubject.id || !topics.leafIds.has(id);
+    }))
+      return setError("Topic unavailable. Choose another topic or general study.");
+    if (launchConfig.purpose === "Revising" && chosenTopics.length === 1 &&
+      (!topicRecord?.schedule || dayKey() <= (topicRecord.schedule.lastReviewed ?? topicRecord.schedule.enrolled)))
+      return setError("Choose an enrolled topic that has not been reviewed or enrolled today.");
+    if (launchConfig.mode === "Exam" && (!launchConfig.examDeadline || Date.parse(launchConfig.examDeadline) <= Date.now()))
+      return setError("Choose a future exam deadline.");
+    if (launchConfig.mode === "Target" && (!launchConfig.targetSeconds || launchConfig.targetSeconds < 1))
+      return setError("Set a positive target duration.");
+    timer.setConfig({
+      ...launchConfig,
+      subject: launchSubject.id,
+      topic: primaryTopic,
+      topicIds: launchConfig.track === "al-2028" ? chosenTopics : [],
+      purpose: launchConfig.purpose ?? (launchConfig.track === "al-2028" ? purpose : undefined),
+      activityType:
+        launchConfig.track === "al-2028"
+          ? launchConfig.activityType ?? "self-study"
+          : undefined,
+      revisionExpected: topicRecord?.revisionSeq ?? 0,
+      goal: pilot ? launchConfig.goal : "",
+    });
+    timer.start(workspace.user.uid);
+    if (!useTimer.getState().active) return setError("Could not start the session. Check the timer settings.");
+    setError("");
     setClock(performance.now());
   }
   async function saveFinish() {
@@ -153,30 +191,8 @@ export function Focus() {
     };
     timer.updateFinish(draft);
     try {
-      const started = new Date(active.started).toISOString();
-      const session: Item<"session"> = {
-        id: active.id,
-        created: started,
-        kind: "session",
-        track: active.track,
-        subject: active.subject,
-        topic: archived || activeTopic ? active.topic : undefined,
-        task: active.task,
-        block: active.block,
-        planId: active.planId,
-        purpose: archived
-          ? undefined
-          : draft.practice
-            ? "Practicing"
-            : active.purpose,
-        started,
-        ended: draft.ended,
-        seconds: draft.seconds,
-        paused: draft.paused,
-        mode: active.mode,
-        notes:
-          [active.goal, draft.notes].filter(Boolean).join("\n") || undefined,
-      };
+      const session = createMeasuredSession({ active, finish: draft });
+      const handoff = await saveMeasuredSessionAndHandoff(saveMeasuredSession, session);
       if (revising && !draft.practice) {
         if (!draft.outcome || !active.topic)
           throw new Error("Choose a review outcome or save as practice.");
@@ -187,11 +203,10 @@ export function Focus() {
           outcome: draft.outcome,
           date: draft.reviewDate,
           intervals: draft.intervals,
-          session,
+          sessionId: handoff.session.id,
           note: draft.notes,
         });
       } else {
-        await save(session, null);
         try {
           if (topicCanChange && !archived) {
             if (draft.learned && !activeTopic.schedule)
@@ -275,7 +290,7 @@ export function Focus() {
               <input
                 type="checkbox"
                 checked={!!values.learned}
-                disabled={busy}
+                disabled={busy || !!values.saveStarted}
                 onChange={(event) =>
                   patch({
                     learned: event.target.checked,
@@ -291,7 +306,7 @@ export function Focus() {
               Update learning
               <select
                 value={values.learning ?? ""}
-                disabled={busy}
+                disabled={busy || !!values.saveStarted}
                 onChange={(event) =>
                   patch({
                     learning: (event.target.value ||
@@ -313,7 +328,7 @@ export function Focus() {
           <input
             type="checkbox"
             checked={!!values.completePlan}
-            disabled={busy}
+            disabled={busy || !!values.saveStarted}
             onChange={(event) => patch({ completePlan: event.target.checked })}
           />{" "}
           Mark plan entry done
@@ -337,10 +352,13 @@ export function Focus() {
                 : (activeSubject?.title ?? "Focus session")}
             </strong>
             <p>
-              {activePath ||
+              {(active.topicIds?.length ?? 0) > 1
+                ? active.topicIds!.map((id) => breadcrumb(id, topics) || id).join(" · ")
+                : activePath ||
                 active.purpose ||
                 (active.mode === "Stopwatch" ? "Study session" : active.mode)}
             </p>
+            {active.mode === "Target" && active.targetSeconds && focusMs >= active.targetSeconds * 1000 && <p role="status">Target reached · continuing</p>}
           </div>
         )}
         <div className="sf-clock" aria-label="Focus time">
@@ -349,6 +367,25 @@ export function Focus() {
         {!active && (
           <>
             <div className="sf-fields">
+              <label>
+                Activity
+                <select value={config.activityType ?? "self-study"} onChange={(event) => timer.setConfig({ activityType: event.target.value as NonNullable<typeof config.activityType> })}>
+                  {(["school", "live-class", "watch-recording", "self-study", "revision", "question-practice", "paper-practice"] as const).map((type) => <option key={type} value={type}>{type}</option>)}
+                </select>
+              </label>
+              <label>
+                Timer mode
+                <select value={config.mode} onChange={(event) => timer.setConfig({ mode: event.target.value as typeof config.mode })}>
+                  <option value="Stopwatch">Stopwatch</option><option value="Target">Target duration</option><option value="Exam">Exam deadline</option><option value="Pomodoro">Focus and break intervals</option><option value="Countdown">Legacy countdown</option>
+                </select>
+              </label>
+              {config.mode === "Target" && <label>Target minutes<input type="number" min={1} value={Math.max(1, Math.floor((config.targetSeconds ?? 1500) / 60))} onChange={(event) => timer.setConfig({ targetSeconds: Math.max(60, Number(event.target.value) * 60) })} /></label>}
+              {config.mode === "Exam" && <label>Exam deadline<input type="datetime-local" value={deadlineToLocalInput(config.examDeadline)} onChange={(event) => timer.setConfig({ examDeadline: event.target.value ? new Date(event.target.value).toISOString() : undefined })} /></label>}
+              <label className="sf-inline"><input type="checkbox" checked={config.intervalsEnabled ?? config.mode === "Pomodoro"} onChange={(event) => timer.setConfig({ intervalsEnabled: event.target.checked })} /> Use focus and break intervals</label>
+              {(config.intervalsEnabled ?? config.mode === "Pomodoro") && <>
+                <label>Focus minutes<input type="number" min={1} value={config.focus} onChange={(event) => timer.setConfig({ focus: Math.max(1, Number(event.target.value)) })} /></label>
+                <label>Break minutes<input type="number" min={1} value={config.rest} onChange={(event) => timer.setConfig({ rest: Math.max(1, Number(event.target.value)) })} /></label>
+              </>}
               {pilot ? (
                 <div
                   className="actions focusSubjects"
@@ -374,6 +411,7 @@ export function Focus() {
                           timer.setConfig({
                             subject: s.id,
                             topic: undefined,
+                            topicIds: [],
                             ...(!generalPlan
                               ? {
                                   planId: undefined,
@@ -399,6 +437,7 @@ export function Focus() {
                       timer.setConfig({
                         subject: event.target.value,
                         topic: undefined,
+                        topicIds: [],
                         planId: undefined,
                         task: undefined,
                         block: undefined,
@@ -423,7 +462,7 @@ export function Focus() {
                   topics={topics}
                   value={config.topic}
                   onChange={(id) => {
-                    timer.setConfig({ topic: id || undefined });
+                    timer.setConfig({ topic: id || undefined, topicIds: id ? [id] : [] });
                     setError("");
                   }}
                 />
@@ -435,6 +474,7 @@ export function Focus() {
                     onChange={(event) =>
                       timer.setConfig({
                         topic: event.target.value || undefined,
+                        topicIds: event.target.value ? [event.target.value] : [],
                       })
                     }
                   >
@@ -506,13 +546,16 @@ export function Focus() {
           <div className="actions">
             <button
               className="secondary"
+              disabled={active.mode === "Exam" && !!active.examDeadline && Date.now() >= Date.parse(active.examDeadline)}
               onClick={() => {
                 setClock(performance.now());
                 if (active.runMono === null) timer.resume();
                 else timer.pause();
               }}
             >
-              {active.runMono === null ? "Resume" : "Pause"}
+              {active.mode === "Exam" && active.examDeadline && Date.now() >= Date.parse(active.examDeadline)
+                ? "Deadline reached"
+                : active.runMono === null ? "Resume" : "Pause"}
             </button>
             <button
               className="primary"
@@ -609,7 +652,7 @@ export function Focus() {
                 today, or is no longer active.
               </p>
             )}
-            {revising &&
+            {revising && !finish.saveStarted &&
               !workspace.allRecords.some((item) => item.id === active?.id) && (
                 <button
                   className="secondary"
@@ -626,6 +669,12 @@ export function Focus() {
                   Save as practice instead
                 </button>
               )}
+              {subject && <fieldset><legend>Topics (optional, select multiple)</legend>{topics.under(subject.id).filter((topic) => topics.leafIds.has(topic.id)).map((topic) => <label className="sf-inline" key={topic.id}><input type="checkbox" checked={(config.topicIds ?? (config.topic ? [config.topic] : [])).includes(topic.id)} onChange={(event) => {
+                const values = new Set(config.topicIds ?? (config.topic ? [config.topic] : []));
+                if (event.target.checked) values.add(topic.id); else values.delete(topic.id);
+                const topicIds = [...values];
+                timer.setConfig({ topicIds, topic: topicIds.length === 1 ? topicIds[0] : undefined });
+              }} />{breadcrumb(topic.id, topics)}</label>)}</fieldset>}
             {detailFields}{" "}
             {(sync === "Offline" || sync === "Cached") && (
               <p>Timer saved on this device. Connect to save the session.</p>
