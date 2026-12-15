@@ -719,6 +719,24 @@ export function validateGraph(
       throw new Error("A task must reference a recording in the same subject.");
   }
   const oldById = new Map(previous.map((item) => [item.id, item]));
+  const deletedIds = new Set(
+    previous
+      .filter((item) => !byId.has(item.id))
+      .map((item) => item.id),
+  );
+  if (
+    itemsOf(records, "task").some(
+      (task) =>
+        (task.backlogSource &&
+          (deletedIds.has(task.backlogSource.sourceId) ||
+            (task.backlogSource.eventId &&
+              deletedIds.has(task.backlogSource.eventId)))) ||
+        (task.recordingId && deletedIds.has(task.recordingId)),
+    )
+  )
+    throw new Error(
+      "Cannot delete an academic record while a task references it. Update or detach the task first.",
+    );
   const parents = new Set<string>();
   const oldTracked = new Set(previous.flatMap(topicReferences));
   for (const topic of itemsOf(records, "topic")) {
