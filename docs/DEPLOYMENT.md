@@ -24,7 +24,7 @@ The argument must match `VITE_FIREBASE_PROJECT_ID`. This command builds the fron
 npm run deploy:rules -- YOUR_FIREBASE_PROJECT_ID
 ```
 
-This command validates the same explicit project ID and web configuration, validates the two distinct account UIDs, renders only the owner allowlist entries into a temporary rules file, and invokes Firebase with `--only firestore:rules`. Temporary files are removed whether deployment succeeds or fails. It does not publish Hosting, indexes or authentication configuration.
+This command validates the explicit project ID and the two distinct account UIDs, renders only the owner allowlist entries into a temporary rules file, and invokes Firebase with `--only firestore:rules`. It does not require the web API key, auth domain or app ID. Temporary files are removed whether deployment succeeds or fails. It does not publish Hosting, indexes or authentication configuration.
 
 ## Local verification
 

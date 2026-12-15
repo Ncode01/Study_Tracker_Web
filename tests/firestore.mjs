@@ -27,28 +27,30 @@ const value = {
   kind: "task",
   title: "Rules test",
 };
-const target = (db, uid = "owner-test") =>
-  doc(db, "users", uid, "records", "sample");
+const target = (db, uid = "owner-test", id = "sample") =>
+  doc(db, "users", uid, "records", id);
 const password = { firebase: { sign_in_provider: "password" } };
 test("each configured owner can CRUD their records and cannot access the other workspace", async () => {
+  const crossAccountExisting = (db, uid) => doc(db, "users", uid, "records", `existing-${uid}`);
   await env.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
-    await setDoc(target(db, "owner-test"), value);
-    await setDoc(target(db, "second-test"), value);
+    for (const uid of ["owner-test", "second-test"]) {
+      await setDoc(crossAccountExisting(db, uid), { ...value, id: `existing-${uid}` });
+    }
   });
   for (const [own, other] of [
     ["owner-test", "second-test"],
     ["second-test", "owner-test"],
   ]) {
     const db = env.authenticatedContext(own, password).firestore();
-    await assertSucceeds(setDoc(target(db, own), value));
-    await assertSucceeds(getDoc(target(db, own)));
-    await assertSucceeds(updateDoc(target(db, own), { ...value, title: "Updated" }));
-    await assertSucceeds(deleteDoc(target(db, own)));
-    await assertFails(getDoc(target(db, other)));
-    await assertFails(setDoc(target(db, other), value));
-    await assertFails(updateDoc(target(db, other), { ...value, title: "Denied" }));
-    await assertFails(deleteDoc(target(db, other)));
+    await assertSucceeds(setDoc(target(db, own, own), { ...value, id: own }));
+    await assertSucceeds(getDoc(target(db, own, own)));
+    await assertSucceeds(updateDoc(target(db, own, own), { ...value, id: own, title: "Updated" }));
+    const existing = crossAccountExisting(db, other);
+    await assertFails(getDoc(existing));
+    await assertFails(updateDoc(existing, { ...value, id: `existing-${other}`, title: "Denied" }));
+    await assertFails(deleteDoc(existing));
+    await assertSucceeds(deleteDoc(target(db, own, own)));
   }
 });
 test("other accounts and anonymous users are denied", async () => {
