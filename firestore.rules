@@ -147,7 +147,7 @@ service cloud.firestore {
         || (d.kind == 'topicReview' && linkedReviewSessionValid(d))
         || (d.kind == 'recording' && linkedRecordingLessonValid(d))
         || (d.kind == 'commitmentSeries' && linkedSeriesValid(d))
-        || d.kind in ['subject','topic','session','task','event','assessment','problem','attempt','mistake','retest','note','deck','card','review','goal','plannerDay','milestone','exam','preferences'];
+        || d.kind in ['subject','topic','event','assessment','problem','attempt','mistake','retest','note','deck','card','review','goal','plannerDay','milestone','exam','preferences'];
     }
     function schedule(s) {
       return s is map && bounded(s.stage, 0, 6) && date(s.enrolled)

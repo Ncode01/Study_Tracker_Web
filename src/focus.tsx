@@ -157,7 +157,7 @@ export function Focus() {
     });
     const sessionId = makeBase().id;
     if (launchConfig.purpose === "Revising" && chosenTopics.length > 1) {
-      const batch = createRevisionBatch(workspace.user.uid, sessionId, chosenTopics.map((id) => ({ id, revisionSeq: launchConfig.revisionExpectedByTopic?.[id] })));
+      const batch = createRevisionBatch(workspace.user.uid, sessionId, chosenTopics.map((id) => ({ id, revisionSeq: topics.byId.get(id)?.revisionSeq ?? 0 })));
       writeRevisionBatch(batch); setRevisionBatch(batch);
     }
     timer.start(workspace.user.uid, sessionId);

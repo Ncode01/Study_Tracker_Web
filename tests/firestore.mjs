@@ -163,6 +163,13 @@ test("activity metadata accepts supported types and rejects malformed selections
     if (data.topic === undefined) delete data.topic;
     await assertFails(setDoc(target(db, "owner-test", data.id), data));
   }
+  await assertFails(setDoc(target(db, "owner-test", "missing-recording-task"), {
+    ...baseTask,
+    id: "missing-recording-task",
+    activityType: "watch-recording",
+    topicIds: ["motion"],
+    recordingId: "missing-recording",
+  }));
   const legacySession = {
     ...value,
     id: "activity-session",
