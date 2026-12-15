@@ -1,6 +1,8 @@
 import type { Item } from "./domain";
-import type { ActivityCompletionHandoff, ActivityLaunchContext } from "./rhythm-contracts";
+import type { ActivityLaunchContext } from "./rhythm-contracts";
 import type { TimerConfig } from "./timer";
+export { completionHandoff, saveMeasuredSessionAndHandoff } from "./activity-completion";
+export type { ActivityCompletionHandoff } from "./activity-completion";
 
 export type ActivityFocusLaunchState = { activityContext: ActivityLaunchContext };
 
@@ -68,17 +70,4 @@ export function createMeasuredSession(input: {
     examDeadline: active.mode === "Exam" ? active.examDeadline : undefined,
     notes: [active.goal, finish.notes].filter(Boolean).join("\n") || undefined,
   };
-}
-
-export function completionHandoff(session: Item<"session">): ActivityCompletionHandoff {
-  return { session };
-}
-
-/** Resolves only after the measured record has committed, for Agent E's optional outcome flow. */
-export async function saveMeasuredSessionAndHandoff(
-  saveMeasuredSession: (session: Item<"session">) => Promise<void>,
-  session: Item<"session">,
-): Promise<ActivityCompletionHandoff> {
-  await saveMeasuredSession(session);
-  return completionHandoff(session);
 }

@@ -1,18 +1,15 @@
 import { useLeaveGuard } from "./use-leave-guard";
 import { useLocation } from "react-router-dom";
-import { nextTopicSchedule } from "./al";
 import type { FinishDraft } from "./timer";
 import { SingleTopic } from "./topic-picker";
 import { profileFor } from "./pilot";
 import { useEffect, useState } from "react";
 import { PageHeader } from "./dashboard";
-import { breadcrumb, learningOf } from "./al";
-import { dayKey, formatDuration } from "./calculations";
+import { breadcrumb } from "./al";
+import { dayKey } from "./calculations";
 import {
   itemsOf,
-  LEARNING,
   PURPOSES,
-  REVIEW_OUTCOMES,
   type Item,
 } from "./domain";
 import { cap, elapsed } from "./timer";
@@ -24,6 +21,8 @@ import {
   saveMeasuredSessionAndHandoff,
 } from "./focus-session";
 import type { ActivityLaunchContext } from "./rhythm-contracts";
+import { clearActivityCompletionDraft, readActivityCompletionDraft, writeActivityCompletionDraft } from "./activity-completion";
+import { ActivityCompletion } from "./activity-completion";
 
 export function TimerDriver() {
   const { useTimer } = useWorkspace();
@@ -47,12 +46,13 @@ export function TimerDriver() {
 
 export function Focus() {
   const workspace = useWorkspace();
-  const { items, topics, prefs, save, saveMeasuredSession, useTimer, sync } = workspace;
+  const { items, topics, prefs, saveMeasuredSession, useTimer, sync } = workspace;
   const pilot = profileFor(workspace.username);
   const timer = useTimer();
   const { active, config, recovered, finish } = timer;
   const [clock, setClock] = useState(0),
     [busy, setBusy] = useState(false);
+  const [completedSession, setCompletedSession] = useState<Item<"session"> | null>(null);
   const [details, update] = useState<Partial<FinishDraft>>({});
   const location = useLocation();
   const launchContext = location.state?.activityContext as
@@ -112,23 +112,6 @@ export function Focus() {
   ]
     .map((value) => String(value).padStart(2, "0"))
     .join(":");
-  const topicCanChange =
-    activeTopic &&
-    !activeTopic.archived &&
-    !topics.children.has(activeTopic.id);
-  const revising =
-    !archived && active?.purpose === "Revising" && !finish?.practice;
-  const reviewError =
-    revising &&
-    (!topicCanChange ||
-      !activeTopic?.schedule ||
-      dayKey() <=
-        (activeTopic.schedule.lastReviewed ?? activeTopic.schedule.enrolled) ||
-      (active?.revisionExpected !== undefined &&
-        active.revisionExpected !== (activeTopic.revisionSeq ?? 0)));
-  const plan = itemsOf(items, "task").find(
-    (task) => task.id === (active?.planId ?? active?.task),
-  );
   const activeSubject = subjects.find((item) => item.id === active?.subject);
   const activePath = activeTopic && breadcrumb(activeTopic.id, topics);
   function start() {
@@ -146,9 +129,10 @@ export function Focus() {
       return !topic || topic.subject !== launchSubject.id || !topics.leafIds.has(id);
     }))
       return setError("Topic unavailable. Choose another topic or general study.");
-    if (launchConfig.purpose === "Revising" && chosenTopics.length === 1 &&
-      (!topicRecord?.schedule || dayKey() <= (topicRecord.schedule.lastReviewed ?? topicRecord.schedule.enrolled)))
-      return setError("Choose an enrolled topic that has not been reviewed or enrolled today.");
+    if (launchConfig.purpose === "Revising" && chosenTopics.some((id) => {
+      const topic = topics.byId.get(id);
+      return !topic?.schedule || dayKey() <= (topic.schedule.lastReviewed ?? topic.schedule.enrolled);
+    })) return setError("Choose only enrolled topics that are eligible for revision today.");
     if (launchConfig.mode === "Exam" && (!launchConfig.examDeadline || Date.parse(launchConfig.examDeadline) <= Date.now()))
       return setError("Choose a future exam deadline.");
     if (launchConfig.mode === "Target" && (!launchConfig.targetSeconds || launchConfig.targetSeconds < 1))
@@ -164,6 +148,7 @@ export function Focus() {
           ? launchConfig.activityType ?? "self-study"
           : undefined,
       revisionExpected: topicRecord?.revisionSeq ?? 0,
+      revisionExpectedByTopic: Object.fromEntries(chosenTopics.map((id) => [id, topics.byId.get(id)?.revisionSeq ?? 0])),
       goal: pilot ? launchConfig.goal : "",
     });
     timer.start(workspace.user.uid);
@@ -191,77 +176,16 @@ export function Focus() {
     };
     timer.updateFinish(draft);
     try {
-      const session = createMeasuredSession({ active, finish: draft });
-      const handoff = await saveMeasuredSessionAndHandoff(saveMeasuredSession, session);
-      if (revising && !draft.practice) {
-        if (!draft.outcome || !active.topic)
-          throw new Error("Choose a review outcome or save as practice.");
-        await workspace.submitTopicReview({
-          topicId: active.topic,
-          eventId: active.id + "-review",
-          expected: active.revisionExpected ?? activeTopic?.revisionSeq ?? 0,
-          outcome: draft.outcome,
-          date: draft.reviewDate,
-          intervals: draft.intervals,
-          sessionId: handoff.session.id,
-          note: draft.notes,
-        });
-      } else {
-        try {
-          if (topicCanChange && !archived) {
-            if (draft.learned && !activeTopic.schedule)
-              await workspace.enrollTopic({
-                topicId: activeTopic.id,
-                eventId: active.id + "-learned",
-                expected: activeTopic.revisionSeq ?? 0,
-                date: dayKey(),
-                intervals: draft.intervals,
-              });
-            else if (
-              !draft.learned &&
-              draft.learning &&
-              learningOf(activeTopic) !== draft.learning
-            )
-              await workspace.saveTopicLearning(activeTopic, draft.learning);
-          }
-        } catch (failure) {
-          throw new Error(
-            "Focus saved. Retry the topic update. " + String(failure),
-          );
-        }
-      }
-      if (draft.completePlan && plan && !plan.completed) {
-        try {
-          await save({ ...plan, completed: draft.ended }, plan);
-        } catch (failure) {
-          throw new Error(
-            "Focus saved. Retry completing the plan. " + String(failure),
-          );
-        }
-      }
-      update({});
-      timer.clear();
-      if (pilot)
-        timer.setConfig({
-          goal: "",
-          planId: undefined,
-          block: undefined,
-          task: undefined,
-          purpose: "Learning",
-        });
-      setMessage(
-        archived
-          ? "Session saved in the legacy archive."
-          : pilot
-            ? "Session saved. " +
-              (draft.seconds >= 60
-                ? formatDuration(draft.seconds) +
-                  " " +
-                  (draft.seconds % 60) +
-                  "s"
-                : formatDuration(draft.seconds))
-            : "Session saved.",
-      );
+      const recoveredDraft = readActivityCompletionDraft(workspace.user.uid);
+      const session = recoveredDraft?.sessionId === active.id
+        ? recoveredDraft.session
+        : createMeasuredSession({ active, finish: draft });
+      const expectedSequenceByTopic = active.revisionExpectedByTopic ?? Object.fromEntries((active.topicIds ?? (active.topic ? [active.topic] : [])).map((id) => [id, active.revisionExpected ?? 0]));
+      writeActivityCompletionDraft({ accountId: workspace.user.uid, sessionId: session.id, session, pendingTopicIds: active.topicIds ?? (active.topic ? [active.topic] : []), expectedSequenceByTopic, intervals: draft.intervals, updatedAt: new Date().toISOString() });
+      await saveMeasuredSessionAndHandoff(saveMeasuredSession, session);
+      writeActivityCompletionDraft({ accountId: workspace.user.uid, sessionId: session.id, session, pendingTopicIds: active.topicIds ?? (active.topic ? [active.topic] : []), expectedSequenceByTopic, intervals: draft.intervals, saved: true, updatedAt: new Date().toISOString() });
+      setCompletedSession(session);
+      setMessage("Measured session saved. Optional academic outcomes are ready.");
     } catch (failure) {
       setError(String(failure));
     } finally {
@@ -269,6 +193,15 @@ export function Focus() {
     }
   }
   const values = finish ?? details;
+  const completionDraft = readActivityCompletionDraft(workspace.user.uid);
+  const persistedCompletion = active && workspace.allRecords.find((item): item is Item<"session"> => item.kind === "session" && item.id === active.id);
+  const savedCompletion = completionDraft?.saved && (!active || completionDraft.sessionId === active.id)
+    ? completionDraft
+    : completedSession && (!active || completedSession.id === active.id)
+      ? { accountId: workspace.user.uid, sessionId: completedSession.id, session: completedSession, pendingTopicIds: completedSession.topicIds ?? (completedSession.topic ? [completedSession.topic] : []), expectedSequenceByTopic: active?.revisionExpectedByTopic, saved: true, updatedAt: completedSession.ended }
+    : persistedCompletion
+      ? { accountId: workspace.user.uid, sessionId: persistedCompletion.id, session: persistedCompletion, pendingTopicIds: persistedCompletion.topicIds ?? (persistedCompletion.topic ? [persistedCompletion.topic] : []), expectedSequenceByTopic: active?.revisionExpectedByTopic, saved: true, updatedAt: persistedCompletion.ended }
+      : null;
   const patch = (v: Partial<FinishDraft>) =>
     finish ? timer.updateFinish(v) : update((prev) => ({ ...prev, ...v }));
   const detailFields = (
@@ -283,57 +216,6 @@ export function Focus() {
           onChange={(event) => patch({ notes: event.target.value })}
         />
       </label>
-      {!revising && !archived && topicCanChange && (
-        <>
-          {!activeTopic.schedule && (
-            <label className="sf-inline">
-              <input
-                type="checkbox"
-                checked={!!values.learned}
-                disabled={busy || !!values.saveStarted}
-                onChange={(event) =>
-                  patch({
-                    learned: event.target.checked,
-                    learning: undefined,
-                  })
-                }
-              />{" "}
-              Mark as learned
-            </label>
-          )}
-          {!values.learned && (
-            <label>
-              Update learning
-              <select
-                value={values.learning ?? ""}
-                disabled={busy || !!values.saveStarted}
-                onChange={(event) =>
-                  patch({
-                    learning: (event.target.value ||
-                      undefined) as typeof values.learning,
-                  })
-                }
-              >
-                <option value="">Keep current status</option>
-                {LEARNING.map((status) => (
-                  <option key={status}>{status}</option>
-                ))}
-              </select>
-            </label>
-          )}
-        </>
-      )}
-      {plan && !plan.completed && (
-        <label className="sf-inline">
-          <input
-            type="checkbox"
-            checked={!!values.completePlan}
-            disabled={busy || !!values.saveStarted}
-            onChange={(event) => patch({ completePlan: event.target.checked })}
-          />{" "}
-          Mark plan entry done
-        </label>
-      )}
     </div>
   );
   return (
@@ -364,12 +246,12 @@ export function Focus() {
         <div className="sf-clock" aria-label="Focus time">
           {time}
         </div>
-        {!active && (
+        {!active && !savedCompletion && (
           <>
             <div className="sf-fields">
               <label>
                 Activity
-                <select value={config.activityType ?? "self-study"} onChange={(event) => timer.setConfig({ activityType: event.target.value as NonNullable<typeof config.activityType> })}>
+                <select value={config.activityType ?? "self-study"} onChange={(event) => { const activityType = event.target.value as NonNullable<typeof config.activityType>; timer.setConfig({ activityType, ...(activityType === "revision" ? { purpose: "Revising" as const } : config.purpose === "Revising" ? { purpose: "Learning" as const } : {}) }); }}>
                   {(["school", "live-class", "watch-recording", "self-study", "revision", "question-practice", "paper-practice"] as const).map((type) => <option key={type} value={type}>{type}</option>)}
                 </select>
               </label>
@@ -487,6 +369,12 @@ export function Focus() {
                   </select>
                 </label>
               )}{" "}
+              {config.track === "al-2028" && config.activityType === "self-study" && subject && (
+                <fieldset><legend>Study topics</legend>{topics.under(subject.id).filter((topic) => topics.leafIds.has(topic.id)).map((topic) => <label className="sf-inline" key={topic.id}><input type="checkbox" checked={(config.topicIds ?? (config.topic ? [config.topic] : [])).includes(topic.id)} onChange={(event) => { const next = new Set(config.topicIds ?? (config.topic ? [config.topic] : [])); if (event.target.checked) next.add(topic.id); else next.delete(topic.id); const topicIds = [...next]; timer.setConfig({ topicIds, topic: topicIds.length === 1 ? topicIds[0] : undefined }); }} />{breadcrumb(topic.id, topics)}</label>)}</fieldset>
+              )}
+              {config.track === "al-2028" && config.activityType === "revision" && subject && (
+                <fieldset><legend>Eligible revisions</legend>{topics.under(subject.id).filter((topic) => topics.leafIds.has(topic.id) && topic.schedule && dayKey() > (topic.schedule.lastReviewed ?? topic.schedule.enrolled)).map((topic) => <label className="sf-inline" key={topic.id}><input type="checkbox" checked={(config.topicIds ?? []).includes(topic.id)} onChange={(event) => { const next = new Set(config.topicIds ?? []); if (event.target.checked) next.add(topic.id); else next.delete(topic.id); const topicIds = [...next]; timer.setConfig({ topicIds, topic: topicIds.length === 1 ? topicIds[0] : undefined, purpose: "Revising" }); }} />{breadcrumb(topic.id, topics)}</label>)}</fieldset>
+              )}
               <label>
                 Purpose
                 <select
@@ -566,7 +454,7 @@ export function Focus() {
                   timer.freeze();
                   if (pilot && !archived) {
                     timer.updateFinish(details);
-                    if (!revising) void saveFinish();
+                    void saveFinish();
                   }
                 } catch (failure) {
                   setError(String(failure));
@@ -583,116 +471,22 @@ export function Focus() {
             {detailFields}
           </details>
         )}
-        {finish && (
+        {savedCompletion && <ActivityCompletion session={savedCompletion.session} onDone={() => {
+          clearActivityCompletionDraft(workspace.user.uid); setCompletedSession(null); update({}); timer.clear();
+          if (pilot) timer.setConfig({ goal: "", planId: undefined, block: undefined, task: undefined, purpose: "Learning" });
+          setMessage("Session saved. Remaining optional outcomes are left open.");
+        }} />}
+        {finish && !savedCompletion && (
           <div className="sf-form">
-            {pilot && revising && !reviewError && !finish.saveStarted && (
-              <div className="sf-stack">
-                <strong>How did it go?</strong>
-                <small>
-                  Choose an outcome to save. Days show the next review interval.
-                </small>
-                <div className="actions">
-                  {REVIEW_OUTCOMES.map((outcome) => (
-                    <button
-                      key={outcome}
-                      disabled={
-                        busy ||
-                        sync === "Offline" ||
-                        sync === "Cached" ||
-                        sync === "Error"
-                      }
-                      className="secondary"
-                      onClick={() => {
-                        timer.updateFinish({ outcome });
-                        void saveFinish();
-                      }}
-                    >
-                      {outcome} ·{" "}
-                      {
-                        nextTopicSchedule(
-                          activeTopic?.schedule?.stage ?? 0,
-                          outcome,
-                          dayKey(),
-                          prefs.intervals,
-                        ).intervalDays
-                      }
-                      d
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-            {!pilot && revising && !reviewError && (
-              <label>
-                Review outcome
-                <select
-                  value={finish.outcome ?? ""}
-                  disabled={busy || finish.saveStarted}
-                  onChange={(event) =>
-                    timer.updateFinish({
-                      outcome: event.target.value as typeof finish.outcome,
-                    })
-                  }
-                >
-                  <option value="" disabled>
-                    Choose outcome
-                  </option>
-                  {REVIEW_OUTCOMES.map((outcome) => (
-                    <option key={outcome}>{outcome}</option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {pilot && finish.outcome && (
-              <p>Review outcome · {finish.outcome}</p>
-            )}
-            {reviewError && (
-              <p>
-                Review is unavailable because this topic changed, was reviewed
-                today, or is no longer active.
-              </p>
-            )}
-            {revising && !finish.saveStarted &&
-              !workspace.allRecords.some((item) => item.id === active?.id) && (
-                <button
-                  className="secondary"
-                  disabled={
-                    busy ||
-                    (!!pilot && (sync === "Offline" || sync === "Cached"))
-                  }
-                  onClick={() => {
-                    timer.updateFinish({ practice: true, saveStarted: false });
-                    if (pilot) void saveFinish();
-                    setError("");
-                  }}
-                >
-                  Save as practice instead
-                </button>
-              )}
-              {subject && <fieldset><legend>Topics (optional, select multiple)</legend>{topics.under(subject.id).filter((topic) => topics.leafIds.has(topic.id)).map((topic) => <label className="sf-inline" key={topic.id}><input type="checkbox" checked={(config.topicIds ?? (config.topic ? [config.topic] : [])).includes(topic.id)} onChange={(event) => {
-                const values = new Set(config.topicIds ?? (config.topic ? [config.topic] : []));
-                if (event.target.checked) values.add(topic.id); else values.delete(topic.id);
-                const topicIds = [...values];
-                timer.setConfig({ topicIds, topic: topicIds.length === 1 ? topicIds[0] : undefined });
-              }} />{breadcrumb(topic.id, topics)}</label>)}</fieldset>}
+            <strong>Save measured session</strong>
+            <p>Academic outcomes can be recorded after this measured session is saved.</p>
             {detailFields}{" "}
             {(sync === "Offline" || sync === "Cached") && (
               <p>Timer saved on this device. Connect to save the session.</p>
             )}
-            {(!pilot || !revising || finish.saveStarted) && (
-              <button
-                className="primary"
-                disabled={
-                  busy ||
-                  (revising && !finish.outcome) ||
-                  sync === "Offline" ||
-                  sync === "Cached"
-                }
-                onClick={() => void saveFinish()}
-              >
-                {busy ? "Saving…" : pilot ? "Retry save" : "Save session"}
-              </button>
-            )}
+            <button className="primary" disabled={busy || sync === "Offline" || sync === "Cached"} onClick={() => void saveFinish()}>
+              {busy ? "Saving…" : finish.saveStarted ? "Retry save" : "Save measured session"}
+            </button>
           </div>
         )}
         {active && (

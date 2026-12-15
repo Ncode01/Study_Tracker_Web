@@ -19,6 +19,7 @@ export type TimerConfig = {
   purpose?: Item<"session">["purpose"];
   planId?: string;
   revisionExpected?: number;
+  revisionExpectedByTopic?: Record<string, number>;
   mode: Mode;
   focus: number;
   rest: number;
