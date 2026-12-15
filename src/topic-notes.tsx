@@ -1,14 +1,29 @@
-import { drafts, restore, type Draft } from "./note-drafts";
-import { useLayoutEffect, useRef, useState } from "react";
+import { noteSession, type Draft } from "./note-drafts";
+import {
+  useLayoutEffect,
+  useRef,
+  useEffect,
+  useSyncExternalStore,
+} from "react";
 import { useWorkspace } from "./workspace";
 import type { Topic } from "./syllabus-view";
 export function TopicNotes({ topic }: { topic: Topic }) {
-  const { user, save } = useWorkspace();
+  const { user, save, items } = useWorkspace();
   const key = "study-note:" + user.uid + ":" + topic.id;
-  const [draft, setDraft] = useState(() => restore(key));
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const session = noteSession(key);
+  const { draft, busy, error, saved, storageWarning } = useSyncExternalStore(
+    session.subscribe,
+    session.read,
+  );
+  const writer = useRef(save);
+  useLayoutEffect(() => {
+    writer.current = save;
+  }, [save]);
+  useEffect(() => {
+    if (!draft || busy || error) return;
+    const timer = setTimeout(() => void session.flush(writer.current), 1200);
+    return () => clearTimeout(timer);
+  }, [session, draft, busy, error]);
   const value = draft ?? {
     note: topic.studyNote ?? "",
     reference: topic.practiceReference ?? "",
@@ -40,48 +55,22 @@ export function TopicNotes({ topic }: { topic: Topic }) {
     };
   }, [value.note]);
   function change(fields: Partial<Draft>) {
-    const updated = { ...value, ...fields };
-    setDraft(updated);
-    drafts.set(key, updated);
-    try {
-      sessionStorage.setItem(key, JSON.stringify(updated));
-    } catch {
-      setError("Browser storage unavailable. Save before reloading.");
-    }
+    session.change({ ...value, ...fields });
   }
+  const conflict =
+    draft &&
+    ((draft.baseline.studyNote !== topic.studyNote &&
+      draft.note !== (topic.studyNote ?? "") &&
+      draft.note !== (draft.baseline.studyNote ?? "")) ||
+      (draft.baseline.practiceReference !== topic.practiceReference &&
+        draft.reference !== (topic.practiceReference ?? "") &&
+        draft.reference !== (draft.baseline.practiceReference ?? "")));
   return (
     <form
       className="studyNotes"
-      onSubmit={async (e) => {
+      onSubmit={(e) => {
         e.preventDefault();
-        if (!draft || busy) return;
-        setBusy(true);
-        setError("");
-        try {
-          await save(
-            {
-              ...draft.baseline,
-              studyNote: draft.note || undefined,
-              practiceReference: draft.reference || undefined,
-              reviewMinutes: Number(draft.minutes) || undefined,
-            },
-            draft.baseline,
-          );
-          if (drafts.get(key) === draft || !drafts.has(key)) {
-            drafts.delete(key);
-            setDraft(undefined);
-            setSaved(true);
-            try {
-              sessionStorage.removeItem(key);
-            } catch {
-              setError("Note saved. Browser draft storage is unavailable.");
-            }
-          }
-        } catch (e) {
-          setError(String(e));
-        } finally {
-          setBusy(false);
-        }
+        void session.flush(save);
       }}
     >
       <label>
@@ -92,7 +81,6 @@ export function TopicNotes({ topic }: { topic: Topic }) {
           rows={3}
           ref={editor}
           placeholder="Write a note…"
-          disabled={busy}
           value={value.note}
           onChange={(e) => change({ note: e.target.value })}
         />
@@ -111,38 +99,103 @@ export function TopicNotes({ topic }: { topic: Topic }) {
         </a>
       )}
       <details>
-        <summary>Practice reference & estimate</summary>
+        <summary>Resources & practice reference</summary>
+        {items.map((i) =>
+          i.kind === "note" &&
+          i.topic === topic.id &&
+          i.subject === topic.subject &&
+          i.reference ? (
+            <a key={i.id} href={i.reference} target="_blank" rel="noreferrer">
+              {i.title} ↗
+            </a>
+          ) : null,
+        )}
         <label>
           Practice reference
           <input
             maxLength={500}
-            disabled={busy}
             value={value.reference}
             onChange={(e) => change({ reference: e.target.value })}
           />
         </label>
-        <label>
-          Review estimate in minutes
-          <input
-            type="number"
-            min={1}
-            max={120}
-            disabled={busy}
-            value={value.minutes}
-            onChange={(e) => change({ minutes: e.target.value })}
-          />
-        </label>
       </details>
-      {!draft && saved && <small role="status">Notes saved</small>}
-      {draft && (
-        <div className="sf-row">
-          <em>{busy ? "Saving…" : "Unsaved"}</em>
+      <div className="noteState">
+        <small role="status">
+          {error
+            ? "Couldn’t save"
+            : busy
+              ? "Saving…"
+              : draft
+                ? "Draft"
+                : saved
+                  ? "Saved"
+                  : ""}
+        </small>
+        {draft && (
           <button className="secondary" disabled={busy}>
-            Save notes
+            {error ? "Retry" : "Save now"}
           </button>
+        )}
+      </div>
+      {storageWarning && (
+        <p role="alert">
+          Browser draft storage unavailable. Save before reloading.
+        </p>
+      )}
+      {error && (
+        <div role="alert">
+          {error}
+          {conflict && (
+            <>
+              <p>Latest note · {topic.studyNote || "Empty"}</p>
+              <p>Latest reference · {topic.practiceReference || "None"}</p>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  if (
+                    confirm(
+                      "Discard your draft and use the latest saved version?",
+                    )
+                  )
+                    session.discard();
+                }}
+              >
+                Use saved version
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  if (
+                    !confirm(
+                      "Apply your edited fields over the displayed version?",
+                    )
+                  )
+                    return;
+                  session.change({
+                    ...draft,
+                    baseline: topic,
+                    note:
+                      draft.note === (draft.baseline.studyNote ?? "")
+                        ? (topic.studyNote ?? "")
+                        : draft.note,
+                    reference:
+                      draft.reference ===
+                      (draft.baseline.practiceReference ?? "")
+                        ? (topic.practiceReference ?? "")
+                        : draft.reference,
+                    minutes: String(topic.reviewMinutes ?? ""),
+                  });
+                  void session.flush(save);
+                }}
+              >
+                Keep my edits
+              </button>
+            </>
+          )}
         </div>
       )}
-      {error && <p role="alert">{error}</p>}
     </form>
   );
 }

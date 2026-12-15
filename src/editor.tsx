@@ -344,14 +344,96 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
       (x) => !subject || x.subject === subject,
     ),
   };
+  const contextual =
+    !!profileFor(username) &&
+    !!defaults?.topic &&
+    ["note", "mistake", "retest"].includes(kind);
+  const advanced = ["assessment", "source", "cause", "date"];
+  const renderField = ([id, label, type, values]: Field) => {
+    if (contextual && ["topic", "subject", "mistake"].includes(id)) return null;
+    if (contextual && kind === "mistake" && id === "description")
+      label = "What went wrong?";
+    if (contextual && kind === "mistake" && id === "approach")
+      label = "Better approach";
+    if (contextual && kind === "note" && id === "content") label = "Note";
+
+    const field = register(id, { valueAsNumber: type === "number" });
+    if (id === "topic" && subject && profileFor(username))
+      return (
+        <div className="wide" key={subject}>
+          <SingleTopic
+            value={selection}
+            subject={subject}
+            topics={topics}
+            onChange={(id) => {
+              setValue("topic", id, { shouldDirty: true });
+              if (kind === "assessment") setValue("topicIds", undefined);
+            }}
+          />
+        </div>
+      );
+    return (
+      <label key={id} className={type === "textarea" ? "wide" : ""}>
+        {label}
+        {type === "textarea" ? (
+          <textarea {...field} rows={3} />
+        ) : type === "select" || type === "reference" ? (
+          <select
+            {...field}
+            onChange={(e) => {
+              void field.onChange(e);
+              if (id === "subject") {
+                setValue("topic", "");
+                setValue("parent", "");
+                setValue("topicIds", undefined);
+                setValue("task", "");
+                setValue("assessment", "");
+              }
+              if (id === "topic" && kind === "assessment")
+                setValue("topicIds", undefined);
+            }}
+          >
+            {type === "reference" && <option value="">Select…</option>}
+            {type === "reference"
+              ? references[id]?.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.title}
+                  </option>
+                ))
+              : values?.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+          </select>
+        ) : (
+          <input
+            {...field}
+            type={type ?? "text"}
+            step={type === "number" ? "any" : undefined}
+          />
+        )}
+      </label>
+    );
+  };
   return (
-    <dialog ref={ref} onCancel={close} className="dialog">
+    <dialog
+      ref={ref}
+      onCancel={close}
+      className={"dialog" + (contextual ? " sf-dialog contextEditor" : "")}
+    >
       <form onSubmit={submit}>
         <header>
           <div>
-            <div className="eyebrow">WORKSPACE ENTRY</div>
+            <div className="eyebrow">
+              {contextual
+                ? topics.byId.get(String(defaults?.topic))?.title
+                : "WORKSPACE ENTRY"}
+            </div>
             <h2>
-              {record ? "Edit" : "Add"} {labels[kind]}
+              {contextual && kind === "retest"
+                ? "Record retest"
+                : (record ? "Edit " : "Add ") + labels[kind]}
             </h2>
           </div>
           <button
@@ -364,67 +446,19 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
           </button>
         </header>
         <div className="form-grid">
-          {fields.map(([id, label, type, values]) => {
-            const field = register(id, { valueAsNumber: type === "number" });
-            if (id === "topic" && subject && profileFor(username))
-              return (
-                <div className="wide" key={subject}>
-                  <SingleTopic
-                    value={selection}
-                    subject={subject}
-                    topics={topics}
-                    onChange={(id) => {
-                      setValue("topic", id, { shouldDirty: true });
-                      if (kind === "assessment")
-                        setValue("topicIds", undefined);
-                    }}
-                  />
-                </div>
-              );
-            return (
-              <label key={id} className={type === "textarea" ? "wide" : ""}>
-                {label}
-                {type === "textarea" ? (
-                  <textarea {...field} rows={3} />
-                ) : type === "select" || type === "reference" ? (
-                  <select
-                    {...field}
-                    onChange={(e) => {
-                      void field.onChange(e);
-                      if (id === "subject") {
-                        setValue("topic", "");
-                        setValue("parent", "");
-                        setValue("topicIds", undefined);
-                        setValue("task", "");
-                        setValue("assessment", "");
-                      }
-                      if (id === "topic" && kind === "assessment")
-                        setValue("topicIds", undefined);
-                    }}
-                  >
-                    {type === "reference" && <option value="">Select…</option>}
-                    {type === "reference"
-                      ? references[id]?.map((x) => (
-                          <option key={x.id} value={x.id}>
-                            {x.title}
-                          </option>
-                        ))
-                      : values?.map((v) => (
-                          <option key={v} value={v}>
-                            {v}
-                          </option>
-                        ))}
-                  </select>
-                ) : (
-                  <input
-                    {...field}
-                    type={type ?? "text"}
-                    step={type === "number" ? "any" : undefined}
-                  />
-                )}
-              </label>
-            );
-          })}
+          {contextual && kind === "mistake" ? (
+            <>
+              {fields.filter(([id]) => !advanced.includes(id)).map(renderField)}
+              <details className="wide">
+                <summary>Source, cause and next retest</summary>
+                {fields
+                  .filter(([id]) => advanced.includes(id))
+                  .map(renderField)}
+              </details>
+            </>
+          ) : (
+            fields.map(renderField)
+          )}
         </div>
         {error && (
           <p className="error" role="alert">

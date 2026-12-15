@@ -86,7 +86,9 @@ type Workspace = {
     changes: Item<"lesson" | "topic" | "task">[],
     baselines: Item[],
   ) => Promise<void>;
-  removeRecord: (record: Item<"lesson" | "assessment">) => Promise<void>;
+  removeRecord: (
+    record: Item<"lesson" | "assessment" | "note">,
+  ) => Promise<void>;
   applyPlan: (changes: Item<"task">[], baselines: Item[]) => Promise<void>;
   orderPlan: (ordered: Item<"task">[]) => Promise<void>;
   remove: (ids: string[]) => Promise<void>;

@@ -38,3 +38,93 @@ export function memoryOnly(uid: string) {
     }
   });
 }
+
+type NoteState = {
+  draft?: Draft;
+  busy: boolean;
+  error?: string;
+  saved?: boolean;
+  storageWarning?: boolean;
+};
+type SaveNote = (next: Topic, baseline: Topic) => Promise<void>;
+export function editedTopic(draft: Draft): Topic {
+  return {
+    ...draft.baseline,
+    studyNote: draft.note || undefined,
+    practiceReference: draft.reference || undefined,
+    reviewMinutes: Number(draft.minutes) || undefined,
+  };
+}
+// A single writer per account and topic survives remounts during a request.
+// Only an acknowledged generation can clear the draft or advance its baseline.
+export class NoteSession {
+  private snapshot: NoteState;
+  private listeners = new Set<() => void>();
+  constructor(private key: string) {
+    this.snapshot = { draft: restore(key), busy: false };
+  }
+  read = () => this.snapshot;
+  subscribe = (fn: () => void) => {
+    this.listeners.add(fn);
+    return () => {
+      this.listeners.delete(fn);
+    };
+  };
+  private update(state: NoteState) {
+    if (state.draft !== this.snapshot.draft) {
+      if (state.draft) drafts.set(this.key, state.draft);
+      else drafts.delete(this.key);
+      try {
+        if (state.draft)
+          sessionStorage.setItem(this.key, JSON.stringify(state.draft));
+        else sessionStorage.removeItem(this.key);
+      } catch {
+        state.storageWarning = true;
+      }
+    }
+    this.snapshot = state;
+    this.listeners.forEach((fn) => fn());
+  }
+  change(draft: Draft) {
+    this.update({
+      draft,
+      busy: this.snapshot.busy,
+      error: this.snapshot.error,
+    });
+  }
+  discard() {
+    if (!this.snapshot.busy) this.update({ busy: false });
+  }
+  async flush(save: SaveNote) {
+    const { draft, busy } = this.snapshot;
+    if (!draft || busy) return;
+    const next = editedTopic(draft);
+    this.update({
+      draft,
+      busy: true,
+      storageWarning: this.snapshot.storageWarning,
+    });
+    try {
+      await save(next, draft.baseline);
+      const latest = this.snapshot.draft;
+      if (latest && latest !== draft)
+        this.update({ draft: { ...latest, baseline: next }, busy: false });
+      else this.update({ busy: false, saved: true });
+    } catch (e) {
+      this.update({
+        ...this.snapshot,
+        busy: false,
+        error: e instanceof Error ? e.message : String(e),
+      });
+    }
+  }
+}
+const sessions = new Map<string, NoteSession>();
+export function noteSession(key: string) {
+  let session = sessions.get(key);
+  if (!session) {
+    session = new NoteSession(key);
+    sessions.set(key, session);
+  }
+  return session;
+}

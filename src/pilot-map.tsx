@@ -837,7 +837,8 @@ export function PilotMap({
               topics,
             ),
           ),
-        lesson: openLesson,
+        lesson: (source) =>
+          attempt(() => actOnLessons([current], source, "history")),
       }}
     />
   );

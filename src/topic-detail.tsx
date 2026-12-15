@@ -37,7 +37,7 @@ export function ContextRecords({
   close?: () => void;
   readOnly?: boolean;
 }) {
-  const { items, edit, remove } = useWorkspace();
+  const { items, edit, removeRecord } = useWorkspace();
   const [error, setError] = useState("");
   const context = { track: "al-2028", subject, topic };
   const notes = itemsOf(items, "note").filter(
@@ -68,28 +68,11 @@ export function ContextRecords({
     edit(kind, { ...context, ...extra }, record);
   }
   return (
-    <section className="sf-stack">
+    <section className="sf-stack linkedRecords">
       {!readOnly && (
-        <div className="actions">
-          <button className="secondary" onClick={() => open("note")}>
-            Add note
-          </button>
-          <button className="secondary" onClick={() => open("mistake")}>
-            Add mistake
-          </button>
-          <button
-            className="secondary"
-            onClick={() =>
-              open(
-                "assessment",
-                undefined,
-                topic ? { topicIds: [topic] } : undefined,
-              )
-            }
-          >
-            Add assessment
-          </button>
-        </div>
+        <button className="secondary" onClick={() => open("note")}>
+          Add note
+        </button>
       )}
       {error && <p role="alert">{error}</p>}
       {notes.map((note) => (
@@ -112,7 +95,7 @@ export function ContextRecords({
                 className="secondary"
                 onClick={() => {
                   if (confirm("Delete this note?"))
-                    void remove([note.id]).catch((failure) =>
+                    void removeRecord(note).catch((failure) =>
                       setError(String(failure)),
                     );
                 }}
@@ -123,66 +106,98 @@ export function ContextRecords({
           )}
         </details>
       ))}
-      {mistakes.map((mistake) => {
-        const history = retests.filter((item) => item.mistake === mistake.id);
-        return (
-          <details key={mistake.id}>
-            <summary>
-              Mistake · {mistake.title} ·{" "}
-              {history[0]?.outcome === "Solved independently"
-                ? "Resolved"
-                : "Open"}
-            </summary>
-            {[
-              mistake.question,
-              mistake.description,
-              mistake.cause,
-              mistake.approach,
-            ]
-              .filter(Boolean)
-              .map((text, i) => (
-                <p key={i}>{text}</p>
-              ))}
-            {history.map((item) => (
-              <p key={item.id}>
-                {item.date} · {item.outcome}
-                {item.notes && " · " + item.notes}
+      <details>
+        <summary>Things to practise ({mistakes.length})</summary>
+        {!readOnly && (
+          <button className="secondary" onClick={() => open("mistake")}>
+            Add mistake
+          </button>
+        )}
+        {mistakes.map((mistake) => {
+          const history = retests.filter((item) => item.mistake === mistake.id);
+          return (
+            <details key={mistake.id}>
+              <summary>
+                Mistake · {mistake.title} ·{" "}
+                {history[0]?.outcome === "Solved independently"
+                  ? "Resolved"
+                  : "Open"}
+              </summary>
+              <p>
+                {mistake.category}
+                {mistake.question && " · " + mistake.question}
               </p>
-            ))}
+              {mistake.description && <p>{mistake.description}</p>}
+              {mistake.cause && <p>Why it happened · {mistake.cause}</p>}
+              {mistake.approach && <p>Better approach · {mistake.approach}</p>}
+              {mistake.date &&
+                history[0]?.outcome !== "Solved independently" && (
+                  <p>Next retest · {mistake.date}</p>
+                )}
+              {history.length > 0 && (
+                <details>
+                  <summary>Past attempts ({history.length})</summary>
+                  {history.map((item) => (
+                    <p key={item.id}>
+                      {item.date} · {item.outcome}
+                      {item.notes && " · " + item.notes}
+                    </p>
+                  ))}
+                </details>
+              )}
+              {!readOnly && (
+                <div className="actions">
+                  <button
+                    className="secondary"
+                    onClick={() => open("mistake", mistake)}
+                  >
+                    Edit mistake
+                  </button>
+                  <button
+                    className="secondary"
+                    onClick={() =>
+                      open("retest", undefined, { mistake: mistake.id })
+                    }
+                  >
+                    Try again
+                  </button>
+                </div>
+              )}
+            </details>
+          );
+        })}
+      </details>
+      <details>
+        <summary>Assessments ({assessments.length})</summary>
+        {!readOnly && (
+          <button
+            className="secondary"
+            onClick={() =>
+              open(
+                "assessment",
+                undefined,
+                topic ? { topicIds: [topic] } : undefined,
+              )
+            }
+          >
+            Add assessment
+          </button>
+        )}
+        {assessments.map((assessment) => (
+          <p key={assessment.id}>
+            {assessment.title} · {assessment.score}/{assessment.maximum} ·{" "}
+            {Math.round((100 * assessment.score) / assessment.maximum)}%{" "}
             {!readOnly && (
-              <div className="actions">
-                <button
-                  className="secondary"
-                  onClick={() => open("mistake", mistake)}
-                >
-                  Edit mistake
-                </button>
-                <button
-                  className="secondary"
-                  onClick={() =>
-                    open("retest", undefined, { mistake: mistake.id })
-                  }
-                >
-                  Log retest
-                </button>
-              </div>
+              <button
+                className="secondary"
+                onClick={() => open("assessment", assessment)}
+              >
+                Edit assessment
+              </button>
             )}
-          </details>
-        );
-      })}
-      {assessments.map((assessment) => (
-        <p key={assessment.id}>
-          {assessment.title} · {assessment.score}/{assessment.maximum}{" "}
-          {!readOnly && (
-            <button
-              className="secondary"
-              onClick={() => open("assessment", assessment)}
-            >
-              Edit assessment
-            </button>
-          )}
-        </p>
-      ))}
+          </p>
+        ))}
+      </details>
     </section>
   );
 }
@@ -198,7 +213,7 @@ export function TopicDetail({
     through: () => void;
     coverage: ReturnType<typeof coverageForTopic>;
     catchUp: (source: Source, lesson?: Item<"lesson">) => void;
-    lesson: (lesson?: Item<"lesson">) => void;
+    lesson: (source: Source) => void;
   };
   topic: Item<"topic">;
   close: () => void;
@@ -732,10 +747,7 @@ export function TopicDetail({
         </>
       )}
       {notebook ? (
-        <details>
-          <summary>Notes, mistakes & retests</summary>
-          <ContextRecords subject={topic.subject} topic={topic.id} />
-        </details>
+        <ContextRecords subject={topic.subject} topic={topic.id} />
       ) : (
         <ContextRecords
           subject={topic.subject}
@@ -747,17 +759,16 @@ export function TopicDetail({
       {notebook && (
         <details>
           <summary>Lesson history</summary>
-          {(lessons.byTopic.get(topic.id) ?? []).map((l) => (
-            <p key={l.id}>
-              {sourceLabels[l.source]} · {l.date} · {l.attendance}{" "}
-              <button className="secondary" onClick={() => notebook.lesson(l)}>
-                Edit lesson
-              </button>
-            </p>
+          {sources.map((source) => (
+            <button
+              key={source}
+              className="secondary"
+              onClick={() => notebook.lesson(source)}
+            >
+              {sourceLabels[source]} · {coverage[source].observations.length}{" "}
+              records
+            </button>
           ))}
-          <button className="secondary" onClick={() => notebook.lesson()}>
-            Record lesson
-          </button>
         </details>
       )}
       <details>
@@ -818,6 +829,13 @@ export function TopicDetail({
             >
               Add subtopic
             </button>
+            {!branch && (
+              <p>
+                Adding a subtopic makes this topic a group. Only its children
+                can receive new marks. Topics with linked history may need a
+                separate sibling instead.
+              </p>
+            )}
             <button
               className="secondary"
               disabled={busy}

@@ -1017,7 +1017,7 @@ test("large study book, ink marks, drafts and navigation", async ({
   await page
     .getByLabel("Study note", { exact: true })
     .fill("Remember this note");
-  await expect(page.getByText("Unsaved")).toBeVisible();
+  await expect(page.getByText("Draft", { exact: true })).toBeVisible();
   await press("General solutions");
   await expect(page.locator(".inkDetail h2")).toHaveText("General solutions");
   await press("Half angles");
@@ -1025,9 +1025,9 @@ test("large study book, ink marks, drafts and navigation", async ({
   await expect(page.getByLabel("Study note", { exact: true })).toHaveValue(
     "Remember this note",
   );
-  await press("Save notes");
+  await press("Save now");
   await expect(
-    page.getByRole("button", { name: /Save notes|Saving…/ }),
+    page.getByRole("button", { name: /Save now|Saving…/ }),
   ).toHaveCount(0);
   await page.reload();
   await expect(page.getByLabel("Study note", { exact: true })).toHaveValue(
@@ -1350,7 +1350,7 @@ test("stale topic and exam edits keep drafts and never overwrite competing chang
   const note = page.getByRole("textbox", { name: "Study note" });
   await note.fill("My draft");
   await fixture([{ ...topic, studyNote: "Another edit" }]);
-  await page.getByRole("button", { name: "Save notes" }).click();
+  await page.getByRole("button", { name: "Save now" }).click();
   await expect(page.getByRole("alert")).toBeVisible();
   await expect(note).toHaveValue("My draft");
   await page.getByRole("button", { name: "Edit exam scope" }).click();

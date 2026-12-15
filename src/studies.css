@@ -1140,3 +1140,35 @@ dialog.sf-dialog.inkLessonSheet {
 .inkDetail .nextReview span {
   font-size: 19px;
 }
+
+.noteState {
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+}
+.noteState button {
+  min-height: 36px;
+}
+.inkDetail .linkedRecords {
+  gap: 4px;
+}
+.linkedRecords details details {
+  margin: 8px 0 0 8px;
+}
+.linkedRecords summary {
+  cursor: pointer;
+}
+.linkedRecords p,
+.linkedRecords .actions {
+  margin-block: 8px;
+  overflow-wrap: anywhere;
+}
+.inkDetail .linkedRecords > .secondary {
+  justify-self: start;
+}
+:root .inkDetail .studyNotes textarea {
+  font: 500 16px/26px var(--sans);
+  min-height: 84px;
+}
