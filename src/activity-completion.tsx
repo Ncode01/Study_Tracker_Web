@@ -42,6 +42,7 @@ export function ActivityCompletion({ session, onDone }: { session: Item<"session
   const recording = itemsOf(items, "recording").find((item) => item.id === session.recordingId);
   const lesson = recording && itemsOf(items, "lesson").find((item) => item.id === recording.lessonId);
   const completionDate = dayKey();
+  const sessionReviewDate = dayKey(new Date(session.ended));
   const expectedSequence = (topicId: string) => draft?.expectedSequenceByTopic?.[topicId];
   async function run(action: () => Promise<void>) {
     if (busy) return;
@@ -51,12 +52,15 @@ export function ActivityCompletion({ session, onDone }: { session: Item<"session
     finally { setBusy(false); }
   }
   async function recordReview(topicId: string, outcome: RevisionBatchOutcome, eventId: string, expected: number) {
-    if (dayKey(new Date(session.ended)) !== completionDate)
-      throw new Error("This session crossed Colombo midnight. Its revision outcome cannot be backdated; leave it outstanding.");
+    const existing = workspace.allRecords.find((item) => item.id === eventId);
+    if (existing) {
+      if (existing.kind !== "topicReview" || existing.topic !== topicId || existing.sessionId !== session.id || existing.outcome !== outcome || existing.date !== sessionReviewDate || existing.subject !== session.subject || existing.track !== session.track)
+        throw new Error("This review ID already has different academic evidence. No history was changed.");
+      return;
+    }
     const topic = topics.byId.get(topicId);
     if (!topic || topic.archived || !topics.leafIds.has(topicId)) throw new Error("This topic is no longer active. Refresh the revision list.");
-    if ((topic.revisionSeq ?? 0) !== expected) throw new Error("This topic changed since the batch started. Refresh before retrying.");
-    await workspace.submitTopicReview({ topicId, eventId, expected, outcome, date: completionDate, intervals: workspace.prefs.intervals, sessionId: session.id });
+    await workspace.submitTopicReview({ topicId, eventId, expected, outcome, date: sessionReviewDate, intervals: draft?.intervals ?? workspace.prefs.intervals, sessionId: session.id });
   }
   function setBatchState(next: RevisionBatch) { writeRevisionBatch(next); setBatch(next); }
   function persistDraft(patch: Partial<NonNullable<typeof draft>>) {
@@ -108,7 +112,7 @@ export function ActivityCompletion({ session, onDone }: { session: Item<"session
         </>}
       </section>
     )}
-    {session.purpose === "Revising" && selectedTopics.length === 1 && <section className="sf-stack"><h4>Revision outcome · {selectedTopics[0].title}</h4>{expectedSequence(selectedTopics[0].id) === undefined && <p role="status">The saved revision baseline is unavailable. Leave this outcome outstanding rather than overwrite a newer schedule.</p>}{savedReviewIds.includes(selectedTopics[0].id) ? <p>Outcome saved.</p> : (["Forgot", "Struggled", "Confident"] as const).map((outcome) => <button key={outcome} className="secondary" disabled={busy || expectedSequence(selectedTopics[0].id) === undefined || !todayEligible(selectedTopics[0]) || (!!reviewChoices[selectedTopics[0].id] && reviewChoices[selectedTopics[0].id] !== outcome)} onClick={() => { const choices = { ...reviewChoices, [selectedTopics[0].id]: outcome }; setReviewChoices(choices); persistDraft({ outcomeDrafts: choices }); void run(async () => { await recordReview(selectedTopics[0].id, outcome, stableId(session.id, selectedTopics[0].id), expectedSequence(selectedTopics[0].id)!); const next = [...new Set([...savedReviewIds, selectedTopics[0].id])]; setSavedReviewIds(next); persistDraft({ savedOutcomeTopicIds: next }); }); }}>{reviewChoices[selectedTopics[0].id] === outcome ? `Retry ${outcome}` : outcome}</button>)}</section>}
+    {session.purpose === "Revising" && selectedTopics.length === 1 && <section className="sf-stack"><h4>Revision outcome · {selectedTopics[0].title}</h4>{(() => { const eventId = stableId(session.id, selectedTopics[0].id); const existing = workspace.allRecords.find((item) => item.id === eventId); if (existing) return existing.kind === "topicReview" && existing.topic === selectedTopics[0].id && existing.sessionId === session.id && existing.outcome !== "Learned" && existing.date === sessionReviewDate && existing.subject === session.subject && existing.track === session.track ? <p>Outcome saved · {existing.outcome}.</p> : <p role="alert">This review ID contains conflicting evidence. No history was changed.</p>; if (savedReviewIds.includes(selectedTopics[0].id)) return <p>Outcome saved.</p>; if (expectedSequence(selectedTopics[0].id) === undefined) return <p role="status">The saved revision baseline is unavailable. Leave this outcome outstanding rather than overwrite a newer schedule.</p>; return (["Forgot", "Struggled", "Confident"] as const).map((outcome) => <button key={outcome} className="secondary" disabled={busy || (!todayEligible(selectedTopics[0]) && reviewChoices[selectedTopics[0].id] !== outcome) || (!!reviewChoices[selectedTopics[0].id] && reviewChoices[selectedTopics[0].id] !== outcome)} onClick={() => { const choices = { ...reviewChoices, [selectedTopics[0].id]: outcome }; setReviewChoices(choices); persistDraft({ outcomeDrafts: choices }); void run(async () => { await recordReview(selectedTopics[0].id, outcome, eventId, expectedSequence(selectedTopics[0].id)!); const next = [...new Set([...savedReviewIds, selectedTopics[0].id])]; setSavedReviewIds(next); persistDraft({ savedOutcomeTopicIds: next }); }); }}>{reviewChoices[selectedTopics[0].id] === outcome ? `Retry ${outcome}` : outcome}</button>); })()}</section>}
     {session.activityType === "self-study" && selectedTopics.length > 0 && <section className="sf-stack"><h4>Learning outcomes by topic</h4>{selectedTopics.map((topic) => <div className="sf-stack" key={topic.id}><label>{topic.title}<select value={learning[topic.id] ?? ""} disabled={busy} onChange={(event) => { const next = { ...learning, [topic.id]: event.target.value }; setLearning(next); persistDraft({ outcomeDrafts: next }); }}><option value="">Leave unchanged</option>{LEARNING.map((value) => <option key={value}>{value}</option>)}</select></label><button type="button" className="secondary" disabled={busy || !learning[topic.id]} onClick={() => void run(async () => { await workspace.saveTopicLearning(topic, learning[topic.id] as NonNullable<Item<"topic">["learning"]>); const next = { ...learning, [topic.id]: "" }; setLearning(next); persistDraft({ outcomeDrafts: next }); })}>Save topic outcome</button></div>)}</section>}
     {recording && <section className="sf-stack"><h4>Recording progress · {recording.title}</h4><label>Playback position in seconds<input type="number" min={0} max={recording.durationSeconds} value={positions[recording.id] ?? String(recording.watchedSeconds)} onChange={(event) => { const next = { ...positions, [recording.id]: event.target.value }; setPositions(next); persistDraft({ playbackPositions: next }); }} /></label><button className="secondary" disabled={busy} onClick={() => void run(async () => {
       const latest = itemsOf(workspace.allRecords, "recording").find((item) => item.id === recording.id);

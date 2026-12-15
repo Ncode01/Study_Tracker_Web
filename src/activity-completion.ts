@@ -12,6 +12,7 @@ export type ActivityCompletionDraft = {
   savedOutcomeTopicIds?: string[];
   playbackPositions?: Record<string, string>;
   mistakeDraft?: { text: string; topicId: string; category: string };
+  intervals?: Item<"preferences">["intervals"];
   updatedAt: string;
 };
 
