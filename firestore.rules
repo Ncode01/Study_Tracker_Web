@@ -20,6 +20,66 @@ service cloud.firestore {
     function id(value) {
       return value is string && value.matches('[a-zA-Z0-9_-]{1,100}');
     }
+    function linkedRecord(recordId) {
+      return getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/records/$(recordId));
+    }
+    function taskTopics(d) {
+      return d.get('topicIds', d.keys().hasAny(['topic']) ? [d.topic] : []);
+    }
+    function backlogReferenceValid(d) {
+      return !d.keys().hasAny(['backlogSource']) || (existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/records/$(d.backlogSource.sourceId))
+        && ((d.backlogSource.kind in ['lesson','lesson-recording','lesson-catchup']
+          && linkedRecord(d.backlogSource.sourceId).data.kind == 'lesson'
+          && linkedRecord(d.backlogSource.sourceId).data.subject == d.subject
+          && taskTopics(d).toSet().hasOnly(linkedRecord(d.backlogSource.sourceId).data.topicIds)
+          && (d.backlogSource.kind != 'lesson-recording' || d.keys().hasAny(['recordingId']))
+          && (d.backlogSource.kind != 'lesson-recording' || d.activityType == 'watch-recording')
+          && (d.backlogSource.kind != 'lesson-catchup' || d.activityType != 'watch-recording'))
+        || (d.backlogSource.kind == 'exam'
+          && linkedRecord(d.backlogSource.sourceId).data.kind == 'exam'
+          && linkedRecord(d.backlogSource.sourceId).data.subject == d.subject
+          && taskTopics(d).toSet().hasOnly(linkedRecord(d.backlogSource.sourceId).data.topicIds))
+        || (d.backlogSource.kind == 'mistake'
+          && linkedRecord(d.backlogSource.sourceId).data.kind == 'mistake'
+          && linkedRecord(d.backlogSource.sourceId).data.subject == d.subject
+          && (!linkedRecord(d.backlogSource.sourceId).data.keys().hasAny(['topic'])
+            || taskTopics(d).toSet().hasOnly([linkedRecord(d.backlogSource.sourceId).data.topic])))
+        || (d.backlogSource.kind in ['revision','classroom','weakness','continuing']
+          && linkedRecord(d.backlogSource.sourceId).data.kind == 'topic'
+          && linkedRecord(d.backlogSource.sourceId).data.subject == d.subject
+          && taskTopics(d).toSet().hasOnly([d.backlogSource.sourceId])))
+        && (!d.backlogSource.keys().hasAny(['eventId']) || (existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/records/$(d.backlogSource.eventId))
+          && linkedRecord(d.backlogSource.eventId).data.kind == 'topicReview')));
+    }
+    function referencesValid(d) {
+      return backlogReferenceValid(d)
+        && (!d.keys().hasAny(['recordingId']) || (existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/records/$(d.recordingId))
+        && linkedRecord(d.recordingId).data.kind == 'recording'
+        && linkedRecord(d.recordingId).data.track == d.track
+          && linkedRecord(d.recordingId).data.subject == d.subject
+          && (!d.keys().hasAny(['backlogSource']) || d.backlogSource.kind != 'lesson-recording'
+            || linkedRecord(d.recordingId).data.lessonId == d.backlogSource.sourceId)))
+        && (!d.keys().hasAny(['blockId']) || (existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/records/$(d.blockId))
+          && linkedRecord(d.blockId).data.kind == 'block'
+          && linkedRecord(d.blockId).data.date == d.date
+          && linkedRecord(d.blockId).data.subject == d.subject
+          && linkedRecord(d.blockId).data.category in ['school','tuition']))
+        && (!d.keys().hasAny(['seriesId']) || (existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/records/$(d.seriesId))
+          && linkedRecord(d.seriesId).data.kind == 'commitmentSeries'
+          && linkedRecord(d.seriesId).data.track == d.track))
+        && (d.kind != 'recording' || (existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/records/$(d.lessonId))
+          && linkedRecord(d.lessonId).data.kind == 'lesson'
+          && linkedRecord(d.lessonId).data.track == d.track
+          && linkedRecord(d.lessonId).data.subject == d.subject))
+        && (d.kind != 'lesson' || !d.keys().hasAny(['blockId'])
+          || linkedRecord(d.blockId).data.date == d.date
+          && linkedRecord(d.blockId).data.subject == d.subject
+          && linkedRecord(d.blockId).data.category == (d.source == 'school' ? 'school' : 'tuition'))
+        && (d.kind != 'commitmentSeries' || !d.keys().hasAny(['subject'])
+          || (existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/records/$(d.subject))
+            && linkedRecord(d.subject).data.kind == 'subject'
+            && linkedRecord(d.subject).data.track == d.track));
+    }
     function schedule(s) {
       return s is map && bounded(s.stage, 0, 6) && date(s.enrolled)
         && date(s.due) && id(s.lastEventId)
@@ -104,7 +164,7 @@ service cloud.firestore {
     }
     function backlogSource(s) {
       return s is map && s.keys().hasOnly(['kind','sourceId','topicId','eventId'])
-        && s.kind in ['lesson','revision','exam','classroom','weakness','mistake','continuing']
+        && s.kind in ['lesson','lesson-recording','lesson-catchup','revision','exam','classroom','weakness','mistake','continuing']
         && id(s.sourceId)
         && (!('topicId' in s) || id(s.topicId))
         && (!('eventId' in s) || id(s.eventId));
@@ -118,6 +178,12 @@ service cloud.firestore {
         && bounded(d.extraLearningMinutes,0,1440)
         && bounded(d.watchedSeconds,0,d.durationSeconds);
     }
+    function metadataOwned(d) {
+      return (!d.keys().hasAny(['activityType','topicIds','backlogSource']) || d.kind in ['task','session'])
+        && (!d.keys().hasAny(['recordingId']) || d.kind == 'task')
+        && (!d.keys().hasAny(['blockId']) || d.kind == 'lesson')
+        && (!d.keys().hasAny(['seriesId']) || d.kind == 'block');
+    }
     function commitmentSeries(d) {
       return d.track == 'al-2028' && d.title is string && d.title.size() > 0 && d.title.size() <= 200
         && d.category in ['school','tuition','commute','meal','rest','personal','sleep']
@@ -128,12 +194,13 @@ service cloud.firestore {
         && date(d.startDate) && (!('endDate' in d) || (date(d.endDate) && d.endDate >= d.startDate))
         && bounded(d.startMinute,0,1439) && bounded(d.durationMinutes,1,1440-d.startMinute)
         && (!('archived' in d) || d.archived is bool)
-        && (!('skippedDates' in d) || (d.skippedDates is list && d.skippedDates.size() <= 366));
+        && (!('skippedDates' in d) || (d.skippedDates is list && d.skippedDates.size() <= 366
+          && d.skippedDates.toSet().size() == d.skippedDates.size()));
     }
     function valid(d) {
       let legacy = ['subject', 'topic', 'session', 'task', 'block', 'event', 'assessment',
         'problem', 'attempt', 'mistake', 'retest', 'note', 'deck', 'card', 'review', 'goal'];
-      return (d.kind in legacy
+      return metadataOwned(d) && referencesValid(d) && ((d.kind in legacy
         && (!d.keys().hasAny(['recordingId']) || (d.kind == 'task' && d.track == 'al-2028' && d.activityType == 'watch-recording' && id(d.recordingId)))
         && (!d.keys().hasAny(['blockId']) || (d.kind == 'lesson' && d.track == 'al-2028' && id(d.blockId)))
         && (!d.keys().hasAny(['seriesId']) || (d.kind == 'block' && d.track == 'al-2028' && id(d.seriesId)))

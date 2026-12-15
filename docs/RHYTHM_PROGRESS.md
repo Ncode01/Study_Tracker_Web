@@ -69,3 +69,24 @@ Playwright screenshots were reviewed for the recording editor (desktop and mobil
 
 - Production rules deployment remains blocked. A fresh read-only check could not retrieve the live rules because the local Firebase CLI token refresh failed with `Unable to refresh auth: not yet authenticated`, even though `firebase login:list` reports a signed-in account. The prior production inspection recorded a live rules mismatch with the audited owner allowlist/password-provider restrictions. No production rules or Hosting deployment was attempted in Batch 03; the live rules must be re-read and reconciled before deployment.
 - Do not merge into `main` or continue to another Rhythm phase.
+
+## Logic Sprint A (`rhythm/logic-foundation`)
+
+Starting point: `08c1b82d65fd13df6ef3434dd49dbffab67ba900` (`rhythm/03-academic-workflows`). Work was performed in a separate Git worktree.
+
+### Implemented
+
+- Recurring series can be saved independently, including with an empty skipped-date list. Generation refreshes server records and recalculates conflicts immediately before a transaction that verifies the series and relevant scheduled records, then saves the series and new deterministic occurrences atomically. A changed preview is rejected for review. Existing occurrences are preserved when series fields change or the series is archived.
+- Lesson recording and lesson catch-up now use distinct provenance kinds. Recording tasks cannot satisfy a catch-up obligation; legacy lesson provenance is conservatively matched. Provenance validation checks source kind, subject, activity compatibility, and topic overlap.
+- Recording edits retain exact second-level duration and continue to validate HTTP/HTTPS URLs and playback bounds. Playback remains manually correctable and independent of attendance, learning, catch-up, and study sessions.
+- Firestore rules restrict activity, provenance, recording, block, and series metadata to their record kinds and validate linked record kind/fields after atomic writes.
+- Added `docs/RHYTHM_LOGIC_CONTRACTS.md` with existing contracts, record ownership, transitions, invariants, reusable transaction methods, limitations, and proposed minimal extensions for downstream workstreams.
+
+### Limitations and downstream dependencies
+
+- Firestore generation refreshes the user's record collection, then transactionally re-reads the series and scheduled records that informed the preview. Firestore Web SDK transactions do not transact the collection query, so a new conflicting record inserted in the interval between refresh and transaction is not fully protected against.
+- Firestore rules check linked record compatibility, while complete multi-topic membership and historical graph compatibility remain enforced by client graph validation. Rules emulator verification was deferred by the sprint restriction.
+- Timer modes, multi-topic execution semantics, revision batches, staged paper attempts, and activity-classified statistics are documented as proposals only; architect decisions are required before implementation.
+- Legacy records without provenance remain inherently ambiguous. No historical lesson/topic selections were rewritten, and no destructive migrations were performed.
+
+Test and full-build verification was deferred as directed. `npm run typecheck` and `npm run lint` passed. No test suites, emulator, deployment, browser, or screenshot checks were run.
