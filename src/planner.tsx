@@ -1,5 +1,5 @@
 import { useState, useEffect, type FormEvent } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ChevronLeft,
   ChevronRight,
@@ -766,6 +766,7 @@ export function Agenda({
   const active = useTimer((s) => !!s.active);
   const today = useToday();
   const focus = useFocusLink();
+  const navigate = useNavigate();
   const [draft, edit] = useState<Draft>(),
     [preview, setPreview] = useState(false),
     [error, setError] = useState("");
@@ -779,6 +780,9 @@ export function Agenda({
       return;
     }
     focus({ track: context.track, subject: context.subject, topic: selectedTopic ?? topicIds[0], task: context.taskId, block: context.blockId, purpose: context.purpose, planId: context.taskId });
+  }
+  function launchPlaylistActivity(context: ActivityLaunchContext) {
+    void navigate("/timer", { state: { activityContext: context } });
   }
   const [attendanceBlock, setAttendanceBlock] = useState<(Item<"block"> & { subject: string })>();
   const rows = agendaForDay(items, date);
@@ -1021,7 +1025,7 @@ export function Agenda({
       {!compact && <StudyPlaylist
         date={date}
         tasks={tasks}
-        launch={launchActivity}
+        launch={launchPlaylistActivity}
         save={async (task, baseline) => { await save(task, baseline); }}
         reorder={orderPlan}
         linkedTaskIds={fixed.flatMap((block) => block.task ? [block.task] : [])}
