@@ -369,6 +369,9 @@ export function Focus() {
                   </select>
                 </label>
               )}{" "}
+              {config.track === "al-2028" && config.activityType === "self-study" && subject && (
+                <fieldset><legend>Study topics</legend>{topics.under(subject.id).filter((topic) => topics.leafIds.has(topic.id)).map((topic) => <label className="sf-inline" key={topic.id}><input type="checkbox" checked={(config.topicIds ?? (config.topic ? [config.topic] : [])).includes(topic.id)} onChange={(event) => { const next = new Set(config.topicIds ?? (config.topic ? [config.topic] : [])); if (event.target.checked) next.add(topic.id); else next.delete(topic.id); const topicIds = [...next]; timer.setConfig({ topicIds, topic: topicIds.length === 1 ? topicIds[0] : undefined }); }} />{breadcrumb(topic.id, topics)}</label>)}</fieldset>
+              )}
               {config.track === "al-2028" && config.activityType === "revision" && subject && (
                 <fieldset><legend>Eligible revisions</legend>{topics.under(subject.id).filter((topic) => topics.leafIds.has(topic.id) && topic.schedule && dayKey() > (topic.schedule.lastReviewed ?? topic.schedule.enrolled)).map((topic) => <label className="sf-inline" key={topic.id}><input type="checkbox" checked={(config.topicIds ?? []).includes(topic.id)} onChange={(event) => { const next = new Set(config.topicIds ?? []); if (event.target.checked) next.add(topic.id); else next.delete(topic.id); const topicIds = [...next]; timer.setConfig({ topicIds, topic: topicIds.length === 1 ? topicIds[0] : undefined, purpose: "Revising" }); }} />{breadcrumb(topic.id, topics)}</label>)}</fieldset>
               )}
