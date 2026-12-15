@@ -32,6 +32,7 @@ import {
 import { createTimer } from "./timer";
 import {
   itemsOf,
+  itemSchema,
   prepareImport,
   topicReferences,
   validateGraph,
@@ -63,6 +64,7 @@ type Workspace = {
   lessons: LessonIndex;
   prefs: Item<"preferences">;
   save: (item: Item, baseline?: Item | null) => Promise<void>;
+  saveNewRecords: (items: Item[]) => Promise<void>;
   saveLesson: (
     lesson: Item<"lesson">,
     baseline?: Item<"lesson">,
@@ -470,6 +472,18 @@ function SignedInWorkspace({
     username,
     useTimer,
     save,
+    saveNewRecords: async (records) => {
+      ensureWritable();
+      const ids = new Set<string>();
+      for (const record of records) {
+        if (ids.has(record.id) || allRecords.some((existing) => existing.id === record.id))
+          throw new Error("A record with this ID already exists. Refresh before retrying.");
+        ids.add(record.id);
+      }
+      for (const record of records) itemSchema.parse(record);
+      validateGraph([...allRecords, ...records], records, allRecords);
+      await repo.batch(records, true);
+    },
     edit: (kind, defaults, record) => setDraft({ kind, defaults, record }),
     logout: async () => {
       if (planning)
