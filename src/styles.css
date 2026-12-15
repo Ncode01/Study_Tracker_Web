@@ -1037,6 +1037,11 @@ summary {
 [data-theme="light"] .app { --sf-school-color: #134b7d; --sf-class-color: #5d3380; --sf-personal-color: #17583d; --sf-exam-color: #75510d; --sf-overdue-color: #9b2833; }
 .app .content { max-width: 1200px; padding-inline: clamp(16px, 2vw, 24px); font-size: 14px; overflow-wrap: anywhere; }
 .app .content > :is(.panel, .sf-layout, .sf-stack, .sf-tabs) { margin-bottom: 14px; }
+.labs-card, .sf-card { border: 1px solid var(--line, rgba(120,130,145,.24)); border-radius: 14px; padding: clamp(14px, 2.5vw, 22px); background: var(--surface, rgba(255,255,255,.035)); }
+.sf-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+.sf-scenario-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr)); }
+.sf-grid label { display: grid; gap: 4px; }
+.sf-stack pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .sf-stack, .sf-form { display: grid; align-content: start; gap: 12px; min-inline-size: 0; }
 .sf-stack > *, .sf-form > *, .sf-layout > * { min-inline-size: 0; margin-block: 0; }
 .sf-stack :is(h2, h3), .sf-form h3 { margin-block: 0; }

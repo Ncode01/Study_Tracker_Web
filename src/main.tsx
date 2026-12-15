@@ -1,5 +1,6 @@
 import { Results } from "./assessments";
 import { Planner } from "./planner";
+import { Labs } from "./labs";
 import { projectDay, projectWeek } from "./planner-projections";
 import { Notebook } from "./notebook";
 import { Masthead } from "./notebook-ui";
@@ -140,6 +141,7 @@ function Shell() {
         planner: "Planner",
         progress: "Notebook",
         timer: "Focus",
+        labs: "Logic Labs",
         settings: "Settings",
       }[path] ?? "Today");
     return () => {
@@ -165,7 +167,7 @@ function Shell() {
       ([path]) =>
         path === location.pathname ||
         (path !== "/" && location.pathname.startsWith(path + "/")),
-    )?.[1] ?? "Settings";
+  )?.[1] ?? (location.pathname === "/labs" ? "Logic Labs" : "Settings");
   return (
     <div
       data-workspace={pilot ? username : undefined}
@@ -213,7 +215,7 @@ function Shell() {
             </div>
             <nav aria-label="Main navigation">
               <div className="nav-group">
-                {navigation.map(([path, label, Icon]) => (
+                {[...navigation, ...(!pilot ? [["/labs", "Logic Labs", FlaskConical] as const] : [])].map(([path, label, Icon]) => (
                   <NavLink
                     key={path}
                     to={path}
@@ -295,6 +297,7 @@ function Shell() {
           )}
           <Routes>
             <Route path="/" element={<Today />} />
+            {!pilot && <Route path="/labs" element={<Labs />} />}
             <Route path="/syllabus/:subject?" element={<Academic />} />
             <Route path="/track/al-2028/:subject?" element={<OldSyllabus />} />
             <Route path="/timer" element={<Focus />} />
