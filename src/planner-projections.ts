@@ -3,7 +3,7 @@ import type {
   DayProjection, FlexibleProjection, ProjectDayInput, ProjectWeekInput,
   SchedulingExplanation, WeekProjection,
 } from "./rhythm-contracts";
-import { fixedIntervalsForDay, remainingMinutes, subtractIntervals, totalMinutes } from "./scheduling";
+import { allocateStudyIntervals, fixedIntervalsForDay, isQualifyingStudyActivity, remainingMinutes, subtractIntervals, totalMinutes } from "./scheduling";
 import { normalizeLinkedPlanRecords } from "./planning";
 import { schedulingPriority } from "./scheduling-priorities";
 import { colomboTime, dayKey, secondsForDay } from "./calculations";
@@ -29,11 +29,10 @@ export function projectDay(input: ProjectDayInput): ProjectedDay {
   const minuteNow = currentDate ? Math.max(0, Math.min(1440, Math.floor((input.now!.getTime() - Date.parse(colomboTime(date))) / 60000))) : 0;
   const originalAvailable = availability.available;
   const available = currentDate ? availability.available.map((slot) => ({ ...slot, startMinute: Math.max(slot.startMinute, minuteNow) })).filter((slot) => slot.endMinute > slot.startMinute) : availability.available;
-  const qualifyingSessions = sessions.filter((session) => session.activityType !== "school" && session.activityType !== "live-class");
+  const qualifyingSessions = sessions.filter((session) => isQualifyingStudyActivity(session.activityType));
   const actualStudyMinutes = Math.ceil(secondsForDay(qualifyingSessions, date) / 60);
-  const activeStudyMinutes = currentDate ? Math.max(0, Math.floor(input.activeStudyMinutes ?? 0)) : 0;
+  const activeSessionAlreadySaved = !!input.activeSessionId && sessions.some((session) => session.id === input.activeSessionId);
   const focusBudget = plannerDay?.focusBudgetMinutes ?? totalMinutes(available);
-  const remainingBudget = Math.max(0, focusBudget - actualStudyMinutes - activeStudyMinutes);
   const recordedFixed = fixedIntervalsForDay(records, date);
   const fixedById = new Map<string, (typeof recordedFixed)[number]>();
   for (const interval of [...recordedFixed, ...availability.fixedIntervals.map((interval, index) => ({
@@ -49,7 +48,16 @@ export function projectDay(input: ProjectDayInput): ProjectedDay {
     endMinute: task.startMinute! + task.slotMinutes!,
     fixed: !!task.locked || activeIds.has(task.id),
   })).sort((a, b) => a.startMinute - b.startMinute || a.task.id.localeCompare(b.task.id));
-  const scheduledStudyMinutes = scheduledActivities.filter(({ task }) => task.activityType !== "school" && task.activityType !== "live-class").reduce((sum, row) => sum + row.endMinute - row.startMinute, 0);
+  const scheduledStudyMinutes = scheduledActivities.filter(({ task }) => isQualifyingStudyActivity(task.activityType)).reduce((sum, row) => sum + row.endMinute - row.startMinute, 0);
+  const activeCoveredByScheduled = currentDate && scheduledActivities.some(({ task }) => activeIds.has(task.id) && isQualifyingStudyActivity(task.activityType));
+  let activeStudyMinutes = currentDate && !activeSessionAlreadySaved && !(input.activeSessionStartMinute === undefined && activeCoveredByScheduled) ? Math.max(0, Math.floor(input.activeStudyMinutes ?? 0)) : 0;
+  if (activeStudyMinutes > 0 && input.activeSessionStartMinute !== undefined) {
+    const activeStart = Math.max(0, input.activeSessionStartMinute);
+    const activeEnd = Math.min(minuteNow, activeStart + activeStudyMinutes);
+    const overlappingReservedMinutes = scheduledActivities.filter(({ task }) => isQualifyingStudyActivity(task.activityType)).reduce((sum, row) => sum + Math.max(0, Math.min(activeEnd, row.endMinute) - Math.max(activeStart, row.startMinute)), 0);
+    activeStudyMinutes = Math.max(0, activeStudyMinutes - overlappingReservedMinutes);
+  }
+  const remainingBudget = Math.max(0, focusBudget - actualStudyMinutes - activeStudyMinutes);
   const busy = [...fixedIntervals, ...scheduledActivities].map(({ startMinute, endMinute }) => ({ startMinute, endMinute }));
   const freeIntervals = subtractIntervals(available, busy).map((interval) => ({ ...interval, date }));
   const candidates = tasks.filter((task) => task.startMinute === undefined && !task.locked && !activeIds.has(task.id)).map((task) => {
@@ -66,56 +74,33 @@ export function projectDay(input: ProjectDayInput): ProjectedDay {
     else if (task.locked) unallocated.push({ task, reason: "Locked activity has no scheduled interval and remains outstanding." });
   }
   const explanations: SchedulingExplanation[] = [];
-  let slotIndex = 0;
-  let cursor = freeIntervals[0]?.startMinute ?? 0;
   let unknown = false;
-  let remainingBudgetForFlex = Math.max(0, focusBudget - actualStudyMinutes - activeStudyMinutes - scheduledStudyMinutes);
-  const breakIntervals: Array<{ startMinute: number; endMinute: number }> = [];
+  const remainingBudgetForFlex = Math.max(0, remainingBudget - scheduledStudyMinutes);
+  const activeSessionBlocksFlex = currentDate && input.activeSessionRunning;
   for (const candidate of candidates) {
     explanations.push(candidate.priority.explanation);
-    if (currentDate && input.activeSessionRunning) {
-      unallocated.push({ task: candidate.task, reason: "An active focus session is in progress; reproject flexible work when it ends." });
-      continue;
-    }
-    if (candidate.minutes === undefined) {
-      unknown = true;
-      unallocated.push({ task: candidate.task, reason: "Add a time estimate before scheduling this activity." });
-      continue;
-    }
-    if (candidate.minutes <= 0) continue;
-    if (flex.length > 0 && getDayBreakMinutes(records, date) > 0 && slotIndex < freeIntervals.length) {
-      const interval = freeIntervals[slotIndex]!;
-      if (cursor + getDayBreakMinutes(records, date) < interval.endMinute) {
-        breakIntervals.push({ startMinute: cursor, endMinute: cursor + getDayBreakMinutes(records, date) });
-        cursor += getDayBreakMinutes(records, date);
-      } else {
-        slotIndex++;
-        cursor = freeIntervals[slotIndex]?.startMinute ?? 0;
-      }
-    }
-    let remaining = Math.min(candidate.minutes, remainingBudgetForFlex);
-    const requestedRemaining = remaining;
-    let placed = false;
-    while (remaining > 0 && slotIndex < freeIntervals.length) {
-      const interval = freeIntervals[slotIndex]!;
-      cursor = Math.max(cursor, interval.startMinute);
-      const room = interval.endMinute - cursor;
-      if (room <= 0) { slotIndex++; cursor = freeIntervals[slotIndex]?.startMinute ?? 0; continue; }
-      const chunkLimit = Math.min(remaining, room, Math.max(15, Math.min(120, getDayBlockMinutes(records, date))));
-      const chunk = Math.max(0, chunkLimit);
-      if (!chunk) break;
-      flex.push({ task: candidate.task, projectedMinutes: chunk, startMinute: cursor, endMinute: cursor + chunk });
-      remaining -= chunk;
-      placed = true;
-      cursor += chunk;
-      const breakMinutes = getDayBreakMinutes(records, date);
-      if (remaining > 0 && breakMinutes > 0 && cursor + breakMinutes < interval.endMinute) { breakIntervals.push({ startMinute: cursor, endMinute: cursor + breakMinutes }); cursor += breakMinutes; }
-      else if (remaining > 0) { slotIndex++; cursor = freeIntervals[slotIndex]?.startMinute ?? 0; }
-    }
-    const allocated = requestedRemaining - remaining;
-    remainingBudgetForFlex = Math.max(0, remainingBudgetForFlex - allocated);
-    if (remaining > 0 || allocated < candidate.minutes) unallocated.push({ task: candidate.task, reason: remainingBudgetForFlex === 0 && allocated < candidate.minutes ? "Daily focus budget reached; existing scheduled work is preserved." : placed ? `Only ${allocated} of ${candidate.minutes} remaining minutes fit.` : "No available time remains." });
+    if (candidate.minutes === undefined) { unknown = true; unallocated.push({ task: candidate.task, reason: "Add a time estimate before scheduling this activity." }); }
   }
+  const allocatable = activeSessionBlocksFlex ? [] : candidates.flatMap(({ task, minutes, priority }) => minutes !== undefined && minutes > 0 ? [{ task, minutes, priority }] : []);
+  if (activeSessionBlocksFlex) for (const candidate of candidates) if (candidate.minutes !== undefined && candidate.minutes > 0)
+    unallocated.push({ task: candidate.task, reason: "An active focus session is in progress; reproject flexible work when it ends." });
+  const allocation = allocateStudyIntervals({
+    available: freeIntervals,
+    requests: allocatable.map(({ task, minutes, priority }) => ({ id: task.id, minutes, order: task.order, priority: priority.score, maxChunkMinutes: Math.max(15, Math.min(120, getDayBlockMinutes(records, date))), splitAcrossIntervals: true })),
+    budgetMinutes: remainingBudgetForFlex,
+    blockMinutes: getDayBlockMinutes(records, date),
+    breakMinutes: getDayBreakMinutes(records, date),
+  });
+  const taskById = new Map(allocatable.map(({ task }) => [task.id, task]));
+  for (const placement of allocation.placements) {
+    const task = taskById.get(placement.id);
+    if (task) flex.push({ task, projectedMinutes: placement.minutes, startMinute: placement.startMinute, endMinute: placement.endMinute });
+  }
+  for (const missing of allocation.unplaced) {
+    const task = taskById.get(missing.id);
+    if (task) unallocated.push({ task, reason: missing.reason === "budget" ? "Daily focus budget reached; existing scheduled work is preserved." : `Only ${Math.max(0, (remainingMinutes(task, sessions) ?? 0) - missing.remainingMinutes)} minutes fit.` });
+  }
+  const breakIntervals = allocation.breakIntervals;
   const totalRemaining = tasks.reduce((sum, task) => sum + (remainingMinutes(task, sessions) ?? 0), 0);
   const flexibleRemaining = tasks.reduce((sum, task) => task.startMinute === undefined ? sum + (remainingMinutes(task, sessions) ?? 0) : sum, 0);
   const bySubject: Record<string, number> = {};
@@ -142,7 +127,7 @@ export function projectDay(input: ProjectDayInput): ProjectedDay {
 
 /** Projects each supplied day independently; input availability is authoritative. */
 export function projectWeek(input: ProjectWeekInput): ProjectedWeek {
-  const days = input.availability.filter((day) => day.date >= input.startDate).sort((a, b) => a.date.localeCompare(b.date)).map((availability) => projectDay({ date: availability.date, records: input.records, availability, now: input.now, activeTaskIds: input.activeTaskIds, activeStudyMinutes: input.activeStudyMinutes, activeSessionRunning: input.activeSessionRunning }));
+  const days = input.availability.filter((day) => day.date >= input.startDate).sort((a, b) => a.date.localeCompare(b.date)).map((availability) => projectDay({ date: availability.date, records: input.records, availability, now: input.now, activeTaskIds: input.activeTaskIds, activeStudyMinutes: input.activeStudyMinutes, activeSessionRunning: input.activeSessionRunning, activeSessionId: input.activeSessionId, activeSessionStartMinute: input.activeSessionStartMinute }));
   const endDate = days.at(-1)?.date ?? input.startDate;
   const totalMinutes = days.reduce((sum, day) => sum + day.remainingWorkload.totalMinutes, 0);
   const bySubject: Record<string, number> = {};

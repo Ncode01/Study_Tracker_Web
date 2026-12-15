@@ -14,7 +14,7 @@ import {
   reviewEstimate,
   upcomingExams,
 } from "./al";
-import { formatDuration, secondsForDay, shiftDay } from "./calculations";
+import { dayKey, formatDuration, secondsForDay, shiftDay } from "./calculations";
 import { PageHeader } from "./dashboard";
 import { itemsOf, makeBase, type Item } from "./domain";
 import { ExamSummary } from "./exams";
@@ -22,6 +22,7 @@ import { useFocusLink, useToday } from "./study-ui";
 import { useWorkspace } from "./workspace";
 import { deriveAcademicAttention, deriveAcademicWorkloadProjection } from "./academic-intelligence";
 import { deriveAcademicStatistics } from "./academic-statistics";
+import { minuteOfDayColombo } from "./planning";
 
 export function Today() {
   const { items, topics, lessons, prefs, user, useTimer, username } =
@@ -118,7 +119,8 @@ export function Today() {
   const activeStudyMinutes = activeTimer && activeTimer.activityType !== "school" && activeTimer.activityType !== "live-class"
     ? Math.floor((activeTimer.accumulated + (activeTimer.phase === "focus" && activeTimer.runWall !== null ? Math.max(0, projectionNow.getTime() - activeTimer.runWall) : 0)) / 60000)
     : 0;
-  const workload = useMemo(() => deriveAcademicWorkloadProjection(items, today, activeTaskId ? [activeTaskId] : [], activeStudyMinutes, !!activeTimer, projectionNow), [items, today, activeTaskId, activeStudyMinutes, activeTimer, projectionNow]);
+  const activeSessionStartMinute = activeTimer && dayKey(new Date(activeTimer.started)) === today ? minuteOfDayColombo(new Date(activeTimer.started)) : undefined;
+  const workload = useMemo(() => deriveAcademicWorkloadProjection(items, today, activeTaskId ? [activeTaskId] : [], activeStudyMinutes, !!activeTimer, activeTimer?.id, activeSessionStartMinute, projectionNow), [items, today, activeTaskId, activeStudyMinutes, activeTimer, activeSessionStartMinute, projectionNow]);
   const events = itemsOf(items, "event").sort(
     (a, b) =>
       a.date.localeCompare(b.date) ||

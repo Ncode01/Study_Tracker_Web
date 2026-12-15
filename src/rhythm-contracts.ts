@@ -63,6 +63,8 @@ export type DayProjection = {
   actualStudyMinutes?: number;
   activeStudyMinutes?: number;
   activeSessionRunning?: boolean;
+  activeSessionId?: string;
+  activeSessionStartMinute?: number;
   scheduledStudyMinutes?: number;
   projectedStudyMinutes?: number;
   remainingFreeMinutes?: number;
@@ -88,6 +90,8 @@ export type ProjectDayInput = {
   activeTaskIds?: string[];
   activeStudyMinutes?: number;
   activeSessionRunning?: boolean;
+  activeSessionId?: string;
+  activeSessionStartMinute?: number;
 };
 export type ProjectWeekInput = {
   startDate: string;

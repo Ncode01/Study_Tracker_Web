@@ -22,7 +22,7 @@ export type AcademicWorkloadProjection = {
 };
 
 /** Uses the canonical projection functions and the same saved availability input as Planner. */
-export function deriveAcademicWorkloadProjection(records: Item[], date: string, activeTaskIds: string[] = [], activeStudyMinutes = 0, activeSessionRunning = false, currentTime = new Date()): AcademicWorkloadProjection {
+export function deriveAcademicWorkloadProjection(records: Item[], date: string, activeTaskIds: string[] = [], activeStudyMinutes = 0, activeSessionRunning = false, activeSessionId?: string, activeSessionStartMinute?: number, currentTime = new Date()): AcademicWorkloadProjection {
   const normalizedRecords = normalizeLinkedPlanRecords(records);
   const availabilityFor = (day: string): DailyAvailability => {
     const saved = dayAvailability(normalizedRecords, day);
@@ -31,8 +31,8 @@ export function deriveAcademicWorkloadProjection(records: Item[], date: string, 
   const startDate = weekStart(date);
   const availability = Array.from({ length: 7 }, (_, index) => availabilityFor(shiftDay(startDate, index)));
   const now = date === dayKey(currentTime) ? currentTime : undefined;
-  const day = projectDay({ date, records: normalizedRecords, availability: availabilityFor(date), now, activeTaskIds, activeStudyMinutes, activeSessionRunning });
-  const week = projectWeek({ startDate, records: normalizedRecords, availability, now, activeTaskIds, activeStudyMinutes, activeSessionRunning });
+  const day = projectDay({ date, records: normalizedRecords, availability: availabilityFor(date), now, activeTaskIds, activeStudyMinutes, activeSessionRunning, activeSessionId, activeSessionStartMinute });
+  const week = projectWeek({ startDate, records: normalizedRecords, availability, now, activeTaskIds, activeStudyMinutes, activeSessionRunning, activeSessionId, activeSessionStartMinute });
   const flexibleByTask = new Map<string, number>();
   for (const entry of day.flexibleProjections)
     flexibleByTask.set(entry.task.id, (flexibleByTask.get(entry.task.id) ?? 0) + entry.projectedMinutes);
