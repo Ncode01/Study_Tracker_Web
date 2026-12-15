@@ -1,103 +1,98 @@
-# Rhythm Logic Contracts
+# Rhythm Logic Contracts (A2)
 
-This document records the contracts visible in the current application and the narrow extensions proposed for architect review. It does not authorize implementation of downstream workstreams.
+This document records the implemented contracts at A2's approved base. It is the integration boundary for later Planner, timer, revision-batch, and paper lifecycle work. A2 does not implement those interfaces' presentation or algorithms.
 
-## Authoritative academic records
+## Authoritative records and ownership
 
-- **Existing fields/functions:** `Item` variants in `src/domain.ts`; `save`, `saveLesson`, `saveMarks`, `submitTopicReview`, `markCatchUp`, `applyPlan`, `importItems` in `src/workspace.tsx`; graph validation in `validateGraph` and `validateSave`.
-- **Ownership:** lessons own attendance and covered topics; topic reviews and sessions own completed review evidence; tasks own planned or outstanding work; assessments, mistakes, retests, and topic learning records remain their own evidence.
-- **Valid transitions:** task open to completed; lesson attendance/caught-up topics updated explicitly; topic review appended or corrected through review operations; mistakes receive separate retest records.
-- **Invariants:** never synthesize sessions from recording playback; do not infer understanding from completion; do not delete historical records during derived backlog refresh. Combined Mathematics is represented by Pure and Applied Mathematics; aggregation must deduplicate a session by its record ID.
-- **Reusable transactions:** `Repository.commitChanges`, `commitMark`, `commitReview`, `correctReview`, `catchUp`; graph checks through `validateGraph`.
-- **Limitations:** activity-specific completion evidence is not uniformly represented. Lesson catch-up is topic-level, while task completion is a timestamp.
-- **Proposed extensions:** architect review of a minimal completion detail field or linked evidence record for non-review activities; keep legacy records readable and avoid turning task completion into mastery.
+- A measured `session` owns one continuous execution interval and its measured seconds. Multi-topic coverage never duplicates a session or its duration.
+- `topicReview` remains the authoritative per-topic revision event. A shared session can be referenced by multiple topic reviews; each topic keeps its own sequence and schedule.
+- `paperPractice` represents one paper-attempt lifecycle. It has no stored status. Assessment marks, mistakes, and retests remain their own authoritative evidence.
+- `lesson.attendanceMinutes` is known attended duration only. Scheduled block length is never attendance evidence.
+- `task` remains a planned or outstanding obligation. Saving a session does not complete its task or change learning state.
+- Identity and all records remain scoped to the signed-in configured account. Firestore rules preserve password-provider and owner-only restrictions.
 
-## Multi-topic session execution
+## Session schema and persistence
 
-- **Existing fields/functions:** session `topic`, optional `topicIds`, `activityType`, `purpose`, `seconds`, and `reviewId`; `getActivityTopicIds`, `getActivityType`, and `submitTopicReview`.
-- **Ownership:** one session record owns one measured time interval, even when it covers multiple topics. Topic review events remain per-topic authoritative evidence.
-- **Valid transitions:** active timer to one completed session; review completion uses the existing review transaction.
-- **Invariants:** one session contributes elapsed time once; selected topics must be compatible with its subject; Combined Mathematics rollups must count the session once.
-- **Reusable transactions:** `commitReview` can atomically save a review with its linked session; `commitChanges` handles compatible multi-record changes.
-- **Limitations:** the timer and review flow do not define an execution protocol for a set of topics.
-- **Proposed extensions:** architect review of one session with a selected topic set and explicit per-topic outcomes, without cloning measured seconds across topics.
+`Item<"session">` retains its prior fields and historical mode values. `mode` now also accepts `Target` and `Exam`; `Target` requires positive `targetSeconds`, and `Exam` requires an ISO `examDeadline`. Countdown retains its legacy meaning. Optional fields are `recordingId`, `paperPracticeId`, `paperStage`, `targetSeconds`, and `examDeadline`; `paperStage` is `attempt | marking | correction`.
 
-## Stopwatch, target-duration, and exam timer modes
+For new measured sessions, `topicIds` is canonical. A single selected topic is also stored in legacy `topic`; a multi-topic session has no arbitrary legacy primary topic. Every selected topic must belong to the subject. Historical records remain readable. Recording and paper references must match track, subject, and compatible activity metadata.
 
-- **Existing fields/functions:** `createTimer`, session `started`, `ended`, `seconds`, and `paused`; planner task estimates and exam dates.
-- **Ownership:** the session owns measured focus time; task estimates and exam schedules are planning data.
-- **Valid transitions:** timer start, pause/resume, stop, then session persistence.
-- **Invariants:** target duration and exam countdown never become measured time; paused seconds are excluded from focus seconds.
-- **Reusable transactions:** session saves use `save`/`validateSave`; overlapping sessions are rejected.
-- **Limitations:** no persisted mode distinguishes stopwatch, target duration, or exam timing.
-- **Proposed extensions:** architect review of an optional backward-compatible timer mode and target metadata. Preserve old sessions as stopwatch-compatible records.
+Workspace exports through `useWorkspace()`:
 
-## Revision batch execution
+```ts
+saveMeasuredSession(session: Item<"session">): Promise<void>
+```
 
-- **Existing fields/functions:** topic `schedule` and `revisionSeq`; `dueRevisions`, `submitTopicReview`, `correctTopicReview`, and topic review event records.
-- **Ownership:** each review event and its topic schedule are authoritative; a batch is only an execution grouping.
-- **Valid transitions:** each topic is reviewed independently and advances its own schedule; corrections use the existing event correction path.
-- **Invariants:** one batch does not merge topic histories or imply identical outcomes.
-- **Reusable transactions:** `commitReview` and `correctReview`.
-- **Limitations:** no durable batch record or partial batch state exists.
-- **Proposed extensions:** architect review of ephemeral batching first; only persist a batch identifier if recovery needs it.
+It schema- and graph-validates the record, applies existing overlap checks, and writes through `Repository.commitChanges`. The session ID is the idempotency key: an identical retry succeeds, and different content under the same ID is rejected. No academic outcome is required to save a session.
 
-## Recording continuation
+## Revision events
 
-- **Existing fields/functions:** recording `lessonId`, optional URL, `durationSeconds`, `watchedSeconds`, `playbackRate`, and `extraLearningMinutes`; `playbackProgress`, `remainingStudyMinutes`; lesson `caughtUpTopicIds`.
-- **Ownership:** recording owns playback estimates; lesson owns explicit topic catch-up; session owns measured study time.
-- **Valid transitions:** playback seconds may be explicitly corrected within duration; lesson topics are marked caught up separately.
-- **Invariants:** playback never creates study sessions, attendance, or catch-up; changing unrelated recording fields preserves exact duration and estimates.
-- **Reusable transactions:** `save` plus `validateGraph`; catch-up uses `repo.catchUp`.
-- **Limitations:** playback progress is manually recorded; there is no resumable player session.
-- **Proposed extensions:** architect review before adding continuation checkpoints or automatic player integration.
+`ReviewInput` supports both the legacy `session?: Item<"session">` input and `sessionId?: string`. The former continues to atomically create the session with the review and preserve reciprocal `reviewId` links. The latter references an already persisted session and does not rewrite it. Both require a Revising session matching the topic's track and subject and containing that topic in its selected topics.
 
-## Paper attempt, marking, and correction
+Multiple review events may reference one measured session. Each topic's review sequence remains independent. Review event IDs are stable idempotency keys; matching retries do not advance the schedule twice, while conflicting content is rejected. Review dates continue to use Colombo `dayKey()` semantics. Existing correction and undo transactions remain specialized and unchanged. Outcomes remain `Forgot | Struggled | Confident` (plus legacy `Learned` enrollment events).
 
-- **Existing fields/functions:** assessment records and `marks.ts` queue; mistakes and retests are separate records.
-- **Ownership:** assessment owns paper score and metadata; mistake owns a recorded error; retest owns later outcome.
-- **Valid transitions:** an assessment can be edited; mistakes and retests are appended independently.
-- **Invariants:** planned duration is not measured time; score correction must not erase the original mistake/retest history.
-- **Reusable transactions:** `commitChanges` for guarded changes; `commitReview` is review-specific and should not be repurposed.
-- **Limitations:** no staged paper attempt lifecycle or mark-by-question record exists.
-- **Proposed extensions:** architect review of optional attempt and correction records with explicit links to the assessment; retain current assessment imports.
+## Paper practice
 
-## Statistics and time semantics
+`paperPractice` is an A/L-only record with base record fields and `subject`, `title`, optional `topicIds`, `source`, `year`, `term`, `paper`, `intendedMinutes`, ISO `attemptedAt`, `assessmentId`, and ISO `correctionsReviewedAt`. `assessmentId` must identify a same-track, same-subject assessment. A paper attempt without marks does not create an assessment or score. Mistakes and retests remain the correction evidence.
 
-- **Existing fields/functions:** session `seconds` and `paused`; task `minutes`; planner blocks and estimates; `calculations.ts`, `charts.tsx`, and activity metadata.
-- **Ownership:** sessions own measured time. Tasks, blocks, and recording estimates own planned/projected/scheduled time only.
-- **Valid transitions:** measured time appears only after a session is saved; scheduled attendance remains a block until explicitly recorded as a lesson.
-- **Invariants:** classify measured sessions by activity type; do not count a multi-topic session more than once; planned, projected, scheduled, and measured minutes remain separate; scheduled attendance is not study time.
-- **Reusable transactions:** `validateGraph` and session persistence; lesson/block attendance linkage is validated as a graph.
-- **Limitations:** older sessions may lack activity type and require conservative legacy classification.
-- **Proposed extensions:** architect review of shared statistic classifiers and a documented legacy fallback before changing dashboards.
+Tasks and sessions may link a paper attempt with `paperPracticeId` plus `paperStage`; these require the `paper-practice` activity and compatible subject/track/topics. `paper-marking` and `paper-correction` backlog provenance points to the `paperPractice` source; matching open obligations are unique by paper and stage. Mistake provenance continues to represent individual mistake practice. The kind is excluded from the generic editor; Agent F owns the lifecycle editor and operations.
 
-## Transactional scheduling and recurring commitments
+Client graph validation prevents multiple paper attempts from claiming one assessment in the current workspace. Firestore Web transactions cannot query the records collection, so two concurrent clients creating different paper attempts could race to claim the same assessment. No extra lock or collection was authorized. This is a known concurrency limitation for Agent F to preserve or resolve within the approved model.
 
-- **Existing fields/functions:** task date/start/slot/lock, block date/time/minutes, `validatePlanChanges`, `Repository.applyPlan`, `commitChanges`, `previewOccurrences`, and deterministic `occurrenceId`.
-- **Ownership:** task owns study plan; block owns scheduled attendance/commitment; series owns future recurrence configuration; generated blocks remain independent records.
-- **Valid transitions:** save a series independently; preview a maximum 31-day window; atomically save a series with newly generated blocks after fresh conflict validation; archive a series without deleting occurrences.
-- **Invariants:** series edits preserve old occurrence records; explicit empty skip lists clear previous values; generated IDs remain deterministic; only current proposed IDs are written.
-- **Reusable transactions:** `Repository.generateCommitments` and `Repository.commitChanges` use Firestore transactions. Generation refreshes server records, recomputes conflicts, and reads the series plus relevant scheduled records in the transaction before writes.
-- **Limitations:** Firestore Web SDK transactions cannot transact a collection query. A new conflicting record inserted after the server refresh and before the transaction is not fully protected against. Existing block/task constraints remain in `validatePlanChanges`.
-- **Proposed extensions:** architect review before adding recurrence exceptions, bulk rescheduling, or a different conflict policy.
+## Attendance
 
-## Academic backlog provenance
+Lessons accept optional `attendanceMinutes` (integer 1–1440), only when `attendance` is `attended`. It is never inferred from a block. Agent E owns attendance interaction changes; Agent G owns statistics.
 
-- **Existing fields/functions:** task `backlogSource`, `recordingId`, activity metadata; `buildBacklog`, `sameBacklogSource`, and `validateGraph`.
-- **Ownership:** backlog entries are derived suggestions; tasks remain user-owned records. Provenance identifies the academic source and obligation; current title/date are editable task fields.
-- **Valid transitions:** editing or rescheduling a task retains compatible provenance; changing subject, selected topics, or activity type detaches incompatible provenance; old `lesson` provenance remains readable.
-- **Invariants:** recording watch and lesson catch-up use distinct provenance kinds; playback completion cannot satisfy catch-up; open tasks are not silently removed; ambiguous legacy matches stay conservative; coverage by an open task is distinct from dated scheduled coverage.
-- **Reusable transactions:** `save` and `validateGraph`; new task duplicates are checked in Planner and derived backlog matching.
-- **Limitations:** legacy task matching cannot prove intent where old records lack provenance; grouped topic suggestions do not create academic source records.
-- **Proposed extensions:** architect review of per-topic task completion and scheduled coverage semantics before introducing more provenance fields.
+## Shared academic transaction
 
-## Owner-only Firestore validation and compatibility
+Workspace exports through `useWorkspace()`:
 
-- **Existing fields/functions:** `isOwner`, `valid`, record-shape predicates in `firestore.rules`; `itemSchema`, `validateGraph`, `prepareImport`, and `SnapshotCache`.
-- **Ownership:** account UID determines the record collection; record ID must match the document ID. The owner's workspace remains private.
-- **Valid transitions:** schema-compatible backup import, graph validation, explicit detachment, archive instead of unsafe deletion when history refers to a topic.
-- **Invariants:** retain password-provider and configured owner restrictions; do not migrate or delete historical records automatically; maintain Firebase Spark compatibility and Colombo date keys.
-- **Reusable transactions:** `commitChanges` validates baselines and writes changes/deletions together; topic history uses dedicated operations.
-- **Limitations:** Firestore rules can check field shape and linked documents but do not replace full client graph validation, especially for every member of multi-topic arrays. Legacy records may omit newer metadata.
-- **Proposed extensions:** architect review of server-side validation coverage and a compatibility matrix before any schema migration. Keep import parsing backward-compatible.
+```ts
+commitAcademicChanges(changes: Item[], baselines: Item[], deleted?: string[]): Promise<void>
+```
+
+This validates unique IDs, baselines, item schemas, resulting graph, reference-safe deletions, and session overlap before calling `Repository.commitChanges`. The repository retains stale-baseline protection, transaction size limits, atomic create/update/delete, and retry-safe identical commits. Specialized review, catch-up, scheduling, recurring-generation, and mark operations remain specialized; this method is for compatible academic changes, not a replacement for them.
+
+## Shared activity and scheduling contracts
+
+`src/rhythm-contracts.ts` exports type-only boundaries using actual domain types:
+
+```ts
+ActivityLaunchContext = {
+  track: Track; subject?: string; topicIds?: string[]; activityType?: ActivityType;
+  purpose?: Item<"session">["purpose"]; taskId?: string; blockId?: string;
+  recordingId?: string; paperPracticeId?: string;
+  paperStage?: Item<"session">["paperStage"];
+}
+ActivityCompletionHandoff = { session: Item<"session"> }
+```
+
+The completion handoff contains a session only after it has been saved. Agent D owns the launch adapter, timer persistence, and handoff; Agent E owns optional academic outcomes. Agents B, E, F, and G consume the shared launch context rather than defining parallel payloads.
+
+Scheduling result types are `DailyAvailability`, `FixedInterval`, `ScheduledActivity`, `FlexibleProjection`, `FreeInterval`, `RemainingStudyWorkload`, `UnallocatedActivity`, `SchedulingWarning`, `SchedulingExplanation`, `DayProjection`, and `WeekProjection`. The exact function boundaries for Agent C are:
+
+```ts
+projectDay(input: ProjectDayInput): DayProjection
+projectWeek(input: ProjectWeekInput): WeekProjection
+```
+
+Their input and function types are exported as `ProjectDayInput`, `ProjectWeekInput`, `ProjectDay`, and `ProjectWeek`. They are integration types only; A2 adds no fake scheduling implementation. Agent C owns algorithms and Agent B owns Planner presentation.
+
+## Compatibility, backup, security, and time
+
+The item schema union, kind registry, graph validation, Firestore rule shapes/references, generic-editor registry, task provenance, deletion checks, and backup parser include the new contracts. Old backup versions remain accepted. Import preparation groups linked multi-topic review/session histories and paper/assessment records atomically; required link groups are not split into separate writes. Topic ancestry is imported before dependents. Historical dangling links are neither repaired nor deleted automatically.
+
+Owner UID, password authentication, account isolation, Firebase Spark compatibility, and Asia/Colombo date behavior are unchanged. Rules validate record shapes and direct references but do not replace client graph validation (including every topic in an array). Linked writes enforce a 20-distinct-document security-rule access budget before batch or generic transaction writes; Firestore transaction write limits remain in force. No production migration was performed.
+
+Existing recurrence concurrency limitations remain: the Web SDK cannot transact a collection query, so a conflicting schedule inserted after refresh and before commit is not fully protected. No recurrence exception model, global lock, external recommendation service, automatic video tracking, per-question exam database, persistent revision batch, or production migration is introduced here.
+
+## Downstream ownership
+
+- **B:** Planner interface consuming the shared scheduling result types.
+- **C:** `projectDay` and `projectWeek` algorithms.
+- **D:** activity launch adapter, timer state/freezing/recovery, measured-session save and completion handoff.
+- **E:** local account-scoped revision-batch execution/recovery and attendance interactions.
+- **F:** paper lifecycle operations/editor and guarded assessment linking.
+- **G:** attendance statistics.
+
+No downstream UI or algorithm is included in A2.
