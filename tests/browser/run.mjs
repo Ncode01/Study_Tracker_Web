@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
+import { renderRules } from "../../scripts/deployment-config.mjs";
 
 const projectId = "demo-studyforge";
 const emulator = "http://127.0.0.1:9099";
@@ -33,9 +34,7 @@ for (const name of ["nadula", "hesara"]) {
 const fixture = await initializeTestEnvironment({
   projectId,
   firestore: {
-    rules: readFileSync("firestore.rules", "utf8")
-      .replace("STUDYFORGE_NADULA_UID_REQUIRED", env.VITE_FIREBASE_NADULA_UID)
-      .replace("STUDYFORGE_HESARA_UID_REQUIRED", env.VITE_FIREBASE_HESARA_UID),
+    rules: renderRules(readFileSync("firestore.rules", "utf8"), env.VITE_FIREBASE_NADULA_UID, env.VITE_FIREBASE_HESARA_UID),
   },
 });
 try {

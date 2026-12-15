@@ -5,16 +5,15 @@ import {
   assertFails,
   assertSucceeds,
 } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc } from "firebase/firestore";
+import { deleteDoc, doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
+import { renderRules } from "../scripts/deployment-config.mjs";
 let env;
 const template = readFileSync("firestore.rules", "utf8");
 before(async () => {
   env = await initializeTestEnvironment({
     projectId: "demo-studyforge",
     firestore: {
-      rules: template
-        .replace("STUDYFORGE_NADULA_UID_REQUIRED", "owner-test")
-        .replace("STUDYFORGE_HESARA_UID_REQUIRED", "second-test"),
+      rules: renderRules(template, "owner-test", "second-test"),
     },
   });
 });
@@ -31,7 +30,12 @@ const value = {
 const target = (db, uid = "owner-test") =>
   doc(db, "users", uid, "records", "sample");
 const password = { firebase: { sign_in_provider: "password" } };
-test("each configured owner can access only their own records", async () => {
+test("each configured owner can CRUD their records and cannot access the other workspace", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(target(db, "owner-test"), value);
+    await setDoc(target(db, "second-test"), value);
+  });
   for (const [own, other] of [
     ["owner-test", "second-test"],
     ["second-test", "owner-test"],
@@ -39,13 +43,21 @@ test("each configured owner can access only their own records", async () => {
     const db = env.authenticatedContext(own, password).firestore();
     await assertSucceeds(setDoc(target(db, own), value));
     await assertSucceeds(getDoc(target(db, own)));
+    await assertSucceeds(updateDoc(target(db, own), { ...value, title: "Updated" }));
+    await assertSucceeds(deleteDoc(target(db, own)));
     await assertFails(getDoc(target(db, other)));
     await assertFails(setDoc(target(db, other), value));
+    await assertFails(updateDoc(target(db, other), { ...value, title: "Denied" }));
+    await assertFails(deleteDoc(target(db, other)));
   }
 });
 test("other accounts and anonymous users are denied", async () => {
+  const unconfigured = env.authenticatedContext("other", password).firestore();
+  for (const uid of ["owner-test", "second-test", "other"]) {
+    await assertFails(setDoc(target(unconfigured, uid), value));
+    await assertFails(getDoc(target(unconfigured, uid)));
+  }
   for (const db of [
-    env.authenticatedContext("other", password).firestore(),
     env
       .authenticatedContext("owner-test", {
         firebase: { sign_in_provider: "google.com" },
@@ -187,10 +199,10 @@ test("unconfigured rules deny even the placeholder account", async () => {
     const db = unconfigured
       .authenticatedContext("STUDYFORGE_NADULA_UID_REQUIRED", password)
       .firestore();
-    await assertFails(
-      setDoc(target(db, "STUDYFORGE_NADULA_UID_REQUIRED"), value),
-    );
-    await assertFails(getDoc(target(db, "STUDYFORGE_NADULA_UID_REQUIRED")));
+    for (const uid of ["STUDYFORGE_NADULA_UID_REQUIRED", "STUDYFORGE_HESARA_UID_REQUIRED"]) {
+      await assertFails(setDoc(target(db, uid), value));
+      await assertFails(getDoc(target(db, uid)));
+    }
   } finally {
     await unconfigured.cleanup();
   }
