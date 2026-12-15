@@ -35,10 +35,9 @@ Firebase CLI authentication and configured project/owner settings were verified.
 
 The live Firestore rules do not match the audited parent rules. The live authorization function only checks that the path UID matches the signed-in UID; it does not contain the audited owner allowlist or password-provider restriction. The proposed rules add those restrictions and the activity metadata checks. Per the release instructions, deployment stopped when this unexpected production difference was found. Hosting was not deployed. No production Authentication, billing, or record changes were made.
 
-The GitHub CLI is not installed in this environment. Git remote access is being checked independently for the authorized branch push.
+The GitHub CLI is not installed in this environment. The authorized Git push succeeded, and the remote branch tip matches local commit `9a13d5299d7588eb2a0e791b58eca7223fa9024b`.
 
 ## Remaining
 
-- Push the verified branch and confirm the remote tip.
 - Resolve the unexpected live Firestore rules difference with the project owner before any production deployment.
 - Do not merge into `main` or continue to another Rhythm phase.
