@@ -10,12 +10,20 @@ export function paperState(items: Item[], paper: Item<"paperPractice">): PaperLi
   const retests = itemsOf(items, "retest").filter((r) => mistakes.some((m) => m.id === r.mistake));
   const outstanding = mistakes.filter((m) => !retests.some((r) => r.mistake === m.id && r.outcome === "Solved independently"));
   const active = itemsOf(items, "task").some((t) => t.paperPracticeId === paper.id && t.paperStage === "attempt" && !t.completed);
-  const state: PaperState = active ? "Attempt in progress" : !paper.attemptedAt ? "Planned" : !assessment ? "Attempted, awaiting marking" : outstanding.some((m) => !retests.some((r) => r.mistake === m.id)) ? "Corrections outstanding" : outstanding.length ? "Retest outstanding" : "Complete";
+  const state: PaperState = active ? "Attempt in progress" : !paper.attemptedAt ? "Planned" : !assessment ? "Attempted, awaiting marking" : !paper.correctionsReviewedAt ? "Corrections outstanding" : outstanding.some((m) => !retests.some((r) => r.mistake === m.id)) ? "Corrections outstanding" : outstanding.length ? "Retest outstanding" : "Complete";
   return { paper, state, assessment, mistakes, retests };
 }
 
-export function paperLaunchContext(paper: Item<"paperPractice">, stage: "attempt" | "marking" | "correction"): ActivityLaunchContext {
-  return { track: paper.track, subject: paper.subject, topicIds: paper.topicIds, activityType: "paper-practice", purpose: stage === "attempt" ? "Learning" : "Practicing", paperPracticeId: paper.id, paperStage: stage };
+export function paperLaunchContext(paper: Item<"paperPractice">, stage: "attempt" | "marking" | "correction", taskId?: string): ActivityLaunchContext {
+  return { track: paper.track, subject: paper.subject, topicIds: paper.topicIds, activityType: "paper-practice", purpose: stage === "attempt" ? "Learning" : "Practicing", paperPracticeId: paper.id, paperStage: stage, taskId };
+}
+
+export async function markCorrectionsReviewed(paper: Item<"paperPractice">, commit: (changes: Item[], baselines: Item[]) => Promise<void>, reviewedAt = new Date().toISOString()) {
+  if (!paper.assessmentId) throw new Error("Mark the paper before completing correction review.");
+  if (paper.correctionsReviewedAt) return paper;
+  const updated = { ...paper, correctionsReviewedAt: reviewedAt };
+  await commit([updated], [paper]);
+  return updated;
 }
 
 /** Stable Planner/Backlog provenance for obligations owned by a paper lifecycle. */
@@ -23,7 +31,7 @@ export function paperObligations(items: Item[], paper: Item<"paperPractice">) {
   const lifecycle = paperState(items, paper);
   const rows: Array<{ id: string; title: string; subject: string; topicIds: string[]; activityType: "paper-practice"; paperPracticeId: string; paperStage: "marking" | "correction"; backlogSource: { kind: "paper-marking" | "paper-correction"; sourceId: string } }> = [];
   if (paper.attemptedAt && !lifecycle.assessment) rows.push({ id: stablePaperId(paper.id, "marking"), title: `Mark ${paper.title}`, subject: paper.subject, topicIds: paper.topicIds ?? [], activityType: "paper-practice", paperPracticeId: paper.id, paperStage: "marking", backlogSource: { kind: "paper-marking", sourceId: paper.id } });
-  if (lifecycle.assessment && lifecycle.state !== "Complete" && lifecycle.mistakes.length === 0) rows.push({ id: stablePaperId(paper.id, "correction"), title: `Review ${paper.title} corrections`, subject: paper.subject, topicIds: paper.topicIds ?? [], activityType: "paper-practice", paperPracticeId: paper.id, paperStage: "correction", backlogSource: { kind: "paper-correction", sourceId: paper.id } });
+  if (lifecycle.assessment && !paper.correctionsReviewedAt) rows.push({ id: stablePaperId(paper.id, "correction"), title: `Review ${paper.title} corrections`, subject: paper.subject, topicIds: paper.topicIds ?? [], activityType: "paper-practice", paperPracticeId: paper.id, paperStage: "correction", backlogSource: { kind: "paper-correction", sourceId: paper.id } });
   return rows;
 }
 
@@ -41,8 +49,21 @@ export async function markPaper(input: { items: Item[]; paper: Item<"paperPracti
   return { paper: updatedPaper, assessment };
 }
 
-export function startPaperAttempt(paper: Item<"paperPractice">, now = new Date().toISOString()) {
-  return { ...paper, attemptedAt: paper.attemptedAt ?? now };
+export function startPaperAttempt(paper: Item<"paperPractice">): Item<"task"> {
+  const base = makeBase();
+  return { ...base, kind: "task", track: paper.track, subject: paper.subject, title: `Attempt ${paper.title}`, priority: "Normal", minutes: paper.intendedMinutes, topicIds: paper.topicIds, activityType: "paper-practice", purpose: "Learning", paperPracticeId: paper.id, paperStage: "attempt" };
+}
+
+/** Called from the saved-session handoff; records the real attempt end time and closes its task atomically. */
+export async function completePaperAttempt(input: { paper: Item<"paperPractice">; session: Item<"session">; task?: Item<"task">; commit: (changes: Item[], baselines: Item[]) => Promise<void> }) {
+  const { paper, session, task, commit } = input;
+  if (session.paperPracticeId !== paper.id || session.paperStage !== "attempt" || session.track !== paper.track || session.subject !== paper.subject) throw new Error("The saved session does not match this paper attempt.");
+  const changes: Item[] = [{ ...paper, attemptedAt: paper.attemptedAt ?? session.ended }];
+  const baselines: Item[] = [paper];
+  if (session.task && task?.id === session.task && task.paperPracticeId === paper.id && !task.completed) {
+    changes.push({ ...task, completed: session.ended }); baselines.push(task);
+  }
+  await commit(changes, baselines);
 }
 
 function stableHash(value: string) {
