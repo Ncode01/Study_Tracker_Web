@@ -166,8 +166,10 @@ test("Planner backlog filters missed lessons and creates a confirmed single-topi
   await page.getByLabel("Filter backlog by subject").selectOption(pure);
   await page.getByLabel("Filter backlog by reason").selectOption("missed-lesson");
   await expect(page.getByRole("listitem")).toHaveCount(1);
-  await page.getByLabel("Choose a topic to plan from Catch up: school lesson · " + today).selectOption("backlog-b");
-  await page.getByRole("button", { name: "Plan activity" }).click();
+  const catchup = page.getByRole("listitem").filter({ hasText: "Catch up: school lesson · " + today });
+  await catchup.getByRole("checkbox", { name: "Backlog Topic B" }).check();
+  await catchup.getByRole("checkbox", { name: "Backlog Topic A" }).uncheck();
+  await catchup.getByRole("button", { name: "Plan activity" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel("Study title")).toHaveValue("Catch up: school lesson · " + today);
@@ -183,7 +185,7 @@ test("Planner backlog filters missed lessons and creates a confirmed single-topi
   const saved = exported.backup.records.filter((record) => record.kind === "task" && record.topic === "backlog-b");
   expect(saved).toHaveLength(1);
   expect(saved[0]).toMatchObject({ activityType: "self-study", subject: pure, topic: "backlog-b", date: today });
-  expect(saved[0]).toMatchObject({ backlogSource: { kind: "lesson", sourceId: "backlog-missed", topicId: "backlog-b" } });
+  expect(saved[0]).toMatchObject({ backlogSource: { kind: "lesson-catchup", sourceId: "backlog-missed", topicId: "backlog-b" } });
   await page.goto("/planner?view=backlog");
   await page.getByRole("button", { name: /Open Catch up:/ }).click();
   const editDialog = page.getByRole("dialog");
@@ -195,8 +197,9 @@ test("Planner backlog filters missed lessons and creates a confirmed single-topi
   await expect(page.getByText("1 outstanding activity")).toBeVisible();
   await expect(page.getByText("Backlog Topic A · Backlog Topic B")).toBeVisible();
   await expect(page.locator("span[role=status]")).toContainText("Partly planned");
-  await expect(page.getByLabel(/Choose a topic to plan from Catch up/).getByRole("option")).toHaveCount(1);
-  await expect(page.getByLabel(/Choose a topic to plan from Catch up/)).toHaveValue("backlog-a");
+  const remainingCatchup = page.getByRole("listitem").filter({ hasText: "Catch up: school lesson · " + today });
+  await expect(remainingCatchup.getByRole("checkbox", { name: "Backlog Topic A" })).toBeChecked();
+  await expect(remainingCatchup.getByRole("checkbox", { name: "Backlog Topic B" })).toHaveCount(0);
   await page.goto("/settings");
   const refreshed = await exportBackup(page);
   const refreshedTasks = refreshed.backup.records.filter((record) => record.kind === "task" && record.topic === "backlog-b");
@@ -359,19 +362,19 @@ test("Planner previews and adds bounded recurring class occurrences", async ({ p
   await page.getByRole("button", { name: "Preview dates" }).click();
   await expect(page.getByText(/occurrences ready/)).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("recurring-preview.png"), fullPage: true });
-  await page.getByRole("button", { name: "Confirm adding occurrences" }).click();
+  await page.getByRole("button", { name: "Save series and generate occurrences" }).click();
   await expect(page.getByText("Recurring commitment").first()).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("generated-agenda.png"), fullPage: true });
   await page.getByRole("button", { name: "Record attendance" }).click();
   let attendanceDialog = page.getByRole("dialog");
-  await attendanceDialog.getByLabel("Attendance").selectOption("attended");
+  await attendanceDialog.locator("label").filter({ hasText: /^Attendance/ }).getByRole("combobox").selectOption("attended");
   await attendanceDialog.getByRole("checkbox", { name: /Scheduled class topic/ }).check();
   await attendanceDialog.getByRole("button", { name: "Save lesson attendance" }).click();
   await expect(attendanceDialog).toBeHidden();
   await expect(page.getByRole("button", { name: "Review attendance" })).toBeVisible();
   await page.getByRole("button", { name: "Review attendance" }).click();
   attendanceDialog = page.getByRole("dialog");
-  await attendanceDialog.getByLabel("Attendance").selectOption("missed");
+  await attendanceDialog.locator("label").filter({ hasText: /^Attendance/ }).getByRole("combobox").selectOption("missed");
   await attendanceDialog.getByRole("button", { name: "Save lesson attendance" }).click();
   await expect(attendanceDialog).toBeHidden();
   await page.getByRole("button", { name: "Next" }).click();
@@ -547,7 +550,7 @@ test("due reviews support timer, manual entry, and current cross-tab state", asy
   await expect(page.getByLabel("Focus time")).not.toHaveText("00:00:00");
   await page.getByRole("button", { name: "Finish", exact: true }).click();
   await page.getByRole("button", { name: /Confident/ }).click();
-  await expect(page.getByRole("status")).toContainText("Session saved.");
+  await expect(page.getByRole("status")).toContainText("session saved.");
   await page.goto(subjectPath + "?topic=timer-topic");
   const graphDialog = page.getByRole("region", { name: "Graphs" });
   await expect(
@@ -951,7 +954,7 @@ test("offline timer keeps a frozen finish and saves when reconnected", async ({
   await expect(page.getByLabel("Focus time")).not.toHaveText("00:00:00");
   await page.getByRole("button", { name: "Finish", exact: true }).click();
   const frozen = await page.getByLabel("Focus time").textContent();
-  const save = page.getByRole("button", { name: "Retry save" });
+  const save = page.getByRole("button", { name: "Save measured session" });
   await expect(save).toBeDisabled();
   await nav(page).getByText("Today").click();
   await expect(page.locator(".inkButton")).toContainText(frozen!);
@@ -959,7 +962,7 @@ test("offline timer keeps a frozen finish and saves when reconnected", async ({
   await context.setOffline(false);
   await expect(save).toBeEnabled({ timeout: 15000 });
   await save.click();
-  await expect(page.getByText(/Session saved\./)).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("Measured session saved.");
 });
 test("milestones can be completed, reopened and backed up", async ({
   page,

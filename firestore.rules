@@ -27,89 +27,127 @@ service cloud.firestore {
       return d.get('topicIds', d.keys().hasAny(['topic']) ? [d.topic] : []);
     }
     function backlogReferenceValid(d) {
-      return !d.keys().hasAny(['backlogSource']) || (existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/records/$(d.backlogSource.sourceId))
+      let hasSource = d.keys().hasAny(['backlogSource']);
+      let sourceId = hasSource ? d.backlogSource.sourceId : '';
+      let sourcePath = /databases/$(database)/documents/users/$(request.auth.uid)/records/$(sourceId);
+      let sourceExists = !hasSource || existsAfter(sourcePath);
+      let source = !hasSource || !sourceExists ? {} : getAfter(sourcePath).data;
+      let hasEvent = hasSource && d.backlogSource.keys().hasAny(['eventId']);
+      let eventId = hasEvent ? d.backlogSource.eventId : '';
+      let eventPath = /databases/$(database)/documents/users/$(request.auth.uid)/records/$(eventId);
+      let eventExists = !hasEvent || existsAfter(eventPath);
+      let event = !hasEvent || !eventExists ? {} : getAfter(eventPath).data;
+      return !hasSource || (sourceExists
         && ((d.backlogSource.kind in ['lesson','lesson-recording','lesson-catchup']
-          && linkedRecord(d.backlogSource.sourceId).data.kind == 'lesson'
-          && linkedRecord(d.backlogSource.sourceId).data.subject == d.subject
-          && taskTopics(d).toSet().hasOnly(linkedRecord(d.backlogSource.sourceId).data.topicIds)
+          && source.kind == 'lesson'
+          && source.subject == d.subject
+          && taskTopics(d).toSet().hasOnly(source.topicIds)
           && (d.backlogSource.kind != 'lesson-recording' || d.keys().hasAny(['recordingId']))
           && (d.backlogSource.kind != 'lesson-recording' || d.activityType == 'watch-recording')
           && (d.backlogSource.kind != 'lesson-catchup' || d.activityType != 'watch-recording'))
         || (d.backlogSource.kind == 'exam'
-          && linkedRecord(d.backlogSource.sourceId).data.kind == 'exam'
-          && linkedRecord(d.backlogSource.sourceId).data.subject == d.subject
-          && taskTopics(d).toSet().hasOnly(linkedRecord(d.backlogSource.sourceId).data.topicIds))
+          && source.kind == 'exam'
+          && source.subject == d.subject
+          && taskTopics(d).toSet().hasOnly(source.topicIds))
         || (d.backlogSource.kind == 'mistake'
-          && linkedRecord(d.backlogSource.sourceId).data.kind == 'mistake'
-          && linkedRecord(d.backlogSource.sourceId).data.subject == d.subject
-          && (!linkedRecord(d.backlogSource.sourceId).data.keys().hasAny(['topic'])
-            || taskTopics(d).toSet().hasOnly([linkedRecord(d.backlogSource.sourceId).data.topic])))
+          && source.kind == 'mistake'
+          && source.subject == d.subject
+          && (!source.keys().hasAny(['topic'])
+            || taskTopics(d).toSet().hasOnly([source.topic])))
         || (d.backlogSource.kind in ['paper-marking','paper-correction']
-          && linkedRecord(d.backlogSource.sourceId).data.kind == 'paperPractice'
-          && linkedRecord(d.backlogSource.sourceId).data.subject == d.subject
-          && (!linkedRecord(d.backlogSource.sourceId).data.keys().hasAny(['topicIds'])
-            || taskTopics(d).toSet().hasOnly(linkedRecord(d.backlogSource.sourceId).data.topicIds))
+          && source.kind == 'paperPractice'
+          && source.subject == d.subject
+          && (!source.keys().hasAny(['topicIds'])
+            || taskTopics(d).toSet().hasOnly(source.topicIds))
           && d.activityType == 'paper-practice'
           && d.paperPracticeId == d.backlogSource.sourceId
           && d.paperStage == (d.backlogSource.kind == 'paper-marking' ? 'marking' : 'correction'))
         || (d.backlogSource.kind in ['revision','classroom','weakness','continuing']
-          && linkedRecord(d.backlogSource.sourceId).data.kind == 'topic'
-          && linkedRecord(d.backlogSource.sourceId).data.subject == d.subject
+          && source.kind == 'topic'
+          && source.subject == d.subject
           && taskTopics(d).toSet().hasOnly([d.backlogSource.sourceId])))
-        && (!d.backlogSource.keys().hasAny(['eventId']) || (existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/records/$(d.backlogSource.eventId))
-          && linkedRecord(d.backlogSource.eventId).data.kind == 'topicReview')));
+        && (!hasEvent || (eventExists && event.kind == 'topicReview')));
+    }
+    function linkedRecordingValid(d) {
+      let hasLink = d.keys().hasAny(['recordingId']);
+      let path = /databases/$(database)/documents/users/$(request.auth.uid)/records/$(hasLink ? d.recordingId : '');
+      let exists = !hasLink || existsAfter(path);
+      let record = !hasLink || !exists ? {} : getAfter(path).data;
+      return !hasLink || (exists && record.kind == 'recording'
+        && record.track == d.track && record.subject == d.subject
+        && (!d.keys().hasAny(['backlogSource']) || d.backlogSource.kind != 'lesson-recording'
+          || record.lessonId == d.backlogSource.sourceId));
+    }
+    function linkedPaperPracticeValid(d) {
+      let hasLink = d.keys().hasAny(['paperPracticeId']);
+      let path = /databases/$(database)/documents/users/$(request.auth.uid)/records/$(hasLink ? d.paperPracticeId : '');
+      let exists = !hasLink || existsAfter(path);
+      let record = !hasLink || !exists ? {} : getAfter(path).data;
+      return hasLink == d.keys().hasAny(['paperStage'])
+        && (!hasLink || (exists && record.kind == 'paperPractice' && record.track == d.track
+          && record.subject == d.subject && d.activityType == 'paper-practice'
+          && d.paperStage in ['attempt','marking','correction']));
+    }
+    function linkedLessonBlockValid(d) {
+      let hasLink = d.keys().hasAny(['blockId']);
+      let path = /databases/$(database)/documents/users/$(request.auth.uid)/records/$(hasLink ? d.blockId : '');
+      let exists = !hasLink || existsAfter(path);
+      let record = !hasLink || !exists ? {} : getAfter(path).data;
+      return !hasLink || (exists && record.kind == 'block' && record.date == d.date
+        && record.subject == d.subject && record.category in ['school','tuition']
+        && record.category == (d.source == 'school' ? 'school' : 'tuition'));
+    }
+    function linkedSeriesValid(d) {
+      let hasSeries = d.keys().hasAny(['seriesId']);
+      let hasSubject = d.keys().hasAny(['subject']);
+      let seriesPath = /databases/$(database)/documents/users/$(request.auth.uid)/records/$(hasSeries ? d.seriesId : '');
+      let subjectPath = /databases/$(database)/documents/users/$(request.auth.uid)/records/$(hasSubject ? d.subject : '');
+      let seriesExists = !hasSeries || existsAfter(seriesPath);
+      let subjectExists = !hasSubject || existsAfter(subjectPath);
+      let series = !hasSeries || !seriesExists ? {} : getAfter(seriesPath).data;
+      let subject = !hasSubject || !subjectExists ? {} : getAfter(subjectPath).data;
+      return (!hasSeries || (seriesExists && series.kind == 'commitmentSeries' && series.track == d.track))
+        && (d.kind != 'commitmentSeries' || !hasSubject
+          || (subjectExists && subject.kind == 'subject' && subject.track == d.track));
+    }
+    function linkedPaperAssessmentValid(d) {
+      let hasAssessment = d.keys().hasAny(['assessmentId']);
+      let path = /databases/$(database)/documents/users/$(request.auth.uid)/records/$(hasAssessment ? d.assessmentId : '');
+      let exists = !hasAssessment || existsAfter(path);
+      let record = !hasAssessment || !exists ? {} : getAfter(path).data;
+      let hasSubject = d.keys().hasAny(['subject']);
+      let subjectPath = /databases/$(database)/documents/users/$(request.auth.uid)/records/$(hasSubject ? d.subject : '');
+      let subjectExists = d.kind != 'paperPractice' || existsAfter(subjectPath);
+      let subject = d.kind != 'paperPractice' || !subjectExists ? {} : getAfter(subjectPath).data;
+      return (d.kind != 'paperPractice' || !hasAssessment
+          || (exists && record.kind == 'assessment' && record.track == d.track && record.subject == d.subject))
+        && (d.kind != 'paperPractice' || (subjectExists && subject.kind == 'subject' && subject.track == d.track));
+    }
+    function linkedReviewSessionValid(d) {
+      let hasSession = d.keys().hasAny(['sessionId']);
+      let path = /databases/$(database)/documents/users/$(request.auth.uid)/records/$(hasSession ? d.sessionId : '');
+      let exists = !hasSession || existsAfter(path);
+      let record = !hasSession || !exists ? {} : getAfter(path).data;
+      return !hasSession || (exists && record.kind == 'session' && record.track == d.track
+        && record.subject == d.subject && record.purpose == 'Revising'
+        && taskTopics(record).hasAny([d.topic]));
+    }
+    function linkedRecordingLessonValid(d) {
+      let path = /databases/$(database)/documents/users/$(request.auth.uid)/records/$(d.lessonId);
+      let exists = existsAfter(path);
+      let record = !exists ? {} : getAfter(path).data;
+      return exists && record.kind == 'lesson' && record.track == d.track && record.subject == d.subject;
     }
     function referencesValid(d) {
-      return backlogReferenceValid(d)
-        && (!d.keys().hasAny(['recordingId']) || (existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/records/$(d.recordingId))
-        && linkedRecord(d.recordingId).data.kind == 'recording'
-        && linkedRecord(d.recordingId).data.track == d.track
-          && linkedRecord(d.recordingId).data.subject == d.subject
-          && (!d.keys().hasAny(['backlogSource']) || d.backlogSource.kind != 'lesson-recording'
-            || linkedRecord(d.recordingId).data.lessonId == d.backlogSource.sourceId)))
-        && (!d.keys().hasAny(['blockId']) || (existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/records/$(d.blockId))
-          && linkedRecord(d.blockId).data.kind == 'block'
-          && linkedRecord(d.blockId).data.date == d.date
-          && linkedRecord(d.blockId).data.subject == d.subject
-          && linkedRecord(d.blockId).data.category in ['school','tuition']))
-        && (!d.keys().hasAny(['seriesId']) || (existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/records/$(d.seriesId))
-          && linkedRecord(d.seriesId).data.kind == 'commitmentSeries'
-          && linkedRecord(d.seriesId).data.track == d.track))
-        && (!d.keys().hasAny(['paperPracticeId']) || (existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/records/$(d.paperPracticeId))
-          && linkedRecord(d.paperPracticeId).data.kind == 'paperPractice'
-          && linkedRecord(d.paperPracticeId).data.track == d.track
-          && linkedRecord(d.paperPracticeId).data.subject == d.subject
-          && d.activityType == 'paper-practice'
-          && d.paperStage in ['attempt','marking','correction']))
-        && (d.keys().hasAny(['paperPracticeId']) == d.keys().hasAny(['paperStage']))
-        && (d.kind != 'paperPractice' || !d.keys().hasAny(['assessmentId']) ||
-          (existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/records/$(d.assessmentId))
-            && linkedRecord(d.assessmentId).data.kind == 'assessment'
-            && linkedRecord(d.assessmentId).data.track == d.track
-            && linkedRecord(d.assessmentId).data.subject == d.subject))
-        && (d.kind != 'paperPractice' ||
-          (existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/records/$(d.subject))
-            && linkedRecord(d.subject).data.kind == 'subject'
-            && linkedRecord(d.subject).data.track == d.track))
-        && (d.kind != 'topicReview' || !d.keys().hasAny(['sessionId']) ||
-          (existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/records/$(d.sessionId))
-            && linkedRecord(d.sessionId).data.kind == 'session'
-            && linkedRecord(d.sessionId).data.track == d.track
-            && linkedRecord(d.sessionId).data.subject == d.subject
-            && linkedRecord(d.sessionId).data.purpose == 'Revising'
-            && taskTopics(linkedRecord(d.sessionId).data).hasAny([d.topic])))
-        && (d.kind != 'recording' || (existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/records/$(d.lessonId))
-          && linkedRecord(d.lessonId).data.kind == 'lesson'
-          && linkedRecord(d.lessonId).data.track == d.track
-          && linkedRecord(d.lessonId).data.subject == d.subject))
-        && (d.kind != 'lesson' || !d.keys().hasAny(['blockId'])
-          || linkedRecord(d.blockId).data.date == d.date
-          && linkedRecord(d.blockId).data.subject == d.subject
-          && linkedRecord(d.blockId).data.category == (d.source == 'school' ? 'school' : 'tuition'))
-        && (d.kind != 'commitmentSeries' || !d.keys().hasAny(['subject'])
-          || (existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/records/$(d.subject))
-            && linkedRecord(d.subject).data.kind == 'subject'
-            && linkedRecord(d.subject).data.track == d.track));
+      return (d.kind in ['task','session'] && backlogReferenceValid(d)
+          && linkedRecordingValid(d) && linkedPaperPracticeValid(d))
+        || (d.kind == 'lesson' && linkedLessonBlockValid(d))
+        || (d.kind == 'block' && linkedSeriesValid(d))
+        || (d.kind == 'paperPractice' && linkedPaperAssessmentValid(d))
+        || (d.kind == 'topicReview' && linkedReviewSessionValid(d))
+        || (d.kind == 'recording' && linkedRecordingLessonValid(d))
+        || (d.kind == 'commitmentSeries' && linkedSeriesValid(d))
+        || d.kind in ['subject','topic','session','task','event','assessment','problem','attempt','mistake','retest','note','deck','card','review','goal','plannerDay','milestone','exam','preferences'];
     }
     function schedule(s) {
       return s is map && bounded(s.stage, 0, 6) && date(s.enrolled)

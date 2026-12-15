@@ -339,7 +339,7 @@ export function proposeReplan({
     const reason = reasons.get(task.id);
     const estimate = remainingTaskMinutes(task, sessions);
     const review = task.purpose === "Revising";
-    const beyond = reason && review && (estimate ?? 0) > reviews;
+    const beyond = review && (estimate ?? 0) > reviews;
     if (activeSessionRunning && date === dayKey(now) && task.id !== activeId) {
       const reasonText = "An active session is in progress; leave this activity unchanged and replan after it ends.";
       unscheduled.push(task.title + " · " + reasonText);
@@ -369,7 +369,7 @@ export function proposeReplan({
   }
   const flexibleAllocation = allocateStudyIntervals({
     available: flexibleFree.map(({ start, end }) => ({ startMinute: start, endMinute: end })),
-    requests: flexibleRequests.map(({ task, minutes, review }) => ({ id: task.id, minutes, order: task.order, priority: priority[task.priority], indivisible: review, minimumMinutes: review ? minutes : Math.min(5, minutes), maxChunkMinutes: day.blockMinutes, splitAcrossIntervals: false, budgetExempt: !isQualifyingStudyActivity(task.activityType) })),
+    requests: flexibleRequests.map(({ task, minutes, review }, order) => ({ id: task.id, minutes, order, priority: priority[task.priority], indivisible: review, minimumMinutes: review ? minutes : Math.min(5, minutes), maxChunkMinutes: day.blockMinutes, splitAcrossIntervals: false, budgetExempt: !isQualifyingStudyActivity(task.activityType) })),
     budgetMinutes: budget,
     blockMinutes: day.blockMinutes,
     breakMinutes: day.breakMinutes,

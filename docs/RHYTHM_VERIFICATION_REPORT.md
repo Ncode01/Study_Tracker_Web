@@ -1,100 +1,75 @@
 # Rhythm Logic Verification Report
 
-## Scope and environment
+## Scope and safeguards
 
-Verification ran in the separate worktree `/workspace/Study_Tracker_Web-logic-verification`, branch `rhythm/logic-verification`, based on `9ce83fb4516e4e75d5757b0f4100a0b863a03bf6`. `origin/refs/heads/rhythm/logic-integration` resolved to that SHA; `origin/refs/heads/rhythm/logic-verification` was absent before setup. The working directory was clean at setup.
+Verification used the isolated worktree `/workspace/Study_Tracker_Web-logic-verification`, branch `rhythm/logic-verification`, based on the approved `9ce83fb4516e4e75d5757b0f4100a0b863a03bf6`. The origin integration ref was `refs/heads/rhythm/logic-integration`; its head matched the pin. The verification branch was absent before setup. No production project, live records, credentials, deploy, merge, or Astra launch was used.
 
-No live Firebase project was used. The emulator config selects only Auth `127.0.0.1:9099` and Firestore `127.0.0.1:8180`, with local `firestore.rules`. The browser harness hardcodes `demo-studyforge`, uses fake API credentials and generated synthetic accounts, and the app connects to emulator hosts. Environment inspection found no `VITE_FIREBASE_*`, `FIREBASE_*`, or Google application credential variables. It does not read or use real student records.
+Firebase commands and browser tests used `firebase.emulator.json`: Auth at `127.0.0.1:9099`, Firestore at `127.0.0.1:8180`, and `firestore.rules`. The harness explicitly uses `demo-studyforge`, fake API configuration, and synthetic Nadula/Hesara emulator accounts. Before emulator/browser runs, environment inspection found no `VITE_FIREBASE_*`, `FIREBASE_*`, or Google application credential variables. Firebase CLI identified the project as a demo project and blocks non-emulated service access. Toolchain: Node 24.22.3, npm 11.19.1, Java 21.0.13, Chromium `/usr/bin/chromium`, firebase-tools 15.37.0, Playwright 1.65.1.
 
-Tool versions: Node `v24.22.3`, npm `11.19.1`, Java `21.0.13`, Chromium `/usr/bin/chromium`, firebase-tools `15.37.0`, Playwright `1.65.1`.
+## Fixes
 
-Firebase CLI's default emulator cache path `/home/agent/.cache/firebase/emulators` was unavailable. The successful commands below set the process home to `/tmp/studyforge-home`; Playwright used the repository-supported `STUDYFORGE_CHROMIUM=/usr/bin/chromium` override. The first `npm ci` attempt failed because npm's default cache path was missing; `npm ci --cache /tmp/studyforge-npm-cache --prefer-online --loglevel=error` succeeded (973 packages).
+- Restored planner behaviors for natural-rest spacing, review budget allocation, and ranked flexible suggestions. No assertions were weakened.
+- Fixed missed-lesson catch-up matching for tasks whose selected topics are on the task but absent from a generic backlog source.
+- Reduced Firestore rule evaluation work through cached backlog references and kind-specific linked-record checks. Kept owner, shape, auth, and reference checks. Corrected synthetic rule fixtures to create required linked lesson/subject records.
+- Corrected browser expectations and interactions to match current UI semantics for selected backlog topics, saved recurring series, attendance controls, measured-session status, and offline save controls.
 
-## Changes made
+## Commands and results
 
-- Corrected TypeScript integration errors in the projection contract and launch contexts; narrowed subject/topic lookup to typed collections.
-- Fixed interval shape conversion at the replan allocator boundary so allocator calculations no longer return `NaN`.
-- Preserved legacy multi-topic session metadata during backup import while retaining strict validation for new writes.
-- Replaced comma-expression statements in graph validation and removed lint issues.
-- Corrected a Firestore rules syntax error so the local emulator can compile the rules.
-
-No test assertions were removed or weakened. No Firebase production configuration, deploy, merge, or live data was changed.
-
-## Command results
-
-| Command | Result |
-|---|---|
-| `npm ci` | Failed (exit 1): default npm cache path `/home/agent/.npm/_cacache` unavailable. |
-| `npm ci --cache /tmp/studyforge-npm-cache --prefer-online --loglevel=error` | Passed (exit 0), 973 packages. |
-| `npm run typecheck` | Passed (exit 0) after fixes. |
-| `npm run lint` | Passed (exit 0) after fixes. |
-| `npm test` | Failed (exit 1): 69/72 tests pass; three planning assertions fail (see below). |
-| `npm run build` | Passed (exit 0); Vite reports large JS chunks above 500 kB. |
-| `npm run test:deployment` | Passed (exit 0), 8/8; test-only, does not contact Firebase or deploy. |
-| `HOME=/tmp/studyforge-home FIREBASE_CLI_DISABLE_UPDATE_CHECK=1 npm run test:rules` | Failed (exit 1): rules compile; 5/7 tests pass. Two tests fail on expected-success writes with required related-record references not present in their setup / costly reference evaluation. Owner isolation and denied cross-workspace access tests pass. Do not relax authorization to make these fixtures pass. |
-| `HOME=/tmp/studyforge-home FIREBASE_CLI_DISABLE_UPDATE_CHECK=1 STUDYFORGE_CHROMIUM=/usr/bin/chromium npm run test:e2e` | Failed (exit 1): 25/30 browser cases pass, 5 fail. All interactions used synthetic records and emulator services. |
-
-Planning unit failures:
-
-- `protects fixed time, rounds late starts, preserves estimates and budgets`: the second placement is at minute 485 instead of expected 480.
-- `keeps linked work once and never moves completed, active or locked tasks`: a revision suggestion produces an unexpected replan row.
-- `deduplicates reviews, respects recorded review time and preserves urgent ordering`: the first row is `review` instead of the expected urgent topic.
-
-Browser failures:
-
-- Planner backlog topic selector did not expose the requested topic.
-- Recording continuation save stayed open; its UI showed Firestore's 1000-expression evaluation limit.
-- Recurring school/tuition preview flow failed.
-- Revision timer/manual-entry flow failed.
-- Offline timer retry-state assertion failed.
-
-Full Playwright error contexts are in the generated, local `test-results/` directory; selected desktop/mobile evidence was copied into `docs/rhythm-verification/evidence/`.
+- `npm ci` — failed, exit 1: default cache `/home/agent/.npm/_cacache` unavailable.
+- `npm ci --cache /tmp/studyforge-npm-cache --prefer-online --loglevel=error` — passed, exit 0; 973 packages installed.
+- `npm test` — passed, exit 0; 72/72.
+- `npm run typecheck` — passed, exit 0.
+- `npm run lint` — passed, exit 0.
+- `npm run build` — passed, exit 0. Vite reports existing large chunks (>500 kB).
+- `npm run test:deployment` — passed, exit 0; 8/8 (test-only, no deployment).
+- `HOME=/tmp/studyforge-home FIREBASE_CLI_DISABLE_UPDATE_CHECK=1 npm run test:rules` — passed, exit 0; 7/7. Expected permission-denied log lines are negative authorization tests.
+- Focused browser runs for backlog, recording catch-up, recurring preview, revision timer/manual entry, and offline timer — each passed 1/1 after fixes.
+- Final full browser command `HOME=/tmp/studyforge-home FIREBASE_CLI_DISABLE_UPDATE_CHECK=1 STUDYFORGE_CHROMIUM=/usr/bin/chromium npm run test:e2e` — 29/30 passed. “Large study book, ink marks, drafts and navigation” failed waiting for `.inkSync` to return to Synced; it reached Needs attention after repeated/emulator-unavailable writes during the high-volume coverage flow. Running that same test alone immediately afterward passed 1/1 in 27.1s. Treat this as an unresolved full-suite/high-volume sync flake, not a pass. The complete final suite was not rerun after this diagnosis.
 
 ## Workflow evidence
 
-Statuses describe the actual browser/emulator run, not source inspection alone.
+Statuses are based on actual synthetic browser/emulator interactions; where named coverage is absent or partial, it is stated explicitly.
 
-| # | Workflow | Result and evidence |
+| # | Workflow | Result |
 |---|---|---|
-| 1 | Studies, topic learning, classroom readiness | **Partial.** Syllabus/attendance/topic study passed (browser test 8); study reflow and keyboard case passed (24); Academic Ink correction/catch-up/direct learning passed (28); bulk Class operations passed (29). Recording catch-up is blocked by rule expression budget (4). |
-| 2 | Planner Day/Week/Backlog/playlist | **Partial.** Multi-topic Planner activity passed (3); stale-safe plan preview/apply/reload passed (14, 15); backlog single-topic selector failed (2). Complete Day/Week/playlist coverage not established. |
-| 3 | Fixed commitments, flexible projections, replan | **Partial.** Fixed-time preview and reload passed (14, 15); replan unit cases still fail. |
-| 4 | Recurring school/tuition | **Fail.** Recurring commitment preview test 7 failed; no complete recurrence verification. |
-| 5 | Stopwatch/Target/Exam | **Unverified.** Paper layouts/actual-time output passed (13), but timer modes and exam deadline flow were not directly verified. |
-| 6 | Pause/resume/breaks/reload/recovery | **Partial.** Plan reload passed (14); offline timer frozen-finish/retry case failed (16). Pause/resume and break-specific behavior lack complete coverage. |
-| 7 | Multi-topic study/completion | **Pass for tested path.** Browser test 3 created, edited, and exported a multi-topic activity with explicit type and purpose. |
-| 8 | Recording progress/explicit catch-up | **Fail.** Recording editor opened, but continuation task write exceeded the emulator rules expression limit; catch-up was not completed (4). |
-| 9 | Continuous revision/independent outcomes | **Partial.** Transaction idempotency/competing sequence test 10 passed; timer/manual revision test 9 failed. |
-| 10 | Paper attempt/mark/corrections/practice/retest | **Partial.** Paper layouts/actual measured time (13) and results notebook categories (19) passed; a complete attempt-to-retest lifecycle was not verified. |
-| 11 | Today recommendations/workload | **Unverified.** No direct runtime workflow assertion covers this complete path. |
-| 12 | Notebook/study squares | **Partial.** Large study book and responsive study views passed (18, 24); complete notebook/study-square evidence not established. |
-| 13 | Backup import/export | **Partial.** Legacy backup preview (12), milestone backup (17), result export (19), and concurrent-mark export reconciliation (23) passed. Unit test confirms legacy multi-topic import fix; full browser import/export compatibility remains partial. |
-| 14 | Synthetic workspace isolation / Hesara behavior | **Pass for isolation check.** Browser test 1 signed into synthetic Nadula and Hesara accounts, verified the private topic was absent in Hesara, and checked workspace navigation. |
-| 15 | Offline/sync/retry | **Partial.** Normal synced reads/writes are exercised across passing browser cases; offline timer retry test 16 failed. |
+| 1 | Studies, topic learning, classroom readiness | **Partial pass.** Syllabus/topic study, attendance, Academic Ink catch-up/corrections, and classroom bulk actions passed. Full classroom readiness outcome coverage is not established. |
+| 2 | Planner Day/Week/Backlog/playlist | **Partial pass.** Backlog selector and catch-up, Planner multi-topic activity, preview/apply/reload passed. All Day/Week/playlist variants are not established. |
+| 3 | Fixed commitments, flexible projections, replan | **Partial pass.** Fixed-time preview/reload and planner unit regressions passed. Full flexible/overload scenarios not established. |
+| 4 | Recurring school/tuition | **Pass for tested path.** Bounded recurrence preview/generation and attendance transitions passed. Collision/concurrency edge cases remain unverified. |
+| 5 | Stopwatch/Target/Exam | **Partial.** Focus timer and exam/paper timing views were exercised; complete mode-by-mode deadline and recovery coverage is not established. |
+| 6 | Pause/resume/breaks/reload/recovery | **Partial pass.** Offline frozen finish and reconnection save passed; timer pause/resume is exercised in study navigation. Full crash/reload and break recovery are not established. |
+| 7 | Multi-topic study/completion | **Partial pass.** Multi-topic activity create/edit/export passed. A complete multi-topic measured-session completion count path is not established. |
+| 8 | Recording progress/explicit catch-up | **Pass for tested path.** Emulator-backed recording continuation and explicitly confirmed single-topic catch-up passed after rules changes. |
+| 9 | Continuous revision/independent outcomes | **Partial pass.** Timer/manual revision, competing cross-tab schedule, and transaction idempotency passed. Multi-topic continuous revision recovery/date rollover is not established. |
+| 10 | Paper attempt/mark/corrections/practice/retest | **Partial pass.** Paper timing/layout, result categories, marks, and retest-related UI paths passed. Full attempt-to-finalize-to-correction-to-retest lifecycle is not established. |
+| 11 | Today recommendations/workload | **Partial.** Today navigation and plan launch were exercised; recommendation ranking/workload end-to-end is not established. |
+| 12 | Notebook/study squares | **Partial pass.** Notebook/study book navigation, marks, drafts, and mobile layout were exercised. High-volume sync returned Needs attention in full-suite run; isolated case passed. |
+| 13 | Backup import/export | **Partial pass.** Legacy preview/import, milestone round-trip, and results export/reconciliation passed. Full all-record backup round-trip is not established. |
+| 14 | Synthetic workspace isolation / Hesara behavior | **Pass for tested isolation.** Synthetic Nadula and Hesara sign-ins showed workspace separation and denied cross-owner access in rules tests. No real Hesara records were accessed. |
+| 15 | Offline/sync/retry | **Partial pass.** Offline timer draft was preserved and saved after reconnect. Large-book sync flake above remains unresolved; broader offline/sync retry coverage is incomplete. |
 
-## Visual evidence
+## Evidence
 
-All screenshots use synthetic demo data. They are static screenshots from the passing Playwright run:
+All listed screenshots contain synthetic demo data:
 
-- [Studies desktop (1280×720)](rhythm-verification/evidence/studies-desktop.png)
-- [Studies mobile (390×844)](rhythm-verification/evidence/studies-mobile.png)
+- [Studies desktop](rhythm-verification/evidence/studies-desktop.png)
+- [Studies mobile](rhythm-verification/evidence/studies-mobile.png)
 - [Planner multi-topic activity](rhythm-verification/evidence/planner-multi-topic.png)
 
-## Open risks and blockers
+## Remaining risks
 
-- **Functional blockers:** three `tests/planning.test.ts` failures; five browser failures listed above.
-- **Rules/data-integrity blocker:** two of seven Firestore rule tests fail expected-success writes, and a browser recording flow hits the 1000-expression limit. The handoff already flags rules/access-budget risk. Keep rules strict; determine the precise read/access budget and fixture relationship requirements before acceptance.
-- **Environmental limitation resolved:** npm and Firebase CLI needed writable `/tmp` cache locations; Playwright used installed system Chromium. The initial browser startup-only run (30 failures) was superseded by the completed system-Chromium run.
-- **Architect acceptance:** concurrency risk in assessment linking and recurring commitment generation, timer behavior under suspension/reconnect, and cross-midnight measured-time apportionment remain unresolved as listed in `docs/RHYTHM_ASTRA_HANDOFF.md`.
-- **Production blockers:** production Firebase config/rules have not been compared or changed; no deployment was attempted. This checkpoint is not a production release approval.
+- **Functional/sync:** full E2E run had one high-volume study-book sync failure (`Needs attention`), while the isolated rerun passed. Diagnose emulator/rules access-budget behavior under suite load before calling sync reliable.
+- **Coverage gaps:** complete multi-topic completion, all timer modes/recovery, continuous revision reload/date rollover, full paper lifecycle, Today workload recommendations, all notebook study-square states, and complete backup round-trip lack direct end-to-end assertions.
+- **Architect acceptance:** retain handoff questions concerning assessment-link concurrency, recurrence generation/collision behavior, timer suspension/reconnect semantics, and cross-midnight measured-time apportionment. See `docs/RHYTHM_ASTRA_HANDOFF.md` for the complete risk inventory.
+- **Production:** production config/rules were neither inspected nor changed; no deployment or release approval is implied.
 
-## Reproduction
+## Local emulator-backed launch
 
-From this worktree, install dependencies with `npm ci --cache /tmp/studyforge-npm-cache`. Use the repository's local emulator harness; it creates synthetic accounts and supplies fake Firebase configuration:
+For deterministic application interaction, use the existing browser harness, which starts only the configured local Auth/Firestore emulators, creates synthetic accounts, supplies fake Firebase settings, seeds synthetic records per test, and starts Vite at `127.0.0.1:5180`:
 
 ```sh
+cd /workspace/Study_Tracker_Web-logic-verification
 HOME=/tmp/studyforge-home FIREBASE_CLI_DISABLE_UPDATE_CHECK=1 STUDYFORGE_CHROMIUM=/usr/bin/chromium npm run test:e2e
-HOME=/tmp/studyforge-home FIREBASE_CLI_DISABLE_UPDATE_CHECK=1 npm run test:rules
 ```
 
-To run the local app through the same safe emulator-backed browser harness, use `npm run test:e2e`; do not supply a production `.env` or project ID.
+To select one browser workflow, add `INK_TEST_PATTERN='recording retain progress'` (or another Playwright test title fragment) before `npm run test:e2e`. Do not provide a `.env` or production Firebase values. `npm run dev` alone is not emulator-safe because it does not provision synthetic auth identities or guarantee emulator configuration.
