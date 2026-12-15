@@ -452,6 +452,7 @@ export function Today() {
                   purpose: entry.activityType === "revision" ? "Revising" : entry.activityType === "question-practice" || entry.activityType === "paper-practice" ? "Practicing" : "Learning",
                   paperPracticeId: entry.paperPracticeId, paperStage: entry.paperStage,
                   recordingId: entry.recordingId,
+                  task: entry.matchingOpenTaskIds[0],
                 })}>{running ? "View timer" : "Start activity"}</button>}
               </article>
             ))}
