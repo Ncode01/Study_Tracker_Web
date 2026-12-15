@@ -1,4 +1,4 @@
-# Rhythm Release — Batch 02
+﻿# Rhythm Release — Batch 02
 
 Branch: `rhythm/02-academic-foundation`
 
@@ -37,9 +37,35 @@ Firebase CLI authentication and configured project/owner settings were verified.
 
 The live Firestore rules do not match the audited parent rules. The live authorization function only checks that the path UID matches the signed-in UID; it does not contain the audited owner allowlist or password-provider restriction. The proposed rules add those restrictions and the activity metadata checks. Per the release instructions, deployment stopped when this unexpected production difference was found. Hosting was not deployed. No production Authentication, billing, or record changes were made.
 
-The GitHub CLI is not installed in this environment. The authorized Git push succeeded, and the remote branch tip matches local commit `9a13d5299d7588eb2a0e791b58eca7223fa9024b`.
+At Batch 02 close, the authorized Git push succeeded and the remote matched local commit `9a13d5299d7588eb2a0e791b58eca7223fa9024b`.
+
+## Batch 03 progress (implementation branch `rhythm/03-academic-workflows`, audited base `5929f227fa6b8a6972f3c5ce458e3b1209c2c7f4`)
+
+This file records package results, not a moving branch tip.
+
+- Package A: complete. Backlog tasks use structured provenance and conservative legacy matching, reuse the same task after source edits, preserve archived topic references during backup import, prioritize confirmed exams only in Backlog, and distinguish cached/offline/error states. Undated tasks can be scheduled by editing the existing task. Firestore rules validate supported provenance fields and reject task metadata on unrelated record kinds.
+- Package B: complete. A/L study tasks support multiple selected topics, independent study type/purpose/estimate/time fields, compatible single-topic backup fields, and guarded multi-topic execution. Archived historical topic references remain importable while new choices remain limited to active topics.
+- Package C: complete. Missed lessons can have linked recording metadata, safe external links, duration/rate/extra learning estimates, and manually recorded seconds. Backlog shows remaining time and offers explicit topic catch-up after playback; playback never fabricates study time or changes lesson learning state. Recording progress and task linkage are validated locally and in Firestore rules.
+- Package D: complete. Planner can manage bounded recurring class commitments, preview and skip dates, detect conflicts, and create deterministic agenda occurrences atomically. Existing occurrence edits remain independent from future series edits. Past/current school and tuition occurrences can be recorded as lessons with actual topics and attendance, without creating duplicate lessons.
+- Regression checks cover provenance, archived imports, recording math and links, recurrence bounds/conflicts/idempotency, and Firestore rules. Browser coverage exercises multi-topic create/edit, recording setup/progress/catch-up, recurring preview/generation/attendance, and undated task scheduling.
+
+### Batch 03 verification
+
+| Check | Result |
+| --- | --- |
+| `npm run typecheck` | Passed |
+| `npm run lint` | Passed |
+| `npm test` | 72 passed across 12 files |
+| `npm run test:deployment` | 8 passed |
+| `npm run test:rules` | 7 passed |
+| `npm run build` | Passed; Vite reported the existing large-chunk warning (>500 kB) |
+| `npm run test:e2e` | 30 passed |
+| Focused browser regressions after final form-state updates | Backlog source detachment and recurring commitment scenarios passed |
+| `git diff --check` | Passed before commit |
+
+Playwright screenshots were reviewed for the recording editor (desktop and mobile dark), recurring editor (desktop), generated class agenda (mobile dark), and multi-topic study editor. Captures remain in ignored `test-results` output, including `workspace-missed-lesson-re-4cb05-ire-explicit-topic-catch-up/recording-configuration.png`, `recording-mobile-dark.png`, `workspace-Planner-previews-9cb7e-recurring-class-occurrences/recurring-editor.png`, `generated-agenda-mobile-dark.png`, and `workspace-Planner-creates--a7cdc-h-explicit-type-and-purpose/multi-topic-activity.png`.
 
 ## Remaining
 
-- Resolve the unexpected live Firestore rules difference with the project owner before any production deployment.
+- Production rules deployment remains blocked. A fresh read-only check could not retrieve the live rules because the local Firebase CLI token refresh failed with `Unable to refresh auth: not yet authenticated`, even though `firebase login:list` reports a signed-in account. The prior production inspection recorded a live rules mismatch with the audited owner allowlist/password-provider restrictions. No production rules or Hosting deployment was attempted in Batch 03; the live rules must be re-read and reconciled before deployment.
 - Do not merge into `main` or continue to another Rhythm phase.
