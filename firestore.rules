@@ -91,6 +91,15 @@ service cloud.firestore {
         && (!('notes' in d) || (d.notes is string && d.notes.size()<=500))
         && (!('completed' in d) || (d.completed is string && d.completed.size()<=40));
     }
+    function activity(d) {
+      return (!d.keys().hasAny(['activityType','topicIds']) || d.track == 'al-2028')
+        && (!('activityType' in d) || d.activityType in ['school','live-class','watch-recording',
+          'self-study','revision','question-practice','paper-practice'])
+        && (!('topicIds' in d) || (d.topicIds is list && d.topicIds.size() > 0
+          && d.topicIds.size() <= 300 && d.topicIds.toSet().size() == d.topicIds.size()
+          && ('subject' in d) && id(d.subject)
+          && (!('topic' in d) || d.topic in d.topicIds)));
+    }
     function valid(d) {
       let legacy = ['subject', 'topic', 'session', 'task', 'block', 'event', 'assessment',
         'problem', 'attempt', 'mistake', 'retest', 'note', 'deck', 'card', 'review', 'goal'];
@@ -100,7 +109,9 @@ service cloud.firestore {
         && (!('learning' in d) || d.learning in ['Not started', 'Learning', 'Practicing', 'Confident'])
         && (!('revisionSeq' in d) || (d.revisionSeq is int && d.revisionSeq >= 0))
         && (!('schedule' in d) || schedule(d.schedule))
-        && (!('purpose' in d) || d.purpose in ['Learning', 'Practicing', 'Revising']))
+        && (!('purpose' in d) || d.purpose in ['Learning', 'Practicing', 'Revising'])
+        && (d.kind != 'task' || activity(d))
+        && (d.kind != 'session' || activity(d)))
         || (d.track == 'al-2028' && (
           (d.kind == 'plannerDay' && plannerDay(d)) ||
           (d.kind == 'milestone' && milestone(d)) ||

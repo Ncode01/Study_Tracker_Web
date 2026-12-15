@@ -144,6 +144,40 @@ test("only valid A/L records can use the new kinds", async () => {
     }),
   );
 });
+test("activity metadata accepts supported types and rejects malformed selections", async () => {
+  const db = env.authenticatedContext("owner-test", password).firestore();
+  const baseTask = { ...value, kind: "task", subject: "physics", topic: "motion", priority: "Normal" };
+  for (const [index, activityType] of ["school", "live-class", "watch-recording", "self-study", "revision", "question-practice", "paper-practice"].entries()) {
+    await assertSucceeds(setDoc(target(db, "owner-test", `activity-${index}`), { ...baseTask, id: `activity-${index}`, activityType, topicIds: ["motion"] }));
+  }
+  for (const [index, invalid] of [
+    { topicIds: [] },
+    { topicIds: ["motion", "motion"] },
+    { topicIds: ["motion"], topic: "waves" },
+    { topicIds: ["motion"], subject: undefined, topic: undefined },
+    { activityType: "unsupported" },
+    { activityType: "school", track: "ai-olympiads" },
+  ].entries()) {
+    const data = { ...baseTask, ...invalid, id: `invalid-activity-${index}` };
+    if (data.subject === undefined) delete data.subject;
+    if (data.topic === undefined) delete data.topic;
+    await assertFails(setDoc(target(db, "owner-test", data.id), data));
+  }
+  const legacySession = {
+    ...value,
+    id: "activity-session",
+    kind: "session",
+    subject: "physics",
+    started: "2026-12-13T10:00:00.000Z",
+    ended: "2026-12-13T10:10:00.000Z",
+    seconds: 600,
+    paused: 0,
+    mode: "Manual",
+    activityType: "live-class",
+    topicIds: ["motion", "waves"],
+  };
+  await assertSucceeds(setDoc(target(db, "owner-test", legacySession.id), legacySession));
+});
 test("planning ranges, owner, fixed IDs and commitments", async () => {
   const db = env.authenticatedContext("owner-test", password).firestore();
   const write = (data) =>

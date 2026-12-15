@@ -67,6 +67,26 @@ export const LEARNING = [
 export const REVIEW_OUTCOMES = ["Forgot", "Struggled", "Confident"] as const;
 export const DEFAULT_INTERVALS = [1, 3, 7, 14, 30, 60, 90] as const;
 export const PURPOSES = ["Learning", "Practicing", "Revising"] as const;
+export const ACTIVITY_TYPES = [
+  "school",
+  "live-class",
+  "watch-recording",
+  "self-study",
+  "revision",
+  "question-practice",
+  "paper-practice",
+] as const;
+export type ActivityType = (typeof ACTIVITY_TYPES)[number];
+export const activityTypeSchema = z.enum(ACTIVITY_TYPES);
+export const ACTIVITY_TYPE_LABELS: Record<ActivityType, string> = {
+  school: "School",
+  "live-class": "Live class",
+  "watch-recording": "Watch recording",
+  "self-study": "Self-study",
+  revision: "Revision",
+  "question-practice": "Question practice",
+  "paper-practice": "Paper practice",
+};
 const alTrack = z.literal("al-2028");
 const interval = z.number().int().min(1).max(365);
 export const intervalsSchema = z
@@ -144,6 +164,8 @@ export const models = {
     rating: z.number().int().min(1).max(5).optional(),
     notes: body.optional(),
     purpose: z.enum(PURPOSES).optional(),
+    activityType: activityTypeSchema.optional(),
+    topicIds: topicIds(300, 1).optional(),
     planId: id.optional(),
     reviewId: id.optional(),
   }),
@@ -170,6 +192,8 @@ export const models = {
     startMinute: startMinute.optional(),
     slotMinutes: minutes.optional(),
     purpose: z.enum(PURPOSES).optional(),
+    activityType: activityTypeSchema.optional(),
+    topicIds: topicIds(300, 1).optional(),
     locked: z.boolean().optional(),
     description: body.optional(),
     date: date.optional(),
@@ -391,12 +415,19 @@ export const itemSchema = z
         reject("Choose a dated slot ending by midnight.");
       if (
         item.track !== "al-2028" &&
-        [item.startMinute, item.locked, item.purpose].some(
+        [item.startMinute, item.locked, item.purpose, item.activityType, item.topicIds].some(
           (v) => v !== undefined,
         )
       )
         reject("Planning is available for A/L only.");
     }
+    if ((item.kind === "task" || item.kind === "session") &&
+      (item.activityType !== undefined || item.topicIds !== undefined) &&
+      item.track !== "al-2028")
+      reject("Academic activity metadata is available for A/L only.");
+    if ((item.kind === "task" || item.kind === "session") &&
+      item.topicIds !== undefined && !item.subject)
+      reject("Choose a subject for these topics.");
     if (item.kind === "block" && item.category) {
       const [h, m] = item.time.split(":").map(Number);
       if (item.track !== "al-2028" || h * 60 + m + item.minutes > 1440)
@@ -572,10 +603,10 @@ export function prepareImport(input: unknown, existing: Item[]) {
     groups: [...batch([...subjects, ...topics]), ...groups, ...batch(rest)],
   };
 }
-export const topicReferences = (item: Item): string[] => [
-  ...("topic" in item && item.topic ? [item.topic] : []),
-  ...("topicIds" in item ? (item.topicIds ?? []) : []),
-];
+export const topicReferences = (item: Item): string[] => [...new Set([
+  ...( "topic" in item && item.topic ? [item.topic] : []),
+  ...( "topicIds" in item ? (item.topicIds ?? []) : []),
+])];
 
 export function sameSchedule(
   a: Item<"topic">["schedule"],
@@ -669,6 +700,9 @@ export function validateGraph(
       )
     )
       throw new Error("Edit the linked fixed block first.");
+    const hasNewActivityMetadata =
+      (item.kind === "task" || item.kind === "session") &&
+      (item.activityType !== undefined || item.topicIds !== undefined);
     const modern =
       (item.kind === "milestone" && !!item.subject) ||
       (item.kind === "task" &&
@@ -682,7 +716,8 @@ export function validateGraph(
       item.kind === "exam" ||
       item.kind === "topicReview" ||
       (item.kind === "assessment" && item.topicIds !== undefined) ||
-      (item.kind === "session" && Boolean(item.purpose || item.reviewId));
+      (item.kind === "session" && Boolean(item.purpose || item.reviewId)) ||
+      hasNewActivityMetadata;
     if (
       item.kind === "preferences" &&
       Object.keys(item.tuitionEnabled).some((id) => {
@@ -699,7 +734,7 @@ export function validateGraph(
     for (const id of topicReferences(item)) {
       const topic = byId.get(id);
       const historical =
-        importing ||
+        (importing && !hasNewActivityMetadata) ||
         (oldRefs.includes(id) &&
           "subject" in old! &&
           old.subject === item.subject);
