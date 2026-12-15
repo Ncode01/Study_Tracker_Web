@@ -186,11 +186,16 @@ export function Focus() {
     timer.updateFinish(draft);
     try {
       const recoveredDraft = readActivityCompletionDraft(workspace.user.uid);
-      const session = recoveredDraft?.sessionId === active.id
-        ? recoveredDraft.session
-        : createMeasuredSession({ active, finish: draft });
+      const persistedSession = workspace.allRecords.find((item): item is Item<"session"> => item.kind === "session" && item.id === active.id);
+      const sameSessionDraft = recoveredDraft?.sessionId === active.id ? recoveredDraft : undefined;
+      const session = sameSessionDraft?.session ?? persistedSession ?? createMeasuredSession({ active, finish: draft });
       const expectedSequenceByTopic = active.revisionExpectedByTopic ?? Object.fromEntries((active.topicIds ?? (active.topic ? [active.topic] : [])).map((id) => [id, active.revisionExpected ?? 0]));
-      writeActivityCompletionDraft({ accountId: workspace.user.uid, sessionId: session.id, session, pendingTopicIds: active.topicIds ?? (active.topic ? [active.topic] : []), expectedSequenceByTopic, intervals: draft.intervals, updatedAt: new Date().toISOString() });
+      const writeSessionDraft = (saved?: boolean) => {
+        const latest = readActivityCompletionDraft(workspace.user.uid);
+        const same = latest?.sessionId === session.id ? latest : undefined;
+        writeActivityCompletionDraft({ ...same, accountId: workspace.user.uid, sessionId: session.id, session, pendingTopicIds: same?.pendingTopicIds ?? active.topicIds ?? (active.topic ? [active.topic] : []), expectedSequenceByTopic: same?.expectedSequenceByTopic ?? expectedSequenceByTopic, intervals: same?.intervals ?? draft.intervals, saved: saved ?? same?.saved, updatedAt: new Date().toISOString() });
+      };
+      writeSessionDraft();
       await saveMeasuredSessionAndHandoff(saveMeasuredSession, session);
       const pendingBatch = readRevisionBatch(workspace.user.uid);
       if (pendingBatch?.sessionId === session.id) {
@@ -203,7 +208,7 @@ export function Focus() {
         const task = active.task ? itemsOf(workspace.allRecords, "task").find((item) => item.id === active.task) : undefined;
         await completePaperAttempt({ paper, session, task, commit: workspace.commitAcademicChanges });
       }
-      writeActivityCompletionDraft({ accountId: workspace.user.uid, sessionId: session.id, session, pendingTopicIds: active.topicIds ?? (active.topic ? [active.topic] : []), expectedSequenceByTopic, intervals: draft.intervals, saved: true, updatedAt: new Date().toISOString() });
+      writeSessionDraft(true);
       setCompletedSession(session);
       setMessage("Measured session saved. Optional academic outcomes are ready.");
     } catch (failure) {

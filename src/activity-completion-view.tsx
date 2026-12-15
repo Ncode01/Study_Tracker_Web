@@ -25,6 +25,7 @@ export function ActivityCompletion({ session, onDone }: { session: Item<"session
   const draft = readActivityCompletionDraft(accountId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [paperCompletedLocally, setPaperCompletedLocally] = useState(false);
   const [batch, setBatch] = useState<RevisionBatch | null>(() => readRevisionBatch(accountId));
   const [positions, setPositions] = useState<Record<string, string>>(draft?.playbackPositions ?? {});
   const [learning, setLearning] = useState<Record<string, string>>(draft?.outcomeDrafts ?? {});
@@ -39,7 +40,9 @@ export function ActivityCompletion({ session, onDone }: { session: Item<"session
   const revisionTopics = topicIds.map((id) => topics.byId.get(id)).filter((topic): topic is Item<"topic"> => !!topic);
   const selectedTopics = topicIds.map((id) => topics.byId.get(id)).filter((topic): topic is Item<"topic"> => !!topic && !topic.archived && topics.leafIds.has(topic.id));
   const task = itemsOf(items, "task").find((item) => item.id === (session.planId ?? session.task));
-  const paper = itemsOf(items, "paperPractice").find((item) => item.id === session.paperPracticeId);
+  const paper = itemsOf(workspace.allRecords, "paperPractice").find((item) => item.id === session.paperPracticeId);
+  const paperFinalizationRequired = session.paperStage === "attempt" && !!session.paperPracticeId;
+  const paperFinalizedForSession = paperCompletedLocally || (!!paper && paper.attemptedAt === session.ended);
   const recording = itemsOf(items, "recording").find((item) => item.id === session.recordingId);
   const lesson = recording && itemsOf(items, "lesson").find((item) => item.id === recording.lessonId);
   const completionDate = dayKey();
@@ -117,16 +120,31 @@ export function ActivityCompletion({ session, onDone }: { session: Item<"session
       setMistakeText("");
       persistDraft({ mistakeDraft: undefined });
     })}>Save mistake</button></section>}
-    {paper && session.paperStage === "attempt" && <button className="secondary" disabled={busy} onClick={() => void run(async () => {
-      const latest = itemsOf(workspace.allRecords, "paperPractice").find((item) => item.id === paper.id);
-      if (!latest) throw new Error("The paper record is unavailable.");
-      await completePaperAttempt({ paper: latest, session, task: task && itemsOf(workspace.allRecords, "task").find((item) => item.id === task.id), commit: workspace.commitAcademicChanges });
-    })}>Record paper attempt complete</button>}
+    {paperFinalizationRequired && <section className="sf-stack" aria-label="Required paper attempt finalization">
+      <h4>Required paper attempt record</h4>
+      {paperFinalizedForSession
+        ? <p role="status">This saved session is linked to the paper attempt.</p>
+        : <>
+          <p>The measured session is saved. Finish linking it to the paper record before leaving this recovery screen.</p>
+          <button className="secondary" disabled={busy} onClick={() => void run(async () => {
+            const latest = itemsOf(workspace.allRecords, "paperPractice").find((item) => item.id === session.paperPracticeId);
+            if (!latest) throw new Error("The paper record has not synced yet. Retry after it appears.");
+            await completePaperAttempt({ paper: latest, session, task: task && itemsOf(workspace.allRecords, "task").find((item) => item.id === task.id), commit: workspace.commitAcademicChanges });
+            setPaperCompletedLocally(true);
+          })}>Retry required paper finalization</button>
+        </>}
+    </section>}
     {paper && session.paperStage === "marking" && <button className="secondary" onClick={() => setMarkingOpen(true)}>Open existing paper marking workflow</button>}
     {paper && session.paperStage === "correction" && <button className="secondary" onClick={() => setCorrectionOpen(true)}>Open existing paper correction workflow</button>}
     {task && !task.completed && <button className="secondary" disabled={busy} onClick={() => void run(async () => { const latest = itemsOf(workspace.allRecords, "task").find((item) => item.id === task.id); if (!latest || latest.completed) return; await workspace.save({ ...latest, completed: session.ended }, latest); })}>Mark linked task complete</button>}
     {error && <p role="alert">{error}</p>}
-    <button className="primary" disabled={busy} onClick={onDone}>Skip remaining optional outcomes</button>
+    <button className="primary" disabled={busy || (paperFinalizationRequired && !paperFinalizedForSession)} onClick={() => {
+      if (paperFinalizationRequired && !paperFinalizedForSession) {
+        setError("Finish the required paper attempt record before leaving this screen.");
+        return;
+      }
+      onDone();
+    }}>Skip remaining optional outcomes</button>
     {paper && markingOpen && <PaperMarking paper={paper} close={() => setMarkingOpen(false)} />}
     {paper && correctionOpen && <PaperCorrections paper={paper} close={() => setCorrectionOpen(false)} />}
   </section>;
