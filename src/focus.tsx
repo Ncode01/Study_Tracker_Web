@@ -181,9 +181,9 @@ export function Focus() {
         ? recoveredDraft.session
         : createMeasuredSession({ active, finish: draft });
       const expectedSequenceByTopic = active.revisionExpectedByTopic ?? Object.fromEntries((active.topicIds ?? (active.topic ? [active.topic] : [])).map((id) => [id, active.revisionExpected ?? 0]));
-      writeActivityCompletionDraft({ accountId: workspace.user.uid, sessionId: session.id, session, pendingTopicIds: active.topicIds ?? (active.topic ? [active.topic] : []), expectedSequenceByTopic, updatedAt: new Date().toISOString() });
+      writeActivityCompletionDraft({ accountId: workspace.user.uid, sessionId: session.id, session, pendingTopicIds: active.topicIds ?? (active.topic ? [active.topic] : []), expectedSequenceByTopic, intervals: draft.intervals, updatedAt: new Date().toISOString() });
       await saveMeasuredSessionAndHandoff(saveMeasuredSession, session);
-      writeActivityCompletionDraft({ accountId: workspace.user.uid, sessionId: session.id, session, pendingTopicIds: active.topicIds ?? (active.topic ? [active.topic] : []), expectedSequenceByTopic, saved: true, updatedAt: new Date().toISOString() });
+      writeActivityCompletionDraft({ accountId: workspace.user.uid, sessionId: session.id, session, pendingTopicIds: active.topicIds ?? (active.topic ? [active.topic] : []), expectedSequenceByTopic, intervals: draft.intervals, saved: true, updatedAt: new Date().toISOString() });
       setCompletedSession(session);
       setMessage("Measured session saved. Optional academic outcomes are ready.");
     } catch (failure) {
