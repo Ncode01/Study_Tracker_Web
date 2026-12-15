@@ -4,6 +4,7 @@ import type {
   SchedulingExplanation, WeekProjection,
 } from "./rhythm-contracts";
 import { fixedIntervalsForDay, remainingMinutes, subtractIntervals, totalMinutes } from "./scheduling";
+import { normalizeLinkedPlanRecords } from "./planning";
 import { schedulingPriority } from "./scheduling-priorities";
 
 export type TimedFlexibleProjection = FlexibleProjection & {
@@ -17,7 +18,8 @@ export type ProjectedWeek = Omit<WeekProjection, "days"> & { days: ProjectedDay[
 
 /** Projects recorded work into the recorded availability without mutating records. */
 export function projectDay(input: ProjectDayInput): ProjectedDay {
-  const { date, records, availability } = input;
+  const { date, availability } = input;
+  const records = normalizeLinkedPlanRecords(input.records);
   const recordedFixed = fixedIntervalsForDay(records, date);
   const fixedById = new Map<string, (typeof recordedFixed)[number]>();
   for (const interval of [...recordedFixed, ...availability.fixedIntervals.map((interval, index) => ({

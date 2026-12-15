@@ -17,6 +17,8 @@ import {
   type TopicIndex,
 } from "./al";
 import { initialTimer, type TimerConfig } from "./timer";
+import { applyActivityLaunchContext } from "./focus-session";
+import type { ActivityLaunchContext } from "./rhythm-contracts";
 import { useWorkspace } from "./workspace";
 
 export function useToday() {
@@ -256,27 +258,29 @@ export function useStartFocus() {
     const timer = useTimer.getState();
     if (timer.active || timer.finish || timer.recovered)
       return "Resolve your current session first.";
-    const leaf = config.topic ? topics.byId.get(config.topic) : undefined;
+    const selectedIds = [...new Set(config.topicIds ?? (config.topic ? [config.topic] : []))];
+    const leaves = selectedIds.map((id) => topics.byId.get(id));
+    const leaf = selectedIds.length === 1 ? leaves[0] : undefined;
     if (!items.some((i) => i.kind === "subject" && i.id === config.subject))
       return "Choose a subject.";
     if (
-      config.topic &&
-      (!leaf ||
-        leaf.subject !== config.subject ||
-        !topics.leafIds.has(config.topic))
+      selectedIds.some((id, index) => !leaves[index] || leaves[index]!.subject !== config.subject || !topics.leafIds.has(id))
     )
       return "Topic unavailable. Choose another topic or general study.";
     if (
       config.purpose === "Revising" &&
-      (!leaf?.schedule ||
-        dayKey() <= (leaf.schedule.lastReviewed ?? leaf.schedule.enrolled))
+      selectedIds.some((id) => {
+        const topic = topics.byId.get(id);
+        return !topic?.schedule || dayKey() <= (topic.schedule.lastReviewed ?? topic.schedule.enrolled);
+      })
     )
       return "Choose an enrolled topic that has not been reviewed or enrolled today.";
     timer.setConfig({
       ...config,
-      track: "al-2028",
-      mode: "Stopwatch",
+      topic: selectedIds.length === 1 ? selectedIds[0] : undefined,
+      topicIds: selectedIds,
       revisionExpected: leaf?.revisionSeq ?? 0,
+      revisionExpectedByTopic: Object.fromEntries(selectedIds.map((id) => [id, topics.byId.get(id)?.revisionSeq ?? 0])),
       goal: profileFor(username) ? config.goal : "",
     });
     timer.start(user.uid);
@@ -299,13 +303,21 @@ export function useFocusLink() {
           (item) => item.kind === "subject" && item.id === initialTimer.subject,
         )?.id ??
         initialTimer.subject;
+      const current = useTimer.getState().config;
+      const context: ActivityLaunchContext = {
+        track: selection.track ?? current.track,
+        subject,
+        topicIds: selection.topicIds ?? (selection.topic ? [selection.topic] : []),
+        activityType: selection.activityType,
+        purpose: selection.purpose,
+        taskId: selection.task ?? selection.planId,
+        blockId: selection.block,
+        recordingId: selection.recordingId,
+        paperPracticeId: selection.paperPracticeId,
+        paperStage: selection.paperStage,
+      };
       useTimer.getState().setConfig({
-        ...initialTimer,
-        topic: undefined,
-        task: undefined,
-        block: undefined,
-        planId: undefined,
-        purpose: "Learning",
+        ...applyActivityLaunchContext(current, context),
         ...selection,
         subject,
       });

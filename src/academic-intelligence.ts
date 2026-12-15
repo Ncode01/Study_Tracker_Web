@@ -4,7 +4,7 @@ import type { BacklogItem } from "./backlog";
 import { projectDay, projectWeek } from "./planner-projections";
 import type { ProjectedDay, ProjectedWeek } from "./planner-projections";
 import type { DailyAvailability } from "./rhythm-contracts";
-import { dayAvailability } from "./planning";
+import { dayAvailability, normalizeLinkedPlanRecords } from "./planning";
 import { shiftDay, weekStart } from "./calculations";
 import { subtractIntervals, totalMinutes } from "./scheduling";
 
@@ -56,25 +56,6 @@ export function deriveAcademicWorkloadProjection(records: Item[], date: string):
       .map((row) => ({ id: row.task.id, title: row.task.title, date: row.task.date }))
       .filter((row, index, rows) => rows.findIndex((other) => other.id === row.id) === index),
   };
-}
-
-/** Treat a task linked to a legacy block as one scheduled activity, not both records. */
-function normalizeLinkedPlanRecords(records: Item[]): Item[] {
-  const tasks = new Map(itemsOf(records, "task").map((task) => [task.id, task]));
-  const linkedBlocks = itemsOf(records, "block")
-    .filter((block) => block.task && tasks.has(block.task) && !tasks.get(block.task)?.completed)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
-  const blockByTask = new Map<string, (typeof linkedBlocks)[number]>();
-  for (const block of linkedBlocks) if (block.task && !blockByTask.has(block.task)) blockByTask.set(block.task, block);
-  const linkedBlockIds = new Set(linkedBlocks.map((block) => block.id));
-  return records.flatMap((record): Item[] => {
-    if (record.kind === "block" && linkedBlockIds.has(record.id)) return [];
-    if (record.kind !== "task") return [record];
-    const block = blockByTask.get(record.id);
-    if (!block) return [record];
-    const [hours, minutes] = block.time.split(":").map(Number);
-    return [{ ...record, date: block.date, startMinute: hours * 60 + minutes, slotMinutes: block.minutes }];
-  });
 }
 
 /** Canonical backlog-backed recommendations, already ordered by evidence priority. */

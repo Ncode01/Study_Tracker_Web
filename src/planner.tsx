@@ -781,7 +781,8 @@ export function Agenda({
       setFocusTopic(topicIds[0]);
       return;
     }
-    focus({ track: context.track, subject: context.subject, topic: selectedTopic ?? topicIds[0], task: context.taskId, block: context.blockId, purpose: context.purpose, planId: context.taskId });
+    const topicIdsForLaunch = selectedTopic ? [selectedTopic] : topicIds;
+    focus({ track: context.track, subject: context.subject, topic: topicIdsForLaunch.length === 1 ? topicIdsForLaunch[0] : undefined, topicIds: topicIdsForLaunch, activityType: context.activityType, task: context.taskId, block: context.blockId, planId: context.taskId, recordingId: context.recordingId, paperPracticeId: context.paperPracticeId, paperStage: context.paperStage, purpose: context.purpose });
   }
   function launchPlaylistActivity(context: ActivityLaunchContext) {
     void navigate("/timer", { state: { activityContext: context } });

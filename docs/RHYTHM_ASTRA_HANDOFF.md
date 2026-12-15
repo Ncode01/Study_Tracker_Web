@@ -1,0 +1,95 @@
+# Rhythm Astra Handoff
+
+Branch: `rhythm/logic-finalization`
+Starting revision: `cb898362aba5e7f35c0de7f0194e9873a0f08547`
+
+This handoff describes the source at the finalization branch tip. It is based on targeted source inspection and static Git consistency checks only. No build, typecheck, lint, tests, emulator, browser, or screenshot verification was run.
+
+## Status key
+
+- **Implemented and connected by source inspection** means the inspected source has a visible path between the named entry points. It does not establish runtime correctness.
+- **Partially implemented** means relevant source exists, but part of the requested path or guarantee is not present or not confirmed.
+- **Missing** means no complete path was identified in inspected source.
+- **Runtime verification deferred** applies to every feature until Astra's verification pass.
+
+## Feature inventory and connected workflows
+
+| Workflow | Source status | Evidence / limits |
+|---|---|---|
+| Studies → Backlog → Planner | Implemented and connected by source inspection | Backlog evidence and task entry points in `src/backlog.ts`, `src/backlog-view.tsx`, and `src/planner.tsx`; validate routing and writes at runtime. |
+| Planner playlist/scheduled activity → Focus | Implemented and connected by source inspection | `src/planner-playlist.tsx`, `src/planner.tsx`, `src/focus-session.ts`, and `src/focus.tsx`. Agenda launches now carry topic arrays and recording/paper metadata. |
+| Focus → measured session | Implemented and connected by source inspection | `src/focus.tsx`, `src/focus-session.ts`, `src/activity-completion.ts`; session save precedes optional completion handoff. Timer recovery remains unverified. |
+| Measured session → optional academic outcomes → Studies | Partially implemented | `src/activity-completion-view.tsx` records session-linked revision and optional outcomes; stale baseline and sync handling exist. Verify every outcome and retry path. |
+| Revision → history and schedule | Implemented and connected by source inspection | `src/ink-revision.tsx`, `src/revision-batch.ts`, `src/activity-completion-view.tsx`; batch context is account-local. Multi-topic continuous execution and reload recovery need focused verification. |
+| Missed class → recording recovery → explicit catch-up | Implemented and connected by source inspection | `src/backlog.ts`, `src/backlog-view.tsx`, recording editor and playback helpers; catch-up is explicitly confirmed by topic. |
+| Paper plan → attempt → marks → corrections → practice → retest | Partially implemented | `src/paper-workflow.ts`, `src/paper-practice.tsx`, `src/paper-marking.tsx`, `src/paper-corrections.tsx`, `src/mark-feedback.tsx`; no proof yet of independent attempt identity after completion, nor all recovery combinations. Derived mistakes now require a valid assessment, and latest retest is selected by date, creation time, then ID. An open task alone no longer displays “Attempt in progress.” |
+| Academic evidence → Today and statistics | Implemented and connected by source inspection | `src/academic-intelligence.ts`, `src/academic-statistics.ts`, `src/today.tsx`, `src/notebook-data.ts`; same evidence sources appear to feed both. Verify aggregation and date edges. |
+| Schedule disruption → replan preview → explicit confirmation | Partially implemented | Proposal/validation paths in `src/planning.ts` and Planner UI in `src/planner.tsx`; static source shows legacy and projection implementations with different responsibilities. Budget, current-time, elapsed-day, and protected work behavior needs reconciliation and regression coverage. |
+| Seven activity types | Partially implemented | Types and launch branches in `src/domain.ts`, `src/planner.tsx`, `src/focus.tsx`, and `src/activity-completion-view.tsx`; verify each type end to end. |
+
+## Architecture and authoritative records
+
+- `session` is the measured interval and owns actual measured seconds. Multi-topic coverage should still count one session once.
+- `topicReview` is authoritative per-topic revision evidence and can reference one shared measured session.
+- `paperPractice` represents an attempt lifecycle; marks, mistakes, and retests are separate authoritative evidence.
+- `lesson.attendanceMinutes` represents actual attended duration; scheduled blocks are not attendance evidence.
+- `task` represents a plan or obligation. A saved session does not, by itself, complete the task.
+- `recording` playback progress is separate from measured study time; confidence and learning state are separate from task completion.
+- `src/rhythm-contracts.ts` owns `ActivityLaunchContext` and `ActivityCompletionHandoff`. The React completion view is `src/activity-completion-view.tsx`; `src/activity-completion.ts` owns local draft recovery and handoff persistence.
+- `src/planning.ts` now owns the shared normalizer for legacy block-linked planned tasks. `src/planner-projections.ts` applies it before calculating projections, and `src/academic-intelligence.ts` uses the same helper for Today projections.
+- Workspace records are account-scoped through the configured signed-in account. See `docs/RHYTHM_LOGIC_CONTRACTS.md` for the schema, transaction, and compatibility boundaries.
+
+## Relevant implementation entry points
+
+- Focus launch and measured save: `src/study-ui.tsx`, `src/focus-session.ts`, `src/focus.tsx`, `src/timer.ts`, `src/activity-completion.ts`.
+- Completion/outcomes and local revision batch: `src/activity-completion-view.tsx`, `src/revision-batch.ts`.
+- Planner and scheduling: `src/planner.tsx`, `src/planner-playlist.tsx`, `src/planner-projections.ts`, `src/planning.ts`, `src/scheduling.ts`, `src/scheduling-priorities.ts`, `src/academic-intelligence.ts`.
+- Studies/revision: `src/ink-revision.tsx`, `src/studies.tsx`, `src/topic-detail.tsx`.
+- Missed classes and recording recovery: `src/backlog.ts`, `src/backlog-view.tsx`, `src/recordings.ts`, `src/recording-editor.tsx`.
+- Paper lifecycle: `src/paper-workflow.ts`, `src/paper-practice.tsx`, `src/paper-marking.tsx`, `src/paper-corrections.tsx`, `src/mark-feedback.tsx`.
+- Academic summaries: `src/today.tsx`, `src/academic-statistics.ts`, `src/notebook-data.ts`.
+
+## Known logic and release risks
+
+Retain these open risks until specifically verified or accepted:
+
+1. Concurrent assessment linking can race because Firestore Web transactions cannot query the records collection.
+2. Concurrent recurring-commitment generation can collide between refresh and commit.
+3. Firestore rule enforcement and linked-write access-budget behavior require emulator/security verification.
+4. Backup import paths and legacy backup compatibility require import/export verification.
+5. Timer behavior under reload, suspension, reconnect, and recovery is unverified.
+6. Cross-midnight measured-time apportionment has known limitations.
+7. Historical dangling references remain readable and are not silently repaired or deleted.
+8. Production Firestore configuration may differ from the repository setup; no production configuration was changed.
+9. A task-based paper attempt has no persisted active-execution state. The UI must not infer active execution from an open planned task.
+10. Starting a fresh paper attempt after completion must preserve prior evidence and use a distinct attempt identity; confirm or resolve in the existing model before claiming support.
+11. `src/planning.ts` replan and `src/planner-projections.ts` projection behavior need a single end-to-end semantic review for saved availability, daily budget, actual measured study, fixed/locked/active work, meals/rest, explicit playlist order, and current-day elapsed time. Do not silently delete or shorten user work.
+12. Manual source-level fixes in this branch have not been compiler-checked.
+
+No new collections, schemas, migrations, auth behavior, Firestore rules, or production configuration were added.
+
+## Astra verification plan
+
+Runtime verification was deferred by instruction. Required coverage:
+
+- Unit tests for paper evidence derivation (undefined/missing assessment, newest failed retest after old success, stable tie ordering), task completion, and independent attempts.
+- Unit tests for shared projection normalization, task/block de-duplication, fixed commitments, locked/active tasks, saved focus budgets, measured study offsets, breaks, playlist order, unknown duration, overload warnings, Colombo date/minute rollover, and preview confirmation.
+- Integration tests for each of the seven activity types through launch, measured save, optional outcomes, retry/recovery, and return to authoritative Studies state.
+- Integration/emulator tests for account isolation, session idempotency, linked review writes, paper marking atomicity, catch-up confirmation, recording progress, recurrence collision, Firestore rules/access budget, and backup import.
+- Browser regression for Planner playlist, Today recommendations, topic actions, recording continuation, revision queue, paper practice, completion recovery, and responsive navigation.
+- Verify actual attendance separately from schedule, measured seconds separately from estimates, playback separately from study, confidence separately from completion, one count per multi-topic session, Combined Mathematics aggregation, authoritative paper marks, retest history, and consistent Today/Notebook evidence.
+
+## Visual, accessibility, and device requirements
+
+- Preserve the existing Trululu visual identity and workspace behavior; do not redesign the application. Existing references include `docs/TRULULU_CRAFTSMANSHIP.md`, `docs/TRULULU_UX_PROGRESS.md`, `docs/TRULULU_PROGRESS.md`, and `docs/craftsmanship/`.
+- Preserve the existing Hesara workspace behavior and account separation.
+- Verify keyboard navigation, visible focus, dialog labeling and dismissal, screen-reader status/error announcements, form labels, and non-color-only status.
+- Verify mobile layouts, touch targets, overflow, and task/detail readability at narrow widths; verify desktop Planner density and keyboard operation.
+- No screenshots or visual pass were performed for this package.
+
+## Production blockers
+
+- Complete the deferred compile, lint, unit, integration, emulator, browser, security, backup, and device checks above.
+- Resolve or explicitly accept the listed concurrency, timer, cross-midnight, and historical-reference risks.
+- Confirm production Firebase configuration and access rules against the release environment.
+- Obtain architect approval of this finalization branch before integration. This branch has not been merged or deployed.

@@ -23,6 +23,25 @@ export const dayAvailability = (items: Item[], date: string) =>
   itemsOf(items, "plannerDay").find((d) => d.date === date);
 export const isStudy = (item: Task | Item<"block">) =>
   item.kind === "task" || !item.category || item.category === "study";
+
+/** Normalize legacy block-linked tasks once before shared Planner/Today projections. */
+export function normalizeLinkedPlanRecords(records: Item[]): Item[] {
+  const tasks = new Map(itemsOf(records, "task").map((task) => [task.id, task]));
+  const linkedBlocks = itemsOf(records, "block")
+    .filter((block) => block.task && tasks.has(block.task) && !tasks.get(block.task)?.completed)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  const blockByTask = new Map<string, (typeof linkedBlocks)[number]>();
+  for (const block of linkedBlocks) if (block.task && !blockByTask.has(block.task)) blockByTask.set(block.task, block);
+  const linkedBlockIds = new Set(linkedBlocks.map((block) => block.id));
+  return records.flatMap((record): Item[] => {
+    if (record.kind === "block" && linkedBlockIds.has(record.id)) return [];
+    if (record.kind !== "task") return [record];
+    const block = blockByTask.get(record.id);
+    if (!block) return [record];
+    const [hours, minutes] = block.time.split(":").map(Number);
+    return [{ ...record, date: block.date, startMinute: hours * 60 + minutes, slotMinutes: block.minutes }];
+  });
+}
 export function agendaForDay(items: Item[], date: string) {
   const linked = new Set(itemsOf(items, "block").map((b) => b.task));
   return items
