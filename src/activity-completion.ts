@@ -7,6 +7,11 @@ export type ActivityCompletionDraft = {
   session: Item<"session">;
   pendingTopicIds: string[];
   saved?: boolean;
+  expectedSequenceByTopic?: Record<string, number>;
+  outcomeDrafts?: Record<string, string>;
+  savedOutcomeTopicIds?: string[];
+  playbackPositions?: Record<string, string>;
+  mistakeDraft?: { text: string; topicId: string; category: string };
   updatedAt: string;
 };
 
