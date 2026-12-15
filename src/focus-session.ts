@@ -40,21 +40,24 @@ export function createMeasuredSession(input: {
 }): Item<"session"> {
   const { active, finish } = input;
   const topicIds = [...new Set(active.topicIds ?? (active.topic ? [active.topic] : []))];
+  const academicMetadata = active.track === "al-2028";
   return {
     id: active.id,
     created: new Date(active.started).toISOString(),
     kind: "session",
     track: active.track,
     subject: active.subject,
-    topic: topicIds.length === 1 ? topicIds[0] : undefined,
-    topicIds: topicIds.length ? topicIds : undefined,
-    activityType: active.activityType,
+    topic: academicMetadata
+      ? topicIds.length === 1 ? topicIds[0] : undefined
+      : active.topic,
+    topicIds: academicMetadata && topicIds.length ? topicIds : undefined,
+    activityType: academicMetadata ? active.activityType : undefined,
     task: active.task,
     block: active.block,
     planId: active.planId,
-    recordingId: active.recordingId,
-    paperPracticeId: active.paperPracticeId,
-    paperStage: active.paperStage,
+    recordingId: academicMetadata ? active.recordingId : undefined,
+    paperPracticeId: academicMetadata ? active.paperPracticeId : undefined,
+    paperStage: academicMetadata ? active.paperStage : undefined,
     purpose: active.track === "ai-olympiads" ? undefined : finish.practice ? "Practicing" : active.purpose,
     started: new Date(active.started).toISOString(),
     ended: finish.ended,

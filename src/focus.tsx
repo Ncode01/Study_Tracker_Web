@@ -139,6 +139,8 @@ export function Focus() {
     const primaryTopic = launchConfig.topic ?? (launchConfig.topicIds?.length === 1 ? launchConfig.topicIds[0] : undefined);
     const topicRecord = primaryTopic ? topics.byId.get(primaryTopic) : undefined;
     const chosenTopics = [...new Set(launchConfig.topicIds ?? (primaryTopic ? [primaryTopic] : []))];
+    if (launchConfig.track !== "al-2028" && chosenTopics.length > 1)
+      return setError("Choose one topic for this legacy track.");
     if (chosenTopics.some((id) => {
       const topic = topics.byId.get(id);
       return !topic || topic.subject !== launchSubject.id || !topics.leafIds.has(id);
@@ -155,9 +157,12 @@ export function Focus() {
       ...launchConfig,
       subject: launchSubject.id,
       topic: primaryTopic,
-      topicIds: chosenTopics,
+      topicIds: launchConfig.track === "al-2028" ? chosenTopics : [],
       purpose: launchConfig.purpose ?? (launchConfig.track === "al-2028" ? purpose : undefined),
-      activityType: launchConfig.activityType ?? "self-study",
+      activityType:
+        launchConfig.track === "al-2028"
+          ? launchConfig.activityType ?? "self-study"
+          : undefined,
       revisionExpected: topicRecord?.revisionSeq ?? 0,
       goal: pilot ? launchConfig.goal : "",
     });

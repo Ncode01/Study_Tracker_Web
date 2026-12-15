@@ -120,7 +120,12 @@ export function freezeSession(
       1000,
   );
   const paused = active.mode === "Exam" && active.examDeadline
-    ? Math.min(rawPaused, Math.max(0, Date.parse(active.examDeadline) - active.started - seconds * 1000) / 1000)
+    ? Math.min(
+        rawPaused,
+        Math.floor(
+          Math.max(0, Date.parse(active.examDeadline) - active.started - seconds * 1000) / 1000,
+        ),
+      )
     : rawPaused;
   const endedAt = active.mode === "Exam" && active.examDeadline
     ? Math.min(wall, Date.parse(active.examDeadline))
