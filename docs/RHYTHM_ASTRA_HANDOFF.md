@@ -61,9 +61,9 @@ Retain these open risks until specifically verified or accepted:
 6. Cross-midnight measured-time apportionment has known limitations.
 7. Historical dangling references remain readable and are not silently repaired or deleted.
 8. Production Firestore configuration may differ from the repository setup; no production configuration was changed.
-9. A task-based paper attempt has no persisted active-execution state. The UI must not infer active execution from an open planned task.
-10. Starting a fresh paper attempt after completion must preserve prior evidence and use a distinct attempt identity; confirm or resolve in the existing model before claiming support.
-11. `src/planning.ts` replan and `src/planner-projections.ts` projection behavior need a single end-to-end semantic review for saved availability, daily budget, actual measured study, fixed/locked/active work, meals/rest, explicit playlist order, and current-day elapsed time. Do not silently delete or shorten user work.
+9. Paper “Attempt in progress” is derived from a compatible live timer context. There is no persisted paper active-session pointer; after reload, verify timer restoration before relying on that display.
+10. `src/planning.ts` replan and `src/planner-projections.ts` projection still use separate allocation loops; source integration is connected, but equivalent allocation semantics are not established. Regression coverage must compare saved availability, daily budget, actual measured study, fixed/locked/active work, meals/rest, explicit playlist order, Colombo current-day elapsed time, and preservation of unscheduled work.
+11. Local revision-batch recovery depends on browser storage. Verify storage failures, account changes, reload during an active timer, retries, and Colombo-date rollover.
 12. Manual source-level fixes in this branch have not been compiler-checked.
 
 No new collections, schemas, migrations, auth behavior, Firestore rules, or production configuration were added. The only shared contract extensions are optional projection input/output fields in `src/rhythm-contracts.ts`.
