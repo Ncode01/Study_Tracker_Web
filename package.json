@@ -10,9 +10,11 @@
     "lint": "eslint src tests",
     "format": "prettier --write src tests",
     "test": "vitest run",
-    "test:e2e": "firebase emulators:exec --only auth,firestore --project demo-studyforge \"node tests/browser/run.mjs\"",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-studyforge \"node --test tests/firestore.mjs\"",
-    "deploy": "npm run build && node scripts/deploy.mjs"
+    "test:e2e": "firebase --config firebase.emulator.json emulators:exec --only auth,firestore --project demo-studyforge \"node tests/browser/run.mjs\"",
+    "test:rules": "firebase --config firebase.emulator.json emulators:exec --only firestore --project demo-studyforge \"node --test tests/firestore.mjs\"",
+    "test:deployment": "node --test tests/deployment.mjs",
+    "deploy": "npm run build && node scripts/deploy.mjs hosting",
+    "deploy:rules": "node scripts/deploy.mjs rules"
   },
   "dependencies": {
     "@fontsource-variable/caveat": "^5.3.1",

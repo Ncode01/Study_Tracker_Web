@@ -1,65 +1,38 @@
-import {
-  readFileSync,
-  mkdtempSync,
-  writeFileSync,
-  cpSync,
-  rmSync,
-} from "node:fs";
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { loadEnv } from "vite";
+import { renderRules, validateOwners, validateProject, validateWebConfig, deploymentTargets } from "./deployment-config.mjs";
 
+const mode = process.argv[2];
+const project = validateProject(process.argv[3], loadEnv("production", process.cwd(), "VITE_FIREBASE_").VITE_FIREBASE_PROJECT_ID);
 const env = loadEnv("production", process.cwd(), "VITE_FIREBASE_");
-const uids = [env.VITE_FIREBASE_NADULA_UID, env.VITE_FIREBASE_HESARA_UID];
-const project = env.VITE_FIREBASE_PROJECT_ID;
-if (
-  uids.some(
-    (uid) =>
-      !uid ||
-      !/^[A-Za-z0-9_-]{1,128}$/.test(uid) ||
-      /^STUDYFORGE_(NADULA|HESARA)_UID_REQUIRED$/.test(uid),
-  ) ||
-  uids[0] === uids[1] ||
-  !project ||
-  !/^[a-z][a-z0-9-]+$/.test(project) ||
-  !env.VITE_FIREBASE_API_KEY ||
-  !env.VITE_FIREBASE_AUTH_DOMAIN ||
-  !env.VITE_FIREBASE_APP_ID
-) {
-  throw new Error(
-    "Set all Firebase web configuration values and two distinct account UIDs before deploying.",
-  );
-}
-if (process.argv[2] !== project)
-  throw new Error(
-    "Pass the configured project ID explicitly: npm run deploy -- PROJECT_ID",
-  );
-const temp = mkdtempSync(join(tmpdir(), "studyforge-deploy-"));
+if (mode === "hosting") validateWebConfig(env);
+validateOwners(env.VITE_FIREBASE_NADULA_UID, env.VITE_FIREBASE_HESARA_UID);
+if (mode !== "hosting" && mode !== "rules") throw new Error("Choose a deployment target: hosting or rules.");
+
+let configPath;
+let tempDir;
 try {
-  for (const file of ["firebase.json", "firestore.indexes.json", "dist"])
-    cpSync(file, join(temp, file), { recursive: true });
-  const template = readFileSync("firestore.rules", "utf8");
-  writeFileSync(
-    join(temp, "firestore.rules"),
-    template
-      .replace("STUDYFORGE_NADULA_UID_REQUIRED", uids[0])
-      .replace("STUDYFORGE_HESARA_UID_REQUIRED", uids[1]),
-  );
-  const result = spawnSync(
-    process.execPath,
-    [
-      resolve("node_modules/firebase-tools/lib/bin/firebase.js"),
-      "deploy",
-      "--only",
-      "auth,firestore:rules,firestore:indexes,hosting",
-      "--project",
-      project,
-    ],
-    { cwd: temp, stdio: "inherit" },
-  );
+  if (mode === "rules") {
+    tempDir = mkdtempSync(join(tmpdir(), "studyforge-rules-"));
+    const rulesPath = join(tempDir, "firestore.rules");
+    configPath = join(tempDir, "firebase.json");
+    writeFileSync(rulesPath, renderRules(readFileSync("firestore.rules", "utf8"), env.VITE_FIREBASE_NADULA_UID, env.VITE_FIREBASE_HESARA_UID));
+    writeFileSync(configPath, JSON.stringify({ firestore: {
+      rules: rulesPath,
+      indexes: resolve("firestore.indexes.json"),
+    } }));
+  }
+  const args = [
+    "node_modules/firebase-tools/lib/bin/firebase.js", "deploy",
+    "--only", deploymentTargets[mode].join(","), "--project", project,
+    ...(configPath ? ["--config", configPath] : []),
+  ];
+  const result = spawnSync(process.execPath, args, { stdio: "inherit" });
   if (result.error) throw result.error;
   process.exitCode = result.status ?? 1;
 } finally {
-  rmSync(temp, { recursive: true, force: true });
+  if (tempDir) rmSync(tempDir, { recursive: true, force: true });
 }
