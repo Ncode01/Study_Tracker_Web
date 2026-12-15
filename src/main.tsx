@@ -297,7 +297,7 @@ function Shell() {
           )}
           <Routes>
             <Route path="/" element={<Today />} />
-            {!pilot && <Route path="/labs" element={<Labs />} />}
+            <Route path="/labs" element={<Labs />} />
             <Route path="/syllabus/:subject?" element={<Academic />} />
             <Route path="/track/al-2028/:subject?" element={<OldSyllabus />} />
             <Route path="/timer" element={<Focus />} />

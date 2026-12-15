@@ -97,6 +97,15 @@ export function Labs() {
   const planned = tasks.filter(t => t.startMinute !== undefined).sort((a,b) => a.startMinute! - b.startMinute!);
   const plannedMinutes = planned.reduce((sum,task) => sum + (task.slotMinutes ?? 0),0);
 
+  const topicPath = (topicId?: string) => {
+    const topic = itemsOf(items,"topic").find(row => row.id === topicId);
+    return topic ? `/syllabus/${encodeURIComponent(topic.subject)}${pilot ? "" : `?topic=${encodeURIComponent(topic.id)}`}` : undefined;
+  };
+  const subjectPath = (subjectId?: string, query = "context=records") =>
+    subjectId && itemsOf(items,"subject").some(row => row.id === subjectId)
+      ? `/syllabus/${encodeURIComponent(subjectId)}?${query}`
+      : undefined;
+
   function scenarioLabel(p: typeof baseline) {
     const aggregate = (rows: typeof baseline.flexibleProjections) => {
       const totals = new Map<string, { task: Item<"task">; minutes: number }>();
@@ -122,7 +131,6 @@ export function Labs() {
   const debrief = `Study debrief · ${evidenceDate}\nMeasured focus: ${formatDuration(dateSeconds)} across ${dateSessions.length} recorded sessions.\n${[...subjectMix].map(([id, seconds]) => `${itemsOf(items,"subject").find(s => s.id === id)?.title ?? id}: ${formatDuration(seconds)}`).join("\n") || "No measured sessions."}\nRecorded outcomes: ${topicReviews.filter(r => r.date === evidenceDate).map(r => `${itemsOf(items,"topic").find(t=>t.id===r.topic)?.title ?? r.topic}: ${r.outcome}`).join("; ") || "none"}`;
   async function copyDebrief() { await navigator.clipboard.writeText(debrief); setCopied(true); }
 
-  if (pilot) return <p>Labs is unavailable in this workspace.</p>;
   return <>
     <Masthead title="Logic Labs" note="Private, read-only experiments based on your recorded plan and study evidence." />
     <p className="sf-muted">Scenarios stay in this page and never save planner changes. Times use Asia/Colombo.</p>
@@ -166,10 +174,10 @@ export function Labs() {
 
     <section className="sf-card sf-stack" aria-labelledby="actions-title">
       <h2 id="actions-title">3. Evidence-based next actions</h2>
-      <h3>Missed-class recording recovery</h3><ul>{missed.map(row=><li key={row.id}>{row.title} · {row.explanation} {row.recordingId && <Link to={`/syllabus?context=recordings&recording=${encodeURIComponent(row.recordingId)}`}>Open recorded lesson workflow</Link>}</li>)}</ul>
-      <h3>Overdue revision rescue</h3><ul>{due.map(row=><li key={row.id}>{row.title} · {row.dueDate ? `due ${row.dueDate}` : row.explanation}</li>)}</ul>
-      <h3>Earliest exam attention</h3>{earliest ? <p>{earliest.title} · {earliest.date} · {earliest.topicIds.length} recorded scope topics. {earliest.topicIds.map(id=>itemsOf(items,"topic").find(t=>t.id===id)?.title ?? id).join(", ")}</p> : <p>No future exam is recorded.</p>}
-      <h3>Next three concrete actions</h3><ol>{actions.map(action=><li key={action.id}>{action.title} · {action.explanation}{action.sourceRefs[0] ? <> · <Link to={`/syllabus?context=${encodeURIComponent(action.reason)}&record=${encodeURIComponent(action.sourceRefs[0])}`}>Open source workflow</Link></> : null}</li>)}</ol>
+      <h3>Missed-class recording recovery</h3><ul>{missed.map(row=>{const href=pilot?"/planner?view=backlog":topicPath(row.topicIds[0])??subjectPath(row.subject);return <li key={row.id}>{row.title} · {row.explanation} {href&&<Link to={href}>{pilot?"Open Planner backlog":row.recordingId?"Open topic catch-up":"Open lesson topic"}</Link>}</li>})}</ul>
+      <h3>Overdue revision rescue</h3><ul>{due.map(row=><li key={row.id}>{row.title} · {row.dueDate ? `due ${row.dueDate}` : row.explanation} {topicPath(row.topicIds[0])&&<Link to={topicPath(row.topicIds[0])!}>{pilot?"Open subject topics":"Open review topic"}</Link>}</li>)}</ul>
+      <h3>Earliest exam attention</h3>{earliest ? <p>{earliest.title} · {earliest.date} · {earliest.topicIds.length} recorded scope topics. {earliest.topicIds.map(id=>itemsOf(items,"topic").find(t=>t.id===id)?.title ?? id).join(", ")} <Link to={subjectPath(earliest.subject,`exam=${encodeURIComponent(earliest.id)}`)??"/syllabus"}>Open exam scope</Link></p> : <p>No future exam is recorded.</p>}
+      <h3>Next three concrete actions</h3><ol>{actions.map(action=>{const href=topicPath(action.topicIds[0])??subjectPath(action.subject);return <li key={action.id}>{action.title} · {action.explanation}{href&&<> · <Link to={href}>{action.topicIds.length?(pilot?"Open subject topics":"Open related topic"):"Open subject records"}</Link></>}</li>})}</ol>
       {!itemsOf(items,"topicReview").length && !itemsOf(items,"session").length && <p>No recorded evidence yet. Add sessions or topic reviews to populate these views.</p>}
     </section>
   </>;

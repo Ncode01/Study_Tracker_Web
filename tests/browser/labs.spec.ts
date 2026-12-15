@@ -4,12 +4,13 @@ import { collection, doc, getDocs, writeBatch } from "firebase/firestore";
 import { defaultSubjects, type Item } from "../../src/domain";
 import { dayKey, shiftDay, colomboTime } from "../../src/calculations";
 
-const uid = process.env.VITE_FIREBASE_HESARA_UID!;
+const hesaraUid = process.env.VITE_FIREBASE_HESARA_UID!;
+const nadulaUid = process.env.VITE_FIREBASE_NADULA_UID!;
 const subject = defaultSubjects()[0];
 const today = dayKey();
 const tomorrow = shiftDay(today, 1);
 const created = new Date().toISOString();
-async function clearAndSeed(records: Item[]) {
+async function clearAndSeed(uid: string, records: Item[]) {
   const env = await initializeTestEnvironment({ projectId: "demo-studyforge" });
   try {
     await env.withSecurityRulesDisabled(async context => {
@@ -22,23 +23,35 @@ async function clearAndSeed(records: Item[]) {
     });
   } finally { await env.cleanup(); }
 }
-async function signIn(page: Page) {
-  await page.goto("/labs");
-  await page.getByLabel("Username").fill("hesara");
+async function signInForm(page: Page, username: string) {
+  await page.getByLabel("Username").fill(username);
   await page.getByLabel("Password").fill("emulator-fixture");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+}
+async function signIn(page: Page, username: "hesara" | "nadula") {
+  await page.goto("/");
+  await signInForm(page, username);
+  const link = username === "nadula" ? "Labs" : "Logic Labs";
+  await expect(page.getByRole("navigation", {name:"Main navigation"}).getByRole("link", {name:link, exact:true})).toBeVisible();
+  await page.getByRole("navigation", {name:"Main navigation"}).getByRole("link", {name:link, exact:true}).click();
   await expect(page.getByRole("heading", { name: "Logic Labs" })).toBeVisible();
+}
+async function mobileNavigateLabs(page: Page, name: "Logic Labs" | "Labs") {
+  await page.getByRole("button", {name:"Open navigation"}).click();
+  await page.getByRole("navigation", {name:"Main navigation"}).getByRole("link", {name,exact:true}).click();
+  await expect(page.getByRole("heading", {name:"Logic Labs"})).toBeVisible();
 }
 test.beforeEach(async () => {
   const env = await initializeTestEnvironment({ projectId: "demo-studyforge" });
   try { await env.withSecurityRulesDisabled(async context => {
     const db = context.firestore();
-    const docs = await getDocs(collection(db, "users", uid, "records"));
-    const batch = writeBatch(db); docs.docs.forEach(d => batch.delete(d.ref)); await batch.commit();
+    const hesara = await getDocs(collection(db, "users", hesaraUid, "records"));
+    const nadula = await getDocs(collection(db, "users", nadulaUid, "records"));
+    const batch = writeBatch(db); [...hesara.docs, ...nadula.docs].forEach(d => batch.delete(d.ref)); await batch.commit();
   }); } finally { await env.cleanup(); }
 });
-test("Labs demonstrates isolated scenarios, recorded evidence, and recovery actions", async ({ page }) => {
-  const topic: Item<"topic"> = { kind:"topic", id:"labs-topic", created, track:"al-2028", subject:subject.id, title:"Synthetic topic", order:0, status:"Practicing", mastery:"Developing", difficulty:"Medium", minutes:30, learning:"Practicing", schedule:{stage:1,due:today,enrolled:shiftDay(today,-3),lastEventId:"labs-review-1"}, revisionSeq:1 };
+test("Labs demonstrates both workspace routes, scoped evidence, scenarios, and recovery links", async ({ page }) => {
+  const topic: Item<"topic"> = { kind:"topic", id:"labs-topic", created, track:"al-2028", subject:subject.id, title:"Hesara-only synthetic topic", order:0, status:"Practicing", mastery:"Developing", difficulty:"Medium", minutes:30, learning:"Practicing", schedule:{stage:1,due:today,enrolled:shiftDay(today,-3),lastEventId:"labs-review-1"}, revisionSeq:1 };
   const planner: Item<"plannerDay"> = {kind:"plannerDay",id:"planner-day-"+today,created,track:"al-2028",date:today,startMinute:0,endMinute:1439,focusBudgetMinutes:240,blockMinutes:60,breakMinutes:5};
   const task: Item<"task"> = {kind:"task",id:"labs-task",created,track:"al-2028",subject:subject.id,title:"Synthetic practice task",date:today,priority:"High",minutes:30,purpose:"Practicing",activityType:"self-study",topicIds:[topic.id]};
   const futurePlanner: Item<"plannerDay"> = {kind:"plannerDay",id:"planner-day-"+tomorrow,created,track:"al-2028",date:tomorrow,startMinute:480,endMinute:1080,focusBudgetMinutes:150,blockMinutes:60,breakMinutes:5};
@@ -54,11 +67,16 @@ test("Labs demonstrates isolated scenarios, recorded evidence, and recovery acti
   const mistake: Item<"mistake"> = {kind:"mistake",id:"labs-mistake",created,track:"al-2028",subject:subject.id,topic:topic.id,title:"Synthetic calculation mistake",assessment:assessment.id,category:"Calculation"};
   const retest: Item<"retest"> = {kind:"retest",id:"labs-retest",created,track:"al-2028",subject:subject.id,mistake:mistake.id,date:today,outcome:"Solved independently"};
   const exam: Item<"exam"> = {kind:"exam",id:"labs-exam",created,track:"al-2028",subject:subject.id,title:"Synthetic next exam",date:shiftDay(today,5),scopeStatus:"confirmed",topicIds:[topic.id]};
-  await clearAndSeed([...defaultSubjects(),topic,planner,task,futurePlanner,futureTask,futureTask2,openTask,session,review,lesson,recording,assessment,paper,mistake,retest,exam]);
-  await signIn(page);
+  await clearAndSeed(hesaraUid,[...defaultSubjects(),topic,planner,task,futurePlanner,futureTask,futureTask2,openTask,session,review,lesson,recording,assessment,paper,mistake,retest,exam]);
+  await signIn(page,"hesara");
   await page.getByLabel("Plan date").fill(tomorrow);
   await page.getByLabel("Daily focus budget").fill("90");
+  await page.getByLabel("Lost-time start (minute of day)").fill("480");
+  await page.getByLabel("Lost-time duration").fill("540");
+  await page.getByLabel("Focus block minutes").fill("15");
+  await page.getByLabel("Break minutes").fill("30");
   await page.getByLabel("Start late by minutes").fill("540");
+  await page.getByLabel("Finish earlier by minutes").fill("570");
   await page.getByLabel("Scenario B delay in minutes").fill("540");
   await expect(page.getByRole("heading", {name:"1. Schedule simulator"})).toBeVisible();
   await expect(page.getByRole("heading", {name:"Start late"})).toBeVisible();
@@ -67,9 +85,20 @@ test("Labs demonstrates isolated scenarios, recorded evidence, and recovery acti
   await expect(page.getByRole("heading", {name:"Different break cadence"})).toBeVisible();
   await expect(page.getByRole("heading", {name:"Finish earlier"})).toBeVisible();
   await expect(page.getByRole("heading", {name:"Start late"}).locator("..")).toContainText("Lost projection: Tomorrow synthetic task");
-  await expect(page.getByRole("heading", {name:"Lost-time window"}).locator("..")).toContainText("Simulated lost time");
+  const lostTimeCard=page.getByRole("heading", {name:"Lost-time window"}).locator("..");
+  await expect(lostTimeCard).toContainText("Simulated lost time");
+  await expect(lostTimeCard).toContainText("Lost projection:");
   await expect(page.getByText(/Tomorrow synthetic task/).first()).toBeVisible();
-  await expect(page.getByRole("heading", {name:"Custom scenario B"}).locator(".." )).toContainText("Lost projection: Tomorrow synthetic task");
+  const customA=await page.getByRole("heading", {name:"Custom scenario A"}).locator("..").innerText();
+  const customB=await page.getByRole("heading", {name:"Custom scenario B"}).locator("..").innerText();
+  expect(customA).toContain("2h 0m projected");
+  expect(customB).toContain("0h 55m projected");
+  await expect(page.getByRole("heading", {name:"Custom scenario B"}).locator("..")).toContainText("Lost projection: Tomorrow synthetic task");
+  const lowerBudget=await page.getByRole("heading", {name:"Lower focus budget"}).locator("..").innerText();
+  expect(lowerBudget).toContain("1h 30m projected");
+  expect(lowerBudget).not.toContain("2h 0m projected");
+  await expect(page.getByRole("heading", {name:"Different break cadence"}).locator("..")).toContainText("free minutes remain");
+  await expect(page.getByRole("heading", {name:"Finish earlier"}).locator("..")).toContainText("Lost projection: Tomorrow synthetic task");
   await expect(page.getByText(/Synthetic open task · 20 min · fits in/)).toBeVisible();
   await page.screenshot({path:"docs/rhythm-labs/screenshots/logic-labs-desktop.png",fullPage:true});
   await page.getByRole("heading", {name:"Chronological replay"}).scrollIntoViewIfNeeded();
@@ -83,10 +112,74 @@ test("Labs demonstrates isolated scenarios, recorded evidence, and recovery acti
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.getByRole("button", {name:"Copy private debrief"}).click();
   await expect(page.getByRole("button", {name:"Copied"})).toBeVisible();
+  const copiedDebrief=await page.evaluate(()=>navigator.clipboard.readText());
+  expect(copiedDebrief).toContain(`Study debrief · ${today}`);
+  expect(copiedDebrief).toContain("Hesara-only synthetic topic: Struggled");
   await page.setViewportSize({width:390,height:844});
   await page.screenshot({path:"docs/rhythm-labs/screenshots/logic-labs-mobile.png",fullPage:true});
   await expect(page.getByRole("heading", {name:"Evidence-based next actions"})).toBeVisible();
   await expect(page.getByText(/Synthetic missed-class recording/).first()).toBeVisible();
   await expect(page.getByText(/Synthetic next exam/).first()).toBeVisible();
   await expect(page.getByText(new RegExp(`${today}: 30m measured, 1 outcomes`))).toBeVisible();
+  await mobileNavigateLabs(page,"Logic Labs");
+  await page.getByRole("link", {name:"Open topic catch-up"}).click();
+  await expect(page).toHaveURL(/\/syllabus\/al-2028-subject-0\?topic=labs-topic$/);
+  await expect(page.getByRole("heading", {name:"Hesara-only synthetic topic"})).toBeVisible();
+  await page.keyboard.press("Escape");
+  await mobileNavigateLabs(page,"Logic Labs");
+  await page.getByRole("link", {name:"Open review topic"}).click();
+  await expect(page).toHaveURL(/\/syllabus\/al-2028-subject-0\?topic=labs-topic$/);
+  await expect(page.getByRole("heading", {name:"Hesara-only synthetic topic"})).toBeVisible();
+  await page.keyboard.press("Escape");
+  await mobileNavigateLabs(page,"Logic Labs");
+  await page.getByRole("link", {name:"Open exam scope"}).click();
+  await expect(page).toHaveURL(/\/syllabus\/al-2028-subject-0\?exam=labs-exam$/);
+  await expect(page.getByRole("button",{name:"Edit exam scope"})).toBeVisible();
+  await page.keyboard.press("Escape");
+  await mobileNavigateLabs(page,"Logic Labs");
+  await page.getByRole("link", {name:"Open related topic"}).first().click();
+  await expect(page).toHaveURL(/\/syllabus\/al-2028-subject-0\?topic=labs-topic$/);
+
+  await page.goto("/settings");
+  await page.getByRole("button", {name:"Sign out"}).click();
+  const pilotTopic: Item<"topic"> = {kind:"topic",id:"pilot-topic",created,track:"al-2028",subject:subject.id,title:"Nadula-only synthetic topic",order:0,status:"Practicing",mastery:"Developing",difficulty:"Medium",minutes:30,learning:"Practicing",schedule:{stage:1,due:today,enrolled:shiftDay(today,-2),lastEventId:"pilot-review"},revisionSeq:1};
+  const pilotReview: Item<"topicReview"> = {kind:"topicReview",id:"pilot-review",created,track:"al-2028",subject:subject.id,topic:pilotTopic.id,date:today,outcome:"Struggled",sequence:1,after:pilotTopic.schedule!,intervalDays:1};
+  const pilotPlanner: Item<"plannerDay"> = {kind:"plannerDay",id:"planner-day-"+tomorrow,created,track:"al-2028",date:tomorrow,startMinute:480,endMinute:1080,focusBudgetMinutes:150,blockMinutes:60,breakMinutes:5};
+  const pilotTask: Item<"task"> = {kind:"task",id:"pilot-task",created,track:"al-2028",subject:subject.id,title:"Nadula-only synthetic task",date:tomorrow,priority:"High",minutes:90,purpose:"Practicing",activityType:"self-study",topicIds:[pilotTopic.id]};
+  const pilotLesson: Item<"lesson"> = {kind:"lesson",id:"pilot-lesson",created,track:"al-2028",subject:subject.id,source:"school",date:shiftDay(today,-1),topicIds:[pilotTopic.id],attendance:"missed",caughtUpTopicIds:[]};
+  const pilotRecording: Item<"recording"> = {kind:"recording",id:"pilot-recording",created,track:"al-2028",lessonId:pilotLesson.id,subject:subject.id,title:"Nadula-only synthetic recording",durationSeconds:3600,playbackRate:1,extraLearningMinutes:0,watchedSeconds:0};
+  const pilotExam: Item<"exam"> = {kind:"exam",id:"pilot-exam",created,track:"al-2028",subject:subject.id,title:"Nadula-only synthetic exam",date:shiftDay(today,4),scopeStatus:"confirmed",topicIds:[pilotTopic.id]};
+  await clearAndSeed(nadulaUid,[...defaultSubjects(),pilotTopic,pilotReview,pilotPlanner,pilotTask,pilotLesson,pilotRecording,pilotExam]);
+  await signInForm(page,"nadula");
+  const pilotNav=page.getByRole("navigation",{name:"Main navigation"});
+  await expect(pilotNav.getByRole("link",{name:"Labs",exact:true})).toBeVisible();
+  await pilotNav.getByRole("link",{name:"Labs",exact:true}).click();
+  await expect(page.getByText(/Hesara-only synthetic topic/)).toHaveCount(0);
+  await page.getByLabel("Plan date").fill(tomorrow);
+  await page.getByLabel("Start late by minutes").fill("540");
+  await expect(page.getByRole("heading",{name:"Start late"}).locator("..")).toContainText("Nadula-only synthetic task");
+  await page.screenshot({path:"docs/rhythm-labs/screenshots/logic-labs-nadula-desktop.png",fullPage:true});
+  await page.setViewportSize({width:390,height:844});
+  await page.screenshot({path:"docs/rhythm-labs/screenshots/logic-labs-nadula-mobile.png",fullPage:true});
+  await pilotNav.getByRole("link",{name:"Planner",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Planner",exact:true})).toBeVisible();
+  await pilotNav.getByRole("link",{name:"Labs",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Logic Labs"})).toBeVisible();
+  await page.getByRole("link",{name:"Open Planner backlog"}).click();
+  await expect(page.getByRole("heading",{name:"Backlog",exact:true})).toBeVisible();
+  await expect(page.getByText(/Nadula-only synthetic recording/)).toBeVisible();
+  await pilotNav.getByRole("link",{name:"Labs",exact:true}).click();
+  await page.getByRole("link",{name:"Open subject topics"}).first().click();
+  await expect(page).toHaveURL(/\/syllabus\/al-2028-subject-0$/);
+  await expect(page.getByText("Nadula-only synthetic topic").first()).toBeVisible();
+  await page.getByRole("link",{name:"Labs",exact:true}).click();
+  await page.goto("/settings");
+  await page.getByRole("button",{name:"Sign out"}).click();
+  await signInForm(page,"hesara");
+  const hesaraNav=page.getByRole("navigation",{name:"Main navigation"});
+  await page.getByRole("button",{name:"Open navigation"}).click();
+  await hesaraNav.getByRole("link",{name:"Logic Labs",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Logic Labs"})).toBeVisible();
+  await expect(page.getByText(/Hesara-only synthetic topic/).first()).toBeVisible();
+  await expect(page.getByText(/Nadula-only synthetic topic/)).toHaveCount(0);
 });

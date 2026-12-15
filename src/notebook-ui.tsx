@@ -8,6 +8,7 @@ import {
   NotebookPen,
   Settings,
   Play,
+  FlaskConical,
 } from "lucide-react";
 import { useWorkspace } from "./workspace";
 import { cap, elapsed } from "./timer";
@@ -17,6 +18,7 @@ const tabs = [
   ["/syllabus", "Studies", BookOpen],
   ["/planner", "Planner", CalendarDays],
   ["/progress", "Notebook", NotebookPen],
+  ["/labs", "Labs", FlaskConical],
 ] as const;
 function TimerLink() {
   const { useTimer } = useWorkspace();
