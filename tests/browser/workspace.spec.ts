@@ -2,7 +2,7 @@ import { quickLesson } from "../../src/syllabus-view";
 import { defaultPreferences } from "../../src/al";
 import { readFile } from "node:fs/promises";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
-import { doc, writeBatch } from "firebase/firestore";
+import { collection, doc, getDocs, writeBatch } from "firebase/firestore";
 import { test, expect, type Page } from "@playwright/test";
 import { dayKey, shiftDay } from "../../src/calculations";
 import { defaultSubjects, type Item } from "../../src/domain";
@@ -257,7 +257,9 @@ test("creates syllabus, logs attendance and scope, and studies a topic", async (
   await page.getByRole("button", { name: "Resume", exact: true }).click();
   await expect(page.getByLabel("Focus time")).not.toHaveText("00:00:00");
   await page.getByRole("button", { name: "Finish", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Session saved.");
+  await expect(
+    page.locator(".sf-focus").getByRole("status"),
+  ).toContainText("Session saved.");
 
   await page.goto("/history");
   await expect(page).toHaveURL(/progress\?tab=history/);
@@ -312,29 +314,26 @@ test("due reviews support timer, manual entry, and current cross-tab state", asy
   ).toBeVisible();
 
   await page.goto(subjectPath + "?topic=manual-topic");
-  await page.getByRole("button", { name: "Log review", exact: true }).click();
+  await page
+    .getByRole("button", { name: /^Revision .*Gradients/ })
+    .click();
+  await page.getByRole("button", { name: "Record completed revision" }).click();
   const second = await context.newPage();
   await second.goto(subjectPath + "?topic=manual-topic");
-  await second.getByRole("button", { name: "Log review", exact: true }).click();
-  await choose(
-    second.getByRole("combobox", { name: "Review outcome" }),
-    "Struggled",
-  );
   await second
-    .getByRole("button", { name: "Save review", exact: false })
+    .getByRole("button", { name: /^Revision .*Gradients/ })
     .click();
-  await expect(second.getByText("Review saved.")).toBeVisible();
+  await second
+    .getByRole("button", { name: "Record completed revision" })
+    .click();
+  await second.getByRole("button", { name: "Struggled" }).click();
+  await expect(second.getByText("Revision saved.")).toBeVisible();
   const dialog = page.getByRole("region", { name: "Gradients" });
   await expect(
     dialog.getByText(shiftDay(today, 1), { exact: true }),
   ).toBeVisible();
-  await choose(
-    page.getByRole("combobox", { name: "Review outcome" }),
-    "Confident",
-  );
-  await page.getByRole("button", { name: "Save review", exact: false }).click();
-  await expect(page.getByRole("alert")).toContainText(
-    "Topic changed on another device",
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
+    "The revision schedule changed.",
   );
   await second.goto("/settings");
   const { backup } = await exportBackup(second);
@@ -941,11 +940,100 @@ test("large study book, ink marks, drafts and navigation", async ({
   page,
 }, info) => {
   test.setTimeout(120000);
+  const diagnostics = {
+    console: [] as { type: string; text: string }[],
+    pageErrors: [] as string[],
+    failedRequests: [] as { url: string; method: string; error: string | null }[],
+    badResponses: [] as { url: string; status: number }[],
+    commitRequests: 0,
+  };
+  page.on("console", (message) =>
+    diagnostics.console.push({ type: message.type(), text: message.text() }),
+  );
+  page.on("pageerror", (error) =>
+    diagnostics.pageErrors.push(error.stack ?? error.message),
+  );
+  page.on("requestfailed", (request) =>
+    diagnostics.failedRequests.push({
+      url: request.url(),
+      method: request.method(),
+      error: request.failure()?.errorText ?? null,
+    }),
+  );
+  page.on("request", (request) => {
+    if (request.url().includes("/documents:commit"))
+      diagnostics.commitRequests++;
+  });
+  page.on("response", (response) => {
+    if (response.status() >= 400)
+      diagnostics.badResponses.push({
+        url: response.url(),
+        status: response.status(),
+      });
+  });
   await fixture(fullBook());
   await openWorkspace(page, subjectPath + "?topic=c0-1-5");
   const shot = async (name: string) => {
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path: info.outputPath(name + ".png") });
+  };
+  const expectSynced = async (stage: string) => {
+    try {
+      await expect(page.locator(".inkSync")).toHaveText("Synced", {
+        timeout: 20000,
+      });
+    } catch (failure) {
+      const runtime = await page.evaluate(async () => {
+        const store = await import("/src/store.ts");
+        return {
+          online: navigator.onLine,
+          readyState: document.readyState,
+          currentUid: store.auth?.currentUser?.uid ?? null,
+          syncText: document.querySelector(".inkSync")?.textContent ?? null,
+          detailText: document.querySelector(".inkDetail")?.textContent ?? null,
+          alerts: Array.from(
+            document.querySelectorAll('[role="alert"]'),
+            (node) => node.textContent,
+          ),
+          pendingRows: Array.from(
+            document.querySelectorAll("[data-pending]"),
+            (node) => ({
+              id: node.id || node.getAttribute("data-pending"),
+              pending: node.getAttribute("data-pending"),
+            }),
+          ),
+          markButtons: Array.from(
+            document.querySelectorAll(".inkRow button"),
+            (node) => ({
+              label: node.getAttribute("aria-label"),
+              pressed: node.getAttribute("aria-pressed"),
+              busy: node.getAttribute("aria-busy"),
+            }),
+          ),
+        };
+      });
+      await info.attach("studies-sync-diagnostics.json", {
+        body: JSON.stringify(
+          {
+            stage,
+            expected: "Synced",
+            runtime,
+            browser: diagnostics,
+            markQueue: stage.includes("before any marks")
+              ? "No marks had been enqueued."
+              : "Mark submission preceded this checkpoint; see accessible state and errors.",
+          },
+          null,
+          2,
+        ),
+        contentType: "application/json",
+      });
+      await info.attach("studies-sync-failure.png", {
+        body: await page.screenshot({ fullPage: true }),
+        contentType: "image/png",
+      });
+      throw failure;
+    }
   };
   for (const theme of ["light", "dark"]) {
     await page.evaluate(
@@ -954,7 +1042,7 @@ test("large study book, ink marks, drafts and navigation", async ({
     );
     await page.reload();
     await expect(page.locator(".inkDetail")).toBeVisible();
-    await expect(page.locator(".inkSync")).toHaveText("Synced");
+    await expectSynced(`${theme} reload before any marks`);
     for (const width of [1440, 1280, 390, 320]) {
       await page.setViewportSize({
         width,
@@ -1006,9 +1094,7 @@ test("large study book, ink marks, drafts and navigation", async ({
   await press("Apply changes");
   await expect(mark("School")).toHaveAccessibleName(/Covered/);
   await press("Clear selection");
-  await expect(page.locator(".inkSync")).toHaveText("Synced", {
-    timeout: 20000,
-  });
+  await expectSynced("after rapid Study marks settle");
   await expect(
     page.getByRole("button", { name: "School · Unknown · Sum to product" }),
   ).toBeVisible();
@@ -1061,6 +1147,60 @@ test("large study book, ink marks, drafts and navigation", async ({
   expect(
     backup.records.filter((r) => r.kind === "lesson" && r.quickCoverage),
   ).toHaveLength(4);
+  const environment = await initializeTestEnvironment({
+    projectId: "demo-studyforge",
+  });
+  try {
+    let persisted: {
+      id: string;
+      kind: unknown;
+      topicIds: unknown;
+      learning: unknown;
+      attendance: unknown;
+    }[] = [];
+    await environment.withSecurityRulesDisabled(async (context) => {
+      const snapshot = await getDocs(
+        collection(context.firestore(), "users", uid, "records"),
+      );
+      persisted = snapshot.docs.map((document) => ({
+        id: document.id,
+        kind: document.data().kind,
+        topicIds: document.data().topicIds,
+        learning: document.data().learning,
+        attendance: document.data().attendance,
+      }));
+    });
+    await info.attach("studies-sync-completion.json", {
+      body: JSON.stringify(
+        {
+          expected: "Synced, selected marks persisted, and drafts reloaded",
+          observed: {
+            syncText: await page.locator(".inkSync").textContent(),
+            errorText: await page.locator(".inkFeedback").allTextContents(),
+            failedRequests: diagnostics.failedRequests,
+            badResponses: diagnostics.badResponses,
+            commitRequests: diagnostics.commitRequests,
+            consoleWarnings: diagnostics.console.filter(
+              (entry) => entry.type === "warning",
+            ),
+            pageErrors: diagnostics.pageErrors,
+            serverRecordCount: persisted.length,
+            serverRecords: persisted.filter(
+              (record) =>
+                record.id === "exam" ||
+                record.id === "c0-1-6" ||
+                record.id.startsWith("lesson-"),
+            ),
+          },
+        },
+        null,
+        2,
+      ),
+      contentType: "application/json",
+    });
+  } finally {
+    await environment.cleanup();
+  }
 });
 
 test("results notebook records each category and preserves older papers", async ({
@@ -1271,7 +1411,7 @@ test("quick observation reversal, unknown scope, and chapter selection", async (
   await expect(page.locator(".chapterMeta")).toContainText("Confident 2 / 3");
   await page.getByLabel("Select chapter").check();
   await bar.getByRole("button", { name: "Add to plan" }).click();
-  await action("Apply changes").click();
+  await dialog.getByRole("button", { name: "Add to plan" }).click();
   await expect(dialog).toHaveCount(0);
   await page.goto("/settings");
   const { backup } = await exportBackup(page);
@@ -1781,7 +1921,7 @@ test("search preserves grade disclosures, selection follows the subject and plan
   await search.press("Enter");
   const detail = page.locator(".inkDetail");
   await detail.getByRole("button", { name: "Add to plan" }).click();
-  const plan = detail.getByRole("group", { name: "Add to plan" });
+  const plan = detail.getByRole("dialog", { name: "Add to plan" });
   await expect(plan.getByLabel("Date")).toHaveValue(today);
   await expect(plan.getByLabel("Minutes")).toHaveValue("30");
   await choose(
