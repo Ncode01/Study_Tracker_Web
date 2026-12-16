@@ -27,6 +27,7 @@ import {
   detachAssessment,
   itemSchema,
   itemsOf,
+  PAPERS,
   validateGraph,
   type Item,
 } from "./domain";
@@ -104,6 +105,28 @@ function validateOrdinaryHistoryChange(item: Item, old?: Item) {
         previousSession.subject !== item.subject || previousSession.purpose !== item.purpose))
   )
     throw Error("Use the revision workflow to change linked study history.");
+  if (item.kind === "assessment") {
+    const previous = old?.kind === "assessment" ? old.correction : undefined;
+    const correction = item.correction;
+    if (old && Boolean(previous) !== Boolean(correction))
+      throw Error("Keep the existing paper correction with this assessment.");
+    if (
+      !old &&
+      correction &&
+      (item.paper !== PAPERS[0] || correction.completedOn)
+    )
+      throw Error(
+        "A newly marked weekly paper can only start with pending corrections.",
+      );
+    if (previous?.completedOn && !equal(previous, correction))
+      throw Error("Corrections for this paper are already finished.");
+    if (
+      correction?.completedOn &&
+      !previous?.completedOn &&
+      correction.completedOn !== dayKey()
+    )
+      throw Error("Use today's Colombo date to finish corrections.");
+  }
 }
 // Firestore's default query order is document ID. Keep references stable
 // across metadata events and replace only documents whose content changed.

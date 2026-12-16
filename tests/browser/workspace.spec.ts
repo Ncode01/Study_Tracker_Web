@@ -1660,6 +1660,135 @@ test("large study book, ink marks, drafts and navigation", async ({
   }
 });
 
+test("weekly paper corrections survive reload, mark edits and a category change", async ({
+  page,
+}) => {
+  const written = shiftDay(today, -2);
+  const old: Item<"assessment"> = {
+    id: "old-weekly",
+    kind: "assessment",
+    track,
+    created,
+    subject: pure,
+    date: written,
+    paper: "Class weekly paper",
+    title: "Old weekly result",
+    score: 24,
+    maximum: 40,
+  };
+  await fixture([...defaultSubjects(), old]);
+  await openWorkspace(page, "/progress?tab=assessments");
+  const dialog = page.getByRole("dialog");
+  const rows = page.locator(".results article");
+  const prior = rows.filter({ hasText: written });
+  const paper = rows.filter({ hasText: today });
+  await expect(prior.getByText("Correction pending")).toHaveCount(0);
+  await prior.getByRole("button", { name: "Edit Old weekly result" }).click();
+  await dialog.getByLabel("Marks received").fill("25");
+  await dialog.getByRole("button", { name: "Save assessment" }).click();
+  await expect(prior).toContainText("25 / 40");
+  await expect(prior.getByText("Correction pending")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Record assessment" }).click();
+  await choose(
+    dialog.getByRole("combobox", { name: "Subject", exact: true }),
+    defaultSubjects()[0].title,
+  );
+  await dialog.getByLabel("Marks received").fill("31");
+  await dialog.getByLabel("Maximum marks").fill("40");
+  await dialog.getByRole("button", { name: "Save assessment" }).click();
+  await paper
+    .getByRole("button", { name: "Correction pending", exact: true })
+    .click();
+  const duration = dialog.getByLabel("Correction duration (minutes, optional)");
+  await expect(duration).toHaveValue("");
+  await duration.fill("35");
+  await dialog.getByRole("button", { name: "Save duration" }).click();
+  await paper
+    .getByRole("button", { name: "Correction pending · 35 min" })
+    .click();
+  await expect(duration).toHaveValue("35");
+  await duration.fill("45");
+  await dialog.getByRole("button", { name: "Finish corrections" }).click();
+  await expect(
+    paper.getByText(`Corrections finished · ${today}`),
+  ).toBeVisible();
+
+  const assessment = await page.evaluate(
+    async ({ uid, oldId }) => {
+      const url = "/src/store.ts";
+      const { cloudRepository } = (await import(
+        url
+      )) as typeof import("../../src/store");
+      const repo = cloudRepository(uid);
+      const { records } = await repo.readForImport();
+      const paper = records.find(
+        (record) => record.kind === "assessment" && record.id !== oldId,
+      );
+      if (paper?.kind !== "assessment") throw Error("Missing weekly paper.");
+      await repo.put({
+        id: "paper-mistake",
+        kind: "mistake",
+        track: paper.track,
+        subject: paper.subject,
+        created: paper.created,
+        title: "Synthetic error",
+        category: "Other",
+        assessment: paper.id,
+      });
+      return paper.id;
+    },
+    { uid, oldId: old.id },
+  );
+  await page.reload();
+  await expect(
+    paper.getByText(`Corrections finished · ${today}`),
+  ).toBeVisible();
+  await paper.getByRole("button", { name: /^Edit / }).click();
+  await choose(
+    dialog.getByRole("combobox", { name: "Assessment category" }),
+    "Class term test",
+  );
+  await choose(
+    dialog.getByRole("combobox", { name: "Term", exact: true }),
+    "Term 1",
+  );
+  await dialog.getByLabel("Marks received").fill("34");
+  await dialog.getByRole("button", { name: "Save assessment" }).click();
+  await expect(paper).toContainText("34 / 40");
+  await expect(
+    paper.getByText(`Corrections finished · ${today}`),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Correction pending/ }),
+  ).toHaveCount(0);
+
+  await page.goto("/settings");
+  const { backup } = await exportBackup(page);
+  expect(backup.version).toBe(3);
+  expect(
+    backup.records.filter((record) => record.kind === "assessment"),
+  ).toHaveLength(2);
+  expect(
+    backup.records.find((record) => record.id === assessment),
+  ).toMatchObject({
+    score: 34,
+    paper: "Class term test",
+    correction: { minutes: 45, completedOn: today },
+  });
+  expect(
+    backup.records.find((record) => record.id === old.id),
+  ).not.toHaveProperty("correction");
+  expect(
+    backup.records.find((record) => record.id === "paper-mistake"),
+  ).toMatchObject({ assessment });
+  expect(
+    backup.records.filter(
+      (record) => record.kind === "task" || record.kind === "session",
+    ),
+  ).toHaveLength(0);
+});
+
 test("results notebook records each category and preserves older papers", async ({
   page,
 }, info) => {

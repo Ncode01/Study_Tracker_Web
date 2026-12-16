@@ -288,6 +288,66 @@ describe("backups", () => {
     }
   });
 
+  it("round-trips paper correction states and rejects malformed durations and dates", () => {
+    const paper: Item<"assessment"> = {
+      ...context,
+      id: "weekly",
+      kind: "assessment",
+      title: "Weekly paper",
+      paper: "Class weekly paper",
+      date,
+      score: 31,
+      maximum: 40,
+    };
+    const pending = { ...paper, correction: {} };
+    const finished: Item<"assessment"> = {
+      ...paper,
+      id: "reclassified",
+      paper: "School term test",
+      term: "Term 1",
+      correction: { minutes: 35, completedOn: shiftDay(date, 2) },
+    };
+    const assessments = [
+      ...seeds,
+      chapter,
+      topic,
+      { ...paper, id: "old-weekly" },
+      pending,
+      finished,
+      {
+        ...context,
+        id: "linked",
+        kind: "mistake" as const,
+        title: "Linked mistake",
+        category: "Other" as const,
+        assessment: finished.id,
+      },
+    ];
+    const exported = exportBackup(assessments);
+    expect(exported).not.toHaveProperty("problem");
+    const backup = JSON.parse(exported.contents);
+    expect(backup.version).toBe(3);
+    const plan = prepareImport(backup, [], "restore");
+    expect(plan.unresolved).toEqual([]);
+    expect(byId(plan.fresh)).toEqual(byId(assessments));
+    for (const correction of [
+      { minutes: 0 },
+      { minutes: 1.5 },
+      { minutes: 1441 },
+      { completedOn: "2026-02-31" },
+    ]) {
+      expect(() =>
+        prepareImport(
+          {
+            version: 3,
+            records: [...seeds, chapter, topic, { ...paper, correction }],
+          },
+          [],
+        ),
+      ).toThrow("Invalid backup record");
+    }
+  });
+
   it("keeps overlapping history in restore mode and rejects it in merge", () => {
     const second = { ...study, id: "overlap", seconds: 60 };
     const backups = [...records, second];
