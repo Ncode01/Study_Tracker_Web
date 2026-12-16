@@ -190,8 +190,10 @@ test("missed lesson recovery becomes measured evidence, resolves, then advances 
   await signIn(page);
   const recovery = page.getByRole("region", { name: "Missed lesson recovery" });
   await expect(recovery).toContainText(recording.title);
+  const recommendedStep = page.locator(".nextSheet");
+  await expect(recommendedStep.getByRole("button", { name: "Continue recording" })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("recovery-today-desktop.png"), fullPage: true });
-  await recovery.getByRole("button", { name: "Continue recording" }).click();
+  await recommendedStep.getByRole("button", { name: "Continue recording" }).click();
   await expect(page).toHaveURL(/\/timer$/);
   const timerState = async () =>
     page.evaluate(() => {
