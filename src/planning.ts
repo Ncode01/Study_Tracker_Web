@@ -175,7 +175,7 @@ export function remainingTaskMinutes(task: Task, sessions: Item<"session">[]) {
   if (!task.minutes) return undefined;
   const linked = new Map(
     sessions
-      .filter((s) => s.planId === task.id || s.task === task.id)
+      .filter((session) => sessionMatchesTask(task, session))
       .map((s) => [s.id, s.seconds]),
   );
   return Math.max(
@@ -183,6 +183,25 @@ export function remainingTaskMinutes(task: Task, sessions: Item<"session">[]) {
     Math.ceil(
       task.minutes - [...linked.values()].reduce((a, b) => a + b, 0) / 60,
     ),
+  );
+}
+export function sessionMatchesTask(
+  task: Task,
+  session: Item<"session">,
+): boolean {
+  const hasTaskLink = session.planId === task.id || session.task === task.id;
+  const linksAgree =
+    (session.planId === undefined || session.planId === task.id) &&
+    (session.task === undefined || session.task === task.id);
+  if (!hasTaskLink || !linksAgree || session.track !== task.track) return false;
+
+  // A legacy task that omitted context may still use its stable link. When a
+  // task recorded an expectation, missing session context is unknown and earns
+  // no credit; contradictory known context never earns credit.
+  return (
+    (task.subject === undefined || session.subject === task.subject) &&
+    (task.topic === undefined || session.topic === task.topic) &&
+    (task.purpose === undefined || session.purpose === task.purpose)
   );
 }
 export function checkCollision(items: Item[], item: Task | Item<"block">) {
@@ -282,6 +301,7 @@ export function proposeReplan({
   const capacity = sum(free);
   if (capacity < budget)
     warnings.push("Free time is shorter than your remaining focus budget.");
+  const initiallyNoRemainingBudget = budget <= 0;
   const priority = { High: 0, Normal: 1, Low: 2 };
   tasks.sort(
     (a, b) =>
@@ -310,13 +330,15 @@ export function proposeReplan({
           learning: 0,
         });
     }
-  const suggested = suggestions.sort(
-    (a, b) =>
-      a.tier - b.tier ||
-      a.examDays - b.examDays ||
-      Number(b.topic.subject === day.prioritySubject) -
-        Number(a.topic.subject === day.prioritySubject),
-  );
+  const suggested = budget > 0
+    ? suggestions.sort(
+        (a, b) =>
+          a.tier - b.tier ||
+          a.examDays - b.examDays ||
+          Number(b.topic.subject === day.prioritySubject) -
+            Number(a.topic.subject === day.prioritySubject),
+      )
+    : [];
   for (const { topic, purpose, reason } of suggested) {
     const key = topic.id + "/" + purpose;
     if (
@@ -364,6 +386,7 @@ export function proposeReplan({
   let lastEnd = -Infinity;
   for (const task of tasks) {
     const reason = reasons.get(task.id);
+    const noRemainingBudget = initiallyNoRemainingBudget;
     const estimate = remainingTaskMinutes(task, sessions);
     const review = task.purpose === "Revising";
     const min = review ? estimate : Math.min(5, estimate ?? 0);
@@ -387,9 +410,17 @@ export function proposeReplan({
               ? "Estimate reached — review task"
               : beyond
                 ? "Review budget reached"
-                : "No room"),
+              : noRemainingBudget && task.startMinute !== undefined
+                ? "No remaining budget; existing scheduled time kept"
+                : noRemainingBudget
+                  ? "No remaining independent-study budget"
+                  : "No room"),
       );
-      if (task.startMinute !== undefined && day.focusBudgetMinutes > 0)
+      if (
+        task.startMinute !== undefined &&
+        day.focusBudgetMinutes > 0 &&
+        !noRemainingBudget
+      )
         rows.push({
           task: {
             ...task,

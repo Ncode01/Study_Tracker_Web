@@ -680,7 +680,7 @@ function Preview({ date, close }: { date: string; close: () => void }) {
         </p>
         {plan.unscheduled.length > 0 && (
           <details>
-            <summary>Unscheduled ({plan.unscheduled.length})</summary>
+            <summary>Unscheduled or unchanged ({plan.unscheduled.length})</summary>
             {plan.unscheduled.map((s, i) => (
               <p key={i}>{s}</p>
             ))}

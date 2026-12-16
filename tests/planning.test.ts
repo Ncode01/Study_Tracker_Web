@@ -175,6 +175,148 @@ it("protects fixed time, rounds late starts, preserves estimates and budgets", (
   expect(() => run([task])).toThrow();
   expect(run([{ ...day, focusBudgetMinutes: 0 }, task]).rows).toEqual([]);
 });
+it("keeps manual timed study and adds no recommendations at a zero budget", () => {
+  const manual = { ...task, startMinute: 420, slotMinutes: 60 };
+  const topic: Item<"topic"> = {
+    kind: "topic",
+    track: "al-2028",
+    subject: session.subject,
+    created: now.toISOString(),
+    id: "suggested-topic",
+    title: "Suggested topic",
+    status: "Learning",
+    mastery: "Untested",
+    difficulty: "Medium",
+    order: 0,
+  };
+  const subject: Item<"subject"> = {
+    kind: "subject",
+    track: "al-2028",
+    created: now.toISOString(),
+    title: "Maths",
+    id: topic.subject,
+  };
+  const candidate = {
+    topic,
+    reason: "continue",
+    reasons: ["continue"],
+    purpose: "Learning",
+    exam: undefined,
+    examDays: Infinity,
+    order: 0,
+    tier: 1,
+    learning: 1,
+  } as const;
+  const cases = [
+    { day: { ...day, focusBudgetMinutes: 0 }, sessions: [] as Item[] },
+    {
+      day: { ...day, focusBudgetMinutes: 60 },
+      sessions: [{ ...session, id: "budget-spent", seconds: 3600 }],
+    },
+  ];
+  for (const scenario of cases) {
+    const result = proposeReplan({
+      date,
+      now,
+      items: [scenario.day, manual, subject, topic, ...scenario.sessions],
+      ranked: [candidate],
+    });
+    expect(result.rows).toEqual([]);
+    expect(result.unscheduled).toEqual([
+      "Practice · No remaining budget; existing scheduled time kept",
+    ]);
+    expect(
+      result.unscheduled.some((entry) => entry.includes(topic.title)),
+    ).toBe(false);
+  }
+  expect(manual).toMatchObject({ startMinute: 420, slotMinutes: 60 });
+});
+it("clears a conflicting later manual slot when a positive preview budget runs out", () => {
+  const available = { ...day, focusBudgetMinutes: 30 };
+  const highPriority: Item<"task"> = {
+    ...task,
+    id: "higher-priority",
+    title: "Higher priority",
+    priority: "High",
+    minutes: 30,
+  };
+  const timed: Item<"task"> = {
+    ...task,
+    id: "manual-timed",
+    title: "Manual timed work",
+    minutes: 60,
+    startMinute: 420,
+    slotMinutes: 60,
+  };
+  const items: Item[] = [available, highPriority, timed];
+  const result = proposeReplan({ date, now, items });
+  expect(result.rows.map(({ task: changed }) => [
+    changed.id,
+    changed.startMinute,
+    changed.slotMinutes,
+  ])).toEqual([
+    [highPriority.id, 425, 30],
+    [timed.id, undefined, undefined],
+  ]);
+  expect(() =>
+    validatePlanChanges(
+      items,
+      result.rows.map(({ task: changed }) => changed),
+      planBaselines(items, date, result.rows.map(({ task: changed }) => changed)),
+      now,
+    ),
+  ).not.toThrow();
+});
+it("credits only linked sessions compatible with the task's recorded context", () => {
+  const described = {
+    ...task,
+    subject: session.subject,
+    topic: "planned-topic",
+    purpose: "Practicing" as const,
+    minutes: 120,
+  };
+  const matching: Item<"session"> = {
+    ...session,
+    id: "matching-session",
+    task: described.id,
+    planId: described.id,
+    subject: session.subject,
+    topic: described.topic,
+    purpose: described.purpose,
+    seconds: 2400,
+  };
+  const linkedButDifferent: Item<"session">[] = [
+    { ...matching, id: "different-subject", subject: "other-subject" },
+    { ...matching, id: "different-topic", topic: "other-topic" },
+    { ...matching, id: "different-purpose", purpose: "Revising" },
+    { ...matching, id: "missing-topic", topic: undefined },
+    { ...matching, id: "missing-purpose", purpose: undefined },
+    { ...matching, id: "different-track", track: "ai-olympiads" },
+    { ...matching, id: "conflicting-links", planId: "other-task" },
+  ];
+  expect(remainingTaskMinutes(described, [matching, ...linkedButDifferent])).toBe(
+    80,
+  );
+
+  const legacyTask = {
+    ...task,
+    minutes: 60,
+    subject: undefined,
+    topic: undefined,
+    purpose: undefined,
+  };
+  const legacySession: Item<"session"> = {
+    ...session,
+    id: "legacy-session",
+    task: legacyTask.id,
+    planId: undefined,
+    topic: undefined,
+    purpose: undefined,
+    seconds: 1200,
+  };
+  expect(remainingTaskMinutes(legacyTask, [legacySession])).toBe(40);
+  expect(remainingTaskMinutes(described, [{ ...legacySession, id: "unknown-topic-context" }])).toBe(120);
+});
 it("keeps linked work once and never moves completed, active or locked tasks", () => {
   const fixed = { ...meal, category: undefined, task: "a" };
   const items = [
