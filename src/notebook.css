@@ -1735,3 +1735,14 @@
   .backlog-heading input { width: 100%; }
   .backlog-filters label { flex: 1 1 145px; }
 }
+.dayReplay { display: grid; gap: 1rem; }
+.dayReplay > header, .dayReplay header nav { align-items: center; flex-wrap: wrap; }
+.dayReplay article { border-block-start: 1px solid var(--line, #d6d6d6); padding: .75rem 0; }
+.dayReplay pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.dayReplay input[type="date"] { max-width: 100%; }
+.dayReplay section { min-width: 0; }
+@media (max-width: 640px) {
+  .dayReplay > header { align-items: flex-start; }
+  .dayReplay header nav { justify-content: flex-start; }
+  .dayReplay header nav > * { max-width: 100%; }
+}
