@@ -126,21 +126,38 @@ export function academicWorkload({
     purpose: "Revising" as const,
   }));
   // A due review is a separate obligation. Learning reasons for one topic remain one action.
-  return [...learning, ...reviews].sort((a, b) => {
-    const aExam =
-      a.category === "learning" && a.exam?.certainty === "confirmed"
-        ? (a.exam.date ?? "~")
-        : "~";
-    const bExam =
-      b.category === "learning" && b.exam?.certainty === "confirmed"
-        ? (b.exam.date ?? "~")
-        : "~";
-    return (
-      aExam.localeCompare(bExam) ||
-      a.category.localeCompare(b.category) ||
+  // Keep the established recommendation ranking. Only a confirmed exam priority
+  // can promote an item; due reviews keep their own due-date order.
+  const confirmedFirst = learning
+    .map((action, index) => ({ action, index }))
+    .sort((a, b) => {
+      const aConfirmed =
+        a.action.exam?.certainty === "confirmed" &&
+        a.action.exam.date &&
+        a.action.reason.includes("exam")
+          ? a.action.exam.date
+          : undefined;
+      const bConfirmed =
+        b.action.exam?.certainty === "confirmed" &&
+        b.action.exam.date &&
+        b.action.reason.includes("exam")
+          ? b.action.exam.date
+          : undefined;
+      if (aConfirmed && bConfirmed)
+        return aConfirmed.localeCompare(bConfirmed) || a.index - b.index;
+      if (aConfirmed) return -1;
+      if (bConfirmed) return 1;
+      return a.index - b.index;
+    })
+    .map(({ action }) => action);
+  reviews.sort(
+    (a, b) =>
+      a.reason
+        .slice("Review due ".length)
+        .localeCompare(b.reason.slice("Review due ".length)) ||
       a.subject.localeCompare(b.subject) ||
-      a.title.localeCompare(b.title) ||
-      a.id.localeCompare(b.id)
-    );
-  });
+      a.topicId.localeCompare(b.topicId) ||
+      a.id.localeCompare(b.id),
+  );
+  return [...confirmedFirst, ...reviews];
 }

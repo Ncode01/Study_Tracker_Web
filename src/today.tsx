@@ -1,5 +1,4 @@
 import { TodayLead } from "./pilot-today";
-import { academicWorkload } from "./academic-workload";
 import { Agenda } from "./planner";
 import { profileFor, palette } from "./pilot";
 import { subjectGroup } from "./notebook-data";
@@ -37,8 +36,6 @@ export function Today() {
   const [allNeeds, setAllNeeds] = useState(false),
     [allDue, setAllDue] = useState(false);
   const [queueView, setQueueView] = useState("due");
-  const [workloadSubject, setWorkloadSubject] = useState("all");
-  const [workloadCategory, setWorkloadCategory] = useState("all");
   const [dismissed, setDismissed] = useState<Record<string, boolean>>(() => {
     try {
       return JSON.parse(
@@ -55,17 +52,6 @@ export function Today() {
   const ranked = useMemo(
     () => recommendations(topics, lessons, prefs, exams, today),
     [topics, lessons, prefs, exams, today],
-  );
-  const workload = useMemo(
-    () =>
-      academicWorkload({
-        topics,
-        lessons,
-        preferences: prefs,
-        exams: itemsOf(items, "exam"),
-        today,
-      }),
-    [topics, lessons, prefs, items, today],
   );
   const due = useMemo(() => {
     const relevant = new Set(exams.flatMap((exam) => exam.topicIds));
@@ -319,90 +305,6 @@ export function Today() {
               )}
             </section>
           )}
-          <section className="panel inset sf-stack" aria-label="Next actions">
-            <h2>Next actions</h2>
-            <div className="sf-row">
-              <label>
-                Subject
-                <select
-                  value={workloadSubject}
-                  onChange={(event) => setWorkloadSubject(event.target.value)}
-                >
-                  <option value="all">All subjects</option>
-                  {[...new Set(topics.leaves.map((topic) => topic.subject))]
-                    .sort()
-                    .map((id) => (
-                      <option key={id} value={id}>
-                        {id}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <label>
-                Category
-                <select
-                  value={workloadCategory}
-                  onChange={(event) => setWorkloadCategory(event.target.value)}
-                >
-                  <option value="all">All actions</option>
-                  <option value="learning">Study</option>
-                  <option value="review">Review</option>
-                </select>
-              </label>
-            </div>
-            {workload
-              .filter(
-                (action) =>
-                  (workloadSubject === "all" ||
-                    action.subject === workloadSubject) &&
-                  (workloadCategory === "all" ||
-                    action.category === workloadCategory),
-              )
-              .slice(0, 5)
-              .map((action) => (
-                <article className="sf-row" key={action.id}>
-                  <div>
-                    <Link
-                      to={`/syllabus/${action.subject}?topic=${encodeURIComponent(action.topicId)}`}
-                    >
-                      {action.title}
-                    </Link>
-                    <p>
-                      {action.category === "review" ? "Review" : "Study"} ·{" "}
-                      {action.reason}
-                      {action.exam &&
-                        ` · ${action.exam.certainty} exam${action.exam.date ? ` ${action.exam.date}` : ""}`}
-                    </p>
-                    <small>
-                      Topic record {action.topicId}
-                      {action.exam
-                        ? ` · Exam record ${action.exam.id} (${action.exam.certainty}${action.exam.date ? `, ${action.exam.date}` : ", date unknown"})`
-                        : ""}
-                      {action.category === "review" && action.sourceIds[1]
-                        ? ` · Review record ${action.sourceIds[1]}`
-                        : ""}
-                    </small>
-                  </div>
-                  <button
-                    className="secondary"
-                    onClick={() =>
-                      focus({
-                        subject: action.subject,
-                        topic: action.topicId,
-                        purpose: action.purpose,
-                      })
-                    }
-                  >
-                    {running
-                      ? "Resume focus"
-                      : action.category === "review"
-                        ? "Review"
-                        : "Study"}
-                  </button>
-                </article>
-              ))}
-            {!workload.length && <p>No study actions are recorded yet.</p>}
-          </section>
           {pilot ? (
             <details hidden={!needs.length} className="priorities">
               <summary>Needs attention · {needs.length}</summary>
