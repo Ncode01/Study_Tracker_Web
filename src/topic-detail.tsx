@@ -18,6 +18,7 @@ import {
 import { formatDuration, dayKey } from "./calculations";
 import {
   assessmentLinkProblem,
+  hasTopicHistory,
   itemsOf,
   LEARNING,
   makeBase,
@@ -374,14 +375,7 @@ export function TopicDetail({
         ("topicIds" in item && item.topicIds?.some((id) => set.has(id))) ||
         (item.kind === "topic" &&
           set.has(item.id) &&
-          (item.schedule ||
-            item.studyNote ||
-            item.practiceReference ||
-            item.revisionSeq ||
-            item.revised ||
-            item.minutes ||
-            learningOf(item) !== "Not started" ||
-            item.mastery !== "Untested")),
+          (hasTopicHistory(item) || item.minutes)),
     );
     if (
       confirm(

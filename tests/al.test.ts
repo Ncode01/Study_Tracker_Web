@@ -105,6 +105,9 @@ describe("A/L study map", () => {
     const unused = topic("unused", 0);
     const moved = { ...unused, subject: destination };
     expect(() => validateGraph([...records, moved], [moved], [...records, unused])).not.toThrow();
+    expect(() =>
+      validateGraph([...records, moved], [moved], [...records, { ...unused, studyNote: "Existing study note" }]),
+    ).toThrow("study history");
     expect(() => check({ ...a, parent: undefined, subject: destination })).toThrow("study history");
     expect(() => check({ ...chapter, subject: destination })).toThrow("Invalid syllabus");
     expect(() =>

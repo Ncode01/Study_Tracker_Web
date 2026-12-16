@@ -32,6 +32,7 @@ import {
 } from "./store";
 import { createTimer } from "./timer";
 import {
+  hasTopicHistory,
   itemsOf,
   topicReferences,
   validateGraph,
@@ -540,7 +541,7 @@ function SignedInWorkspace({
           topicReferences(item).some((id) => removedTopics.has(id)),
         ) ||
         itemsOf(allRecords, "topic").some(
-          (topic) => removedTopics.has(topic.id) && topic.schedule,
+          (topic) => removedTopics.has(topic.id) && hasTopicHistory(topic),
         )
       )
         throw new Error("This topic has study history. Archive it instead.");
@@ -598,15 +599,25 @@ function SignedInWorkspace({
       );
       const changes = records.filter((item) => archived.has(item.id));
       validateGraph(records, changes, allRecords);
-      await repo.archiveTopics(ids);
+      await repo.commitChanges(changes, allRecords.filter((item) => archived.has(item.id)));
     },
     importItems: async (input, mode) => {
       ensureWritable();
-      const plan = prepareImport(input, allRecords, mode);
-      const unreadable = new Set(snapshot.invalid.map(({ id }) => id));
+      const current = await repo.readForImport();
+      if (mode === "restore" && current.invalid.length)
+        throw Error("This workspace contains unreadable records. Save their raw recovery file before merging.");
+      const plan = prepareImport(input, current.records, mode);
+      const unreadable = new Set(current.invalid.map(({ id }) => id));
       if (plan.fresh.some((item) => unreadable.has(item.id)))
         throw Error("An unreadable workspace record shares an ID with the backup. Export its original data before resolving the conflict.");
-      return { plan, saved: await writeImport(plan, (group) => repo.batch(group)) };
+      const preflight = {
+        expected: new Map([...current.records, ...plan.fresh].map((item) => [item.id, item])),
+        historicalAssessmentLinks: plan.historicalAssessmentLinks,
+      };
+      const saved = await writeImport(plan, (group) =>
+        repo.batch(group, preflight),
+      );
+      return { plan, saved };
     },
   };
   return (

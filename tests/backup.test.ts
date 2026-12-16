@@ -276,13 +276,23 @@ describe("backups", () => {
   });
 
   it("recovers an older orphaned mistake and its retest without changing either", () => {
-    const mistake = records.find((item): item is Item<"mistake"> => item.kind === "mistake")!;
+    const mistake = records.find(
+      (item): item is Item<"mistake"> => item.kind === "mistake",
+    )!;
     const orphan = { ...mistake, assessment: "deleted-paper" };
-    const backup = file(records.map((item) => item.id === orphan.id ? orphan : item));
+    const backup = file(
+      records.map((item) => (item.id === orphan.id ? orphan : item)),
+    );
     const plan = prepareImport(backup, seeds, "restore");
-    expect(plan.warnings).toEqual([{ id: orphan.id, problem: "Assessment is unavailable (deleted-paper)" }]);
+    expect(plan.warnings).toEqual([
+      { id: orphan.id, problem: "Assessment is unavailable (deleted-paper)" },
+    ]);
     expect(plan.fresh).toContainEqual(orphan);
-    expect(plan.fresh).toContainEqual(records.find((item) => item.kind === "retest"));
-    expect(() => prepareImport(backup, seeds, "merge")).toThrow("Assessment is unavailable");
+    expect(plan.fresh).toContainEqual(
+      records.find((item) => item.kind === "retest"),
+    );
+    expect(() => prepareImport(backup, seeds, "merge")).toThrow(
+      "Assessment is unavailable",
+    );
   });
 });

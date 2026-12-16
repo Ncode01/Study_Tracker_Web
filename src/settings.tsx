@@ -2,8 +2,11 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useLocation } from "react-router-dom";
 import { Download, Upload } from "lucide-react";
 import {
+  assessmentLinkProblem,
+  hierarchyProblems,
   intervalsSchema,
   itemsOf,
+  reviewProblems,
   topicRelationshipIssues,
   type Item,
 } from "./domain";
@@ -47,7 +50,19 @@ export function Settings({
     syncError,
   } = useWorkspace();
   const { hash } = useLocation();
-  const topicIssues = topicRelationshipIssues(allRecords);
+  const topicIssues = useMemo(() => topicRelationshipIssues(allRecords), [allRecords]);
+  const otherIssues = useMemo(() => {
+    const assessments = new Map(itemsOf(allRecords, "assessment").map((item) => [item.id, item]));
+    const issues = [
+      ...hierarchyProblems(allRecords),
+      ...reviewProblems(allRecords),
+    ].map(([id, problem]) => ({ id, problem }));
+    for (const mistake of itemsOf(allRecords, "mistake")) {
+      const problem = assessmentLinkProblem(mistake, assessments.get(mistake.assessment ?? ""));
+      if (problem) issues.push({ id: mistake.id, problem: `${problem} (${mistake.assessment})` });
+    }
+    return issues;
+  }, [allRecords]);
   const [selected, setSelected] = useState<{ input: unknown }>();
   const [mode, setMode] = useState<ImportMode>("merge");
   const { preview, previewError } = useMemo(() => {
@@ -291,6 +306,7 @@ export function Settings({
             </ul>
           </details>
         )}
+        <BackupIssues issues={otherIssues} label="record relationships need review" />
         {message && <p role="status">{message}</p>}
       </section>
       <details

@@ -156,6 +156,206 @@ test("assessment deletion detaches mistakes and preserves retests and backup his
   expect(backup.records.find((item) => item.id === "orphan")).toEqual(mistakes[3]);
 });
 
+async function holdCommit(page: Page, recordId: string, compete: () => Promise<void>) {
+  let competed = false;
+  await page.route("**/documents:commit*", async (route) => {
+    const request = route.request().postData() ?? "";
+    if (competed || !request.includes("/records/" + recordId)) {
+      await route.continue();
+      return;
+    }
+    competed = true;
+    try {
+      await compete();
+    } finally {
+      await route.continue();
+    }
+  });
+  return () => expect(competed).toBe(true);
+}
+
+test("topic move retries when another tab links history after its server query", async ({ page, context }) => {
+  const topic = baseTopic("moving", "Moving topic");
+  const lesson: Item<"lesson"> = {
+    kind: "lesson", id: "new-history", created, track, subject: pure,
+    source: "school", date: today, attendance: "attended",
+    topicIds: [topic.id], caughtUpTopicIds: [],
+  };
+  await fixture([...defaultSubjects(), topic]);
+  await openWorkspace(page, "/settings");
+  const other = await context.newPage();
+  await other.goto("/settings");
+  await expect(other.getByRole("link", { name: "Synced", exact: true })).toBeVisible();
+  const competed = await holdCommit(page, topic.id, () => other.evaluate(async ({ uid, lesson }) => {
+    const { cloudRepository } = await import("/src/store.ts");
+    await cloudRepository(uid).put(lesson);
+  }, { uid, lesson }));
+  const result = await page.evaluate(async ({ uid, topic, destination }) => {
+    const { cloudRepository } = await import("/src/store.ts");
+    try {
+      await cloudRepository(uid).put({ ...topic, subject: destination }, topic);
+      return "saved";
+    } catch (error) {
+      return (error as Error).message;
+    }
+  }, { uid, topic, destination: defaultSubjects()[1].id });
+  competed();
+  expect(result).toContain("study history");
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Synced", exact: true })).toBeVisible();
+  const { backup } = await exportBackup(page);
+  expect(backup.records.find((item) => item.id === topic.id)).toEqual(topic);
+  expect(backup.records.find((item) => item.id === lesson.id)).toEqual(lesson);
+  const archiveResult = await page.evaluate(async ({ uid, topic, lesson }) => {
+    const { cloudRepository } = await import("/src/store.ts");
+    const repo = cloudRepository(uid);
+    await repo.commitChanges([{ ...topic, archived: true }], [topic]);
+    try {
+      await repo.put({ ...lesson, id: "post-archive-lesson" });
+      return "saved";
+    } catch (error) {
+      return (error as Error).message;
+    }
+  }, { uid, topic, lesson });
+  expect(archiveResult).toContain("Topic is archived");
+});
+
+test("assessment deletion retries and detaches a mistake linked after its server query", async ({ page, context }) => {
+  const assessment: Item<"assessment"> = {
+    kind: "assessment", id: "deleting", created, track,
+    subject: pure, title: "Mock paper", date: today, score: 8, maximum: 10,
+  };
+  const mistake: Item<"mistake"> = {
+    kind: "mistake", id: "new-mistake", created, track, subject: pure,
+    assessment: assessment.id, title: "New mistake", category: "Conceptual",
+  };
+  await fixture([...defaultSubjects(), assessment]);
+  await openWorkspace(page, "/settings");
+  const other = await context.newPage();
+  await other.goto("/settings");
+  await expect(other.getByRole("link", { name: "Synced", exact: true })).toBeVisible();
+  const competed = await holdCommit(page, assessment.id, () => other.evaluate(async ({ uid, mistake }) => {
+    const { cloudRepository } = await import("/src/store.ts");
+    await cloudRepository(uid).put(mistake);
+  }, { uid, mistake }));
+  await page.evaluate(async ({ uid, assessment }) => {
+    const { cloudRepository } = await import("/src/store.ts");
+    await cloudRepository(uid).commitChanges([], [assessment], [assessment.id]);
+  }, { uid, assessment });
+  competed();
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Synced", exact: true })).toBeVisible();
+  const { backup } = await exportBackup(page);
+  expect(backup.records.some((item) => item.id === assessment.id)).toBe(false);
+  const { assessment: id, ...detached } = mistake;
+  expect(backup.records.find((item) => item.id === mistake.id)).toEqual({
+    ...detached, previousAssessment: { id, title: assessment.title },
+  });
+});
+
+test("a child cannot replace a leaf after another tab records its first revision", async ({ page, context }) => {
+  const topic = baseTopic("parent-race", "Original leaf");
+  const child = { ...baseTopic("new-child", "New child"), parent: topic.id };
+  await fixture([...defaultSubjects(), topic]);
+  await openWorkspace(page, "/settings");
+  const other = await context.newPage();
+  await other.goto("/settings");
+  await expect(other.getByRole("link", { name: "Synced", exact: true })).toBeVisible();
+  const competed = await holdCommit(page, child.id, () => other.evaluate(async ({ uid, topic, today }) => {
+    const { cloudRepository } = await import("/src/store.ts");
+    await cloudRepository(uid).commitReview({
+      topicId: topic.id, expected: 0, eventId: "first-event",
+      outcome: "Learned", date: today, intervals: [1, 3, 7, 14, 30, 60, 90],
+    });
+  }, { uid, topic, today }));
+  const result = await page.evaluate(async ({ uid, child }) => {
+    const { cloudRepository } = await import("/src/store.ts");
+    try {
+      await cloudRepository(uid).put(child);
+      return "saved";
+    } catch (error) {
+      return (error as Error).message;
+    }
+  }, { uid, child });
+  competed();
+  expect(result).toContain("study history");
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Synced", exact: true })).toBeVisible();
+  const { backup } = await exportBackup(page);
+  expect(backup.records.some((item) => item.id === child.id)).toBe(false);
+  expect(backup.records.find((item) => item.id === topic.id)).toMatchObject({
+    schedule: { lastEventId: "first-event" }, revisionSeq: 1,
+  });
+  expect(backup.records.find((item) => item.id === "first-event")).toMatchObject({ topic: topic.id });
+});
+
+test("an import group stops when a referenced topic moves during its transaction", async ({ page, context }) => {
+  const topic = baseTopic("import-topic", "Unused topic");
+  const seeds = defaultSubjects();
+  const lesson: Item<"lesson"> = {
+    kind: "lesson", id: "imported-lesson", created, track, subject: pure,
+    source: "school", date: today, attendance: "attended",
+    topicIds: [topic.id], caughtUpTopicIds: [],
+  };
+  await fixture([...seeds, topic]);
+  await openWorkspace(page, "/settings");
+  const other = await context.newPage();
+  await other.goto("/settings");
+  await expect(other.getByRole("link", { name: "Synced", exact: true })).toBeVisible();
+  const destination = seeds[1].id;
+  const competed = await holdCommit(page, lesson.id, () => other.evaluate(async ({ uid, topic, destination }) => {
+    const { cloudRepository } = await import("/src/store.ts");
+    await cloudRepository(uid).put({ ...topic, subject: destination }, topic);
+  }, { uid, topic, destination }));
+  const result = await page.evaluate(async ({ uid, seeds, topic, lesson }) => {
+    const { cloudRepository } = await import("/src/store.ts");
+    try {
+      await cloudRepository(uid).batch([lesson], {
+        expected: new Map([...seeds, topic].map((item) => [item.id, item])),
+        historicalAssessmentLinks: new Map(),
+      });
+      return "saved";
+    } catch (error) {
+      return (error as Error).message;
+    }
+  }, { uid, seeds, topic, lesson });
+  competed();
+  expect(result).toContain("Linked record import-topic changed");
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Synced", exact: true })).toBeVisible();
+  const { backup } = await exportBackup(page);
+  expect(backup.records.find((item) => item.id === topic.id)).toEqual({ ...topic, subject: destination });
+  expect(backup.records.some((item) => item.id === lesson.id)).toBe(false);
+});
+
+test("Settings restores overlapping sessions and an orphaned mistake into a seeded workspace", async ({ page }) => {
+  const topic = baseTopic("restored-topic", "Restored topic");
+  const first: Item<"session"> = {
+    kind: "session", id: "one", created, track, subject: pure, topic: topic.id,
+    started: today + "T02:00:00Z", ended: today + "T02:15:00Z",
+    seconds: 900, paused: 0, purpose: "Learning", mode: "Manual",
+  };
+  const second = { ...first, id: "two", seconds: 120 };
+  const mistake: Item<"mistake"> = {
+    kind: "mistake", id: "historical-orphan", created, track, subject: pure, topic: topic.id,
+    assessment: "deleted-paper", title: "Historical mistake", category: "Conceptual",
+  };
+  const original = [...defaultSubjects(), topic, first, second, mistake];
+  await fixture(original);
+  await openWorkspace(page, "/settings");
+  const { path } = await exportBackup(page);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await signIn(page, "hesara");
+  await expect(page.getByRole("button", { name: "Export backup" })).toBeVisible();
+  await page.getByLabel("Choose backup").setInputFiles(path);
+  await expect(page.getByText("4 new records · 4 duplicates skipped")).toBeVisible();
+  await expect(page.getByText("2 historical warnings")).toBeVisible();
+  await page.getByRole("button", { name: "Restore records" }).click();
+  await expect(page.getByText("Saved 4 records.", { exact: false })).toBeVisible();
+  const { backup } = await exportBackup(page);
+  expect(backup.records).toEqual([...original].sort((a, b) => a.id.localeCompare(b.id)));
+});
+
 test("configured accounts have isolated workspaces", async ({ page }) => {
   await page.goto("/settings");
   await signIn(page, "unknown");

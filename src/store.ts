@@ -34,6 +34,8 @@ import { dayKey } from "./calculations";
 import { learningStatus, nextTopicSchedule, reviewChange } from "./al";
 
 import { applied, matchesMark, type MarkWrite } from "./marks";
+import { relationshipBucket, topicCoordinator } from "./topic-writes";
+import { backupDependencies } from "./backup";
 export type Snapshot = {
   records: Item[];
   invalid: { id: string; data: unknown }[];
@@ -63,10 +65,13 @@ export interface Repository {
     next: (snapshot: Snapshot) => void,
     error: (error: unknown) => void,
   ): () => void;
+  readForImport(): Promise<Pick<Snapshot, "records" | "invalid">>;
   commitMark(write: MarkWrite): Promise<void>;
   put(item: Item, baseline?: Item): Promise<void>;
-  batch(items: Item[]): Promise<number>;
-  archiveTopics(ids: string[]): Promise<void>;
+  batch(items: Item[], preflight?: {
+    expected: ReadonlyMap<string, Item>;
+    historicalAssessmentLinks: ReadonlyMap<string, string>;
+  }): Promise<number>;
   commitChanges(
     changes: Item[],
     baselines: Item[],
@@ -81,6 +86,24 @@ export interface Repository {
 }
 const clean = (item: Item): Record<string, unknown> =>
   JSON.parse(JSON.stringify(itemSchema.parse(item)));
+
+function validateOrdinaryHistoryChange(item: Item, old?: Item) {
+  if (old && old.kind !== item.kind)
+    throw Error("A record ID already belongs to a different record type.");
+  const previousTopic = old?.kind === "topic" ? old : undefined;
+  const previousSession = old?.kind === "session" ? old : undefined;
+  if (
+    item.kind === "topicReview" ||
+    (item.kind === "topic" &&
+      (!equal(item.schedule, previousTopic?.schedule) ||
+        item.revisionSeq !== previousTopic?.revisionSeq)) ||
+    (item.kind === "session" && (item.reviewId || previousSession?.reviewId) &&
+      (!previousSession || previousSession.reviewId !== item.reviewId ||
+        previousSession.track !== item.track || previousSession.topic !== item.topic ||
+        previousSession.subject !== item.subject || previousSession.purpose !== item.purpose))
+  )
+    throw Error("Use the revision workflow to change linked study history.");
+}
 // Firestore's default query order is document ID. Keep references stable
 // across metadata events and replace only documents whose content changed.
 export class SnapshotCache {
@@ -176,11 +199,17 @@ export const cloudRepository = (uid: string): Repository => {
   const db = firestore;
   const records = collection(db, "users", uid, "records");
   const ref = (id: string) => doc(records, id);
+  const coordinateTopics = topicCoordinator(db, uid);
+  const assessmentVersion = (id: string) =>
+    doc(db, "users", uid, "relationshipVersions", relationshipBucket("assessment", id));
   const stale =
     "This record changed on another device. Reload it and try again.";
   const staleReview = "Topic changed on another device. Reload review.";
   async function assessmentDependents(tx: Transaction, id: string) {
-    const matches = await getDocsFromServer(query(records, where("assessment", "==", id), limit(401)));
+    await tx.get(assessmentVersion(id));
+    const matches = await getDocsFromServer(
+      query(records, where("assessment", "==", id), limit(400)),
+    );
     if (matches.size > 399)
       throw Error("Too many linked mistakes to change this assessment in one operation.");
     const current = await Promise.all(matches.docs.map((item) => tx.get(item.ref)));
@@ -192,11 +221,23 @@ export const cloudRepository = (uid: string): Repository => {
     });
   }
 
-  async function validateAssessmentEdit(tx: Transaction, item: Item, old?: Item) {
+  async function validateAssessmentEdit(
+    tx: Transaction,
+    item: Item,
+    old?: Item,
+    imported?: ReadonlyMap<string, Item>,
+    acceptedProblem?: string,
+  ) {
     if (item.kind === "mistake" && changedAssessmentLink(item, old)) {
-      const linked = await tx.get(ref(item.assessment!));
-      const problem = assessmentLinkProblem(item, linked.exists() ? itemSchema.parse(linked.data()) : undefined);
-      if (problem) throw Error(problem + ".");
+      const id = item.assessment!;
+      let assessment = imported?.get(id);
+      if (!assessment) {
+        const linked = await tx.get(ref(id));
+        assessment = linked.exists() ? itemSchema.parse(linked.data()) : undefined;
+      }
+      const problem = assessmentLinkProblem(item, assessment);
+      if (problem && problem !== acceptedProblem) throw Error(problem + ".");
+      return assessmentVersion(id);
     }
     if (
       item.kind === "assessment" && old?.kind === "assessment" &&
@@ -206,7 +247,19 @@ export const cloudRepository = (uid: string): Repository => {
         if (!assessmentLinkProblem(mistake, old) && assessmentLinkProblem(mistake, item))
           throw Error("This change would move an assessment away from linked mistakes. Detach those links first.");
   }
+  function touchAssessments(tx: Transaction, keys: (ReturnType<typeof assessmentVersion> | undefined)[]) {
+    const touched = new Set<string>();
+    for (const key of keys) {
+      if (!key || touched.has(key.id)) continue;
+      touched.add(key.id);
+      tx.set(key, { stamp: crypto.randomUUID() });
+    }
+  }
   return {
+    async readForImport() {
+      const snapshot = await getDocsFromServer(records);
+      return new SnapshotCache().apply(snapshot.docs.map((doc) => ({ type: "added", doc })));
+    },
     subscribe(next, error) {
       const cache = new SnapshotCache();
       let alive = true,
@@ -366,6 +419,7 @@ export const cloudRepository = (uid: string): Repository => {
           }
           if (before.some((b) => !matchesMark(current.get(b.id), b)))
             throw Error(staleMark);
+          await coordinateTopics(tx, after, [...current.values()]);
           if (!after.length) for (const item of before) tx.delete(ref(item.id));
           for (const item of after) {
             if (kind === "learning" && item.kind === "topic") {
@@ -386,13 +440,16 @@ export const cloudRepository = (uid: string): Repository => {
         const data = clean(item);
         if (!current.exists()) {
           if (baseline) throw new Error(stale);
-          await validateAssessmentEdit(transaction, item);
+          validateOrdinaryHistoryChange(item);
+          const assessmentKey = await validateAssessmentEdit(transaction, item);
+          await coordinateTopics(transaction, [item], []);
+          touchAssessments(transaction, [assessmentKey]);
           transaction.set(target, data);
           return;
         }
         const original = itemSchema.parse(current.data());
         if (equal(clean(original), data)) return;
-        if (!baseline || original.kind !== baseline.kind)
+        if (!baseline || original.kind !== baseline.kind || original.kind !== item.kind)
           throw new Error(stale);
         const before = clean(baseline),
           actual = clean(original);
@@ -427,15 +484,20 @@ export const cloudRepository = (uid: string): Repository => {
             if (Object.hasOwn(data, key)) actual[key] = data[key];
             else delete actual[key];
           }
-          transaction.set(target, clean(itemSchema.parse(actual)));
+          const merged = itemSchema.parse(actual);
+          await coordinateTopics(transaction, [merged], [original]);
+          transaction.set(target, clean(merged));
           return;
         }
         if (!equal(actual, before)) throw new Error(stale);
-        await validateAssessmentEdit(transaction, item, original);
+        validateOrdinaryHistoryChange(item, original);
+        const assessmentKey = await validateAssessmentEdit(transaction, item, original);
+        await coordinateTopics(transaction, [item], [original]);
+        touchAssessments(transaction, [assessmentKey]);
         transaction.set(target, data);
       });
     },
-    async batch(items) {
+    async batch(items, preflight) {
       if (items.length > 400)
         throw new Error("Save at most 400 records together.");
       if (!items.length) return 0;
@@ -446,10 +508,33 @@ export const cloudRepository = (uid: string): Repository => {
         const fresh = items.filter((item, i) => {
           const snapshot = documents[i];
           if (!snapshot.exists()) return true;
-          if (!equal(snapshot.data(), clean(item)))
+          const current = itemSchema.safeParse(snapshot.data());
+          if (!current.success || !equal(clean(current.data), clean(item)))
             throw Error(`Conflicting workspace record ${item.id}. Preview the backup again.`);
           return false;
         });
+        const imported = new Map(fresh.map((item) => [item.id, item]));
+        if (preflight) {
+          const dependencies = new Set(fresh.flatMap((item) => [
+            ...backupDependencies(item).map(([id]) => id),
+            ...(item.kind === "mistake" && item.assessment ? [item.assessment] : []),
+            ...(item.kind === "block" && item.task ? [item.task] : []),
+          ]));
+          const alreadyRead = new Set(items.map((item) => item.id));
+          await Promise.all([...dependencies].map(async (id) => {
+            const original = preflight.expected.get(id);
+            if (!original || alreadyRead.has(id)) return;
+            const snapshot = await transaction.get(ref(id));
+            const current = itemSchema.safeParse(snapshot.data());
+            if (!current.success || !equal(clean(current.data), clean(original)))
+              throw Error(`Linked record ${id} changed. Preview the backup again.`);
+          }));
+        }
+        const assessmentKeys = await Promise.all(fresh.map((item) =>
+          validateAssessmentEdit(transaction, item, undefined, imported, preflight?.historicalAssessmentLinks.get(item.id)),
+        ));
+        await coordinateTopics(transaction, fresh, [], [], true);
+        touchAssessments(transaction, assessmentKeys);
         for (const item of fresh) transaction.set(ref(item.id), clean(item));
         return fresh.length;
       });
@@ -489,14 +574,27 @@ export const cloudRepository = (uid: string): Repository => {
         const detached = new Map<string, Item<"mistake">>();
         for (const id of deleted) {
           const record = baselines.find((item) => item.id === id);
+          if (record?.kind === "topicReview" || (record?.kind === "session" && record.reviewId))
+            throw Error("Use the revision workflow to remove linked study history.");
           if (record?.kind !== "assessment") continue;
-          for (const mistake of await assessmentDependents(tx, id))
-            if (!deleted.includes(mistake.id)) detached.set(mistake.id, detachAssessment(mistake, record));
+          for (const mistake of await assessmentDependents(tx, id)) {
+            if (deleted.includes(mistake.id)) continue;
+            const edited = changes.find((item) => item.id === mistake.id);
+            if (edited && (edited.kind !== "mistake" || edited.assessment !== id)) continue;
+            detached.set(mistake.id, detachAssessment(edited ?? mistake, record));
+          }
         }
         if (changes.length + deleted.length + detached.size > 400)
           throw Error("Too many linked records to delete these assessments together.");
-        for (const item of changes)
-          await validateAssessmentEdit(tx, item, baselines.find((old) => old.id === item.id));
+        const assessmentKeys = await Promise.all(changes.map((item) => {
+          const original = baselines.find((old) => old.id === item.id);
+          validateOrdinaryHistoryChange(item, original);
+          if (item.kind === "mistake" && item.assessment && deleted.includes(item.assessment) && !detached.has(item.id))
+            throw Error("The linked assessment is being deleted.");
+          return validateAssessmentEdit(tx, item, original);
+        }));
+        await coordinateTopics(tx, changes, baselines, deleted);
+        touchAssessments(tx, assessmentKeys);
         deleted.forEach((id) => tx.delete(ref(id)));
         next.forEach((data, id) => tx.set(ref(id), data));
         detached.forEach((mistake, id) => tx.set(ref(id), clean(mistake)));
@@ -521,32 +619,20 @@ export const cloudRepository = (uid: string): Repository => {
         });
       });
     },
-    async archiveTopics(ids) {
-      if (ids.length > 400)
-        throw new Error("Archive at most 400 topics together.");
-      await runTransaction(db, async (transaction) => {
-        const docs = await Promise.all(
-          ids.map((id) => transaction.get(ref(id))),
-        );
-        for (const document of docs) {
-          const topic = itemSchema.parse(document.data());
-          if (topic.kind !== "topic" || topic.track !== "al-2028")
-            throw new Error(stale);
-          transaction.update(document.ref, { archived: true });
-        }
-      });
-    },
     async catchUp(ids, topicId, done) {
       if (ids.length > 400)
         throw new Error("Update at most 400 lessons together.");
       await runTransaction(db, async (transaction) => {
-        const docs = await Promise.all(
-          ids.map((id) => transaction.get(ref(id))),
+        const [topicDoc, ...docs] = await Promise.all(
+          [topicId, ...ids].map((id) => transaction.get(ref(id))),
         );
+        const topic = itemSchema.parse(topicDoc.data());
         for (const snapshot of docs) {
           const item = itemSchema.parse(snapshot.data());
           if (
             item.kind !== "lesson" ||
+            topic.kind !== "topic" ||
+            item.subject !== topic.subject ||
             item.attendance !== "missed" ||
             !item.topicIds.includes(topicId)
           )
@@ -632,6 +718,7 @@ export const cloudRepository = (uid: string): Repository => {
           minutes,
           sessionId: session?.id,
         };
+        await coordinateTopics(transaction, linked ? [event, linked] : [event], []);
         transaction.update(topicRef, {
           schedule: after,
           revisionSeq: sequence,
@@ -653,7 +740,9 @@ export const cloudRepository = (uid: string): Repository => {
         if (
           topic.kind !== "topic" ||
           event.kind !== "topicReview" ||
-          event.topic !== topic.id
+          event.topic !== topic.id ||
+          event.subject !== topic.subject ||
+          event.track !== topic.track
         )
           throw new Error(staleReview);
         if (event.correctionId === correctionId && event.outcome === outcome)
@@ -706,6 +795,9 @@ export const cloudRepository = (uid: string): Repository => {
           topic.schedule?.lastEventId !== eventId ||
           event.kind !== "topicReview" ||
           event.topic !== topic.id ||
+          event.subject !== topic.subject ||
+          event.track !== topic.track ||
+          event.sessionId !== undefined ||
           event.outcome !== "Learned"
         )
           throw new Error(staleReview);

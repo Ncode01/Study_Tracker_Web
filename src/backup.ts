@@ -56,7 +56,7 @@ export function defaultImportMode(existing: Item[]): ImportMode {
 
 // Required active links. Historical provenance (for example a session's
 // former task) can outlive its target and retains the original ID.
-function dependencies(item: Item): [string, Kind][] {
+export function backupDependencies(item: Item): [string, Kind][] {
   const links: [string, Kind][] = topicReferences(item).map((id) => [
     id,
     "topic",
@@ -135,10 +135,11 @@ export function prepareImport(
   const candidates: Item[] = [];
   let duplicates = 0;
   for (const item of records) {
-    const original = supplied.get(item.id) ?? previous.get(item.id);
+    const duplicate = supplied.get(item.id);
+    const original = duplicate ?? previous.get(item.id);
     if (original && !equal(original, item))
       throw Error(
-        `Conflicting record ID ${item.id}. The existing data and backup differ.`,
+        `Conflicting record ID ${item.id} ${duplicate ? "within this backup" : "in this workspace"}.`,
       );
     if (original) duplicates++;
     else candidates.push(item);
@@ -158,6 +159,7 @@ export function prepareImport(
   const incoming = new Set(candidates.map((item) => item.id));
   const problems = new Map<string, string>();
   const warnings: BackupIssue[] = [];
+  const historicalAssessmentLinks = new Map<string, string>();
   const flag = (id: string, problem: string) => {
     if (incoming.has(id) && !problems.has(id)) problems.set(id, problem);
   };
@@ -179,7 +181,7 @@ export function prepareImport(
   const tracked = new Set(existing.flatMap(topicReferences));
   const reviewGroups = new Map<string, Item[]>();
   for (const item of candidates) {
-    for (const [id, expected] of dependencies(item)) {
+    for (const [id, expected] of backupDependencies(item)) {
       const target = byId.get(id);
       if (target?.kind !== expected) flag(item.id, `Missing ${expected} ${id}`);
       else if (target.track !== item.track)
@@ -214,8 +216,13 @@ export function prepareImport(
     }
     if (item.kind === "mistake" && item.assessment) {
       const problem = assessmentLinkProblem(item, byId.get(item.assessment));
-      if (problem) warnings.push({ id: item.id, problem: `${problem} (${item.assessment})` });
-      else link(item.assessment, item.id);
+      if (problem) {
+        historicalAssessmentLinks.set(item.id, problem);
+        warnings.push({
+          id: item.id,
+          problem: `${problem} (${item.assessment})`,
+        });
+      } else link(item.assessment, item.id);
     }
     const reviewTopic =
       item.kind === "topicReview" || (item.kind === "session" && item.reviewId)
@@ -303,7 +310,14 @@ export function prepareImport(
     ),
     ...batch(rest),
   ];
-  return { fresh, duplicates, groups, warnings, unresolved };
+  return {
+    fresh,
+    duplicates,
+    groups,
+    warnings,
+    unresolved,
+    historicalAssessmentLinks,
+  };
 }
 
 export type ImportPlan = ReturnType<typeof prepareImport>;

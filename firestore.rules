@@ -120,5 +120,13 @@ service cloud.firestore {
         && id(recordId)
         && valid(request.resource.data);
     }
+    match /users/{uid}/relationshipVersions/{bucket} {
+      allow get: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && bucket.matches('(assessment|topics|tree)-([0-9]|[12][0-9]|3[01])')
+        && request.resource.data.keys().hasOnly(['stamp'])
+        && request.resource.data.stamp is string
+        && request.resource.data.stamp.matches('[a-f0-9-]{36}');
+    }
   }
 }

@@ -371,7 +371,8 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
     mistake: itemsOf(items, "mistake"),
     deck: itemsOf(items, "deck"),
     assessment: itemsOf(items, "assessment").filter(
-      (x) => !subject || x.subject === subject,
+      (x) => x.track === (record?.track ?? defaults?.track ?? "al-2028") &&
+        (!subject || !x.subject || x.subject === subject),
     ),
   };
   if (

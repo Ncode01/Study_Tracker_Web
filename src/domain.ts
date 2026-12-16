@@ -510,6 +510,9 @@ export function validateHierarchy(records: Item[]) {
   const problem = hierarchyProblems(records).values().next().value;
   if (problem) throw new Error(problem);
 }
+export function validateHierarchyChange(records: Item[], previous: Item[]) {
+  rejectNewProblems(hierarchyProblems, records, previous);
+}
 export const topicReferences = (item: Item): string[] => [
   ...("topic" in item && item.topic ? [item.topic] : []),
   ...("topicIds" in item ? (item.topicIds ?? []) : []),
@@ -544,6 +547,15 @@ export function topicLinkProblem(
   if (hasChildren && requiresLeaf(item)) return "Topic has subtopics";
 }
 
+export function newTopicReferences(item: Item, old?: Item) {
+  const sameContext = old?.kind === item.kind &&
+    old.track === item.track &&
+    ("subject" in old ? old.subject : undefined) === ("subject" in item ? item.subject : undefined) &&
+    (!requiresLeaf(item) || requiresLeaf(old));
+  const previous = new Set(sameContext ? topicReferences(old) : []);
+  return [...new Set(topicReferences(item))].filter((id) => !previous.has(id));
+}
+
 export function topicRelationshipIssues(records: Item[]) {
   const byId = new Map(records.map((item) => [item.id, item]));
   const parents = new Set(itemsOf(records, "topic").map((topic) => topic.parent));
@@ -562,11 +574,23 @@ export function validateTopicIdentity(
 ) {
   if (
     (topic.subject !== previous.subject || topic.track !== previous.track) &&
-    (tracked || previous.schedule || previous.revisionSeq || previous.revised)
+    (tracked || hasTopicHistory(previous))
   )
     throw new Error(
       "This topic has study history or linked records. Keep it in its original subject and create a new topic if needed.",
     );
+}
+
+export function hasTopicHistory(topic: Item<"topic">) {
+  return Boolean(
+    topic.schedule ||
+    topic.revisionSeq ||
+    topic.revised ||
+    topic.studyNote?.trim() ||
+    topic.practiceReference?.trim() ||
+    (topic.learning ? topic.learning !== "Not started" : topic.status !== "Not started") ||
+    topic.mastery !== "Untested",
+  );
 }
 
 export function assessmentLinkProblem(mistake: Item<"mistake">, assessment?: Item) {
@@ -609,9 +633,8 @@ export function validateGraph(
   records: Item[],
   changes: Item[],
   previous: Item[],
-  importing = false,
 ) {
-  rejectNewProblems(hierarchyProblems, records, previous, importing);
+  validateHierarchyChange(records, previous);
   const byId = new Map(records.map((item) => [item.id, item]));
   const oldById = new Map(previous.map((item) => [item.id, item]));
   const parents = new Set<string>();
@@ -621,6 +644,8 @@ export function validateGraph(
   }
   for (const item of changes) {
     const old = oldById.get(item.id);
+    if (old && old.kind !== item.kind)
+      throw Error("A record ID already belongs to a different record type.");
     if (item.kind === "mistake" && changedAssessmentLink(item, old)) {
       const problem = assessmentLinkProblem(item, byId.get(item.assessment!));
       if (problem) throw Error(problem + ".");
@@ -653,8 +678,7 @@ export function validateGraph(
     if (
       item.kind === "block" &&
       item.task &&
-      item.track === "al-2028" &&
-      (!importing || item.category)
+      item.track === "al-2028"
     ) {
       const task = byId.get(item.task);
       if (
@@ -671,7 +695,6 @@ export function validateGraph(
     if (
       item.kind === "task" &&
       item.track === "al-2028" &&
-      !importing &&
       (old?.kind !== "task" ||
         old.date !== item.date ||
         old.startMinute !== item.startMinute) &&
@@ -687,7 +710,6 @@ export function validateGraph(
       (item.kind === "milestone" && !!item.subject) ||
       (item.kind === "task" &&
         !!(item.subject || item.topic) &&
-        !importing &&
         item.track === "al-2028" &&
         (old?.kind !== "task" ||
           old.subject !== item.subject ||
@@ -710,18 +732,16 @@ export function validateGraph(
     const sameContext =
       old?.kind === item.kind && old.track === item.track &&
       previousSubject === subjectId;
-    if (needsSubject && (importing || !sameContext)) {
+    if (needsSubject && !sameContext) {
       const subject = byId.get(subjectId ?? "");
       if (subject?.kind !== "subject" || subject.track !== item.track)
         throw new Error("Choose a subject in the same academic track.");
     }
-    const oldRefs = sameContext && old ? topicReferences(old) : [];
-    for (const id of new Set(topicReferences(item))) {
+    for (const id of newTopicReferences(item, old)) {
       const topic = byId.get(id);
-      if (!importing && oldRefs.includes(id)) continue;
       if (
         topicLinkProblem(item, topic, parents.has(id)) ||
-        (!importing && topic?.kind === "topic" && topic.archived)
+        (topic?.kind === "topic" && topic.archived)
       )
         throw new Error(
           requiresLeaf(item)
@@ -731,18 +751,17 @@ export function validateGraph(
     }
   }
 
-  rejectNewProblems(reviewProblems, records, previous, importing);
+  rejectNewProblems(reviewProblems, records, previous);
 }
 
 function rejectNewProblems(
   inspect: (records: Item[]) => Map<string, string>,
   records: Item[],
   previous: Item[],
-  strict: boolean,
 ) {
   const issues = inspect(records);
   if (!issues.size) return;
-  const old = strict ? new Map<string, string>() : inspect(previous);
+  const old = inspect(previous);
   for (const [id, issue] of issues)
     if (old.get(id) !== issue) throw new Error(issue);
 }

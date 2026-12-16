@@ -45,6 +45,10 @@ export class TopicIndex {
   constructor(topics: Topic[]) {
     this.byId = new Map(topics.map((topic) => [topic.id, topic]));
     for (const topic of [...topics].sort(topicOrder)) {
+      if (topic.parent) {
+        const parent = this.byId.get(topic.parent);
+        if (!parent || !sameTopicContext(parent, topic)) continue;
+      }
       const key = topic.parent ?? topic.subject;
       const siblings = this.children.get(key) ?? [];
       siblings.push(topic);

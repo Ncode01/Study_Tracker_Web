@@ -43,6 +43,18 @@ test("each configured owner can access only their own records", async () => {
     await assertFails(setDoc(target(db, other), value));
   }
 });
+test("relationship versions allow only the configured owner and valid markers", async () => {
+  const owner = env.authenticatedContext("owner-test", password).firestore();
+  const other = env.authenticatedContext("second-test", password).firestore();
+  const path = ["users", "owner-test", "relationshipVersions", "topics-31"];
+  const marker = { stamp: "06cc8036-d51c-4dec-8c56-a62ee11a8245" };
+  await assertSucceeds(setDoc(doc(owner, ...path), marker));
+  await assertSucceeds(getDoc(doc(owner, ...path)));
+  await assertFails(getDoc(doc(other, ...path)));
+  await assertFails(setDoc(doc(other, ...path), marker));
+  await assertFails(setDoc(doc(owner, ...path), { ...marker, extra: true }));
+  await assertFails(setDoc(doc(owner, "users", "owner-test", "relationshipVersions", "topics-32"), marker));
+});
 test("other accounts and anonymous users are denied", async () => {
   for (const db of [
     env.authenticatedContext("other", password).firestore(),
