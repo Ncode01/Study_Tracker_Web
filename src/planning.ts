@@ -1,5 +1,12 @@
 import { dayKey, colomboTime, secondsForDay } from "./calculations";
-import { itemsOf, itemSchema, validateGraph, type Item } from "./domain";
+import {
+  itemsOf,
+  itemSchema,
+  validateGraph,
+  type DayType,
+  type Item,
+  type PersonalRoutine,
+} from "./domain";
 import {
   dueRevisions,
   gapLabels,
@@ -9,6 +16,113 @@ import {
 } from "./al";
 type Task = Item<"task">;
 type Slot = { start: number; end: number };
+export const DEFAULT_PERSONAL_ROUTINE: PersonalRoutine = {
+  schoolWeekdays: [1, 2, 3, 4, 5],
+  wakeMinute: 300,
+  leaveMinute: 360,
+  returnMinute: 900,
+  schoolStudyStartMinute: 960,
+  schoolStudyEndMinute: 1320,
+  bedtimeMinute: 1320,
+};
+export const dayTypeLabels: Record<DayType, string> = {
+  school: "School day",
+  absent: "Absent from school",
+  holiday: "Holiday",
+  free: "Free day",
+  rest: "Rest day",
+  custom: "Custom day",
+};
+export const routineDayType = (
+  date: string,
+  routine: PersonalRoutine,
+  overrides: Record<string, DayType> = {},
+): DayType => {
+  const override = overrides[date];
+  if (override) return override;
+  const weekday = new Date(date + "T00:00:00Z").getUTCDay() || 7;
+  return routine.schoolWeekdays.includes(weekday) ? "school" : "free";
+};
+export type RoutineAvailability = {
+  dayType: DayType;
+  historical: boolean;
+  window?: Slot;
+  potentialMinutes?: number;
+  freeMinutes?: number;
+  budgetSuggestion?: number;
+  requiresConfirmation: boolean;
+};
+export function routineAvailability(
+  items: Item[],
+  date: string,
+  today = dayKey(),
+  selectedDayType?: DayType,
+): RoutineAvailability {
+  const preferences = itemsOf(items, "preferences")[0];
+  const routine = preferences?.personalRoutine ?? DEFAULT_PERSONAL_ROUTINE;
+  const dayType =
+    selectedDayType ??
+    routineDayType(date, routine, preferences?.dayOverrides);
+  if (date < today)
+    return { dayType, historical: true, requiresConfirmation: false };
+  if (dayType === "custom")
+    return { dayType, historical: false, requiresConfirmation: true };
+  if (dayType === "rest") {
+    const window =
+      preferences?.personalRoutine?.nonSchoolStudyStartMinute !== undefined &&
+      preferences.personalRoutine.nonSchoolStudyEndMinute !== undefined
+        ? {
+            start: preferences.personalRoutine.nonSchoolStudyStartMinute,
+            end: preferences.personalRoutine.nonSchoolStudyEndMinute,
+          }
+        : undefined;
+    if (!window)
+      return {
+        dayType,
+        historical: false,
+        budgetSuggestion: 0,
+        requiresConfirmation: true,
+      };
+    const busy = agendaForDay(items, date)
+      .filter((row) => !row.study && row.slot)
+      .map((row) => row.slot!);
+    return {
+      dayType,
+      historical: false,
+      window,
+      potentialMinutes: window.end - window.start,
+      freeMinutes: sum(availableSlots(window, busy)),
+      budgetSuggestion: 0,
+      requiresConfirmation: false,
+    };
+  }
+  const window =
+    dayType === "school"
+      ? {
+          start: routine.schoolStudyStartMinute,
+          end: routine.schoolStudyEndMinute,
+        }
+      : preferences?.personalRoutine?.nonSchoolStudyStartMinute !== undefined &&
+          preferences.personalRoutine.nonSchoolStudyEndMinute !== undefined
+        ? {
+            start: preferences.personalRoutine.nonSchoolStudyStartMinute,
+            end: preferences.personalRoutine.nonSchoolStudyEndMinute,
+          }
+        : undefined;
+  if (!window)
+    return { dayType, historical: false, requiresConfirmation: true };
+  const busy = agendaForDay(items, date)
+    .filter((row) => !row.study && row.slot)
+    .map((row) => row.slot!);
+  return {
+    dayType,
+    historical: false,
+    window,
+    potentialMinutes: window.end - window.start,
+    freeMinutes: sum(availableSlots(window, busy)),
+    requiresConfirmation: false,
+  };
+}
 export const overlaps = (a: Slot, b: Slot) =>
   a.start < b.end && b.start < a.end;
 export const minuteOfDayColombo = (now: Date) =>

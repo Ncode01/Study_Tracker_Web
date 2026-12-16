@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { collection, doc, getDocs, writeBatch } from "firebase/firestore";
 import { test, expect, type Page } from "@playwright/test";
-import { dayKey, shiftDay } from "../../src/calculations";
+import { dayKey, shiftDay, weekStart } from "../../src/calculations";
 import { defaultSubjects, type Item } from "../../src/domain";
 
 const uid = process.env.VITE_FIREBASE_NADULA_UID!;
@@ -385,6 +385,100 @@ test("configured accounts have isolated workspaces", async ({ page }) => {
   await expect(nav(page).getByRole("link", { name: "Syllabus" })).toBeVisible();
   await page.goto("/planner");
   await expect(page).toHaveURL(/#plan$/);
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { name: "Personal routine" })).toHaveCount(0);
+});
+
+test("Nadula routine and date overrides persist without fabricating academic records", async ({ page }) => {
+  const date = shiftDay(weekStart(today), 7);
+  const firstCommitment: Item<"block"> = {
+    id: "routine-commitment-a",
+    kind: "block",
+    track,
+    created,
+    date,
+    title: "Family commitment",
+    category: "personal",
+    time: "17:00",
+    minutes: 120,
+  };
+  const overlap: Item<"block"> = {
+    ...firstCommitment,
+    id: "routine-commitment-b",
+    title: "Overlapping commitment",
+    time: "18:00",
+    minutes: 60,
+  };
+  await fixture([firstCommitment, overlap]);
+  await openWorkspace(page, "/settings");
+  const routine = page.getByRole("heading", { name: "Personal routine" });
+  await expect(routine).toBeVisible();
+  await expect(page.getByLabel("Wake up")).toHaveValue("05:00");
+  await expect(page.getByLabel("Leave home")).toHaveValue("06:00");
+  await expect(page.getByLabel("Return home")).toHaveValue("15:00");
+  await expect(page.getByLabel("School-day study starts")).toHaveValue("16:00");
+  await page.getByLabel("Set a non-school-day study window").check();
+  await page.getByLabel("Non-school study starts").fill("10:00");
+  await page.getByLabel("Non-school study ends").fill("14:00");
+  await page.getByRole("button", { name: "Save personal routine" }).click();
+  await expect(page.getByRole("status")).toContainText("Personal routine saved");
+  await page.reload();
+  await expect(page.getByLabel("Non-school study starts")).toHaveValue("10:00");
+
+  await page.goto("/planner");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  const dateLabel = new Date(date + "T00:00:00Z").toLocaleDateString("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  });
+  await page.getByRole("button", { name: dateLabel, exact: true }).click();
+  const routinePanel = page.getByRole("region", { name: "Routine availability" });
+  await expect(routinePanel).toContainText("Potential study window: 16:00 – 22:00");
+  await expect(routinePanel).toContainText("Available after commitments: 4h");
+  await routinePanel.getByLabel("Day type").selectOption("absent");
+  await expect(routinePanel.getByLabel("Day type")).toHaveValue("absent");
+  await routinePanel.getByRole("button", { name: "Save day type" }).click();
+  await expect(routinePanel).toContainText("Day type saved");
+  await expect(routinePanel).toContainText("Potential study window: 10:00 – 14:00");
+  await routinePanel.getByLabel("Day type").selectOption("rest");
+  await expect(routinePanel.getByLabel("Day type")).toHaveValue("rest");
+  await routinePanel.getByRole("button", { name: "Save day type" }).click();
+  await expect(routinePanel.getByRole("status")).toContainText("Day type saved");
+  await expect(routinePanel).toContainText("Suggested daily study budget: 0 min");
+  await page.reload();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await page.getByRole("button", { name: dateLabel, exact: true }).click();
+  await expect(routinePanel.getByLabel("Day type")).toHaveValue("rest");
+
+  await page.goto("/settings");
+  const { backup } = await exportBackup(page);
+  expect(backup.version).toBe(3);
+  expect(backup.records.filter((record) => record.kind === "preferences")).toHaveLength(1);
+  expect(backup.records.find((record) => record.kind === "preferences")).toMatchObject({
+    personalRoutine: {
+      schoolWeekdays: [1, 2, 3, 4, 5],
+      nonSchoolStudyStartMinute: 600,
+      nonSchoolStudyEndMinute: 840,
+    },
+    dayOverrides: { [date]: "rest" },
+  });
+  expect(backup.records.filter((record) => record.kind === "lesson")).toHaveLength(0);
+  expect(backup.records.filter((record) => record.kind === "block")).toHaveLength(2);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await signIn(page, "hesara");
+  await page.goto("/settings");
+  await expect(
+    page.getByRole("link", { name: "Synced", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Personal routine" })).toHaveCount(0);
+  const { backup: hesaraBackup } = await exportBackup(page);
+  expect(
+    hesaraBackup.records.some(
+      (record) => record.kind === "preferences" && record.personalRoutine,
+    ),
+  ).toBe(false);
 });
 
 test("creates syllabus, logs attendance and scope, and studies a topic", async ({

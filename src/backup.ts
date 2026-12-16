@@ -20,7 +20,7 @@ export type BackupIssue = { id: string; problem: string };
 function parseBackup(input: unknown) {
   if (typeof input !== "object" || input === null || !("version" in input))
     throw Error("Choose a StudyForge backup with a version and records.");
-  if (input.version !== 1 && input.version !== 2)
+  if (input.version !== 1 && input.version !== 2 && input.version !== 3)
     throw Error("This backup version is unsupported.");
   if (!("records" in input) || !Array.isArray(input.records))
     throw Error("The backup must contain an array of records.");
@@ -338,14 +338,21 @@ export async function writeImport(
 }
 
 export function exportBackup(records: Item[], unreadable = false) {
-  const contents = JSON.stringify({ version: 2, records });
+  const version = records.some(
+    (record) =>
+      record.kind === "preferences" &&
+      (record.personalRoutine !== undefined || record.dayOverrides !== undefined),
+  )
+    ? 3
+    : 2;
+  const contents = JSON.stringify({ version, records });
   const size = new TextEncoder().encode(contents).byteLength;
   const raw = (problem: string) => ({ contents, problem });
   if (size > backupByteLimit)
     return raw("This export exceeds the 30 MB restore limit.");
   try {
     const { warnings, unresolved } = prepareImport(
-      { version: 2, records },
+      { version, records },
       [],
       "restore",
     );

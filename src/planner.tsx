@@ -1,5 +1,5 @@
 import { SingleTopic } from "./topic-picker";
-import { useState, useEffect, type FormEvent } from "react";
+import { useState, useEffect, useRef, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   ChevronLeft,
@@ -17,8 +17,14 @@ import {
   categories,
   PURPOSES,
   type Item,
+  type DayType,
 } from "./domain";
-import { movePlan, recommendations, upcomingExams } from "./al";
+import {
+  defaultPreferences,
+  movePlan,
+  recommendations,
+  upcomingExams,
+} from "./al";
 import {
   weekStart,
   shiftDay,
@@ -34,6 +40,10 @@ import {
   planBaselines,
   remainingTaskMinutes,
   overlaps,
+  DEFAULT_PERSONAL_ROUTINE,
+  dayTypeLabels,
+  routineAvailability,
+  routineDayType,
 } from "./planning";
 import { StudyDialog, TopicPicker, useFocusLink, useToday } from "./study-ui";
 import { Masthead } from "./notebook-ui";
@@ -47,6 +57,11 @@ type Draft = {
   entry?: Entry;
   context?: Item<"topic">;
   seed?: Item<"milestone">;
+  suggestedAvailability?: {
+    startMinute: number;
+    endMinute: number;
+    focusBudgetMinutes?: number;
+  };
 };
 const labels = {
   task: "study",
@@ -119,6 +134,7 @@ export function EntryForm({
   }, [receipt, items, close]);
 
   const [copy, setCopy] = useState(day);
+  const [suggestion, setSuggestion] = useState(draft.suggestedAvailability);
   const previous = dayAvailability(items, shiftDay(date, -1));
   const [chosen, setChosen] = useState(entry ? (entry.date ?? "") : date);
   const moved = task && chosen !== (task.date ?? "");
@@ -287,6 +303,7 @@ export function EntryForm({
                   className="secondary"
                   onClick={() => {
                     setCopy(previous);
+                    setSuggestion(undefined);
                     setSubject(previous.prioritySubject ?? "");
                   }}
                 >
@@ -300,10 +317,14 @@ export function EntryForm({
                     type="time"
                     name="start"
                     required
-                    defaultValue={clock(copy?.startMinute ?? 360)}
+                    defaultValue={clock(
+                      suggestion?.startMinute ?? copy?.startMinute ?? 360,
+                    )}
                   />
                 </label>
-                {endField(copy?.endMinute ?? 1350)}
+                {endField(
+                  suggestion?.endMinute ?? copy?.endMinute ?? 1350,
+                )}
                 <label>
                   Focus budget (min)
                   <input
@@ -313,8 +334,11 @@ export function EntryForm({
                     min={0}
                     max={1440}
                     defaultValue={
+                      suggestion?.focusBudgetMinutes ??
                       copy?.focusBudgetMinutes ??
-                      (Math.min(prefs.dailyTargetMinutes, 990) || "")
+                      (suggestion
+                        ? ""
+                        : Math.min(prefs.dailyTargetMinutes, 990) || "")
                     }
                   />
                 </label>
@@ -711,13 +735,25 @@ export function Agenda({
   date: string;
   compact?: boolean;
 }) {
-  const { items, save, orderPlan, useTimer } = useWorkspace();
+  const { items, save, orderPlan, savePreferences, useTimer } = useWorkspace();
   const active = useTimer((s) => !!s.active);
   const today = useToday();
   const focus = useFocusLink();
   const [draft, edit] = useState<Draft>(),
     [preview, setPreview] = useState(false),
     [error, setError] = useState("");
+  const preferences = itemsOf(items, "preferences")[0];
+  const latestPreferences = useRef(preferences);
+  if (!latestPreferences.current && preferences) latestPreferences.current = preferences;
+  const routine = preferences?.personalRoutine ?? DEFAULT_PERSONAL_ROUTINE;
+  const defaultType = routineDayType(date, routine);
+  const storedDayType = routineDayType(date, routine, preferences?.dayOverrides);
+  const [selectedDayType, setSelectedDayType] = useState<DayType>(storedDayType);
+  const [routineBusy, setRoutineBusy] = useState(false);
+  const [routineMessage, setRoutineMessage] = useState("");
+  const [routineError, setRoutineError] = useState("");
+  useEffect(() => setSelectedDayType(storedDayType), [date, storedDayType]);
+  const routineView = routineAvailability(items, date, today, selectedDayType);
   const rows = agendaForDay(items, date);
   const linkedRow =
     linkedTask &&
@@ -740,6 +776,47 @@ export function Agenda({
       !fixed.some((b) => b.task === t.id),
   );
   const availability = dayAvailability(items, date);
+  const hasDayOverride = preferences?.dayOverrides?.[date] !== undefined;
+  async function saveDayType(next = selectedDayType) {
+    if (routineBusy) return;
+    setRoutineBusy(true);
+    setRoutineMessage("");
+    setRoutineError("");
+    const latest = latestPreferences.current ?? itemsOf(items, "preferences")[0];
+    const base = latest ?? defaultPreferences(items);
+    const defaultDay = routineDayType(
+      date,
+      latest?.personalRoutine ?? DEFAULT_PERSONAL_ROUTINE,
+    );
+    const dayOverrides = { ...(latest?.dayOverrides ?? {}) };
+    if (next === defaultDay) delete dayOverrides[date];
+    else dayOverrides[date] = next;
+    try {
+      const updated = {
+        ...base,
+        created: latest?.created ?? new Date().toISOString(),
+        dayOverrides:
+          Object.keys(dayOverrides).length > 0 ? dayOverrides : undefined,
+      };
+      await savePreferences(
+        updated,
+        latest ?? null,
+      );
+      latestPreferences.current = updated;
+      setSelectedDayType(next);
+      setRoutineMessage(
+        next === defaultDay
+          ? "Day override cleared. Confirmed availability and scheduled activities were kept."
+          : "Day type saved. Confirmed availability and scheduled activities were kept.",
+      );
+    } catch (failure) {
+      setRoutineError(
+        failure instanceof Error ? failure.message : String(failure),
+      );
+    } finally {
+      setRoutineBusy(false);
+    }
+  }
   const planned = rows.reduce(
     (n, r) => n + (r.study && r.slot ? r.slot.end - r.slot.start : 0),
     0,
@@ -1031,6 +1108,133 @@ export function Agenda({
               </button>
             )}
           </div>
+          {!compact && (
+            <section className="panel inset sf-stack" aria-label="Routine availability">
+              <h2>{pretty(date)} · Personal routine</h2>
+              <label>
+                Day type
+                <select
+                  value={selectedDayType}
+                  disabled={date < today || routineBusy}
+                  onChange={(event) => {
+                    setSelectedDayType(event.target.value as DayType);
+                    setRoutineMessage("");
+                  }}
+                >
+                  {Object.entries(dayTypeLabels).map(([value, label]) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
+                </select>
+              </label>
+              {date < today ? (
+                <p>Past dates are not inferred from today’s routine.</p>
+              ) : (
+                <div className="actions">
+                  <button
+                    className="secondary"
+                    disabled={
+                      routineBusy || selectedDayType === storedDayType
+                    }
+                    onClick={() => void saveDayType()}
+                  >
+                    {routineBusy ? "Saving…" : "Save day type"}
+                  </button>
+                  {hasDayOverride && (
+                    <button
+                      className="secondary"
+                      disabled={routineBusy}
+                      onClick={() => void saveDayType(defaultType)}
+                    >
+                      Use routine default
+                    </button>
+                  )}
+                </div>
+              )}
+              {routineMessage && <p role="status">{routineMessage}</p>}
+              {routineError && <p role="alert">{routineError}</p>}
+              {routineView.historical ? (
+                <p>Historical availability and attendance remain as recorded.</p>
+              ) : routineView.window ? (
+                <>
+                  <p>
+                    Potential study window: {clock(routineView.window.start)} –{" "}
+                    {clock(routineView.window.end)}
+                  </p>
+                  <p>
+                    Available after commitments: {duration(routineView.freeMinutes ?? 0)}
+                  </p>
+                  <p>
+                    {availability
+                      ? `Confirmed daily study budget: ${duration(availability.focusBudgetMinutes)}`
+                      : routineView.budgetSuggestion === 0
+                        ? "Suggested daily study budget: 0 min"
+                        : "Daily study budget: Not yet confirmed"}
+                  </p>
+                  {availability && (
+                    <p>
+                      Current confirmed availability remains {clock(availability.startMinute)} –{" "}
+                      {clock(availability.endMinute)}. Applying the routine suggestion requires a separate save.
+                    </p>
+                  )}
+                  {routineView.dayType === "rest" && (
+                    <p>Existing scheduled activities stay in the agenda.</p>
+                  )}
+                  <button
+                    className="secondary"
+                    disabled={
+                      date < today || routineBusy || selectedDayType !== storedDayType
+                    }
+                    onClick={() =>
+                      edit({
+                        kind: "plannerDay",
+                        entry: availability,
+                        suggestedAvailability: {
+                          startMinute: routineView.window!.start,
+                          endMinute: routineView.window!.end,
+                          focusBudgetMinutes: routineView.budgetSuggestion,
+                        },
+                      })
+                    }
+                  >
+                    {availability
+                      ? "Apply updated suggestion"
+                      : "Use suggested availability"}
+                  </button>
+                </>
+              ) : (
+                <>
+                  {routineView.dayType === "rest" ? (
+                    <p>
+                      Rest day · 0 min study budget suggested. No non-school
+                      window is assumed.
+                    </p>
+                  ) : routineView.dayType === "custom" ? (
+                    <p>Use the existing manual availability controls for this date.</p>
+                  ) : (
+                    <p>
+                      Availability requires confirmation. Set a non-school
+                      study window in Settings or use manual availability.
+                    </p>
+                  )}
+                  {availability && (
+                    <p>
+                      Current confirmed availability remains {clock(availability.startMinute)} –{" "}
+                      {clock(availability.endMinute)} and is unchanged.
+                    </p>
+                  )}
+                  <button
+                    className="secondary"
+                    disabled={routineBusy || selectedDayType !== storedDayType}
+                    onClick={() =>
+                      edit({ kind: "plannerDay", entry: availability })
+                    }
+                  >
+                    {availability ? "Edit availability" : "Set availability manually"}
+                  </button>
+                </>
+              )}
+            </section>
+          )}
           {!compact && (
             <>
               <h2>Upcoming exams</h2>
