@@ -56,6 +56,9 @@ export function AssessmentEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const termTest = paper && paper !== PAPERS[0];
+  const completedOn = record?.correction?.completedOn;
+  const latestWrittenDate =
+    completedOn && completedOn < today ? completedOn : today;
   return (
     <StudyDialog
       title={record ? "Edit assessment" : "Record assessment"}
@@ -211,7 +214,7 @@ export function AssessmentEditor({
             <input
               type="date"
               name="date"
-              max={today}
+              max={latestWrittenDate}
               required
               defaultValue={record?.date ?? today}
             />
@@ -336,6 +339,12 @@ function CorrectionEditor({
           const duration = form.get("duration");
           const completedOn =
             form.get("action") === "finish" ? dayKey() : undefined;
+          if (completedOn && assessment.date > completedOn) {
+            setError(
+              "This paper is dated in the future. Check Date written before finishing corrections.",
+            );
+            return;
+          }
           setBusy(true);
           setError("");
           try {

@@ -1789,6 +1789,71 @@ test("weekly paper corrections survive reload, mark edits and a category change"
   ).toHaveLength(0);
 });
 
+test("paper corrections enforce the written date when finishing or editing", async ({
+  page,
+}) => {
+  const written = shiftDay(today, -2);
+  const completedOn = shiftDay(today, -1);
+  const future = shiftDay(today, 1);
+  const completed: Item<"assessment"> = {
+    id: "past-paper",
+    kind: "assessment",
+    track,
+    subject: pure,
+    created,
+    title: "Past paper",
+    paper: "Class weekly paper",
+    date: written,
+    score: 20,
+    maximum: 40,
+    correction: { completedOn },
+  };
+  await fixture([
+    ...defaultSubjects(),
+    completed,
+    {
+      ...completed,
+      id: "future-paper",
+      title: "Future paper",
+      date: future,
+      correction: {},
+    },
+  ]);
+  await openWorkspace(page, "/progress?tab=assessments");
+  const dialog = page.getByRole("dialog");
+  await page.getByRole("button", { name: "Correction pending" }).click();
+  await dialog.getByRole("button", { name: "Finish corrections" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "This paper is dated in the future.",
+  );
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(
+    page.getByRole("button", { name: "Correction pending" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Edit Past paper" }).click();
+  const dateField = dialog.getByLabel("Date written");
+  await expect(dateField).toHaveAttribute("max", completedOn);
+  await dateField.fill(today);
+  await dialog.getByRole("button", { name: "Save assessment" }).click();
+  await expect(dialog).toBeVisible();
+  expect(
+    await dateField.evaluate(
+      (field: HTMLInputElement) => field.validity.rangeOverflow,
+    ),
+  ).toBe(true);
+  await dateField.fill(completedOn);
+  await dialog.getByRole("button", { name: "Save assessment" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.reload();
+  await expect(
+    page.getByText(`Corrections finished · ${completedOn}`),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Correction pending" }),
+  ).toBeVisible();
+});
+
 test("results notebook records each category and preserves older papers", async ({
   page,
 }, info) => {

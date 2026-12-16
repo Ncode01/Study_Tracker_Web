@@ -314,6 +314,7 @@ describe("backups", () => {
       { ...paper, id: "old-weekly" },
       pending,
       finished,
+      { ...paper, id: "finished-same-day", correction: { completedOn: date } },
       {
         ...context,
         id: "linked",
@@ -346,6 +347,25 @@ describe("backups", () => {
         ),
       ).toThrow("Invalid backup record");
     }
+    expect(() =>
+      prepareImport(
+        {
+          version: 3,
+          records: [
+            ...seeds,
+            chapter,
+            topic,
+            {
+              ...paper,
+              correction: { completedOn: shiftDay(date, -1) },
+            },
+          ],
+        },
+        [],
+      ),
+    ).toThrow(
+      "Date written must be on or before the correction completion date",
+    );
   });
 
   it("keeps overlapping history in restore mode and rejects it in merge", () => {
