@@ -141,6 +141,21 @@ async function exportBackup(page: Page) {
     },
   };
 }
+async function readServerRecords(): Promise<Item[]> {
+  const environment = await initializeTestEnvironment({
+    projectId: "demo-studyforge",
+  });
+  try {
+    return await environment.withSecurityRulesDisabled(async (context) => {
+      const snapshot = await getDocsFromServer(
+        collection(context.firestore(), "users", uid, "records"),
+      );
+      return snapshot.docs.map((record) => itemSchema.parse(record.data()));
+    });
+  } finally {
+    await environment.cleanup();
+  }
+}
 
 test("configured accounts have isolated workspaces", async ({ page }) => {
   await page.goto("/settings");
@@ -158,6 +173,17 @@ test("configured accounts have isolated workspaces", async ({ page }) => {
     page.getByRole("button", { name: "Private topic", exact: true }),
   ).toBeVisible();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.context().setOffline(true);
+  await expect(
+    page.getByRole("button", { name: "Export cached backup" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Export backup" }),
+  ).toBeDisabled();
+  await page.context().setOffline(false);
+  await expect(
+    page.getByRole("button", { name: "Export backup" }),
+  ).toBeEnabled();
   await page.getByRole("button", { name: "Sign out" }).click();
   await signIn(page, "hesara");
   await expect(
@@ -169,6 +195,13 @@ test("configured accounts have isolated workspaces", async ({ page }) => {
   ).toBeVisible();
   await expect(page.getByText("Private topic")).toHaveCount(0);
   await expect(nav(page).getByRole("link", { name: "Syllabus" })).toBeVisible();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  const hesaraBackup = await exportBackup(page);
+  expect(
+    hesaraBackup.backup.records.some(
+      (record) => record.id === "private",
+    ),
+  ).toBe(false);
   await page.goto("/planner");
   await expect(page).toHaveURL(/#plan$/);
 });
@@ -648,24 +681,43 @@ test("multi-topic measured revision survives reload and saves ordered independen
   const { backup } = await exportBackup(page);
   const sessions = backup.records.filter((record) => record.kind === "session" && record.purpose === "Revising");
   expect(sessions).toHaveLength(1);
-  const emulator = await initializeTestEnvironment({ projectId: "demo-studyforge" });
-  let serverReviewOutcomes: Record<string, string> = {};
-  try {
-    await emulator.withSecurityRulesDisabled(async (context) => {
-      const records = await getDocsFromServer(collection(context.firestore(), "users", uid, "records"));
-      const serverSession = records.docs
-        .map((record) => record.data() as Item)
-        .find((record) => record.kind === "session" && record.purpose === "Revising");
-      if (serverSession)
-        serverReviewOutcomes = Object.fromEntries(records.docs
-          .map((record) => record.data() as Item)
-          .filter((record) => record.kind === "topicReview" && record.sessionId === serverSession.id)
-          .map((record) => [record.topic ?? "", record.outcome ?? ""]));
-    });
-  } finally {
-    await emulator.cleanup();
-  }
-  expect(serverReviewOutcomes).toEqual({ "batch-b": "Struggled", "batch-a": "Confident" });
+  const serverRecords = await readServerRecords();
+  const serverSessions = serverRecords.filter(
+    (record) => record.kind === "session" && record.purpose === "Revising",
+  );
+  expect(serverSessions).toHaveLength(1);
+  const serverSession = serverSessions[0];
+  expect(sessions[0]?.id).toBe(serverSession?.id);
+  expect(sessions[0]).toMatchObject({ topicIds: serverSession?.topicIds });
+  const serverReviews = serverRecords
+    .filter(
+      (record) =>
+        record.kind === "topicReview" &&
+        record.sessionId === serverSession?.id,
+    )
+    .map(({ id, topic, outcome, date, sessionId }) => ({
+      id,
+      topic,
+      outcome,
+      date,
+      sessionId,
+    }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const backupReviews = backup.records
+    .filter(
+      (record) =>
+        record.kind === "topicReview" &&
+        record.sessionId === serverSession?.id,
+    )
+    .map(({ id, topic, outcome, date, sessionId }) => ({
+      id,
+      topic,
+      outcome,
+      date,
+      sessionId,
+    }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  expect(backupReviews).toEqual(serverReviews);
   expect(sessions[0]?.topicIds).toEqual(["batch-b", "batch-a"]);
   const reviews = backup.records.filter((record) => record.kind === "topicReview" && record.sessionId === sessions[0]?.id);
   expect(Object.fromEntries(reviews.map((record) => [record.topic, record.outcome]))).toEqual({
@@ -963,9 +1015,45 @@ test("paper attempt requires finalization, then marks, corrections, and retest p
   const mistake = corrections.locator("article").filter({ hasText: "Q2a" });
   await mistake.getByLabel("Retest outcome").selectOption("Solved independently");
   await mistake.getByRole("button", { name: "Record retest" }).click();
-  await expect(mistake).toContainText("Solved independently");
+  await expect(
+    mistake.getByRole("group", { name: "Recorded retest history" }),
+  ).toContainText(`${today}: Solved independently`);
   await corrections.getByRole("button", { name: "Complete correction review" }).click();
-
+  await expect(corrections).toHaveCount(0);
+  await page.goto("/settings");
+  const immediate = await exportBackup(page);
+  const immediateMistake = immediate.backup.records.find(
+    (record) => record.kind === "mistake" && record.question === "Q2a",
+  );
+  expect(immediateMistake).toBeDefined();
+  const immediateRetests = immediate.backup.records.filter(
+    (record) =>
+      record.kind === "retest" && record.mistake === immediateMistake?.id,
+  );
+  expect(immediateRetests).toMatchObject([
+    {
+      kind: "retest",
+      outcome: "Solved independently",
+      date: today,
+    },
+  ]);
+  const serverRecords = await readServerRecords();
+  const serverMistake = serverRecords.find(
+    (record) => record.kind === "mistake" && record.question === "Q2a",
+  );
+  expect(serverMistake).toBeDefined();
+  const serverRetests = serverRecords
+    .filter(
+      (record) =>
+        record.kind === "retest" && record.mistake === serverMistake?.id,
+    )
+    .map(({ id, mistake, outcome, date }) => ({ id, mistake, outcome, date }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const backupRetests = immediateRetests
+    .map(({ id, mistake, outcome, date }) => ({ id, mistake, outcome, date }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  expect(backupRetests).toEqual(serverRetests);
+  expect(immediateMistake?.id).toBe(serverMistake?.id);
   await expect(page.locator(".inkSync")).toHaveText("Synced", { timeout: 15000 });
   await page.goto("/settings");
   const { backup } = await exportBackup(page);
@@ -2449,6 +2537,11 @@ test("large study book, ink marks, drafts and navigation", async ({
   page,
 }, info) => {
   test.setTimeout(120000);
+  const browserErrors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") browserErrors.push(message.text());
+  });
+  page.on("pageerror", (failure) => browserErrors.push(failure.message));
   await fixture(fullBook(3, true));
   await openWorkspace(page, subjectPath + "?topic=c0-1-5");
   const shot = async (name: string) => {
@@ -2494,9 +2587,58 @@ test("large study book, ink marks, drafts and navigation", async ({
   await expect(mark("Me ·")).toHaveAccessibleName(/Confident/);
   await mark("Me ·").click();
   await expect(mark("Me ·")).toHaveAccessibleName(/Practicing/);
-  await mark("Exam").click();
-  await expect(mark("Exam")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator(".examLine")).toContainText("Tentative · 5 topics");
+  const examMark = mark("Exam");
+  await expect(examMark).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".examLine")).toContainText("Tentative · 4 topics");
+  await examMark.click();
+  try {
+    await expect(examMark).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".examLine")).toContainText("Tentative · 5 topics");
+  } catch (failure) {
+    const dom = await page.evaluate(() => {
+      const button = document.querySelector<HTMLButtonElement>(
+        '#row-c0-1-6 button[aria-label^="Exam"]',
+      );
+      return {
+        examButtonLabel:
+          button?.getAttribute("aria-label") ?? button?.innerText ?? null,
+        ariaPressed: button?.getAttribute("aria-pressed") ?? null,
+        ariaBusy: button?.getAttribute("aria-busy") ?? null,
+        examLine: document.querySelector(".examLine")?.textContent ?? null,
+        inkSync: document.querySelector(".inkSync")?.textContent ?? null,
+        alerts: [...document.querySelectorAll('[role="alert"]')].map(
+          (alert) => alert.textContent,
+        ),
+      };
+    });
+    const serverExam = (await readServerRecords()).find(
+      (record) => record.kind === "exam" && record.id === "exam",
+    );
+    await info.attach("exam-mark-diagnostics.json", {
+      body: Buffer.from(
+        JSON.stringify(
+          {
+            ...dom,
+            browserErrors,
+            serverExam: serverExam && {
+              id: serverExam.id,
+              topicIds: serverExam.topicIds,
+              scopeStatus: serverExam.scopeStatus,
+            },
+            failure: failure instanceof Error ? failure.message : String(failure),
+          },
+          null,
+          2,
+        ),
+      ),
+      contentType: "application/json",
+    });
+    await info.attach("exam-mark-failure.png", {
+      body: await page.screenshot({ fullPage: true }),
+      contentType: "image/png",
+    });
+    throw failure;
+  }
   await page.getByLabel("Select Half angles", { exact: true }).check();
   await page
     .getByLabel("Select General solutions", { exact: true })

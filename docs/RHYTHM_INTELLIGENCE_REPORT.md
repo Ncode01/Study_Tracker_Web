@@ -1,5 +1,13 @@
 # Academic Intelligence Release Candidate Report
 
+## Stabilization follow-up
+
+This separate branch starts from candidate `01a9749aa2be14e3986457f4360517482bd381f6`. It adds an owner-authenticated online backup read using a fresh server snapshot, labels cached exports separately, preserves recovery export for unreadable records, and adds a submission lock and persisted-history label for paper corrections. Browser coverage now compares immediate revision and retest exports against authoritative synthetic emulator records, checks the separate cached-export label and account isolation, and captures DOM, browser-console, screenshot, and server exam diagnostics if the Exam mark assertion fails.
+
+Per the owner's direct instruction, no tests, lint, typecheck, build, or emulator/browser checks were run on this branch. The prior report entries below describe verification on the earlier candidate SHA only and do not verify these changes. The Exam mark failure remains undiagnosed: on the prior candidate, the full synthetic E2E suite failed at the Exam mark assertion (`aria-pressed` expected `true`, received `false`). The new diagnostic instrumentation has not been executed, and no Exam product fix was inferred or made. This follow-up has only static source and diff review.
+
+The paper retest test now requires a dated entry in the recorded retest history, checks that correction review closes after save, and immediately compares exported record IDs and contents with the emulator's authoritative server records. The revision export test uses the same independent comparison. The configured-account browser test also checks that Hesara's server backup does not include Nadula's synthetic private topic.
+
 ## Scope and ancestry
 
 This candidate includes the approved Day Replay and academic recovery/action recommendation work. It keeps the four existing destinations (Today, Studies, Planner, Notebook); Day Replay is served inside Notebook at `/progress?date=YYYY-MM-DD`. It excludes the Study Day Simulator and all unselected Labs experiments. The work is limited to the Nadula A/L pilot; no new collections, persisted schemas, cloud services, paid APIs, auth changes, rules changes, or production configuration changes were made.
