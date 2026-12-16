@@ -3,7 +3,7 @@ import { Agenda } from "./planner";
 import { profileFor, palette } from "./pilot";
 import { subjectGroup } from "./notebook-data";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   dueRevisions,
   gapLabels,
@@ -31,6 +31,7 @@ export function Today() {
   const { items, topics, lessons, prefs, user, useTimer, username } =
     useWorkspace();
   const pilot = profileFor(username);
+  const navigate = useNavigate();
   const today = useToday();
   const [projectionNow, setProjectionNow] = useState(() => new Date());
   useEffect(() => { const handle = window.setInterval(() => setProjectionNow(new Date()), 60000); return () => window.clearInterval(handle); }, []);
@@ -377,6 +378,34 @@ export function Today() {
               {budget.overflow > 0 &&
                 " · First review exceeds budget by " + budget.overflow + " min"}
             </small>
+            {pilot && revisionRescue.overdue.length + revisionRescue.dueToday.length > 0 && <div role="group" aria-label="Revision rescue" className="sf-stack">
+              <strong>Bounded rescue · {revisionRescue.overdue.length} overdue · {revisionRescue.dueToday.length} due today</strong>
+              <p>Proposed batch: {revisionRescue.suggested.length} topic{revisionRescue.suggested.length === 1 ? "" : "s"}, about {revisionRescue.estimatedMinutes} min.{revisionRescue.remaining.length > 0 ? ` ${revisionRescue.remaining.length} topics remain outstanding.` : ""}</p>
+              {selectedRescue.some((entry) => entry.subject !== selectedRescue[0]?.subject) && <p>Revision batches start one subject at a time; selected topics in other subjects stay selected for a separate batch.</p>}
+              {revisionRescue.suggested.length > 0 && <fieldset className="sf-picker"><legend>Adjust proposed topics</legend>
+                {revisionRescue.suggested.map((entry) => <label className="sf-inline" key={entry.id}><input type="checkbox" checked={selectedRescue.some((selected) => selected.id === entry.id)} onChange={(event) => {
+                  setRescueSelectionTouched(true);
+                  setRescueSelection((current) => {
+                    const selected = new Set(rescueSelectionTouched ? current : revisionRescue.suggested.map((item) => item.id));
+                    if (event.target.checked) selected.add(entry.id); else selected.delete(entry.id);
+                    return [...selected];
+                  });
+                }} />{entry.title} · {entry.estimatedMinutes} min</label>)}
+              </fieldset>}
+              {selectedRescue.length > 0 && <button className="secondary" onClick={() => {
+                const first = selectedRescue[0]!;
+                const subjectEntries = selectedRescue.filter((entry) => entry.subject === first.subject);
+                const subjectTopics = subjectEntries.flatMap((entry) => entry.topicIds);
+                if (activeTimer || activeState.finish || activeState.recovered) {
+                  void navigate("/timer");
+                  return;
+                }
+                void navigate("/timer", { state: { activityContext: {
+                  track: "al-2028", subject: first.subject, topicIds: subjectTopics,
+                  activityType: "revision", purpose: "Revising",
+                } } });
+              }}>{running ? "View timer" : `Start ${itemsOf(items, "subject").find((subject) => subject.id === selectedRescue[0]?.subject)?.title ?? "subject"} review batch`}</button>}
+            </div>}
             {pilot ? (
               <details>
                 <summary>Filter review dates</summary>
@@ -466,43 +495,23 @@ export function Today() {
           </section>}
           {pilot && hasAlRecords && <section className="panel inset sf-stack" aria-labelledby="academic-attention-heading">
             <h2 id="academic-attention-heading">Next actions</h2>
-            {!academicAttention.length ? <p>No unresolved academic obligations recorded.</p> : nextActions.slice(0, 3).map((action) => (
+            {!academicAttention.length ? <p>No unresolved academic obligations recorded.</p> : !nextActions.length ? <p>No direct action is available. <Link to="/planner?view=backlog">Review the academic backlog</Link>.</p> : nextActions.slice(1, 3).map((action) => (
               <article className="sf-row" key={action.id}>
                 <div><strong>{action.title}</strong><p>{action.explanation}</p>{action.estimatedMinutes !== undefined && <small>{action.estimatedMinutes} min estimated</small>}</div>
-                {action.destination === "planner" && <Link className="secondary" to="/planner?view=backlog">{action.type === "lesson-catchup" ? "Resolve lesson catch-up" : "Plan activity"}</Link>}
-                {action.subjectId && action.destination !== "planner" && <button className="secondary" onClick={() => focus({
-                  track: "al-2028", subject: action.subjectId,
-                  topic: action.topicIds.length === 1 ? action.topicIds[0] : undefined,
-                  topicIds: action.topicIds, activityType: action.activityType,
-                  purpose: action.activityType === "revision" ? "Revising" : action.activityType === "question-practice" || action.activityType === "paper-practice" ? "Practicing" : "Learning",
-                  paperPracticeId: action.paperPracticeId, paperStage: action.paperStage,
-                  recordingId: action.recordingId, task: action.existingTaskId,
-                })}>{running ? "View timer" : action.recordingId ? "Continue recording" : "Start activity"}</button>}
+                {action.destination === "planner" && <Link className="secondary" to="/planner?view=backlog">{action.type === "recording-details" ? "Add recording details" : action.type === "lesson-catchup" ? "Confirm lesson catch-up" : "Plan activity"}</Link>}
+                {action.destination === "exam-scope" && action.subjectId && <Link className="secondary" to={`/syllabus/${action.subjectId}?exam=${encodeURIComponent(action.sourceRecordIds[0] ?? "")}`}>Open exam scope</Link>}
+                {action.subjectId && action.destination === "focus" && <button className="secondary" onClick={() => focus(action.launchContext ? {
+                  track: action.launchContext.track, subject: action.launchContext.subject,
+                  topic: action.launchContext.topicIds?.length === 1 ? action.launchContext.topicIds[0] : undefined,
+                  topicIds: action.launchContext.topicIds, activityType: action.launchContext.activityType,
+                  purpose: action.launchContext.purpose, task: action.launchContext.taskId,
+                  block: action.launchContext.blockId, recordingId: action.launchContext.recordingId,
+                  paperPracticeId: action.launchContext.paperPracticeId, paperStage: action.launchContext.paperStage,
+                } : { track: "al-2028", subject: action.subjectId })}>{running ? "View timer" : action.recordingId ? "Continue recording" : "Start activity"}</button>}
               </article>
             ))}
           </section>}
           {pilot && <Link className="secondary" to={`/progress?date=${today}`}>Review today in Notebook</Link>}
-          {pilot && revisionRescue.overdue.length + revisionRescue.dueToday.length > 0 && <section className="panel inset sf-stack" aria-label="Revision rescue">
-            <h2>Revision rescue</h2>
-            <p>{revisionRescue.overdue.length} overdue · {revisionRescue.dueToday.length} due today. Proposed batch: {revisionRescue.suggested.length} topic{revisionRescue.suggested.length === 1 ? "" : "s"}, about {revisionRescue.estimatedMinutes} min.</p>
-            {revisionRescue.remaining.length > 0 && <p>{revisionRescue.remaining.length} topics remain outstanding after this batch.</p>}
-            {revisionRescue.suggested.length > 0 && <fieldset className="sf-picker"><legend>Adjust proposed topics</legend>
-              {revisionRescue.suggested.map((entry) => <label className="sf-inline" key={entry.id}><input type="checkbox" checked={selectedRescue.some((selected) => selected.id === entry.id)} onChange={(event) => {
-                setRescueSelectionTouched(true);
-                setRescueSelection((current) => {
-                  const selected = new Set(rescueSelectionTouched ? current : revisionRescue.suggested.map((item) => item.id));
-                  if (event.target.checked) selected.add(entry.id); else selected.delete(entry.id);
-                  return [...selected];
-                });
-              }} />{entry.title} · {entry.estimatedMinutes} min</label>)}
-            </fieldset>}
-            {selectedRescue.length > 0 && <button className="secondary" onClick={() => {
-              const first = selectedRescue[0]!;
-              const subjectEntries = selectedRescue.filter((entry) => entry.subject === first.subject);
-              const subjectTopics = subjectEntries.flatMap((entry) => entry.topicIds);
-              focus({ track: "al-2028", subject: first.subject, topicIds: subjectTopics, activityType: "revision", purpose: "Revising" });
-            }}>Start {selectedRescue.filter((entry) => entry.subject === selectedRescue[0]?.subject).length > 1 ? "subject revision batch" : "review"}</button>}
-          </section>}
           {pilot && recordingRecovery.length > 0 && <section className="panel inset sf-stack" aria-label="Missed lesson recovery">
             <h2>Missed lesson recovery</h2>
             {recordingRecovery.slice(0, 3).map((recovery) => <article className="sf-row" key={recovery.lesson.id}>

@@ -989,17 +989,57 @@ test("Today workload projections and measured study squares agree on synthetic r
 
 test("Today presents bounded revision rescue and examination scope, then protects the active session", async ({ page }) => {
   const [topic, review] = dueTopic("rescue-topic", "Rescue mechanics");
+  const [secondTopic, secondReview] = dueTopic("rescue-topic-two", "Rescue practice");
   const exam: Item<"exam"> = { kind: "exam", id: "rescue-exam", created, track, subject: pure, title: "Physics mock", date: shiftDay(today, 4), time: "09:00", scopeStatus: "confirmed", topicIds: [topic.id] };
-  const prefs = { ...defaultPreferences([...defaultSubjects()]), reviewBudgetMinutes: 15 };
-  await fixture([...defaultSubjects(), topic, review, exam, prefs]);
+  const prefs = { ...defaultPreferences([...defaultSubjects()]), reviewBudgetMinutes: 30 };
+  await fixture([...defaultSubjects(), topic, review, secondTopic, secondReview, exam, prefs]);
   await openWorkspace(page, "/");
-  await expect(page.getByRole("region", { name: "Revision rescue" })).toContainText("1 overdue");
+  await expect(page.getByRole("group", { name: "Revision rescue" })).toContainText("2 overdue");
   await expect(page.getByRole("region", { name: "Examination attention" })).toContainText("Confirmed scope");
-  await page.getByRole("region", { name: "Revision rescue" }).getByRole("button", { name: "Start review" }).click();
+  await page.getByRole("group", { name: "Revision rescue" }).getByRole("button", { name: /Start .* review batch/ }).click();
   await expect(page).toHaveURL(/\/timer$/);
   await expect(page.getByText("Rescue mechanics").first()).toBeVisible();
+  await expect(page.getByRole("list", { name: "Revision order" }).locator("li")).toHaveCount(2);
+  await page.getByRole("button", { name: "Start focus", exact: true }).click();
+  const batchProgress = page.getByRole("region", { name: "Revision batch progress" });
+  await expect(batchProgress).toContainText("1 of 2");
+  await batchProgress.getByRole("button", { name: "Defer Forgot" }).click();
+  await expect(batchProgress).toContainText("2 of 2");
   await page.goto("/");
   await expect(page.getByRole("button", { name: "View timer" }).first()).toBeVisible();
+});
+
+test("Today recording recovery launches with metadata and uses explicit catch-up", async ({ page }) => {
+  const topic = baseTopic("recording-recovery-topic", "Recording recovery topic");
+  const missed: Item<"lesson"> = { kind: "lesson", id: "recording-recovery-lesson", created, track, subject: pure, source: "school", date: shiftDay(today, -2), topicIds: [topic.id], attendance: "missed", caughtUpTopicIds: [] };
+  const recording: Item<"recording"> = { kind: "recording", id: "recording-recovery-video", created, track, lessonId: missed.id, subject: pure, title: "Recovery lecture", durationSeconds: 3600, playbackRate: 1.5, extraLearningMinutes: 15, watchedSeconds: 900 };
+  const task: Item<"task"> = { ...baseTask("recording-recovery-task", "Watch recording: Recovery lecture"), track, subject: pure, topic: topic.id, topicIds: [topic.id], activityType: "watch-recording", recordingId: recording.id, backlogSource: { kind: "lesson-recording", sourceId: missed.id }, priority: "Normal" };
+  await fixture([...defaultSubjects(), topic, missed, recording, task]);
+  await openWorkspace(page, "/");
+  await page.getByRole("region", { name: "Missed lesson recovery" }).getByRole("button", { name: "Continue recording" }).click();
+  await expect(page).toHaveURL(/\/timer$/);
+  const timerState = await page.evaluate(() => {
+    const saved = Object.entries(localStorage).find(([key]) => key.startsWith("studyforge-timer-"))?.[1];
+    return saved ? JSON.parse(saved) : {};
+  });
+  expect(timerState.state.active).toMatchObject({ recordingId: recording.id, task: task.id, activityType: "watch-recording", topicIds: [topic.id] });
+});
+
+test("Today opens the recorded exam scope and routes completed playback to explicit topic catch-up", async ({ page }) => {
+  const topic = baseTopic("completed-recording-topic", "Catch-up topic");
+  const missed: Item<"lesson"> = { kind: "lesson", id: "completed-recording-lesson", created, track, subject: pure, source: "tuition", date: shiftDay(today, -2), topicIds: [topic.id], attendance: "missed", caughtUpTopicIds: [] };
+  const recording: Item<"recording"> = { kind: "recording", id: "completed-recording-video", created, track, lessonId: missed.id, subject: pure, title: "Completed lecture", durationSeconds: 600, playbackRate: 1, extraLearningMinutes: 10, watchedSeconds: 600 };
+  const exam: Item<"exam"> = { kind: "exam", id: "recovery-scope-exam", created, track, subject: pure, title: "Upcoming mock", date: shiftDay(today, 3), scopeStatus: "confirmed", topicIds: [topic.id] };
+  await fixture([...defaultSubjects(), topic, missed, recording, exam]);
+  await openWorkspace(page, "/");
+  await page.getByRole("region", { name: "Examination attention" }).getByRole("link", { name: "Open exam scope" }).click();
+  await expect(page).toHaveURL(new RegExp(`/syllabus/${pure}\\?exam=${exam.id}`));
+  await page.goto("/");
+  await page.getByRole("region", { name: "Missed lesson recovery" }).getByRole("link", { name: "Confirm topic catch-up" }).click();
+  await expect(page).toHaveURL(/\/planner\?view=backlog/);
+  const obligation = page.getByRole("listitem").filter({ hasText: "Catch-up topic" });
+  await obligation.getByRole("button", { name: "Mark Catch-up topic caught up" }).click();
+  await expect(obligation.getByRole("button", { name: "Mark Catch-up topic caught up" })).toHaveCount(0);
 });
 
 test("full synthetic backup export clears and restores all fixture records", async ({ page, browser }) => {

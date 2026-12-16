@@ -141,7 +141,7 @@ export function TodayLead({
         {active || action || nextAction ? (
           <>
             <p>
-              {subject?.title ?? "Choose a subject in Focus"} ·{" "}
+              {subject?.title ?? (nextAction?.destination === "timer" ? "Current session" : nextAction?.destination === "planner" ? "Academic work" : "Choose a subject in Focus")} ·{" "}
               {active?.purpose ?? (nextAction ? nextAction.explanation : action?.purpose)}
               {!active && estimate ? " · " + estimate + " min" : ""}
             </p>
@@ -169,20 +169,27 @@ export function TodayLead({
                       ? "From your plan"
                       : "Continue where you left off"}
               </span>
-              <button className="primary" onClick={() => nextAction?.destination === "planner" ? void navigate("/planner?view=backlog") : focus(nextAction ? {
-                track: "al-2028", subject: nextAction.subjectId,
-                topic: nextAction.topicIds.length === 1 ? nextAction.topicIds[0] : undefined,
-                topicIds: nextAction.topicIds, activityType: nextAction.activityType,
-                purpose: nextAction.activityType === "revision" ? "Revising" : nextAction.activityType === "question-practice" ? "Practicing" : "Learning",
-                task: nextAction.existingTaskId, recordingId: nextAction.recordingId,
-                paperPracticeId: nextAction.paperPracticeId, paperStage: nextAction.paperStage,
-              } : action)}>
+              <button className="primary" onClick={() => nextAction?.destination === "planner"
+                ? void navigate("/planner?view=backlog")
+                : nextAction?.destination === "exam-scope"
+                  ? void navigate(`/syllabus/${nextAction.subjectId}?exam=${encodeURIComponent(nextAction.sourceRecordIds[0] ?? "")}`)
+                  : nextAction?.destination === "timer"
+                    ? void navigate("/timer")
+                  : focus(nextAction?.launchContext ? {
+                    track: nextAction.launchContext.track, subject: nextAction.launchContext.subject,
+                    topic: nextAction.launchContext.topicIds?.length === 1 ? nextAction.launchContext.topicIds[0] : undefined,
+                    topicIds: nextAction.launchContext.topicIds, activityType: nextAction.launchContext.activityType,
+                    purpose: nextAction.launchContext.purpose, task: nextAction.launchContext.taskId,
+                    block: nextAction.launchContext.blockId, recordingId: nextAction.launchContext.recordingId,
+                    paperPracticeId: nextAction.launchContext.paperPracticeId, paperStage: nextAction.launchContext.paperStage,
+                  } : nextAction ? { track: "al-2028" } : action)}>
                 <Play size={16} />
                 {active
                   ? "View timer"
                   : nextAction?.type === "complete-session" ? "Finish saving"
                     : nextAction?.type === "resume-session" ? "Resume focus"
-                    : nextAction?.destination === "planner" ? nextAction.type === "lesson-catchup" ? "Resolve catch-up" : "Plan activity"
+                    : nextAction?.destination === "planner" ? nextAction.type === "recording-details" ? "Add recording details" : nextAction.type === "lesson-catchup" ? "Confirm catch-up" : "Plan activity"
+                    : nextAction?.destination === "exam-scope" ? "Open exam scope"
                     : nextAction?.recordingId ? "Continue recording"
                   : !nextAction?.subjectId && !action?.subject
                     ? "Choose subject"
