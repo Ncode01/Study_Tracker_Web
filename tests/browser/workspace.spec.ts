@@ -468,10 +468,11 @@ test("Nadula routine and date overrides persist without fabricating academic rec
   expect(backup.records.filter((record) => record.kind === "block")).toHaveLength(2);
   await page.getByRole("button", { name: "Sign out" }).click();
   await signIn(page, "hesara");
-  await page.goto("/settings");
   await expect(
     page.getByRole("link", { name: "Synced", exact: true }),
   ).toBeVisible();
+  await page.goto("/settings");
+  await expect(page.getByRole("button", { name: "Export backup" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Personal routine" })).toHaveCount(0);
   const { backup: hesaraBackup } = await exportBackup(page);
   expect(
