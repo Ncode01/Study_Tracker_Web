@@ -745,11 +745,13 @@ export function Agenda({
   const preferences = itemsOf(items, "preferences")[0];
   const routine = preferences?.personalRoutine ?? DEFAULT_PERSONAL_ROUTINE;
   const storedDayType = routineDayType(date, routine, preferences?.dayOverrides);
-  const [selectedDayType, setSelectedDayType] = useState<DayType>(storedDayType);
+  const [routineDraft, setRoutineDraft] = useState<{ date: string; type: DayType }>();
+  const selectedDayType =
+    routineDraft?.date === date ? routineDraft.type : storedDayType;
   const [routineBusy, setRoutineBusy] = useState(false);
   const [routineMessage, setRoutineMessage] = useState("");
   const [routineError, setRoutineError] = useState("");
-  useEffect(() => setSelectedDayType(storedDayType), [date, storedDayType]);
+  useEffect(() => setRoutineDraft(undefined), [date]);
   const routineView = routineAvailability(items, date, today, selectedDayType);
   const rows = agendaForDay(items, date);
   const linkedRow =
@@ -801,7 +803,7 @@ export function Agenda({
         updated,
         latest ?? null,
       );
-      setSelectedDayType(next);
+      setRoutineDraft((draft) => draft?.date === date ? undefined : draft);
       setRoutineMessage(
         clearing
           ? "Day override cleared. Confirmed availability and scheduled activities were kept."
@@ -1115,7 +1117,7 @@ export function Agenda({
                   value={selectedDayType}
                   disabled={date < today || routineBusy}
                   onChange={(event) => {
-                    setSelectedDayType(event.target.value as DayType);
+                    setRoutineDraft({ date, type: event.target.value as DayType });
                     setRoutineMessage("");
                   }}
                 >

@@ -502,8 +502,9 @@ test("clearing a routine override uses newer preferences and preserves other dat
   await page.getByRole("button", { name: dateLabel, exact: true }).click();
   const routine = page.getByRole("region", { name: "Routine availability" });
   await expect(routine.getByLabel("Day type")).toHaveValue("rest");
+  await routine.getByLabel("Day type").selectOption("holiday");
 
-  // Update the same owner-scoped document while the Planner stays mounted.
+  // Update the same owner-scoped document while the Planner has an unsaved selection.
   const weekdays = [2, 3, 4, 5];
   await fixture([{
     ...original,
@@ -515,10 +516,13 @@ test("clearing a routine override uses newer preferences and preserves other dat
       schoolStudyStartMinute: 960,
       schoolStudyEndMinute: 1320,
       bedtimeMinute: 1320,
+      nonSchoolStudyStartMinute: 600,
+      nonSchoolStudyEndMinute: 840,
     },
     dayOverrides: { [date]: "absent", [otherDate]: "holiday" },
   }]);
-  await expect(routine.getByLabel("Day type")).toHaveValue("absent");
+  await expect(routine).toContainText("Potential study window: 10:00 – 14:00");
+  await expect(routine.getByLabel("Day type")).toHaveValue("holiday");
   await routine.getByRole("button", { name: "Use routine default" }).click();
   await expect(routine.getByRole("status")).toContainText("Day override cleared");
   await expect(routine.getByLabel("Day type")).toHaveValue("free");
