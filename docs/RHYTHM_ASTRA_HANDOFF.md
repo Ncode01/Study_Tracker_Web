@@ -1,5 +1,11 @@
 # Rhythm Astra Handoff
 
+## Release candidate update (2026-12-16)
+
+This section supersedes the earlier finalization-branch status below for the candidate `rhythm/academic-intelligence-release`. It is based on the reviewed Day Replay and Next Actions commits merged onto the approved stable logic baseline. The candidate includes a narrow Planner duplicate React key correction. The full report, exact source ancestry, runtime commands, screenshot artifacts, and outstanding failures are recorded in [RHYTHM_INTELLIGENCE_REPORT.md](RHYTHM_INTELLIGENCE_REPORT.md).
+
+Candidate checks completed: typecheck, lint, unit tests (89/89), build, deployment tests (8/8), and Firestore rules tests (7/7) passed. The complete browser suite ran against only the `demo-studyforge` Auth/Firestore emulators and Chromium; 36/39 passed. Three existing broad workspace tests failed (recurring attendance button timeout; stale confirmed-exam recommendation expectation; eventual sync failure in the large study-book test). This candidate therefore has a browser-suite release blocker and should not be described as fully verified. The targeted duplicate-key browser test passed. No production services or rules were modified. Candidate integration remains pending architect review.
+
 Branch: `rhythm/logic-finalization`
 Starting revision: `cb898362aba5e7f35c0de7f0194e9873a0f08547`
 

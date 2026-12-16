@@ -1070,6 +1070,11 @@ test("full synthetic backup export clears and restores all fixture records", asy
 test("plan preview cancels, applies once, protects fixed time and survives reload", async ({
   page,
 }) => {
+  const duplicateFlexKeyWarnings: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error" && message.text().includes("same key, `flex-"))
+      duplicateFlexKeyWarnings.push(message.text());
+  });
   await openWorkspace(page, "/planner");
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.getByText("Set availability").click();
@@ -1093,6 +1098,7 @@ test("plan preview cancels, applies once, protects fixed time and survives reloa
   ).toBeVisible();
   await page.getByText("Replan day").click();
   await expect(page.getByText(/08:00 · 60 min · Partial/)).toBeVisible();
+  expect(duplicateFlexKeyWarnings).toEqual([]);
   await page.getByText("Cancel").click();
   await expect(page.getByText("Unscheduled")).toBeVisible();
   await page.getByText("Replan day").click();
