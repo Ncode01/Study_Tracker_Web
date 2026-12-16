@@ -2,7 +2,7 @@ import { quickLesson } from "../../src/syllabus-view";
 import { defaultPreferences } from "../../src/al";
 import { readFile } from "node:fs/promises";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
-import { collection, doc, getDocs, writeBatch } from "firebase/firestore";
+import { collection, doc, getDocs, getDocsFromServer, writeBatch } from "firebase/firestore";
 import { test, expect, type Page } from "@playwright/test";
 import { colomboTime, dayKey, shiftDay } from "../../src/calculations";
 import { defaultSubjects, itemSchema, type Item } from "../../src/domain";
@@ -648,6 +648,24 @@ test("multi-topic measured revision survives reload and saves ordered independen
   const { backup } = await exportBackup(page);
   const sessions = backup.records.filter((record) => record.kind === "session" && record.purpose === "Revising");
   expect(sessions).toHaveLength(1);
+  const emulator = await initializeTestEnvironment({ projectId: "demo-studyforge" });
+  let serverReviewOutcomes: Record<string, string> = {};
+  try {
+    await emulator.withSecurityRulesDisabled(async (context) => {
+      const records = await getDocsFromServer(collection(context.firestore(), "users", uid, "records"));
+      const serverSession = records.docs
+        .map((record) => record.data() as Item)
+        .find((record) => record.kind === "session" && record.purpose === "Revising");
+      if (serverSession)
+        serverReviewOutcomes = Object.fromEntries(records.docs
+          .map((record) => record.data() as Item)
+          .filter((record) => record.kind === "topicReview" && record.sessionId === serverSession.id)
+          .map((record) => [record.topic ?? "", record.outcome ?? ""]));
+    });
+  } finally {
+    await emulator.cleanup();
+  }
+  expect(serverReviewOutcomes).toEqual({ "batch-b": "Struggled", "batch-a": "Confident" });
   expect(sessions[0]?.topicIds).toEqual(["batch-b", "batch-a"]);
   const reviews = backup.records.filter((record) => record.kind === "topicReview" && record.sessionId === sessions[0]?.id);
   expect(Object.fromEntries(reviews.map((record) => [record.topic, record.outcome]))).toEqual({
