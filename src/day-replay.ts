@@ -41,13 +41,17 @@ export type DayReplay = {
     kind: "assessment" | "mistake" | "retest";
     record: Item<"assessment"> | Item<"mistake"> | Item<"retest">;
     paper?: Item<"paperPractice">;
+    linkedAssessment?: Item<"assessment">;
+    linkedMistake?: Item<"mistake">;
   }[];
   catchUps: Item<"task">[];
   plan: {
     item: Item<"task"> | Item<"block">;
-    estimatedMinutes?: number;
+    scheduledMinutes?: number;
+    taskEstimateMinutes?: number;
     completed: boolean;
   }[];
+  unscheduledTasks: Item<"task">[];
   sessionLengthSeconds: number[];
   sourceIds: string[];
   hasEvidence: boolean;
@@ -89,9 +93,12 @@ export function deriveDayReplay(records: Item[], date: string): DayReplay {
     subjectName:
       itemsOf(filtered, "subject").find((s) => s.id === record.subject)
         ?.title ?? subjectGroup(record.subject),
-    topicNames: (record.topicIds ?? []).map(
-      (id) => topics.get(id)?.title ?? "Archived or unavailable topic",
-    ),
+    topicNames: [
+      ...new Set([
+        ...(record.topicIds ?? []),
+        ...(record.topic ? [record.topic] : []),
+      ]),
+    ].map((id) => topics.get(id)?.title ?? "Archived or unavailable topic"),
     activity: getActivityType(record),
     relatedTask: tasks.get(record.task ?? record.planId ?? ""),
     relatedRecording: recordings.get(record.recordingId ?? ""),
@@ -117,37 +124,81 @@ export function deriveDayReplay(records: Item[], date: string): DayReplay {
     (x) => x.date === date,
   );
   const mistakes = itemsOf(filtered, "mistake").filter((x) => x.date === date);
-  const mistakeIds = new Set(itemsOf(filtered, "mistake").map((x) => x.id));
-  const retests = itemsOf(filtered, "retest").filter(
-    (x) => x.date === date && mistakeIds.has(x.mistake),
+  const retests = itemsOf(filtered, "retest").filter((x) => x.date === date);
+  const assessmentsById = new Map(
+    itemsOf(filtered, "assessment").map((x) => [x.id, x]),
   );
-  const paperByAssessment = new Map(
-    itemsOf(filtered, "paperPractice").flatMap((p) =>
-      p.assessmentId ? [[p.assessmentId, p] as const] : [],
-    ),
+  const mistakesById = new Map(
+    itemsOf(filtered, "mistake").map((x) => [x.id, x]),
   );
+  const linkedAssessment = (
+    assessmentId: string | undefined,
+    track: string,
+    subject?: string,
+  ) => {
+    if (!assessmentId) return undefined;
+    const assessment = assessmentsById.get(assessmentId);
+    return assessment &&
+      assessment.track === track &&
+      (!subject || !assessment.subject || assessment.subject === subject)
+      ? assessment
+      : undefined;
+  };
+  const linkedPaper = (
+    assessmentId: string | undefined,
+    track: string,
+    subject?: string,
+  ) => {
+    const assessment = linkedAssessment(assessmentId, track, subject);
+    if (!assessment?.subject) return undefined;
+    return itemsOf(filtered, "paperPractice").find(
+      (paper) =>
+        paper.assessmentId === assessment.id &&
+        paper.track === assessment.track &&
+        paper.subject === assessment.subject,
+    );
+  };
   const paperEvents: DayReplay["paperEvents"] = [
     ...assessments.map((record) => ({
       kind: "assessment" as const,
       record,
-      paper: paperByAssessment.get(record.id),
+      paper: linkedPaper(record.id, record.track, record.subject),
+      linkedAssessment: record,
     })),
     ...mistakes.map((record) => ({
       kind: "mistake" as const,
       record,
-      paper: itemsOf(filtered, "paperPractice").find(
-        (p) => p.assessmentId === record.assessment,
+      linkedAssessment: linkedAssessment(
+        record.assessment,
+        record.track,
+        record.subject,
       ),
+      paper: linkedPaper(record.assessment, record.track, record.subject),
     })),
     ...retests.map((record) => ({
       kind: "retest" as const,
       record,
-      paper: itemsOf(filtered, "paperPractice").find(
-        (p) =>
-          p.assessmentId ===
-          itemsOf(filtered, "mistake").find((m) => m.id === record.mistake)
-            ?.assessment,
-      ),
+      linkedMistake: mistakesById.get(record.mistake),
+      linkedAssessment: (() => {
+        const mistake = mistakesById.get(record.mistake);
+        return mistake &&
+          record.track === mistake.track &&
+          (!record.subject ||
+            !mistake.subject ||
+            record.subject === mistake.subject)
+          ? linkedAssessment(mistake.assessment, mistake.track, mistake.subject)
+          : undefined;
+      })(),
+      paper: (() => {
+        const mistake = mistakesById.get(record.mistake);
+        return mistake &&
+          record.track === mistake.track &&
+          (!record.subject ||
+            !mistake.subject ||
+            record.subject === mistake.subject)
+          ? linkedPaper(mistake.assessment, mistake.track, mistake.subject)
+          : undefined;
+      })(),
     })),
   ];
   const normalized = normalizeLinkedPlanRecords(filtered);
@@ -155,7 +206,10 @@ export function deriveDayReplay(records: Item[], date: string): DayReplay {
     .filter((task) => task.completed)
     .flatMap((task) => {
       const block = itemsOf(filtered, "block").find(
-        (entry) => entry.task === task.id && entry.date === date,
+        (entry) =>
+          entry.task === task.id &&
+          entry.date === date &&
+          (!entry.category || entry.category === "study"),
       );
       if (!block) return [];
       const [hour, minute] = block.time.split(":").map(Number);
@@ -173,15 +227,35 @@ export function deriveDayReplay(records: Item[], date: string): DayReplay {
       (x.kind === "task" || x.kind === "block") &&
       x.date === date &&
       (x.kind === "task" || !x.category || x.category === "study") &&
-      (x.kind === "task" || !x.task),
+      (x.kind === "task"
+        ? x.startMinute !== undefined
+        : !x.task || !tasks.has(x.task)),
   );
   const plan = [
     ...new Map(planned.map((item) => [item.id, item])).values(),
   ].map((item) => ({
     item,
-    estimatedMinutes: item.kind === "task" ? item.slotMinutes : item.minutes,
+    scheduledMinutes: item.kind === "task" ? item.slotMinutes : item.minutes,
+    taskEstimateMinutes: item.kind === "task" ? item.minutes : undefined,
     completed: item.kind === "task" && !!item.completed,
   }));
+  const linkedTaskIds = new Set(
+    itemsOf(filtered, "block").flatMap((block) =>
+      block.task ? [block.task] : [],
+    ),
+  );
+  const scheduledTaskIds = new Set(
+    plan.flatMap((entry) =>
+      entry.item.kind === "task" ? [entry.item.id] : [],
+    ),
+  );
+  const unscheduledTasks = itemsOf(filtered, "task").filter(
+    (task) =>
+      task.date === date &&
+      task.startMinute === undefined &&
+      !linkedTaskIds.has(task.id) &&
+      !scheduledTaskIds.has(task.id),
+  );
   const groups: Record<string, number> = {
     Maths: 0,
     Chemistry: 0,
@@ -194,21 +268,32 @@ export function deriveDayReplay(records: Item[], date: string): DayReplay {
   for (const session of detailed)
     byActivity[session.activity] =
       (byActivity[session.activity] ?? 0) + session.seconds;
-  const lessonIds = new Set(
-    itemsOf(filtered, "lesson").map((lesson) => lesson.id),
+  const lessonsById = new Map(
+    itemsOf(filtered, "lesson").map((lesson) => [lesson.id, lesson]),
   );
-  const catchUps = itemsOf(filtered, "task").filter(
-    (task) =>
+  const catchUps = itemsOf(filtered, "task").filter((task) => {
+    const lesson =
+      task.backlogSource?.kind === "lesson-catchup"
+        ? lessonsById.get(task.backlogSource.sourceId)
+        : undefined;
+    return (
       !!task.completed &&
       dayKey(new Date(task.completed)) === date &&
-      task.backlogSource?.kind === "lesson-catchup" &&
-      lessonIds.has(task.backlogSource.sourceId),
-  );
+      !!lesson &&
+      lesson.attendance === "missed" &&
+      lesson.track === task.track &&
+      lesson.subject === task.subject &&
+      (task.topicIds ?? []).some((topicId) => lesson.topicIds.includes(topicId))
+    );
+  });
   const sourceIds = [
     ...new Set([
       ...detailed.map((x) => x.record.id),
       ...detailed.flatMap((x) => [
-        ...(x.record.topicIds ?? []),
+        ...new Set([
+          ...(x.record.topicIds ?? []),
+          ...(x.record.topic ? [x.record.topic] : []),
+        ]),
         ...(x.relatedTask ? [x.relatedTask.id] : []),
         ...(x.relatedRecording ? [x.relatedRecording.id] : []),
         ...(x.relatedPaper ? [x.relatedPaper.id] : []),
@@ -224,8 +309,14 @@ export function deriveDayReplay(records: Item[], date: string): DayReplay {
       ...paperEvents.flatMap((x) => [
         x.record.id,
         ...(x.paper ? [x.paper.id] : []),
+        ...(x.linkedAssessment ? [x.linkedAssessment.id] : []),
+        ...(x.linkedMistake ? [x.linkedMistake.id] : []),
       ]),
+      ...catchUps.flatMap((x) =>
+        x.backlogSource ? [x.backlogSource.sourceId] : [],
+      ),
       ...plan.map((x) => x.item.id),
+      ...unscheduledTasks.map((x) => x.id),
       ...catchUps.map((x) => x.id),
     ]),
   ];
@@ -251,6 +342,7 @@ export function deriveDayReplay(records: Item[], date: string): DayReplay {
     paperEvents,
     catchUps,
     plan,
+    unscheduledTasks,
     sessionLengthSeconds: sessions.map((x) => x.seconds),
     sourceIds,
     hasEvidence:

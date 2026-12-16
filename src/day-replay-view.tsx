@@ -40,9 +40,11 @@ export function DayReplayView({
     `Recorded review outcomes: ${replay.reviews.map((x) => `${x.outcome} (${topicTitle(x.topic)})`).join(", ") || "none"}.`,
     `Assessments: ${replay.assessments.map((x) => `${x.title} ${x.score}/${x.maximum}`).join(", ") || "none"}. Retests: ${replay.retests.map((x) => `${x.outcome} (${x.mistake})`).join(", ") || "none"}.`,
     `Currently outstanding linked work: ${
-      replay.plan
-        .filter((x) => !x.completed)
-        .map((x) => ("title" in x.item ? x.item.title : "Planned item"))
+      [
+        ...replay.plan.filter((x) => !x.completed).map((x) => x.item),
+        ...replay.unscheduledTasks.filter((x) => !x.completed),
+      ]
+        .map((item) => ("title" in item ? item.title : "Planned item"))
         .join(", ") || "none identified"
     }.`,
   ].join("\n");
@@ -223,9 +225,46 @@ export function DayReplayView({
                 <p key={x.record.id}>
                   {x.kind} ·{" "}
                   {"title" in x.record ? x.record.title : x.record.id}
-                  {x.paper
-                    ? ` · ${x.paper.title}`
-                    : " · parent paper unavailable"}
+                  {x.linkedMistake && (
+                    <>
+                      {" "}
+                      ·{" "}
+                      <Link to="/syllabus?context=mistakes">
+                        Mistake: {x.linkedMistake.title}
+                      </Link>
+                    </>
+                  )}
+                  {x.linkedAssessment && (
+                    <>
+                      {" "}
+                      ·{" "}
+                      <Link to="/progress?tab=assessments">
+                        Assessment: {x.linkedAssessment.title}
+                      </Link>
+                    </>
+                  )}
+                  {x.paper ? (
+                    <>
+                      {" "}
+                      ·{" "}
+                      <Link to="/progress?tab=assessments">
+                        Paper: {x.paper.title}
+                      </Link>
+                    </>
+                  ) : x.kind === "retest" && !x.linkedMistake ? (
+                    " · linked mistake unavailable"
+                  ) : x.kind === "retest" &&
+                    x.linkedMistake &&
+                    !x.linkedMistake.assessment ? (
+                    " · no assessment recorded for linked mistake"
+                  ) : x.kind === "mistake" &&
+                    !("assessment" in x.record && x.record.assessment) ? (
+                    " · no linked assessment recorded"
+                  ) : x.linkedAssessment ? (
+                    " · no paper record linked to assessment"
+                  ) : (
+                    " · linked assessment unavailable"
+                  )}
                 </p>
               ))}
             </details>
@@ -247,25 +286,52 @@ export function DayReplayView({
           </p>
           <p>
             Scheduled study:{" "}
-            {replay.plan.some((x) => x.estimatedMinutes === undefined)
-              ? "partly unknown"
-              : `${replay.plan.reduce((sum, x) => sum + (x.estimatedMinutes ?? 0), 0)} min`}{" "}
+            {replay.plan.length
+              ? `${replay.plan.reduce((sum, x) => sum + (x.scheduledMinutes ?? 0), 0)} min recorded${replay.plan.some((x) => x.scheduledMinutes === undefined) ? ", with unknown slot duration" : ""}`
+              : "no scheduled slots recorded"}{" "}
             · Measured study: {duration(replay.measuredSeconds)}.
           </p>
           {replay.plan.length ? (
             <ul>
-              {replay.plan.map(({ item, estimatedMinutes, completed }) => (
-                <li key={item.id}>
-                  {"title" in item ? item.title : "Planned item"} ·{" "}
-                  {estimatedMinutes === undefined
-                    ? "duration unknown"
-                    : `${estimatedMinutes} min`}{" "}
-                  · {completed ? "completed" : "currently outstanding"}
-                </li>
-              ))}
+              {replay.plan.map(
+                ({
+                  item,
+                  scheduledMinutes,
+                  taskEstimateMinutes,
+                  completed,
+                }) => (
+                  <li key={item.id}>
+                    {"title" in item ? item.title : "Planned item"} · scheduled
+                    slot{" "}
+                    {scheduledMinutes === undefined
+                      ? "duration unknown"
+                      : `${scheduledMinutes} min`}
+                    {item.kind === "task"
+                      ? ` · task estimate ${taskEstimateMinutes === undefined ? "unknown" : `${taskEstimateMinutes} min`}`
+                      : ""}{" "}
+                    · {completed ? "completed" : "currently outstanding"}
+                  </li>
+                ),
+              )}
             </ul>
           ) : (
-            <p>No current study plan recorded for this date.</p>
+            <p>No scheduled study slots recorded for this date.</p>
+          )}
+          {replay.unscheduledTasks.length > 0 && (
+            <>
+              <h4>Other dated tasks (not included in scheduled totals)</h4>
+              <ul>
+                {replay.unscheduledTasks.map((task) => (
+                  <li key={task.id}>
+                    {task.title} · task estimate{" "}
+                    {task.minutes === undefined
+                      ? "unknown"
+                      : `${task.minutes} min`}{" "}
+                    · {task.completed ? "completed" : "currently outstanding"}
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
           {replay.catchUps.length > 0 && (
             <p>

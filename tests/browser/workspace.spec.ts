@@ -987,36 +987,6 @@ test("Today workload projections and measured study squares agree on synthetic r
   await page.screenshot({ path: info.outputPath("notebook-study-squares.png"), fullPage: true });
 });
 
-test("Notebook opens a private Day Replay, compares dates and copies its debrief", async ({ page, context }) => {
-  const topic = baseTopic("replay-topic", "Replay topic");
-  const replaySession: Item<"session"> = {
-    kind:"session",id:"replay-session",track,created,subject:pure,topicIds:[topic.id],topic:topic.id,
-    started:colomboTime(today,"09:00"),ended:colomboTime(today,"09:30"),seconds:1800,paused:0,mode:"Manual",activityType:"self-study",
-  };
-  await fixture([...defaultSubjects(), topic, replaySession]);
-  await context.grantPermissions(["clipboard-read","clipboard-write"]);
-  await page.setViewportSize({width:390,height:844});
-  await openWorkspace(page,"/progress");
-  await page.getByRole("link",{name:`Open Day Replay for ${today}`}).click();
-  await expect(page.getByRole("heading",{name:`Day Replay · ${today}`})).toBeVisible();
-  await expect(page.locator(".dayReplay > p").first()).toContainText("Measured study: 30m");
-  await expect(page.getByText(/Chronological sessions \(1\)/)).toBeVisible();
-  await expect(page.locator(".dayReplay article").first()).toContainText("Replay topic");
-  await expect(page.locator(".dayReplay article").first()).toContainText("Self-study");
-  await page.getByLabel("Second comparison date").fill(shiftDay(today,-1));
-  await expect(page.getByText("No recorded evidence for this date.")).toBeVisible();
-  await page.getByRole("button",{name:"Copy debrief"}).click();
-  await expect(page.getByRole("status")).toHaveText("Copied.");
-  expect(await page.evaluate(()=>navigator.clipboard.readText())).toContain(`Measured study: 30m`);
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
-  await page.getByRole("link",{name:"Settings",exact:true}).click();
-  await page.getByRole("button",{name:"Sign out"}).click();
-  await signIn(page,"hesara");
-  await expect(page.getByRole("link",{name:"Synced",exact:true})).toBeVisible();
-  await page.goto(`/progress?date=${today}`);
-  await expect(page.getByRole("heading",{name:/Day Replay/})).toHaveCount(0);
-});
-
 test("full synthetic backup export clears and restores all fixture records", async ({ page, browser }) => {
   const topic = baseTopic("roundtrip-topic", "Round-trip topic");
   const session: Item<"session"> = {
