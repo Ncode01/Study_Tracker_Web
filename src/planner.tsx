@@ -1,5 +1,5 @@
 import { SingleTopic } from "./topic-picker";
-import { useState, useEffect, useRef, type FormEvent } from "react";
+import { useState, useEffect, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   ChevronLeft,
@@ -743,10 +743,7 @@ export function Agenda({
     [preview, setPreview] = useState(false),
     [error, setError] = useState("");
   const preferences = itemsOf(items, "preferences")[0];
-  const latestPreferences = useRef(preferences);
-  if (!latestPreferences.current && preferences) latestPreferences.current = preferences;
   const routine = preferences?.personalRoutine ?? DEFAULT_PERSONAL_ROUTINE;
-  const defaultType = routineDayType(date, routine);
   const storedDayType = routineDayType(date, routine, preferences?.dayOverrides);
   const [selectedDayType, setSelectedDayType] = useState<DayType>(storedDayType);
   const [routineBusy, setRoutineBusy] = useState(false);
@@ -777,19 +774,21 @@ export function Agenda({
   );
   const availability = dayAvailability(items, date);
   const hasDayOverride = preferences?.dayOverrides?.[date] !== undefined;
-  async function saveDayType(next = selectedDayType) {
+  async function saveDayType(change: { type: "clear" } | { type: "set"; dayType: DayType }) {
     if (routineBusy) return;
     setRoutineBusy(true);
     setRoutineMessage("");
     setRoutineError("");
-    const latest = latestPreferences.current ?? itemsOf(items, "preferences")[0];
+    const latest = preferences;
     const base = latest ?? defaultPreferences(items);
     const defaultDay = routineDayType(
       date,
       latest?.personalRoutine ?? DEFAULT_PERSONAL_ROUTINE,
     );
     const dayOverrides = { ...(latest?.dayOverrides ?? {}) };
-    if (next === defaultDay) delete dayOverrides[date];
+    const next = change.type === "clear" ? defaultDay : change.dayType;
+    const clearing = change.type === "clear" || next === defaultDay;
+    if (clearing) delete dayOverrides[date];
     else dayOverrides[date] = next;
     try {
       const updated = {
@@ -802,10 +801,9 @@ export function Agenda({
         updated,
         latest ?? null,
       );
-      latestPreferences.current = updated;
       setSelectedDayType(next);
       setRoutineMessage(
-        next === defaultDay
+        clearing
           ? "Day override cleared. Confirmed availability and scheduled activities were kept."
           : "Day type saved. Confirmed availability and scheduled activities were kept.",
       );
@@ -1135,7 +1133,7 @@ export function Agenda({
                     disabled={
                       routineBusy || selectedDayType === storedDayType
                     }
-                    onClick={() => void saveDayType()}
+                    onClick={() => void saveDayType({ type: "set", dayType: selectedDayType })}
                   >
                     {routineBusy ? "Saving…" : "Save day type"}
                   </button>
@@ -1143,7 +1141,7 @@ export function Agenda({
                     <button
                       className="secondary"
                       disabled={routineBusy}
-                      onClick={() => void saveDayType(defaultType)}
+                      onClick={() => void saveDayType({ type: "clear" })}
                     >
                       Use routine default
                     </button>
