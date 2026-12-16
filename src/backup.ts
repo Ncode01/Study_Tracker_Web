@@ -1,4 +1,5 @@
 import {
+  assessmentLinkProblem,
   backupSchema,
   defaultSubjects,
   hierarchyProblems,
@@ -210,6 +211,11 @@ export function prepareImport(
           problem: `Fixed block has an outdated task link (${item.task})`,
         });
       else link(task.id, item.id);
+    }
+    if (item.kind === "mistake" && item.assessment) {
+      const problem = assessmentLinkProblem(item, byId.get(item.assessment));
+      if (problem) warnings.push({ id: item.id, problem: `${problem} (${item.assessment})` });
+      else link(item.assessment, item.id);
     }
     const reviewTopic =
       item.kind === "topicReview" || (item.kind === "session" && item.reviewId)

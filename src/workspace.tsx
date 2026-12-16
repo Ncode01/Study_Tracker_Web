@@ -545,12 +545,10 @@ function SignedInWorkspace({
       )
         throw new Error("This topic has study history. Archive it instead.");
       validateGraph(remaining, [], allRecords);
-      if (removedTopics.size) {
-        const baseline = allRecords.filter((item) => removed.has(item.id));
-        if (baseline.length !== removed.size)
-          throw Error("The selection changed. Review the curriculum again.");
-        await repo.commitChanges([], baseline, ids);
-      } else await repo.remove(ids);
+      const baseline = allRecords.filter((item) => removed.has(item.id));
+      if (baseline.length !== removed.size)
+        throw Error("The selection changed. Refresh the records and try again.");
+      await repo.commitChanges([], baseline, ids);
     },
     saveMarks: async (changes, baselines) => {
       ensureWritable();

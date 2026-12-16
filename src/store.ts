@@ -17,11 +17,14 @@ import {
   persistentLocalCache,
   persistentMultipleTabManager,
   runTransaction,
-  writeBatch,
+  type Transaction,
 } from "firebase/firestore";
 import {
+  assessmentLinkProblem,
+  changedAssessmentLink,
   DEFAULT_INTERVALS,
   defaultSubjects,
+  detachAssessment,
   itemSchema,
   itemsOf,
   validateGraph,
@@ -63,7 +66,6 @@ export interface Repository {
   commitMark(write: MarkWrite): Promise<void>;
   put(item: Item, baseline?: Item): Promise<void>;
   batch(items: Item[]): Promise<number>;
-  remove(ids: string[]): Promise<void>;
   archiveTopics(ids: string[]): Promise<void>;
   commitChanges(
     changes: Item[],
@@ -177,6 +179,33 @@ export const cloudRepository = (uid: string): Repository => {
   const stale =
     "This record changed on another device. Reload it and try again.";
   const staleReview = "Topic changed on another device. Reload review.";
+  async function assessmentDependents(tx: Transaction, id: string) {
+    const matches = await getDocsFromServer(query(records, where("assessment", "==", id), limit(401)));
+    if (matches.size > 399)
+      throw Error("Too many linked mistakes to change this assessment in one operation.");
+    const current = await Promise.all(matches.docs.map((item) => tx.get(item.ref)));
+    return current.flatMap((snapshot) => {
+      if (!snapshot.exists() || snapshot.data().assessment !== id) return [];
+      const item = itemSchema.parse(snapshot.data());
+      if (item.id !== snapshot.id || item.kind !== "mistake") throw Error(stale);
+      return [item];
+    });
+  }
+
+  async function validateAssessmentEdit(tx: Transaction, item: Item, old?: Item) {
+    if (item.kind === "mistake" && changedAssessmentLink(item, old)) {
+      const linked = await tx.get(ref(item.assessment!));
+      const problem = assessmentLinkProblem(item, linked.exists() ? itemSchema.parse(linked.data()) : undefined);
+      if (problem) throw Error(problem + ".");
+    }
+    if (
+      item.kind === "assessment" && old?.kind === "assessment" &&
+      (item.subject !== old.subject || item.track !== old.track)
+    )
+      for (const mistake of await assessmentDependents(tx, item.id))
+        if (!assessmentLinkProblem(mistake, old) && assessmentLinkProblem(mistake, item))
+          throw Error("This change would move an assessment away from linked mistakes. Detach those links first.");
+  }
   return {
     subscribe(next, error) {
       const cache = new SnapshotCache();
@@ -357,6 +386,7 @@ export const cloudRepository = (uid: string): Repository => {
         const data = clean(item);
         if (!current.exists()) {
           if (baseline) throw new Error(stale);
+          await validateAssessmentEdit(transaction, item);
           transaction.set(target, data);
           return;
         }
@@ -401,6 +431,7 @@ export const cloudRepository = (uid: string): Repository => {
           return;
         }
         if (!equal(actual, before)) throw new Error(stale);
+        await validateAssessmentEdit(transaction, item, original);
         transaction.set(target, data);
       });
     },
@@ -422,13 +453,6 @@ export const cloudRepository = (uid: string): Repository => {
         for (const item of fresh) transaction.set(ref(item.id), clean(item));
         return fresh.length;
       });
-    },
-    async remove(ids) {
-      if (ids.length > 400)
-        throw new Error("Delete at most 400 records together.");
-      const batch = writeBatch(db);
-      for (const id of ids) batch.delete(ref(id));
-      await batch.commit();
     },
     async applyPlan(changes, baselines) {
       const ids = new Set([...baselines, ...changes].map((item) => item.id));
@@ -462,8 +486,20 @@ export const cloudRepository = (uid: string): Repository => {
           return;
         if (!ids.every((id, i) => equal(current[i], expected.get(id))))
           throw Error(stale);
+        const detached = new Map<string, Item<"mistake">>();
+        for (const id of deleted) {
+          const record = baselines.find((item) => item.id === id);
+          if (record?.kind !== "assessment") continue;
+          for (const mistake of await assessmentDependents(tx, id))
+            if (!deleted.includes(mistake.id)) detached.set(mistake.id, detachAssessment(mistake, record));
+        }
+        if (changes.length + deleted.length + detached.size > 400)
+          throw Error("Too many linked records to delete these assessments together.");
+        for (const item of changes)
+          await validateAssessmentEdit(tx, item, baselines.find((old) => old.id === item.id));
         deleted.forEach((id) => tx.delete(ref(id)));
         next.forEach((data, id) => tx.set(ref(id), data));
+        detached.forEach((mistake, id) => tx.set(ref(id), clean(mistake)));
       });
     },
     async orderPlan(ordered) {

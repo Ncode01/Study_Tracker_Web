@@ -236,6 +236,7 @@ export const models = {
     source: title.optional(),
     question: title.optional(),
     assessment: id.optional(),
+    previousAssessment: z.object({ id, title }).optional(),
     category: z.enum([
       "Conceptual",
       "Calculation",
@@ -568,6 +569,29 @@ export function validateTopicIdentity(
     );
 }
 
+export function assessmentLinkProblem(mistake: Item<"mistake">, assessment?: Item) {
+  if (!mistake.assessment) return;
+  if (assessment?.kind !== "assessment") return "Assessment is unavailable";
+  if (
+    assessment.track !== mistake.track ||
+    (assessment.subject && mistake.subject && assessment.subject !== mistake.subject)
+  )
+    return "Assessment belongs to another subject or track";
+}
+
+export function changedAssessmentLink(item: Item<"mistake">, old?: Item) {
+  return !!item.assessment && (
+    old?.kind !== "mistake" || old.assessment !== item.assessment ||
+    old.track !== item.track || old.subject !== item.subject
+  );
+}
+
+export function detachAssessment(mistake: Item<"mistake">, assessment: Item<"assessment">) {
+  const { assessment: linked, ...record } = mistake;
+  if (linked !== assessment.id) return mistake;
+  return { ...record, previousAssessment: { id: assessment.id, title: assessment.title } };
+}
+
 export function sameSchedule(
   a: Item<"topic">["schedule"],
   b: Item<"topic">["schedule"],
@@ -597,6 +621,10 @@ export function validateGraph(
   }
   for (const item of changes) {
     const old = oldById.get(item.id);
+    if (item.kind === "mistake" && changedAssessmentLink(item, old)) {
+      const problem = assessmentLinkProblem(item, byId.get(item.assessment!));
+      if (problem) throw Error(problem + ".");
+    }
     if (item.kind === "topic" && old?.kind === "topic")
       validateTopicIdentity(item, old, oldTracked.has(item.id));
     if (

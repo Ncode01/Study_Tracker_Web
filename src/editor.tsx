@@ -374,6 +374,14 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
       (x) => !subject || x.subject === subject,
     ),
   };
+  if (
+    record?.kind === "mistake" && record.assessment &&
+    !references.assessment.some((entry) => entry.id === record.assessment)
+  )
+    references.assessment.push({
+      id: record.assessment,
+      title: "Unavailable assessment (" + record.assessment + ")",
+    });
   const contextual =
     !!profileFor(username) &&
     !!defaults?.topic &&

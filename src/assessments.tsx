@@ -460,7 +460,7 @@ export function Results() {
               aria-label={"Delete " + a.title}
               disabled={busy}
               onClick={async () => {
-                if (!confirm("Delete " + a.title + "?")) return;
+                if (!confirm("Delete " + a.title + "? Linked mistakes and retests will remain in your history.")) return;
                 setBusy(true);
                 setError("");
                 try {

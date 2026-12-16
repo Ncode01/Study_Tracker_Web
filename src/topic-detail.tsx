@@ -17,6 +17,7 @@ import {
 } from "./al";
 import { formatDuration, dayKey } from "./calculations";
 import {
+  assessmentLinkProblem,
   itemsOf,
   LEARNING,
   makeBase,
@@ -54,6 +55,7 @@ export function ContextRecords({
         ? item.topic === topic || item.topicIds?.includes(topic)
         : !item.topic && !item.topicIds?.length),
   );
+  const assessmentById = new Map(itemsOf(items, "assessment").map((item) => [item.id, item]));
   const retests = itemsOf(items, "retest").sort(
     (a, b) =>
       b.date.localeCompare(a.date) ||
@@ -122,6 +124,8 @@ export function ContextRecords({
         )}
         {mistakes.map((mistake) => {
           const history = attempts.get(mistake.id) ?? [];
+          const assessment = assessmentById.get(mistake.assessment ?? "");
+          const assessmentProblem = assessmentLinkProblem(mistake, assessment);
           return (
             <details key={mistake.id}>
               <summary>
@@ -142,6 +146,12 @@ export function ContextRecords({
                 {mistake.question && " · " + mistake.question}
               </p>
               {mistake.source && <p>Source · {mistake.source}</p>}
+              {mistake.assessment && (
+                <p>{assessmentProblem ?? ("Assessment · " + assessment?.title)}</p>
+              )}
+              {mistake.previousAssessment && (
+                <p>Previous assessment · {mistake.previousAssessment.title}</p>
+              )}
               {mistake.description && <p>{mistake.description}</p>}
               {mistake.cause && <p>Why it happened · {mistake.cause}</p>}
               {mistake.approach && <p>Better approach · {mistake.approach}</p>}

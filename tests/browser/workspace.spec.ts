@@ -118,6 +118,44 @@ async function exportBackup(page: Page) {
   };
 }
 
+test("assessment deletion detaches mistakes and preserves retests and backup history", async ({ page }) => {
+  const paper = (id: string): Item<"assessment"> => ({
+    kind: "assessment", id, track, created, subject: pure, date: today,
+    title: "Paper " + id, score: 8, maximum: 10,
+  });
+  const papers = [paper("empty"), paper("single"), paper("multiple")];
+  const mistake = (id: string, assessment: string): Item<"mistake"> => ({
+    kind: "mistake", id, track, created, subject: pure, assessment,
+    title: "Mistake " + id, category: "Other",
+  });
+  const mistakes = [mistake("m-one", "single"), mistake("m-two", "multiple"), mistake("m-three", "multiple"), mistake("orphan", "missing")];
+  const retest: Item<"retest"> = {
+    kind: "retest", id: "retest", track, created, mistake: "m-two", date: today,
+    outcome: "Solved independently", notes: "Synthetic retest",
+  };
+  await fixture([...defaultSubjects(), ...papers, ...mistakes, retest]);
+  await openWorkspace(page, "/settings");
+  await page.evaluate(async ({ uid, papers }) => {
+    const { cloudRepository } = await import("/src/store.ts");
+    const repo = cloudRepository(uid);
+    const single = { ...papers[1], score: 9 };
+    await repo.put(single, papers[1]);
+    for (const assessment of [papers[0], single, papers[2]])
+      await repo.commitChanges([], [assessment], [assessment.id]);
+  }, { uid, papers });
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Synced", exact: true })).toBeVisible();
+  const { backup } = await exportBackup(page);
+  expect(backup.records.filter((item) => item.kind === "assessment")).toEqual([]);
+  expect(backup.records.find((item) => item.id === retest.id)).toEqual(retest);
+  for (const { assessment, ...record } of mistakes.slice(0, 3)) {
+    expect(backup.records.find((item) => item.id === record.id)).toEqual({
+      ...record, previousAssessment: { id: assessment, title: "Paper " + assessment },
+    });
+  }
+  expect(backup.records.find((item) => item.id === "orphan")).toEqual(mistakes[3]);
+});
+
 test("configured accounts have isolated workspaces", async ({ page }) => {
   await page.goto("/settings");
   await signIn(page, "unknown");
