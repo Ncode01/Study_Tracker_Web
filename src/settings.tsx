@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+} from "react";
 import { useLocation } from "react-router-dom";
 import { Download, Upload } from "lucide-react";
 import {
@@ -38,6 +44,8 @@ export function Settings({
     importItems,
     sync,
     syncError,
+    marks,
+    readBackupSnapshot,
   } = useWorkspace();
   const { hash } = useLocation();
   const [preview, setPreview] = useState<{
@@ -48,6 +56,71 @@ export function Settings({
   const [archiveFilter, setArchiveFilter] = useState("All records");
   const [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [backupInvalid, setBackupInvalid] = useState<
+    { id: string; data: unknown }[] | null
+  >(null);
+  const exportLock = useRef(false);
+  const markOperations = useSyncExternalStore(
+    marks.subscribe,
+    marks.snapshot,
+    marks.snapshot,
+  );
+  const failedMarkCount = markOperations.filter(
+    (operation) => operation.state === "failed",
+  ).length;
+  function downloadBackup(records: Item[]) {
+    download(
+      "studyforge-" + dayKey() + ".json",
+      JSON.stringify(backupSchema.parse({ version: 2, records }), null, 2),
+    );
+  }
+  async function exportServerBackup() {
+    if (exportLock.current) return;
+
+    exportLock.current = true;
+    setExporting(true);
+    setMessage("");
+
+    try {
+      const latest = await readBackupSnapshot();
+      setBackupInvalid(latest.invalid);
+      downloadBackup(latest.records);
+      const result = latest.invalid.length
+        ? "Exported valid synchronized records. " +
+          latest.invalid.length +
+          " unreadable records require a separate recovery export."
+        : "Synchronized backup exported.";
+      setMessage(
+        failedMarkCount
+          ? result +
+              " Failed academic mark changes are not included in the server backup."
+          : result,
+      );
+    } catch (failure) {
+      setMessage(
+        failure instanceof Error ? failure.message : String(failure),
+      );
+    } finally {
+      exportLock.current = false;
+      setExporting(false);
+    }
+  }
+  function exportCachedBackup() {
+    if (exportLock.current || exporting || busy) return;
+    exportLock.current = true;
+    try {
+      setBackupInvalid(null);
+      downloadBackup(allRecords);
+      setMessage(
+        "Cached backup exported. Some recent changes may be missing.",
+      );
+    } catch (failure) {
+      setMessage(failure instanceof Error ? failure.message : String(failure));
+    } finally {
+      exportLock.current = false;
+    }
+  }
   const subjectIds = new Set(
     itemsOf(allRecords, "subject")
       .filter((item) => item.track === "al-2028")
@@ -85,6 +158,7 @@ export function Settings({
             : item.track === "al-2028" &&
               !["deck", "card", "review", "goal"].includes(item.kind)),
   );
+  const recoveryRecords = backupInvalid ?? invalid;
   useEffect(() => {
     if (hash === "#legacy") document.getElementById("legacy")?.scrollIntoView();
   }, [hash]);
@@ -144,22 +218,16 @@ export function Settings({
         <div className="actions">
           <button
             className="primary"
-            onClick={() => {
-              try {
-                download(
-                  "studyforge-" + dayKey() + ".json",
-                  JSON.stringify(
-                    backupSchema.parse({ version: 2, records: allRecords }),
-                    null,
-                    2,
-                  ),
-                );
-              } catch (error) {
-                setMessage(String(error));
-              }
-            }}
+            disabled={
+              exporting ||
+              busy ||
+              sync === "Offline" ||
+              sync === "Cached" ||
+              sync === "Saving"
+            }
+            onClick={() => void exportServerBackup()}
           >
-            <Download size={16} /> Export backup
+            <Download size={16} /> {exporting ? "Exporting…" : "Export backup"}
           </button>
           <label className="secondary file-button">
             <Upload size={16} /> Choose backup
@@ -225,24 +293,43 @@ export function Settings({
             </div>
           </div>
         )}
-        {invalid.length > 0 && (
+        {recoveryRecords.length > 0 && (
           <div className="recovery sf-stack">
             <p role="alert">
-              {invalid.length} records could not be read. Export their original
-              data for recovery.
+              {recoveryRecords.length} records could not be read. Export their
+              original data for recovery.
             </p>
             <button
               className="secondary"
               onClick={() =>
                 download(
                   "studyforge-recovery-" + dayKey() + ".json",
-                  JSON.stringify(invalid, null, 2),
+                  JSON.stringify(recoveryRecords, null, 2),
                 )
               }
             >
               Export unreadable records
             </button>
           </div>
+        )}
+        {failedMarkCount > 0 && (
+          <p role="alert">
+            {failedMarkCount} failed academic mark change
+            {failedMarkCount === 1 ? " is" : "s are"} unsaved and will not
+            appear in a server backup.
+          </p>
+        )}
+        {(sync === "Offline" || sync === "Cached" || sync === "Error") && (
+          <>
+            <p>Cached records may not include your latest changes.</p>
+            <button
+              className="secondary"
+              disabled={exporting || busy}
+              onClick={exportCachedBackup}
+            >
+              Export cached backup
+            </button>
+          </>
         )}
         {message && <p role="status">{message}</p>}
       </section>

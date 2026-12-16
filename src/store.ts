@@ -58,6 +58,7 @@ export type Correction = {
   outcome: Exclude<ReviewInput["outcome"], "Learned">;
 };
 export interface Repository {
+  readBackupSnapshot(): Promise<Snapshot>;
   subscribe(
     next: (snapshot: Snapshot) => void,
     error: (error: unknown) => void,
@@ -202,6 +203,31 @@ export const cloudRepository = (uid: string): Repository => {
     "This record changed on another device. Reload it and try again.";
   const staleReview = "Topic changed on another device. Reload review.";
   return {
+    async readBackupSnapshot() {
+      if (auth?.currentUser?.uid !== uid) {
+        throw new Error(
+          "Sign in to this workspace before exporting a backup.",
+        );
+      }
+
+      const result = await getDocsFromServer(records);
+
+      if (auth?.currentUser?.uid !== uid) {
+        throw new Error("The signed-in account changed during export.");
+      }
+
+      if (result.metadata.fromCache || result.metadata.hasPendingWrites) {
+        throw new Error(
+          "The server backup is not fully synchronized. Finish saving and retry the export.",
+        );
+      }
+
+      const cache = new SnapshotCache();
+      const data = cache.apply(
+        result.docs.map((document) => ({ type: "added", doc: document })),
+      );
+      return { ...data, fromCache: false, pending: false };
+    },
     subscribe(next, error) {
       const cache = new SnapshotCache();
       let alive = true,

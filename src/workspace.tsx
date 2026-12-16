@@ -55,6 +55,7 @@ export type Draft = {
 };
 type Workspace = {
   marks: MarkQueue;
+  readBackupSnapshot: () => Promise<Snapshot>;
   items: Item[];
   allRecords: Item[];
   invalid: Snapshot["invalid"];
@@ -495,6 +496,19 @@ function SignedInWorkspace({
   };
   const value: Workspace = {
     marks,
+    readBackupSnapshot: async () => {
+      if (!navigator.onLine) {
+        throw new Error("Reconnect to export a synchronized backup.");
+      }
+
+      if (marks.snapshot().some((operation) => operation.state !== "failed")) {
+        throw new Error(
+          "Unresolved academic mark changes are not in the server backup. Finish syncing and retry the export.",
+        );
+      }
+
+      return repo.readBackupSnapshot();
+    },
     items,
     allRecords,
     invalid: snapshot.invalid,
