@@ -473,12 +473,13 @@ export const defaultSubjects = (): Item<"subject">[] =>
     id: "al-2028-subject-" + index,
     created: "2000-01-01T00:00:00.000Z",
   }));
-export function validateHierarchy(records: Item[]) {
+function hierarchyProblems(records: Item[]) {
   const subjects = new Map(itemsOf(records, "subject").map((x) => [x.id, x]));
   const topics = new Map(itemsOf(records, "topic").map((x) => [x.id, x]));
+  const problems = new Map<string, string>();
   for (const topic of topics.values()) {
     if (subjects.get(topic.subject)?.track !== topic.track)
-      throw new Error("Each topic needs a subject in its academic track.");
+      problems.set(topic.id, "Each topic needs a subject in its academic track.");
     const visited = new Set([topic.id]);
     let parent = topic.parent;
     while (parent) {
@@ -486,16 +487,27 @@ export function validateHierarchy(records: Item[]) {
       if (
         !node ||
         node.subject !== topic.subject ||
+        node.track !== topic.track ||
         visited.has(parent) ||
         visited.size >= 12
-      )
-        throw new Error(
+      ) {
+        problems.set(
+          topic.id,
           "Invalid syllabus hierarchy. Check parent links, cycles, and the 12-level limit.",
         );
+        break;
+      }
+      if (node.archived && !topic.archived)
+        problems.set(topic.id, "Archive the entire chapter, including its descendants.");
       visited.add(parent);
       parent = node.parent;
     }
   }
+  return problems;
+}
+export function validateHierarchy(records: Item[]) {
+  const problem = hierarchyProblems(records).values().next().value;
+  if (problem) throw new Error(problem);
 }
 export function prepareImport(input: unknown, existing: Item[]) {
   const { records } = backupSchema.parse(input);
@@ -577,6 +589,60 @@ export const topicReferences = (item: Item): string[] => [
   ...("topicIds" in item ? (item.topicIds ?? []) : []),
 ];
 
+export const sameTopicContext = (
+  item: { track: Track; subject?: string },
+  topic: Item<"topic">,
+) =>
+  item.track === topic.track &&
+  (item.subject === undefined || item.subject === topic.subject);
+
+export function requiresLeaf(item: Item) {
+  return (
+    item.kind === "lesson" ||
+    item.kind === "exam" ||
+    item.kind === "topicReview" ||
+    item.kind === "milestone" ||
+    (item.kind === "assessment" && item.topicIds !== undefined) ||
+    (item.kind === "task" && item.track === "al-2028") ||
+    (item.kind === "session" && Boolean(item.purpose || item.reviewId))
+  );
+}
+
+export function topicLinkProblem(
+  item: Item,
+  topic: Item | undefined,
+  hasChildren: boolean,
+) {
+  if (topic?.kind !== "topic") return "Topic is missing";
+  if (!sameTopicContext(item, topic)) return "Topic belongs to a different subject or track";
+  if (hasChildren && requiresLeaf(item)) return "Topic has subtopics";
+}
+
+export function topicRelationshipIssues(records: Item[]) {
+  const byId = new Map(records.map((item) => [item.id, item]));
+  const parents = new Set(itemsOf(records, "topic").map((topic) => topic.parent));
+  return records.flatMap((item) =>
+    [...new Set(topicReferences(item))].flatMap((id) => {
+      const problem = topicLinkProblem(item, byId.get(id), parents.has(id));
+      return problem ? [{ id: item.id, topic: id, problem }] : [];
+    }),
+  );
+}
+
+export function validateTopicIdentity(
+  topic: Item<"topic">,
+  previous: Item<"topic">,
+  tracked: boolean,
+) {
+  if (
+    (topic.subject !== previous.subject || topic.track !== previous.track) &&
+    (tracked || previous.schedule || previous.revisionSeq || previous.revised)
+  )
+    throw new Error(
+      "This topic has study history or linked records. Keep it in its original subject and create a new topic if needed.",
+    );
+}
+
 export function sameSchedule(
   a: Item<"topic">["schedule"],
   b: Item<"topic">["schedule"],
@@ -596,23 +662,18 @@ export function validateGraph(
   previous: Item[],
   importing = false,
 ) {
-  validateHierarchy(records);
+  rejectNewProblems(hierarchyProblems, records, previous, importing);
   const byId = new Map(records.map((item) => [item.id, item]));
   const oldById = new Map(previous.map((item) => [item.id, item]));
   const parents = new Set<string>();
   const oldTracked = new Set(previous.flatMap(topicReferences));
   for (const topic of itemsOf(records, "topic")) {
     if (topic.parent) parents.add(topic.parent);
-    if (topic.parent && !topic.archived) {
-      const parent = byId.get(topic.parent);
-      if (parent?.kind === "topic" && parent.archived)
-        throw new Error(
-          "Archive the entire chapter, including its descendants.",
-        );
-    }
   }
   for (const item of changes) {
     const old = oldById.get(item.id);
+    if (item.kind === "topic" && old?.kind === "topic")
+      validateTopicIdentity(item, old, oldTracked.has(item.id));
     if (
       item.kind === "topic" &&
       item.parent &&
@@ -669,7 +730,7 @@ export function validateGraph(
       )
     )
       throw new Error("Edit the linked fixed block first.");
-    const modern =
+    const needsSubject =
       (item.kind === "milestone" && !!item.subject) ||
       (item.kind === "task" &&
         !!(item.subject || item.topic) &&
@@ -691,30 +752,53 @@ export function validateGraph(
       })
     )
       throw new Error("Class preferences must refer to A/L subjects.");
-    if (!modern || !("subject" in item)) continue;
-    const subject = byId.get(item.subject ?? "");
-    if (subject?.kind !== "subject" || subject.track !== item.track)
-      throw new Error("Choose a subject in the same academic track.");
-    const oldRefs = old ? topicReferences(old) : [];
-    for (const id of topicReferences(item)) {
+    const subjectId = "subject" in item ? item.subject : undefined;
+    const previousSubject = old && "subject" in old ? old.subject : undefined;
+    const sameContext =
+      old?.kind === item.kind && old.track === item.track &&
+      previousSubject === subjectId;
+    if (needsSubject && (importing || !sameContext)) {
+      const subject = byId.get(subjectId ?? "");
+      if (subject?.kind !== "subject" || subject.track !== item.track)
+        throw new Error("Choose a subject in the same academic track.");
+    }
+    const oldRefs = sameContext && old ? topicReferences(old) : [];
+    for (const id of new Set(topicReferences(item))) {
       const topic = byId.get(id);
-      const historical =
-        importing ||
-        (oldRefs.includes(id) &&
-          "subject" in old! &&
-          old.subject === item.subject);
+      if (!importing && oldRefs.includes(id)) continue;
       if (
-        topic?.kind !== "topic" ||
-        topic.subject !== subject.id ||
-        (parents.has(id) && (importing || !historical)) ||
-        (!historical && topic.archived)
+        topicLinkProblem(item, topic, parents.has(id)) ||
+        (!importing && topic?.kind === "topic" && topic.archived)
       )
         throw new Error(
-          "Choose a topic in this subject that has no subtopics.",
+          requiresLeaf(item)
+            ? "Choose a topic in this subject that has no subtopics."
+            : "Choose a topic in the same subject and academic track.",
         );
     }
   }
 
+  rejectNewProblems(reviewProblems, records, previous, importing);
+}
+
+function rejectNewProblems(
+  inspect: (records: Item[]) => Map<string, string>,
+  records: Item[],
+  previous: Item[],
+  strict: boolean,
+) {
+  const issues = inspect(records);
+  if (!issues.size) return;
+  const old = strict ? new Map<string, string>() : inspect(previous);
+  for (const [id, issue] of issues)
+    if (old.get(id) !== issue) throw new Error(issue);
+}
+
+function reviewProblems(records: Item[]) {
+  const byId = new Map(records.map((item) => [item.id, item]));
+  const topics = itemsOf(records, "topic");
+  const parents = new Set(topics.map((item) => item.parent));
+  const problems = new Map<string, string>();
   const events = new Map<string, Item<"topicReview">[]>();
   for (const event of itemsOf(records, "topicReview")) {
     const topic = byId.get(event.topic);
@@ -732,15 +816,18 @@ export function validateGraph(
           session.subject !== topic.subject ||
           session.track !== topic.track ||
           session.purpose !== "Revising"))
-    )
-      throw new Error(
+    ) {
+      problems.set(
+        event.id,
         "The backup has an incompatible topic review or session link.",
       );
+      if (topic?.kind !== "topic") continue;
+    }
     const group = events.get(topic.id) ?? [];
     group.push(event);
     events.set(topic.id, group);
   }
-  for (const topic of itemsOf(records, "topic")) {
+  for (const topic of topics) {
     const group = (events.get(topic.id) ?? []).sort(
       (a, b) => a.sequence - b.sequence,
     );
@@ -751,7 +838,7 @@ export function validateGraph(
       !sameSchedule(topic.schedule, last.after) ||
       topic.revisionSeq !== last.sequence
     )
-      throw new Error("The topic schedule conflicts with its review history.");
+      problems.set(topic.id, "The topic schedule conflicts with its review history.");
     let prior: Item<"topicReview"> | undefined;
     for (const event of group) {
       const expectedStage =
@@ -777,7 +864,7 @@ export function validateGraph(
         event.intervalDays !==
           (event.intervalsUsed ?? DEFAULT_INTERVALS)[expectedStage]
       )
-        throw new Error("The backup has inconsistent review history.");
+        problems.set(event.id, "The backup has inconsistent review history.");
       prior = event;
     }
   }
@@ -785,6 +872,7 @@ export function validateGraph(
     if (!session.reviewId) continue;
     const event = byId.get(session.reviewId);
     if (event?.kind !== "topicReview" || event.sessionId !== session.id)
-      throw new Error("The backup has a session without its review.");
+      problems.set(session.id, "The backup has a session without its review.");
   }
+  return problems;
 }

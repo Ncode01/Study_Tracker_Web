@@ -6,6 +6,7 @@ import {
   intervalsSchema,
   itemsOf,
   prepareImport,
+  topicRelationshipIssues,
   type Item,
 } from "./domain";
 import { dayKey } from "./calculations";
@@ -40,6 +41,7 @@ export function Settings({
     syncError,
   } = useWorkspace();
   const { hash } = useLocation();
+  const topicIssues = topicRelationshipIssues(allRecords);
   const [preview, setPreview] = useState<{
     fresh: Item[];
     duplicates: number;
@@ -243,6 +245,16 @@ export function Settings({
               Export unreadable records
             </button>
           </div>
+        )}
+        {topicIssues.length > 0 && (
+          <details className="recovery">
+            <summary>{topicIssues.length} curriculum links need review</summary>
+            <ul>
+              {topicIssues.map(({ id, topic, problem }) => (
+                <li key={id + "/" + topic}>{problem} ({id}, topic {topic}).</li>
+              ))}
+            </ul>
+          </details>
         )}
         {message && <p role="status">{message}</p>}
       </section>

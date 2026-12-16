@@ -2,6 +2,7 @@ import {
   DEFAULT_INTERVALS,
   defaultSubjects,
   itemsOf,
+  sameTopicContext,
   type Item,
 } from "./domain";
 import { shiftDay } from "./calculations";
@@ -176,6 +177,11 @@ export class LessonIndex {
       }
     }
   }
+  forTopic(topic: Topic) {
+    return (this.byTopic.get(topic.id) ?? []).filter((lesson) =>
+      sameTopicContext(lesson, topic),
+    );
+  }
 }
 export function coverageForTopic(
   topic: Topic,
@@ -188,7 +194,7 @@ export function coverageForTopic(
     const latest = index.bySubject
       .get(topic.subject)
       ?.find((lesson) => lesson.source === source);
-    const observations = (index.byTopic.get(topic.id) ?? []).filter(
+    const observations = index.forTopic(topic).filter(
       (lesson) => lesson.source === source,
     );
     const attended = observations.find(
@@ -231,7 +237,7 @@ export function examMetrics(exam: Exam, topics: Topics, today: string) {
     due = 0;
   for (const id of exam.topicIds) {
     const topic = tree.byId.get(id);
-    if (!topic || !leaves.has(id)) {
+    if (!topic || !leaves.has(id) || !sameTopicContext(exam, topic)) {
       unavailable++;
       continue;
     }
@@ -362,7 +368,7 @@ export function topicGaps(
   const learning = learningOf(topic);
   const unready = learning === "Not started" || learning === "Learning";
   const due = topic.schedule && topic.schedule.due <= today;
-  if (exam?.topicIds.includes(topic.id)) {
+  if (exam?.topicIds.includes(topic.id) && sameTopicContext(exam, topic)) {
     if (learning !== "Confident") gaps.push("exam-unready");
     if (due) gaps.push("exam-review");
   }

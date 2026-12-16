@@ -289,6 +289,7 @@ export const cloudRepository = (uid: string): Repository => {
                 if (
                   item.kind !== "lesson" ||
                   item.source !== lesson.source ||
+                  item.subject !== lesson.subject ||
                   editing.has(item.id) ||
                   !item.topicIds.some((id) => selected.has(id))
                 )

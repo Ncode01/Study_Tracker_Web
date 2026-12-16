@@ -20,6 +20,7 @@ import {
   defaultSubjects,
   itemsOf,
   prepareImport,
+  topicRelationshipIssues,
   validateGraph,
   type Item,
 } from "../src/domain";
@@ -91,6 +92,47 @@ const school = lesson("school", ["A", "C"], "school", { attendance: "missed" });
 const tuition = lesson("tuition", ["A", "B"], "tuition");
 
 describe("A/L study map", () => {
+  it("moves unused topics and protects tracked identities across a subtree", () => {
+    const records = [...subjects, ...topics, exam, school];
+    const destination = subjects[1].id;
+    const check = (...changes: Item[]) =>
+      validateGraph(
+        [...records.filter((record) => !changes.some((x) => x.id === record.id)), ...changes],
+        changes,
+        records,
+      );
+    expect(() => check(topic("unused", 0, { subject: destination }))).not.toThrow();
+    const unused = topic("unused", 0);
+    const moved = { ...unused, subject: destination };
+    expect(() => validateGraph([...records, moved], [moved], [...records, unused])).not.toThrow();
+    expect(() => check({ ...a, parent: undefined, subject: destination })).toThrow("study history");
+    expect(() => check({ ...chapter, subject: destination })).toThrow("Invalid syllabus");
+    expect(() =>
+      check(...[chapter, a, b].map((node) => ({ ...node, subject: destination }))),
+    ).toThrow("study history");
+    expect(() =>
+      check({ ...a, parent: undefined, title: "Updated", order: 9, description: "Context" }),
+    ).not.toThrow();
+  });
+
+  it("reports old cross-subject links and preserves their original attribution", () => {
+    const moved = { ...a, parent: undefined, subject: subjects[1].id };
+    const records = [...subjects, chapter, moved, b, c, d, school, exam];
+    expect(topicRelationshipIssues(records)).toEqual([
+      expect.objectContaining({ id: school.id, topic: a.id }),
+      expect.objectContaining({ id: exam.id, topic: a.id }),
+    ]);
+    expect(coverageForTopic(moved, [school], prefs).school.observations).toEqual([]);
+    expect(coverageForTopic(c, [school], prefs).school.observations).toEqual([school]);
+    expect(examMetrics(exam, [moved, chapter, b, c, d], today).unavailable).toBe(1);
+    const revised = { ...school, notes: "Original lesson" };
+    expect(() => validateGraph(records.map((x) => x.id === revised.id ? revised : x), [revised], records)).not.toThrow();
+    const newLesson = { ...school, id: "new-lesson" };
+    expect(() => validateGraph([...records, newLesson], [newLesson], records)).toThrow("Choose a topic");
+    expect(school.topicIds).toEqual([a.id, c.id]);
+    expect(exam.topicIds).toContain(a.id);
+  });
+
   it("seeds four subjects and round trips legacy tracks", () => {
     expect(subjects.map((subject) => subject.id)).toEqual(
       [0, 1, 2, 3].map((i) => "al-2028-subject-" + i),

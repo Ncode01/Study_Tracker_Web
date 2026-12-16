@@ -21,6 +21,7 @@ import {
   LEARNING,
   makeBase,
   REVIEW_OUTCOMES,
+  sameTopicContext,
   type Item,
 } from "./domain";
 import { StudyDialog, useFocusLink, useToday } from "./study-ui";
@@ -276,10 +277,10 @@ export function TopicDetail({
   ]);
 
   const history = itemsOf(items, "topicReview")
-    .filter((event) => event.topic === topic.id)
+    .filter((event) => event.topic === topic.id && sameTopicContext(event, topic))
     .sort((a, b) => b.sequence - a.sequence);
   const sessions = itemsOf(items, "session")
-    .filter((session) => session.topic === topic.id)
+    .filter((session) => session.topic === topic.id && sameTopicContext(session, topic))
     .sort((a, b) => b.started.localeCompare(a.started))
     .slice(0, 5);
   const branch = topics.children.has(topic.id);

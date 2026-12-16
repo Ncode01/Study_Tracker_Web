@@ -188,7 +188,7 @@ function Failure({
             {"source" in i && (
               <p>
                 Latest ·{" "}
-                {(lessons.byTopic.get(t.id) ?? [])
+                {lessons.forTopic(t)
                   .filter((l) => l.source === i.source)
                   .map((l) =>
                     [
