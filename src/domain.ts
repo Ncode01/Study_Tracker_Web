@@ -110,6 +110,66 @@ export const categories = [
   "sleep",
 ] as const;
 const startMinute = z.number().int().min(0).max(1439);
+export const dayTypes = ["school", "absent", "holiday", "free", "rest", "custom"] as const;
+export const dayTypeSchema = z.enum(dayTypes);
+const routineMinute = z.number().int().min(0).max(1439);
+export const personalRoutineSchema = z
+  .object({
+    schoolWeekdays: z
+      .array(z.number().int().min(1).max(7))
+      .max(7)
+      .refine((days) => new Set(days).size === days.length, "Choose each school day once."),
+    wakeMinute: routineMinute,
+    leaveMinute: routineMinute,
+    returnMinute: routineMinute,
+    schoolStudyStartMinute: routineMinute,
+    schoolStudyEndMinute: routineMinute,
+    bedtimeMinute: routineMinute,
+    nonSchoolStudyStartMinute: routineMinute.optional(),
+    nonSchoolStudyEndMinute: routineMinute.optional(),
+  })
+  .superRefine((routine, ctx) => {
+    if (
+      !(
+        routine.wakeMinute < routine.leaveMinute &&
+        routine.leaveMinute < routine.returnMinute &&
+        routine.returnMinute <= routine.schoolStudyStartMinute &&
+        routine.schoolStudyStartMinute < routine.schoolStudyEndMinute &&
+        routine.schoolStudyEndMinute <= routine.bedtimeMinute
+      )
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["schoolStudyStartMinute"],
+        message: "Times must follow wake up, leave, return, study, and bedtime in order.",
+      });
+    const nonSchoolStart = routine.nonSchoolStudyStartMinute;
+    const nonSchoolEnd = routine.nonSchoolStudyEndMinute;
+    if ((nonSchoolStart === undefined) !== (nonSchoolEnd === undefined))
+      ctx.addIssue({
+        code: "custom",
+        path: [
+          nonSchoolStart === undefined
+            ? "nonSchoolStudyStartMinute"
+            : "nonSchoolStudyEndMinute",
+        ],
+        message: "Set both non-school study times or leave both blank.",
+      });
+    if (
+      nonSchoolStart !== undefined &&
+      nonSchoolEnd !== undefined &&
+      !(routine.wakeMinute <= nonSchoolStart &&
+        nonSchoolStart < nonSchoolEnd &&
+        nonSchoolEnd <= routine.bedtimeMinute)
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["nonSchoolStudyStartMinute"],
+        message: "The non-school study window must fit between wake up and bedtime.",
+      });
+  });
+export type PersonalRoutine = z.infer<typeof personalRoutineSchema>;
+export type DayType = z.infer<typeof dayTypeSchema>;
 export const models = {
   subject: named,
   topic: named.extend({
@@ -334,6 +394,8 @@ export const models = {
     reviewEstimateMinutes: z.number().int().min(1).max(120),
     tuitionEnabled: z.record(id, z.boolean()),
     intervals: intervalsSchema,
+    personalRoutine: personalRoutineSchema.optional(),
+    dayOverrides: z.record(date, dayTypeSchema).optional(),
   }),
 };
 export type Kind = keyof typeof models;
@@ -459,6 +521,7 @@ const backupRecords = z.array(itemSchema).max(20000);
 export const backupSchema = z.discriminatedUnion("version", [
   z.object({ version: z.literal(1), records: backupRecords }),
   z.object({ version: z.literal(2), records: backupRecords }),
+  z.object({ version: z.literal(3), records: backupRecords }),
 ]);
 export const itemsOf = <K extends Kind>(items: Item[], kind: K): Item<K>[] =>
   items.filter((item): item is Item<K> => item.kind === kind);

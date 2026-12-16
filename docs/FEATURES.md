@@ -20,7 +20,7 @@ Mark a topic as learned to schedule the first review for tomorrow. Forgot resets
 
 Progress shows actual focus by day and subject, consistency, topic confidence, review outcomes, and assessment scores. Its history and assessment views include CSV exports.
 
-Settings has theme, study target, review budget, review estimates, class tracking, and backups. Version 2 exports include legacy AI Olympiads, flashcards, and goals. Both version 1 and version 2 backups can be previewed before importing. The legacy archive is read-only.
+Settings has theme, study target, review budget, review estimates, class tracking, and backups. Version 2 exports include legacy AI Olympiads, flashcards, and goals. Version 1, 2, and 3 backups can be previewed before importing; exports containing personal routine data use version 3. The legacy archive is read-only.
 
 ## Trululu pilot
 
@@ -31,5 +31,7 @@ Use Record lesson or Edit included topics on the same rows. A chapter checkbox a
 Start on a topic or a study entry with a subject runs the stopwatch. Start studying opens setup for general study or a searchable topic. Leaving Focus keeps the timer accessible. Optional notes, learning updates and plan completion belong under Session details before Finish. Finish saves ordinary study. For revision, choose the outcome to save both records together. A frozen session stays on this device until saved or explicitly discarded.
 
 In Planner, choose a day and add study with a title or topic. Estimates are optional. Use Advanced to change the date, priority, purpose or reserved slot. Set availability for Replan. A zero budget means a rest day. Enter fixed commitments separately. Give study tasks estimates and lock any times that must stay put. Preview the remaining day, check partial and unscheduled work, then apply or cancel. Move older work explicitly. Long term holds manually completed milestones.
+
+Nadula's Settings include an editable Personal routine with school weekdays, daily boundaries, and an optional non-school study window. Planner uses it to suggest potential availability and shows free time after existing commitments. A suggested window is not a confirmed Planner day or a study target. Select and save a day type for an individual date; removing that override restores the routine default. Absent, holiday, free, and rest days remain distinct, and none creates attendance or study records. Existing confirmed availability and scheduled activities remain until explicitly changed.
 
 Notebook displays saved focus in fractional squares. Pure and Applied Mathematics share one colour and total. Change the square size or print the selected month. History, Assessments and Insights retain the existing record tools.

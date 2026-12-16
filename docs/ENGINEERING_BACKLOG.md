@@ -162,7 +162,7 @@ Severity and evidence labels retain the audit's assessment. **Confirmed** means 
 
 #### R15 · Zero-budget Replan can describe a task as unscheduled while leaving its slot in place
 
-- **Severity / status:** P2; open.
+- **Severity / status:** P2; open. Rhythm Foundation 1A adds a routine rest-day suggestion of zero and explicitly preserves existing activities; the Replan preview mismatch below remains unresolved.
 - **Problem / consequence:** on a zero-budget day with an unlocked timed task, preview says “No room,” emits no changes, and leaves the existing slot. Preview text misstates the resulting plan.
 - **Evidence:** confirmed and reproduced with synthetic preview.
 - **Files / symbols:** `src/planning.ts` (Replan slot handling); `src/planner.tsx` (preview display).

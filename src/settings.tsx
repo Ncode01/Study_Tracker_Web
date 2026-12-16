@@ -6,9 +6,11 @@ import {
   hierarchyProblems,
   intervalsSchema,
   itemsOf,
+  personalRoutineSchema,
   reviewProblems,
   topicRelationshipIssues,
   type Item,
+  type PersonalRoutine,
 } from "./domain";
 import {
   defaultImportMode,
@@ -19,7 +21,8 @@ import {
   type ImportMode,
 } from "./backup";
 import { dayKey } from "./calculations";
-import { isAlItem } from "./al";
+import { defaultPreferences, isAlItem } from "./al";
+import { DEFAULT_PERSONAL_ROUTINE } from "./planning";
 import { download } from "./records";
 import { PageHeader } from "./dashboard";
 import { useWorkspace } from "./workspace";
@@ -163,6 +166,7 @@ export function Settings({
         </section>
       </div>
       <StudyPreferences />
+      {username === "nadula" && <PersonalRoutineSettings />}
       <section className="panel inset sf-stack">
         <h2>Backups</h2>
         <p>
@@ -359,7 +363,6 @@ function StudyPreferences() {
   const { items, prefs, savePreferences } = useWorkspace();
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
-  const baseline = useRef(itemsOf(items, "preferences")[0]);
   const created = useRef<string | undefined>(undefined);
   const initial = useRef(prefs).current;
   const subjects = itemsOf(items, "subject").sort((a, b) =>
@@ -378,11 +381,12 @@ function StudyPreferences() {
           return value === "unknown" ? [] : [[id, value === "on"]];
         }),
       );
+      const current = itemsOf(items, "preferences")[0];
       const updated = {
-        ...(baseline.current ?? initial),
+        ...(current ?? initial),
         tuitionEnabled,
         created:
-          baseline.current?.created ??
+          current?.created ??
           (created.current ??= new Date().toISOString()),
         dailyTargetMinutes: Number(data.get("daily")),
         reviewBudgetMinutes: Number(data.get("budget")),
@@ -391,8 +395,7 @@ function StudyPreferences() {
           Array.from({ length: 7 }, (_, i) => Number(data.get("interval" + i))),
         ),
       };
-      await savePreferences(updated, baseline.current ?? null);
-      baseline.current = updated;
+      await savePreferences(updated, current ?? null);
       setMessage("Preferences saved.");
     } catch (error) {
       setMessage(String(error));
@@ -488,6 +491,185 @@ function StudyPreferences() {
           Save preferences
         </button>
         {message && <p role="status">{message}</p>}
+      </form>
+    </section>
+  );
+}
+
+const routineWeekdays = [
+  [1, "Monday"],
+  [2, "Tuesday"],
+  [3, "Wednesday"],
+  [4, "Thursday"],
+  [5, "Friday"],
+  [6, "Saturday"],
+  [7, "Sunday"],
+] as const;
+const routineClock = (value?: number) =>
+  value === undefined
+    ? ""
+    : String(Math.floor(value / 60)).padStart(2, "0") +
+      ":" +
+      String(value % 60).padStart(2, "0");
+const routineMinute = (value: string) =>
+  Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
+function PersonalRoutineSettings() {
+  const { items, savePreferences } = useWorkspace();
+  const current = itemsOf(items, "preferences")[0];
+  const saved = current?.personalRoutine ?? DEFAULT_PERSONAL_ROUTINE;
+  const [routine, setRoutine] = useState<PersonalRoutine>(saved);
+  const [nonSchoolEnabled, setNonSchoolEnabled] = useState(
+    saved.nonSchoolStudyStartMinute !== undefined,
+  );
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    setRoutine(saved);
+    setNonSchoolEnabled(saved.nonSchoolStudyStartMinute !== undefined);
+  }, [saved]);
+  function setTime(
+    field:
+      | "wakeMinute"
+      | "leaveMinute"
+      | "returnMinute"
+      | "schoolStudyStartMinute"
+      | "schoolStudyEndMinute"
+      | "bedtimeMinute"
+      | "nonSchoolStudyStartMinute"
+      | "nonSchoolStudyEndMinute",
+    value: string,
+  ) {
+    setRoutine((previous) => ({
+      ...previous,
+      [field]: value ? routineMinute(value) : undefined,
+    }));
+  }
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const parsed = personalRoutineSchema.safeParse(routine);
+    if (!parsed.success) {
+      setMessage(parsed.error.issues.map((issue) => issue.message).join(" "));
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    const latest = itemsOf(items, "preferences")[0];
+    try {
+      await savePreferences(
+        {
+          ...(latest ?? defaultPreferences(items)),
+          created: latest?.created ?? new Date().toISOString(),
+          personalRoutine: parsed.data,
+        },
+        latest ?? null,
+      );
+      setMessage("Personal routine saved. Confirmed Planner dates were left unchanged.");
+    } catch (failure) {
+      setMessage(failure instanceof Error ? failure.message : String(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const timeField = (
+    label: string,
+    field: Parameters<typeof setTime>[0],
+    value: number | undefined,
+    required = true,
+  ) => (
+    <label key={field}>
+      {label}
+      <input
+        type="time"
+        value={routineClock(value)}
+        required={required}
+        disabled={busy || (!required && !nonSchoolEnabled)}
+        onChange={(event) => setTime(field, event.target.value)}
+      />
+    </label>
+  );
+  return (
+    <section className="panel inset sf-stack">
+      <h2>Personal routine</h2>
+      <p>
+        These are editable defaults for your A/L Planner. They never create
+        attendance or study records, and past availability is not inferred.
+      </p>
+      <form className="sf-form" onSubmit={(event) => void submit(event)}>
+        <fieldset className="sf-fields">
+          <legend>Normal school days</legend>
+          {routineWeekdays.map(([weekday, label]) => (
+            <label key={weekday}>
+              <input
+                type="checkbox"
+                checked={routine.schoolWeekdays.includes(weekday)}
+                disabled={busy}
+                onChange={(event) =>
+                  setRoutine((previous) => ({
+                    ...previous,
+                    schoolWeekdays: event.target.checked
+                      ? [...previous.schoolWeekdays, weekday].sort((a, b) => a - b)
+                      : previous.schoolWeekdays.filter((day) => day !== weekday),
+                  }))
+                }
+              />
+              {label}
+            </label>
+          ))}
+        </fieldset>
+        <div className="sf-fields">
+          {timeField("Wake up", "wakeMinute", routine.wakeMinute)}
+          {timeField("Leave home", "leaveMinute", routine.leaveMinute)}
+          {timeField("Return home", "returnMinute", routine.returnMinute)}
+          {timeField(
+            "School-day study starts",
+            "schoolStudyStartMinute",
+            routine.schoolStudyStartMinute,
+          )}
+          {timeField(
+            "School-day study ends",
+            "schoolStudyEndMinute",
+            routine.schoolStudyEndMinute,
+          )}
+          {timeField("Bedtime", "bedtimeMinute", routine.bedtimeMinute)}
+        </div>
+        <label>
+          <input
+            type="checkbox"
+            checked={nonSchoolEnabled}
+            disabled={busy}
+            onChange={(event) => {
+              setNonSchoolEnabled(event.target.checked);
+              if (!event.target.checked)
+                setRoutine((previous) => ({
+                  ...previous,
+                  nonSchoolStudyStartMinute: undefined,
+                  nonSchoolStudyEndMinute: undefined,
+                }));
+            }}
+          />
+          Set a non-school-day study window
+        </label>
+        {nonSchoolEnabled && (
+          <div className="sf-fields">
+            {timeField(
+              "Non-school study starts",
+              "nonSchoolStudyStartMinute",
+              routine.nonSchoolStudyStartMinute,
+            )}
+            {timeField(
+              "Non-school study ends",
+              "nonSchoolStudyEndMinute",
+              routine.nonSchoolStudyEndMinute,
+            )}
+          </div>
+        )}
+        <div className="actions">
+          <button className="primary" disabled={busy}>
+            {busy ? "Saving…" : "Save personal routine"}
+          </button>
+          {message && <span role="status">{message}</span>}
+        </div>
       </form>
     </section>
   );
