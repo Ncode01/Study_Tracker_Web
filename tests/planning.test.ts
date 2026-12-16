@@ -231,6 +231,56 @@ it("keeps manual timed study and adds no recommendations at a zero budget", () =
   }
   expect(manual).toMatchObject({ startMinute: 420, slotMinutes: 60 });
 });
+it("credits only linked sessions compatible with the task's recorded context", () => {
+  const described = {
+    ...task,
+    subject: session.subject,
+    topic: "planned-topic",
+    purpose: "Practicing" as const,
+    minutes: 120,
+  };
+  const matching: Item<"session"> = {
+    ...session,
+    id: "matching-session",
+    task: described.id,
+    planId: described.id,
+    subject: session.subject,
+    topic: described.topic,
+    purpose: described.purpose,
+    seconds: 2400,
+  };
+  const linkedButDifferent: Item<"session">[] = [
+    { ...matching, id: "different-subject", subject: "other-subject" },
+    { ...matching, id: "different-topic", topic: "other-topic" },
+    { ...matching, id: "different-purpose", purpose: "Revising" },
+    { ...matching, id: "missing-topic", topic: undefined },
+    { ...matching, id: "missing-purpose", purpose: undefined },
+    { ...matching, id: "different-track", track: "ai-olympiads" },
+    { ...matching, id: "conflicting-links", planId: "other-task" },
+  ];
+  expect(remainingTaskMinutes(described, [matching, ...linkedButDifferent])).toBe(
+    80,
+  );
+
+  const legacyTask = {
+    ...task,
+    minutes: 60,
+    subject: undefined,
+    topic: undefined,
+    purpose: undefined,
+  };
+  const legacySession: Item<"session"> = {
+    ...session,
+    id: "legacy-session",
+    task: legacyTask.id,
+    planId: undefined,
+    topic: undefined,
+    purpose: undefined,
+    seconds: 1200,
+  };
+  expect(remainingTaskMinutes(legacyTask, [legacySession])).toBe(40);
+  expect(remainingTaskMinutes(described, [{ ...legacySession, id: "unknown-topic-context" }])).toBe(120);
+});
 it("keeps linked work once and never moves completed, active or locked tasks", () => {
   const fixed = { ...meal, category: undefined, task: "a" };
   const items = [
