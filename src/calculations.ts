@@ -1,4 +1,5 @@
 import { itemsOf, type Item } from "./domain";
+import { secondsWithin } from "./study-time";
 export const dayKey = (date = new Date()) =>
   new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Colombo",
@@ -29,14 +30,8 @@ export const totalSeconds = (sessions: Item<"session">[]) =>
 export function secondsForDay(sessions: Item<"session">[], day: string) {
   const start = Date.parse(colomboTime(day));
   return sessions.reduce((sum, x) => {
-    const a = Date.parse(x.started),
-      b = Date.parse(x.ended);
     // Without segment history, apportion focus across the recorded wall-clock interval.
-    const part = Math.max(
-      0,
-      Math.min(b, start + 86400000) - Math.max(a, start),
-    );
-    return sum + (b > a ? (x.seconds * part) / (b - a) : 0);
+    return sum + secondsWithin(x, start, start + 86400000);
   }, 0);
 }
 export function streak(sessions: Item<"session">[], today: string) {

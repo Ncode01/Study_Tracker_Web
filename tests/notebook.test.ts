@@ -62,3 +62,31 @@ it("expands beyond ten hours", () => {
   );
   expect(result.max).toBe(39600);
 });
+it("keeps historical sessions and reports explicit classes without counting logistics", () => {
+  const result = monthStudyData(
+    [
+      session,
+      { ...session, id: "class", subject: "al-2028-subject-3" },
+      { ...session, id: "paper", subject: "al-2028-subject-2" },
+      { ...session, id: "travel", subject: "al-2028-subject-2" },
+    ],
+    "2026-04",
+    {
+      class: "formal-class",
+      paper: "supervised-paper",
+      travel: "logistics",
+    },
+  );
+  expect(result.total).toBe(8100);
+  expect(result.classificationTotals).toEqual({
+    "independent-study": 2700,
+    "formal-class": 2700,
+    "supervised-paper": 2700,
+    logistics: 0,
+  });
+  expect(result.rows[4].values.Maths).toBe(1350);
+  expect(result.rows[4].values.Chemistry).toBe(1350);
+  expect(Object.values(result.totals).reduce((a, b) => a + b, 0)).toBe(
+    result.total,
+  );
+});
