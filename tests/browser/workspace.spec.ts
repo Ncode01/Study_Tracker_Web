@@ -481,6 +481,58 @@ test("Nadula routine and date overrides persist without fabricating academic rec
   ).toBe(false);
 });
 
+test("clearing a routine override uses newer preferences and preserves other dates", async ({ page }) => {
+  const date = shiftDay(weekStart(today), 7);
+  const otherDate = shiftDay(date, 1);
+  const original: Item<"preferences"> = {
+    ...defaultPreferences([]),
+    created,
+    dayOverrides: { [date]: "rest" },
+  };
+  await fixture([original]);
+  await openWorkspace(page, "/planner");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  const dateLabel = new Date(date + "T00:00:00Z").toLocaleDateString("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  });
+  await page.getByRole("button", { name: dateLabel, exact: true }).click();
+  const routine = page.getByRole("region", { name: "Routine availability" });
+  await expect(routine.getByLabel("Day type")).toHaveValue("rest");
+
+  // Update the same owner-scoped document while the Planner stays mounted.
+  const weekdays = [2, 3, 4, 5];
+  await fixture([{
+    ...original,
+    personalRoutine: {
+      schoolWeekdays: weekdays,
+      wakeMinute: 300,
+      leaveMinute: 360,
+      returnMinute: 900,
+      schoolStudyStartMinute: 960,
+      schoolStudyEndMinute: 1320,
+      bedtimeMinute: 1320,
+    },
+    dayOverrides: { [date]: "absent", [otherDate]: "holiday" },
+  }]);
+  await expect(routine.getByLabel("Day type")).toHaveValue("absent");
+  await routine.getByRole("button", { name: "Use routine default" }).click();
+  await expect(routine.getByRole("status")).toContainText("Day override cleared");
+  await expect(routine.getByLabel("Day type")).toHaveValue("free");
+  await expect(routine.getByRole("button", { name: "Use routine default" })).toHaveCount(0);
+
+  await page.goto("/settings");
+  const { backup } = await exportBackup(page);
+  expect(backup.records.find((record) => record.kind === "preferences")).toMatchObject({
+    personalRoutine: { schoolWeekdays: weekdays },
+    dayOverrides: { [otherDate]: "holiday" },
+  });
+  const saved = backup.records.find((record) => record.kind === "preferences");
+  expect(saved?.dayOverrides).not.toHaveProperty(date);
+});
+
 test("creates syllabus, logs attendance and scope, and studies a topic", async ({
   page,
 }) => {
