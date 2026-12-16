@@ -582,7 +582,9 @@ test("due reviews support timer, manual entry, and current cross-tab state", asy
   await graphs.getByRole("button", { name: "Start review" }).click();
   await expect(page.getByLabel("Focus time")).not.toHaveText("00:00:00");
   await page.getByRole("button", { name: "Finish", exact: true }).click();
-  await page.getByRole("button", { name: /Confident/ }).click();
+  const graphCompletion = page.getByRole("region", { name: "Activity completion" });
+  await graphCompletion.getByRole("button", { name: "Confident", exact: true }).click();
+  await expect(graphCompletion).toContainText("Outcome saved");
   await expect(page.getByRole("status")).toContainText("session saved.");
   await page.goto(subjectPath + "?topic=timer-topic");
   const graphDialog = page.getByRole("region", { name: "Graphs" });

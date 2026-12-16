@@ -1,12 +1,15 @@
 import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { dirname, resolve } from "node:path";
 
 const projectId = "demo-studyforge";
 const shardSize = 5;
 const node = process.execPath;
 const playwrightCli = "node_modules/@playwright/test/cli.js";
-const firebaseCli = process.platform === "win32"
-  ? "node_modules/.bin/firebase.cmd"
-  : "node_modules/.bin/firebase";
+const require = createRequire(import.meta.url);
+const firebasePackagePath = require.resolve("firebase-tools/package.json");
+const firebasePackage = require(firebasePackagePath);
+const firebaseCli = resolve(dirname(firebasePackagePath), firebasePackage.bin.firebase);
 const parseSuites = (suites = []) => suites.flatMap((suite) => [
   ...(suite.specs ?? []),
   ...parseSuites(suite.suites ?? []),
@@ -38,7 +41,7 @@ function runOneEmulatorShard(locations, index, count) {
     ...process.env,
     STUDYFORGE_TEST_LOCATIONS: JSON.stringify(locations),
   };
-  const result = run(firebaseCli, [
+  const result = run(node, [firebaseCli,
     "--config", "firebase.emulator.json",
     "emulators:exec", "--only", "auth,firestore", "--project", projectId,
     "node tests/browser/run.mjs",
@@ -54,7 +57,7 @@ function runOneEmulatorShard(locations, index, count) {
 if (process.env.INK_TEST_PATTERN) {
   const env = { ...process.env };
   delete env.STUDYFORGE_TEST_LOCATIONS;
-  const result = run(firebaseCli, [
+  const result = run(node, [firebaseCli,
     "--config", "firebase.emulator.json",
     "emulators:exec", "--only", "auth,firestore", "--project", projectId,
     "node tests/browser/run.mjs",
