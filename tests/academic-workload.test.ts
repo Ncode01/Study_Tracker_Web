@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { academicWorkload } from "../src/academic-workload";
+import { enrichConfirmedExamRecommendations } from "../src/academic-workload";
 import {
   defaultPreferences,
   LessonIndex,
@@ -8,28 +8,30 @@ import {
 } from "../src/al";
 import { defaultSubjects, type Item } from "../src/domain";
 
+const today = "2026-06-10";
 const subject = defaultSubjects()[0].id;
-const topic: Item<"topic"> = {
+const topic = (id: string, order: number): Item<"topic"> => ({
   kind: "topic",
-  id: "topic-1",
-  order: 0,
-  title: "Topic One",
+  id,
+  order,
+  title: id,
   track: "al-2028",
   subject,
   created: "2026-01-01T00:00:00.000Z",
-  status: "Not started",
+  status: "Learning",
+  learning: "Learning",
   mastery: "Untested",
   difficulty: "Medium",
-  learning: "Learning",
   schedule: {
     stage: 0,
-    due: "2026-06-10",
+    due: today,
     enrolled: "2026-06-01",
-    lastEventId: "review-event",
+    lastEventId: "review-" + id,
   },
-};
+});
 const exam = (
   id: string,
+  topicId: string,
   date: string,
   scopeStatus: Item<"exam">["scopeStatus"],
 ): Item<"exam"> => ({
@@ -41,115 +43,52 @@ const exam = (
   title: id,
   date,
   scopeStatus,
-  topicIds: [topic.id],
+  topicIds: [topicId],
 });
 
-describe("academicWorkload", () => {
-  it("keeps review separate, groups learning reasons, and surfaces confirmed exam authority", () => {
-    const actions = academicWorkload({
-      topics: new TopicIndex([topic]),
-      lessons: [],
-      preferences: defaultPreferences([]),
-      exams: [
-        exam("tentative", "2026-06-13", "tentative"),
-        exam("confirmed", "2026-06-15", "confirmed"),
-      ],
-      today: "2026-06-10",
-    });
-    expect(actions.map(({ id }) => id).sort()).toEqual([
-      "learning:topic-1",
-      "review:topic-1",
+const rankedFor = (topics: Item<"topic">[], exams: Item<"exam">[]) =>
+  recommendations(
+    new TopicIndex(topics),
+    new LessonIndex([]),
+    defaultPreferences([]),
+    exams,
+    today,
+  );
+
+describe("enrichConfirmedExamRecommendations", () => {
+  it("uses the strongest confirmed exam and promotes its urgency over an earlier tentative exam", () => {
+    const target = topic("target", 0);
+    const other = topic("other", 1);
+    const exams = [
+      exam("tentative-target", target.id, "2026-06-12", "tentative"),
+      exam("confirmed-target", target.id, "2026-06-15", "confirmed"),
+      exam("tentative-other", other.id, "2026-06-11", "tentative"),
+    ];
+    const baseline = rankedFor([target, other], exams);
+    expect(baseline.map(({ topic: item }) => item.id)).toEqual([
+      "other",
+      "target",
     ]);
-    expect(
-      actions.find(({ category }) => category === "learning"),
-    ).toMatchObject({
-      sourceIds: ["topic-1", "confirmed"],
-      exam: { id: "confirmed", certainty: "confirmed" },
+
+    const enriched = enrichConfirmedExamRecommendations(baseline, exams, today);
+    expect(enriched.map(({ topic: item }) => item.id)).toEqual([
+      "target",
+      "other",
+    ]);
+    expect(enriched[0]).toMatchObject({
+      reason: "exam-unready",
+      exam: { id: "confirmed-target", scopeStatus: "confirmed" },
     });
-    expect(
-      actions.filter(({ category }) => category === "learning"),
-    ).toHaveLength(1);
+    expect(enriched[0].reasons).toEqual(baseline[1].reasons);
+    expect(enriched[0].purpose).toBe(baseline[1].purpose);
+    expect(Object.keys(enriched[0])).toEqual(Object.keys(baseline[0]));
   });
 
-  it("preserves recommendation order and sorts due reviews by date then stable topic ID", () => {
-    const later: Item<"topic"> = {
-      ...topic,
-      id: "topic-z",
-      title: "Later topic",
-      schedule: {
-        stage: 0,
-        due: "2026-06-12",
-        enrolled: "2026-06-01",
-        lastEventId: "review-z",
-      },
-    };
-    const sameDate: Item<"topic"> = {
-      ...topic,
-      id: "topic-a",
-      title: "Earlier stable ID",
-      schedule: {
-        stage: 0,
-        due: "2026-06-10",
-        enrolled: "2026-06-01",
-        lastEventId: "review-a",
-      },
-    };
-    const tree = new TopicIndex([later, topic, sameDate]);
-    const lessons = new LessonIndex([]);
-    const expected = recommendations(
-      tree,
-      lessons,
-      defaultPreferences([]),
-      [],
-      "2026-06-13",
-    ).map(({ topic: ranked }) => ranked.id);
-    const actions = academicWorkload({
-      topics: tree,
-      lessons,
-      preferences: defaultPreferences([]),
-      exams: [],
-      today: "2026-06-13",
-    });
-    expect(
-      actions
-        .filter(({ category }) => category === "learning")
-        .map(({ topicId }) => topicId),
-    ).toEqual(expected);
-    expect(
-      actions
-        .filter(({ category }) => category === "review")
-        .map(({ topicId }) => topicId),
-    ).toEqual(["topic-1", "topic-a", "topic-z"]);
-  });
-
-  it("promotes the confirmed exam priority when an earlier tentative exam exists", () => {
-    const other: Item<"topic"> = {
-      ...topic,
-      id: "topic-other",
-      title: "Other topic",
-      schedule: undefined,
-    };
-    const actions = academicWorkload({
-      topics: new TopicIndex([topic, other]),
-      lessons: [],
-      preferences: defaultPreferences([]),
-      exams: [
-        exam("tentative-target", "2026-06-12", "tentative"),
-        exam("confirmed-target", "2026-06-15", "confirmed"),
-        {
-          ...exam("tentative-other", "2026-06-11", "tentative"),
-          topicIds: [other.id],
-        },
-      ],
-      today: "2026-06-10",
-    });
-    expect(
-      actions
-        .filter(({ category }) => category === "learning")
-        .map(({ topicId }) => topicId),
-    ).toEqual(["topic-1", "topic-other"]);
-    expect(actions[0]).toMatchObject({
-      exam: { id: "confirmed-target", certainty: "confirmed" },
-    });
+  it("keeps stable baseline ranking and values when no confirmed exam applies", () => {
+    const topics = [topic("first", 0), topic("second", 1)];
+    const exams = [exam("tentative", "first", "2026-06-12", "tentative")];
+    const baseline = rankedFor(topics, exams);
+    const enriched = enrichConfirmedExamRecommendations(baseline, exams, today);
+    expect(enriched).toEqual(baseline);
   });
 });
