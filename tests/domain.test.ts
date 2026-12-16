@@ -13,6 +13,7 @@ import {
 import {
   backupSchema,
   defaultSubjects,
+  personalRoutineSchema,
   validateHierarchy,
   type Item,
 } from "../src/domain";
@@ -21,6 +22,7 @@ import { createTimer, elapsed, recover } from "../src/timer";
 
 const useTimer = createTimer("test");
 import { validateSave } from "../src/store";
+import { DEFAULT_PERSONAL_ROUTINE } from "../src/planning";
 
 const created = "2026-01-01T00:00:00.000Z";
 const track = "al-2028" as const;
@@ -112,6 +114,27 @@ describe("academic calculations", () => {
     expect(() =>
       validateSave({ ...session, id: "another" }, [session]),
     ).toThrow("overlaps");
+  });
+  it("validates routine times and weekday overrides", () => {
+    expect(personalRoutineSchema.safeParse(DEFAULT_PERSONAL_ROUTINE).success).toBe(true);
+    expect(
+      personalRoutineSchema.safeParse({
+        ...DEFAULT_PERSONAL_ROUTINE,
+        schoolWeekdays: [1, 1],
+      }).success,
+    ).toBe(false);
+    expect(
+      personalRoutineSchema.safeParse({
+        ...DEFAULT_PERSONAL_ROUTINE,
+        returnMinute: 970,
+      }).success,
+    ).toBe(false);
+    expect(
+      personalRoutineSchema.safeParse({
+        ...DEFAULT_PERSONAL_ROUTINE,
+        nonSchoolStudyStartMinute: 600,
+      }).success,
+    ).toBe(false);
   });
   it("schedules successful and failed reviews", () => {
     const first = nextReview(undefined, 4, "2026-01-04");

@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { itemSchema, type Item } from "../src/domain";
 import { prepareImport } from "../src/backup";
+import { defaultPreferences } from "../src/al";
 import { weekStart } from "../src/calculations";
 import {
   availableSlots,
@@ -10,6 +11,9 @@ import {
   remainingTaskMinutes,
   validatePlanChanges,
   planBaselines,
+  DEFAULT_PERSONAL_ROUTINE,
+  routineAvailability,
+  routineDayType,
 } from "../src/planning";
 const date = "2026-12-13";
 const now = new Date("2026-12-13T01:31Z");
@@ -69,6 +73,89 @@ it("uses Colombo dates and merged half-open intervals", () => {
     { start: 0, end: 5 },
     { start: 35, end: 60 },
   ]);
+});
+it("derives routine day types and honest independent availability", () => {
+  const prefs = {
+    ...defaultPreferences([]),
+    created: now.toISOString(),
+    personalRoutine: DEFAULT_PERSONAL_ROUTINE,
+    dayOverrides: { [date]: "absent" as const },
+  };
+  const weekday = "2026-12-14";
+  const weekend = "2026-12-19";
+  expect(routineDayType(weekday, DEFAULT_PERSONAL_ROUTINE)).toBe("school");
+  expect(routineDayType(weekend, DEFAULT_PERSONAL_ROUTINE)).toBe("free");
+  expect(routineAvailability([prefs], weekday, "2026-12-13")).toMatchObject({
+    dayType: "school",
+    window: { start: 960, end: 1320 },
+    potentialMinutes: 360,
+    requiresConfirmation: false,
+  });
+  const absent = routineAvailability([prefs], date, "2026-12-13");
+  expect(absent).toMatchObject({
+    dayType: "absent",
+    requiresConfirmation: true,
+  });
+  expect(absent).not.toHaveProperty("window");
+  expect(
+    routineAvailability([prefs], weekend, "2026-12-13").requiresConfirmation,
+  ).toBe(true);
+  const historical = routineAvailability([prefs], "2026-12-12", "2026-12-13");
+  expect(historical).toMatchObject({
+    historical: true,
+  });
+  expect(historical).not.toHaveProperty("window");
+});
+it("clips routine availability to merged commitments and keeps rest tasks", () => {
+  const date = "2026-12-14";
+  const prefs = {
+    ...defaultPreferences([]),
+    created: now.toISOString(),
+    personalRoutine: {
+      ...DEFAULT_PERSONAL_ROUTINE,
+      nonSchoolStudyStartMinute: 600,
+      nonSchoolStudyEndMinute: 840,
+    },
+    dayOverrides: { [date]: "rest" as const },
+  };
+  const commitment: Item<"block"> = {
+    ...meal,
+    id: "commitment",
+    date,
+    time: "10:00",
+    minutes: 90,
+    category: "personal",
+  };
+  const overlapping: Item<"block"> = {
+    ...commitment,
+    id: "overlapping",
+    time: "10:30",
+    minutes: 60,
+  };
+  const existingTask = { ...task, date, id: "existing-task" };
+  const result = routineAvailability(
+    [prefs, commitment, overlapping, existingTask],
+    date,
+    "2026-12-13",
+  );
+  expect(result).toMatchObject({
+    dayType: "rest",
+    window: { start: 600, end: 840 },
+    potentialMinutes: 240,
+    freeMinutes: 150,
+    budgetSuggestion: 0,
+  });
+  expect(
+    agendaForDay([commitment, overlapping, existingTask], date).map(
+      (row) => row.item.id,
+    ),
+  ).toContain("existing-task");
+  const custom = routineAvailability([prefs], date, "2026-12-13", "custom");
+  expect(custom).toMatchObject({
+    dayType: "custom",
+    requiresConfirmation: true,
+  });
+  expect(custom).not.toHaveProperty("window");
 });
 it("protects fixed time, rounds late starts, preserves estimates and budgets", () => {
   const items = [day, task, meal, session, { ...task, id: "c" }];

@@ -8,6 +8,7 @@ import {
   writeImport,
 } from "../src/backup";
 import { defaultSubjects, type Item } from "../src/domain";
+import { DEFAULT_PERSONAL_ROUTINE } from "../src/planning";
 
 const track = "al-2028" as const;
 const date = "2026-12-13";
@@ -174,6 +175,35 @@ describe("backups", () => {
     }
   });
 
+  it("keeps legacy backup versions readable and round-trips routine preferences as version 3", () => {
+    const routinePreferences: Item<"preferences"> = {
+      ...prefs,
+      personalRoutine: {
+        ...DEFAULT_PERSONAL_ROUTINE,
+        nonSchoolStudyStartMinute: 600,
+        nonSchoolStudyEndMinute: 840,
+      },
+      dayOverrides: { [date]: "absent" },
+    };
+    const legacyRecords = [...seeds, prefs];
+    expect(exportBackup(legacyRecords)).not.toHaveProperty("problem");
+    expect(JSON.parse(exportBackup(legacyRecords).contents)).toMatchObject({ version: 2 });
+    for (const version of [1, 2])
+      expect(prepareImport({ version, records: legacyRecords }, []).fresh).toHaveLength(
+        legacyRecords.length,
+      );
+
+    const exported = exportBackup([...seeds, routinePreferences]);
+    expect(exported).not.toHaveProperty("problem");
+    const backup = JSON.parse(exported.contents);
+    expect(backup.version).toBe(3);
+    const restored = prepareImport(backup, [], "restore").fresh;
+    expect(restored).toContainEqual(routinePreferences);
+    expect(prepareImport(backup, restored, "restore").duplicates).toBe(
+      restored.length,
+    );
+  });
+
   it("keeps overlapping history in restore mode and rejects it in merge", () => {
     const second = { ...study, id: "overlap", seconds: 60 };
     const backups = [...records, second];
@@ -224,7 +254,7 @@ describe("backups", () => {
 
   it("identifies unsupported versions, malformed records, and the exact byte limit", async () => {
     expect(() => prepareImport({}, [])).toThrow("version and records");
-    expect(() => prepareImport({ version: 3, records: [] }, [])).toThrow(
+    expect(() => prepareImport({ version: 4, records: [] }, [])).toThrow(
       "unsupported",
     );
     expect(() =>
