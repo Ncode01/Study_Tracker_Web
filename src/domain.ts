@@ -276,6 +276,12 @@ export const models = {
     unanswered: z.number().int().nonnegative().optional(),
     topicIds: topicIds(300).optional(),
     notes: body.optional(),
+    correction: z
+      .strictObject({
+        minutes: minutes.optional(),
+        completedOn: date.optional(),
+      })
+      .optional(),
   }),
   problem: named.extend({
     source: title.optional(),
@@ -503,6 +509,16 @@ export const itemSchema = z
       if (termTest !== Boolean(item.term))
         reject("Only term tests require a term.");
       if (item.paper && !item.subject) reject("Choose a subject.");
+      if (item.correction && item.track !== "al-2028")
+        reject("Paper corrections belong to A/L assessments.");
+      const completedOn = item.correction?.completedOn;
+      if (completedOn && completedOn < item.date)
+        ctx.addIssue({
+          code: "custom",
+          path: ["date"],
+          message:
+            "Date written must be on or before the correction completion date.",
+        });
     }
     if (item.kind === "assessment" && item.score > item.maximum)
       ctx.addIssue({

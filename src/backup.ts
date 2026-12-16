@@ -343,7 +343,8 @@ export function exportBackup(records: Item[], unreadable = false) {
       (record.kind === "preferences" &&
         (record.personalRoutine !== undefined ||
           record.dayOverrides !== undefined)) ||
-      (record.kind === "topicReview" && record.approvedDue !== undefined),
+      (record.kind === "topicReview" && record.approvedDue !== undefined) ||
+      (record.kind === "assessment" && record.correction !== undefined),
   )
     ? 3
     : 2;

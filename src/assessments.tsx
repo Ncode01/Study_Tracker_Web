@@ -15,6 +15,7 @@ import { subjectGroup } from "./notebook-data";
 import { palette } from "./pilot";
 import { csv } from "./records";
 import { AssessmentChart } from "./dashboard";
+import { dayKey } from "./calculations";
 
 const percent = (score: number, max: number) =>
   Number(((score / max) * 100).toFixed(2)) + "%";
@@ -55,6 +56,9 @@ export function AssessmentEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const termTest = paper && paper !== PAPERS[0];
+  const completedOn = record?.correction?.completedOn;
+  const latestWrittenDate =
+    completedOn && completedOn < today ? completedOn : today;
   return (
     <StudyDialog
       title={record ? "Edit assessment" : "Record assessment"}
@@ -79,7 +83,7 @@ export function AssessmentEditor({
               ?.focus();
             return;
           }
-          if (Number(max) <= 0 || Number(score) > Number(max)) {
+          if (score === "" || Number(max) <= 0 || Number(score) > Number(max)) {
             setError("Check the score and maximum.");
             e.currentTarget
               .querySelector<HTMLInputElement>(
@@ -119,6 +123,11 @@ export function AssessmentEditor({
               term,
               score: Number(score),
               maximum: Number(max),
+              correction: record
+                ? record.correction
+                : paper === PAPERS[0]
+                  ? {}
+                  : undefined,
               notes: data.get("notes") || undefined,
               minutes: number("minutes"),
               correct: number("correct"),
@@ -205,7 +214,7 @@ export function AssessmentEditor({
             <input
               type="date"
               name="date"
-              max={today}
+              max={latestWrittenDate}
               required
               defaultValue={record?.date ?? today}
             />
@@ -306,6 +315,91 @@ export function AssessmentEditor({
   );
 }
 
+function CorrectionEditor({
+  assessment,
+  close,
+}: {
+  assessment: Assessment;
+  close: () => void;
+}) {
+  const { save } = useWorkspace();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  return (
+    <StudyDialog title="Paper corrections" close={close} busy={busy}>
+      <form
+        className="sf-form"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          if (busy) return;
+          const form = new FormData(
+            event.currentTarget,
+            (event.nativeEvent as SubmitEvent).submitter,
+          );
+          const duration = form.get("duration");
+          const completedOn =
+            form.get("action") === "finish" ? dayKey() : undefined;
+          if (completedOn && assessment.date > completedOn) {
+            setError(
+              "This paper is dated in the future. Check Date written before finishing corrections.",
+            );
+            return;
+          }
+          setBusy(true);
+          setError("");
+          try {
+            await save(
+              {
+                ...assessment,
+                correction: {
+                  minutes: duration ? Number(duration) : undefined,
+                  completedOn,
+                },
+              },
+              assessment,
+            );
+            close();
+          } catch (failure) {
+            setError(
+              failure instanceof Error ? failure.message : String(failure),
+            );
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <p>{assessment.title}</p>
+        <label>
+          Correction duration (minutes, optional)
+          <input
+            type="number"
+            name="duration"
+            min={1}
+            max={1440}
+            defaultValue={assessment.correction?.minutes}
+            disabled={busy}
+          />
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <footer>
+          <button type="submit" className="secondary" disabled={busy}>
+            Save duration
+          </button>
+          <button
+            type="submit"
+            name="action"
+            value="finish"
+            className="primary"
+            disabled={busy}
+          >
+            Finish corrections
+          </button>
+        </footer>
+      </form>
+    </StudyDialog>
+  );
+}
+
 export function Results() {
   const [trends, setTrends] = useState(false);
   const { items, edit, removeRecord } = useWorkspace();
@@ -314,6 +408,7 @@ export function Results() {
   const [term, setTerm] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [correctionDraft, setCorrectionDraft] = useState<Assessment>();
   const subjects = itemsOf(items, "subject").sort((a, b) =>
     a.id.localeCompare(b.id),
   );
@@ -444,6 +539,27 @@ export function Results() {
                 {a.notes}
               </details>
             )}
+            {a.correction && (
+              <div className="actions">
+                {a.correction.completedOn ? (
+                  <small>
+                    Corrections finished ·{" "}
+                    <time>{a.correction.completedOn}</time>
+                  </small>
+                ) : (
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => setCorrectionDraft(a)}
+                  >
+                    Correction pending
+                    {a.correction.minutes
+                      ? " · " + a.correction.minutes + " min"
+                      : ""}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
           <b>
             {a.score} / {a.maximum}
@@ -482,6 +598,12 @@ export function Results() {
           <summary>Score trends</summary>
           {trends && <AssessmentChart assessments={rows} />}
         </details>
+      )}
+      {correctionDraft && (
+        <CorrectionEditor
+          assessment={correctionDraft}
+          close={() => setCorrectionDraft(undefined)}
+        />
       )}
     </section>
   );
