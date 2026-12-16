@@ -1,3 +1,4 @@
+import { enrichConfirmedExamRecommendations } from "./academic-workload";
 import { TodayLead } from "./pilot-today";
 import { Agenda } from "./planner";
 import { profileFor, palette } from "./pilot";
@@ -49,10 +50,12 @@ export function Today() {
     () => upcomingExams(itemsOf(items, "exam"), today),
     [items, today],
   );
-  const ranked = useMemo(
-    () => recommendations(topics, lessons, prefs, exams, today),
-    [topics, lessons, prefs, exams, today],
-  );
+  const ranked = useMemo(() => {
+    const baseline = recommendations(topics, lessons, prefs, exams, today);
+    return pilot
+      ? enrichConfirmedExamRecommendations(baseline, exams, today)
+      : baseline;
+  }, [topics, lessons, prefs, exams, today, pilot]);
   const due = useMemo(() => {
     const relevant = new Set(exams.flatMap((exam) => exam.topicIds));
     return dueRevisions(topics, today).sort(
