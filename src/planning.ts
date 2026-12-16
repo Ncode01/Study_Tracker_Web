@@ -310,13 +310,15 @@ export function proposeReplan({
           learning: 0,
         });
     }
-  const suggested = suggestions.sort(
-    (a, b) =>
-      a.tier - b.tier ||
-      a.examDays - b.examDays ||
-      Number(b.topic.subject === day.prioritySubject) -
-        Number(a.topic.subject === day.prioritySubject),
-  );
+  const suggested = budget > 0
+    ? suggestions.sort(
+        (a, b) =>
+          a.tier - b.tier ||
+          a.examDays - b.examDays ||
+          Number(b.topic.subject === day.prioritySubject) -
+            Number(a.topic.subject === day.prioritySubject),
+      )
+    : [];
   for (const { topic, purpose, reason } of suggested) {
     const key = topic.id + "/" + purpose;
     if (
@@ -364,6 +366,7 @@ export function proposeReplan({
   let lastEnd = -Infinity;
   for (const task of tasks) {
     const reason = reasons.get(task.id);
+    const noRemainingBudget = budget <= 0;
     const estimate = remainingTaskMinutes(task, sessions);
     const review = task.purpose === "Revising";
     const min = review ? estimate : Math.min(5, estimate ?? 0);
@@ -387,9 +390,17 @@ export function proposeReplan({
               ? "Estimate reached — review task"
               : beyond
                 ? "Review budget reached"
-                : "No room"),
+              : noRemainingBudget && task.startMinute !== undefined
+                ? "No remaining budget; existing scheduled time kept"
+                : noRemainingBudget
+                  ? "No remaining independent-study budget"
+                  : "No room"),
       );
-      if (task.startMinute !== undefined && day.focusBudgetMinutes > 0)
+      if (
+        task.startMinute !== undefined &&
+        day.focusBudgetMinutes > 0 &&
+        !noRemainingBudget
+      )
         rows.push({
           task: {
             ...task,

@@ -175,6 +175,62 @@ it("protects fixed time, rounds late starts, preserves estimates and budgets", (
   expect(() => run([task])).toThrow();
   expect(run([{ ...day, focusBudgetMinutes: 0 }, task]).rows).toEqual([]);
 });
+it("keeps manual timed study and adds no recommendations at a zero budget", () => {
+  const manual = { ...task, startMinute: 420, slotMinutes: 60 };
+  const topic: Item<"topic"> = {
+    kind: "topic",
+    track: "al-2028",
+    subject: session.subject,
+    created: now.toISOString(),
+    id: "suggested-topic",
+    title: "Suggested topic",
+    status: "Learning",
+    mastery: "Untested",
+    difficulty: "Medium",
+    order: 0,
+  };
+  const subject: Item<"subject"> = {
+    kind: "subject",
+    track: "al-2028",
+    created: now.toISOString(),
+    title: "Maths",
+    id: topic.subject,
+  };
+  const candidate = {
+    topic,
+    reason: "continue",
+    reasons: ["continue"],
+    purpose: "Learning",
+    exam: undefined,
+    examDays: Infinity,
+    order: 0,
+    tier: 1,
+    learning: 1,
+  } as const;
+  const cases = [
+    { day: { ...day, focusBudgetMinutes: 0 }, sessions: [] as Item[] },
+    {
+      day: { ...day, focusBudgetMinutes: 60 },
+      sessions: [{ ...session, id: "budget-spent", seconds: 3600 }],
+    },
+  ];
+  for (const scenario of cases) {
+    const result = proposeReplan({
+      date,
+      now,
+      items: [scenario.day, manual, subject, topic, ...scenario.sessions],
+      ranked: [candidate],
+    });
+    expect(result.rows).toEqual([]);
+    expect(result.unscheduled).toEqual([
+      "Practice · No remaining budget; existing scheduled time kept",
+    ]);
+    expect(
+      result.unscheduled.some((entry) => entry.includes(topic.title)),
+    ).toBe(false);
+  }
+  expect(manual).toMatchObject({ startMinute: 420, slotMinutes: 60 });
+});
 it("keeps linked work once and never moves completed, active or locked tasks", () => {
   const fixed = { ...meal, category: undefined, task: "a" };
   const items = [
