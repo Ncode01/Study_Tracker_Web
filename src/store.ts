@@ -62,7 +62,7 @@ export interface Repository {
   ): () => void;
   commitMark(write: MarkWrite): Promise<void>;
   put(item: Item, baseline?: Item): Promise<void>;
-  batch(items: Item[], insertOnly?: boolean): Promise<void>;
+  batch(items: Item[]): Promise<number>;
   remove(ids: string[]): Promise<void>;
   archiveTopics(ids: string[]): Promise<void>;
   commitChanges(
@@ -192,7 +192,7 @@ export const cloudRepository = (uid: string): Repository => {
           const data = cache.apply(snapshot.docChanges());
           if (snapshot.empty && !fromCache && !pending && !seeding) {
             seeding = true;
-            void this.batch(defaultSubjects(), true).catch((failure) => {
+            void this.batch(defaultSubjects()).catch((failure) => {
               if (alive) error(failure);
             });
             return;
@@ -404,33 +404,24 @@ export const cloudRepository = (uid: string): Repository => {
         transaction.set(target, data);
       });
     },
-    async batch(items, insertOnly = false) {
+    async batch(items) {
       if (items.length > 400)
         throw new Error("Save at most 400 records together.");
-      if (!items.length) return;
-      if (insertOnly) {
-        await runTransaction(db, async (transaction) => {
-          const documents = await Promise.all(
-            items.map((item) => transaction.get(ref(item.id))),
-          );
-          if (
-            documents.every((snapshot) => snapshot.exists()) &&
-            documents.every((snapshot, i) =>
-              equal(clean(itemSchema.parse(snapshot.data())), clean(items[i])),
-            )
-          )
-            return;
-          if (documents.some((snapshot) => snapshot.exists()))
-            throw new Error(
-              "New records appeared on another device. Preview the import again.",
-            );
-          items.forEach((item) => transaction.set(ref(item.id), clean(item)));
+      if (!items.length) return 0;
+      return runTransaction(db, async (transaction) => {
+        const documents = await Promise.all(
+          items.map((item) => transaction.get(ref(item.id))),
+        );
+        const fresh = items.filter((item, i) => {
+          const snapshot = documents[i];
+          if (!snapshot.exists()) return true;
+          if (!equal(snapshot.data(), clean(item)))
+            throw Error(`Conflicting workspace record ${item.id}. Preview the backup again.`);
+          return false;
         });
-        return;
-      }
-      const batch = writeBatch(db);
-      for (const item of items) batch.set(ref(item.id), clean(item));
-      await batch.commit();
+        for (const item of fresh) transaction.set(ref(item.id), clean(item));
+        return fresh.length;
+      });
     },
     async remove(ids) {
       if (ids.length > 400)
@@ -700,9 +691,15 @@ export function validateSave(item: Item, records: Item[]) {
   );
   if (
     item.kind === "session" &&
+    !records.some(
+      (x) => x.kind === "session" && x.id === item.id &&
+        x.started === item.started && x.ended === item.ended,
+    ) &&
     itemsOf(records, "session").some(
       (x) =>
-        x.id !== item.id && x.started < item.ended && item.started < x.ended,
+        x.id !== item.id &&
+        Date.parse(x.started) < Date.parse(item.ended) &&
+        Date.parse(item.started) < Date.parse(x.ended),
     )
   )
     throw new Error(

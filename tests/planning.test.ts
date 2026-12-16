@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { itemSchema, prepareImport, type Item } from "../src/domain";
+import { itemSchema, type Item } from "../src/domain";
+import { prepareImport } from "../src/backup";
 import { weekStart } from "../src/calculations";
 import {
   availableSlots,

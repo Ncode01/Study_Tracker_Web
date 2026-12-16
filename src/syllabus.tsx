@@ -21,9 +21,9 @@ import {
   backupSchema,
   itemsOf,
   makeBase,
-  prepareImport,
   type Item,
 } from "./domain";
+import { prepareImport } from "./backup";
 import { ExamForm, ExamSummary } from "./exams";
 import { download } from "./records";
 import { StudyDialog, useToday } from "./study-ui";
@@ -843,7 +843,7 @@ function SubjectMap({ subject }: { subject: Item<"subject"> }) {
                 setBusy(true);
                 setError("");
                 try {
-                  await importItems(dialog.rows);
+                  await importItems({ version: 2, records: dialog.rows });
                   close();
                 } catch (failure) {
                   setError(String(failure));

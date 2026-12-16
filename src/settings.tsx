@@ -1,14 +1,20 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useLocation } from "react-router-dom";
 import { Download, Upload } from "lucide-react";
 import {
-  backupSchema,
   intervalsSchema,
   itemsOf,
-  prepareImport,
   topicRelationshipIssues,
   type Item,
 } from "./domain";
+import {
+  defaultImportMode,
+  exportBackup,
+  prepareImport,
+  readBackup,
+  type BackupIssue,
+  type ImportMode,
+} from "./backup";
 import { dayKey } from "./calculations";
 import { isAlItem } from "./al";
 import { download } from "./records";
@@ -42,10 +48,16 @@ export function Settings({
   } = useWorkspace();
   const { hash } = useLocation();
   const topicIssues = topicRelationshipIssues(allRecords);
-  const [preview, setPreview] = useState<{
-    fresh: Item[];
-    duplicates: number;
-  } | null>(null);
+  const [selected, setSelected] = useState<{ input: unknown }>();
+  const [mode, setMode] = useState<ImportMode>("merge");
+  const { preview, previewError } = useMemo(() => {
+    if (!selected) return {};
+    try {
+      return { preview: prepareImport(selected.input, allRecords, mode) };
+    } catch (error) {
+      return { previewError: error instanceof Error ? error.message : String(error) };
+    }
+  }, [selected, allRecords, mode]);
   const [archiveOpen, setArchiveOpen] = useState(hash === "#legacy");
   const [archiveFilter, setArchiveFilter] = useState("All records");
   const [message, setMessage] = useState(""),
@@ -139,26 +151,27 @@ export function Settings({
       <section className="panel inset sf-stack">
         <h2>Backups</h2>
         <p>
-          Version 2 exports include all valid records, including legacy history.
-          Imports skip existing record IDs. Older builds may not recognise
-          planner records.
+          Backups include legacy history. Restore recovers history in a new
+          workspace or resumes an interrupted restore. Merge adds records to
+          an existing workspace and stops on conflicts.
         </p>
         <div className="actions">
           <button
             className="primary"
             onClick={() => {
-              try {
-                download(
-                  "studyforge-" + dayKey() + ".json",
-                  JSON.stringify(
-                    backupSchema.parse({ version: 2, records: allRecords }),
-                    null,
-                    2,
-                  ),
-                );
-              } catch (error) {
-                setMessage(String(error));
-              }
+              const exported = exportBackup(allRecords, invalid.length > 0);
+              const raw = "problem" in exported;
+              download(
+                "studyforge-" + (raw ? "recovery-" : "") + dayKey() + ".json",
+                exported.contents,
+              );
+              setMessage(
+                raw
+                  ? `Recovery file downloaded. ${exported.problem}`
+                  : exported.warnings.length
+                    ? "Backup downloaded with historical warnings. Review them in Restore mode."
+                    : "Backup downloaded.",
+              );
             }}
           >
             <Download size={16} /> Export backup
@@ -173,15 +186,12 @@ export function Settings({
               onChange={async (event) => {
                 const file = event.currentTarget.files?.[0];
                 event.currentTarget.value = "";
-                setPreview(null);
+                setSelected(undefined);
                 setMessage("");
                 if (!file) return;
                 try {
-                  if (file.size > 30_000_000)
-                    throw new Error("Backup exceeds 30 MB.");
-                  setPreview(
-                    prepareImport(JSON.parse(await file.text()), allRecords),
-                  );
+                  setSelected({ input: await readBackup(file) });
+                  setMode(defaultImportMode(allRecords));
                 } catch (error) {
                   setMessage(String(error));
                 }
@@ -189,38 +199,63 @@ export function Settings({
             />
           </label>
         </div>
-        {preview && (
+        {selected && (
           <div className="recovery sf-stack">
-            <p>
-              {preview.fresh.length} new records · {preview.duplicates}{" "}
-              duplicates skipped
-            </p>
+            <label>
+              Backup action
+              <select
+                value={mode}
+                disabled={busy}
+                onChange={(event) => {
+                  setMode(event.target.value === "restore" ? "restore" : "merge");
+                  setMessage("");
+                }}
+              >
+                <option value="restore">Restore history</option>
+                <option value="merge">Merge records</option>
+              </select>
+            </label>
+            {previewError && <p role="alert">{previewError}</p>}
+            {preview && (
+              <>
+                <p>
+                  {preview.fresh.length} new records · {preview.duplicates}{" "}
+                  duplicates skipped
+                </p>
+                <BackupIssues issues={preview.warnings} label="historical warnings" />
+                <BackupIssues issues={preview.unresolved} label="unresolved records" />
+                {preview.unresolved.length > 0 && (
+                  <p>Keep the original backup. Unresolved records will stay in that file.</p>
+                )}
+              </>
+            )}
             <div className="actions">
               <button
                 className="primary"
-                disabled={busy || !preview.fresh.length}
+                disabled={busy || !preview?.fresh.length}
                 onClick={async () => {
                   setBusy(true);
                   setMessage("");
                   try {
-                    await importItems(preview.fresh);
+                    const { saved, plan } = await importItems(selected.input, mode);
                     setMessage(
-                      "Imported " + preview.fresh.length + " records.",
+                      `Saved ${saved} records. ${plan.unresolved.length} unresolved records and ${plan.warnings.length} historical warnings.`,
                     );
+                    if (!plan.unresolved.length && !plan.warnings.length)
+                      setSelected(undefined);
                   } catch (error) {
                     setMessage(String(error));
                   } finally {
-                    setPreview(null);
                     setBusy(false);
                   }
                 }}
               >
-                Confirm import
+                {mode === "restore" ? "Restore records" : "Confirm import"}
               </button>
               <button
                 className="secondary"
                 disabled={busy}
-                onClick={() => setPreview(null)}
+                onClick={() => setSelected(undefined)}
               >
                 Cancel
               </button>
@@ -291,6 +326,17 @@ export function Settings({
         </div>
       </details>
     </>
+  );
+}
+function BackupIssues({ issues, label }: { issues: BackupIssue[]; label: string }) {
+  if (!issues.length) return null;
+  return (
+    <details>
+      <summary>{issues.length} {label}</summary>
+      <ul>
+        {issues.map(({ id, problem }) => <li key={id + "/" + problem}>{id} · {problem}</li>)}
+      </ul>
+    </details>
   );
 }
 function StudyPreferences() {

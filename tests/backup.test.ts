@@ -1,0 +1,277 @@
+import { describe, expect, it } from "vitest";
+import { defaultPreferences, reviewChange } from "../src/al";
+import {
+  backupByteLimit,
+  exportBackup,
+  prepareImport,
+  readBackup,
+  writeImport,
+} from "../src/backup";
+import { defaultSubjects, type Item } from "../src/domain";
+
+const track = "al-2028" as const;
+const date = "2026-12-13";
+const created = date + "T00:00:00.000Z";
+const seeds = defaultSubjects();
+const subject = seeds[0].id;
+const chapter: Item<"topic"> = {
+  id: "chapter",
+  kind: "topic",
+  created,
+  track,
+  subject,
+  title: "Chapter",
+  order: 0,
+  status: "Not started",
+  mastery: "Untested",
+  difficulty: "Medium",
+};
+const topic = { ...chapter, id: "leaf", parent: chapter.id, title: "Leaf" };
+const context = { track, created, subject, topic: topic.id };
+const prefs = { ...defaultPreferences([]), created };
+const review = reviewChange(
+  topic,
+  date,
+  "Learned",
+  "review-event",
+  prefs.intervals,
+);
+const study: Item<"session"> = {
+  ...context,
+  id: "study",
+  kind: "session",
+  started: date + "T02:00:00Z",
+  ended: date + "T02:15:00Z",
+  seconds: 900,
+  paused: 0,
+  purpose: "Learning",
+  mode: "Manual",
+};
+const records: Item[] = [
+  ...seeds,
+  chapter,
+  { ...topic, schedule: review.after, revisionSeq: review.sequence },
+  {
+    ...context,
+    id: "review-event",
+    kind: "topicReview",
+    date,
+    outcome: "Learned",
+    sequence: review.sequence,
+    after: review.after,
+    intervalDays: review.intervalDays,
+    intervalsUsed: prefs.intervals,
+  },
+  study,
+  prefs,
+  {
+    id: "lesson",
+    created,
+    track,
+    subject,
+    kind: "lesson",
+    topicIds: [topic.id],
+    date,
+    source: "school",
+    attendance: "missed",
+    caughtUpTopicIds: [topic.id],
+  },
+  {
+    id: "exam",
+    created,
+    track,
+    subject,
+    kind: "exam",
+    topicIds: [topic.id],
+    date,
+    title: "Exam",
+    scopeStatus: "confirmed",
+  },
+  {
+    ...context,
+    id: "paper",
+    kind: "assessment",
+    date,
+    title: "Paper",
+    score: 8,
+    maximum: 10,
+  },
+  {
+    ...context,
+    id: "mistake",
+    kind: "mistake",
+    title: "Mistake",
+    category: "Other",
+  },
+  {
+    ...context,
+    id: "retest",
+    kind: "retest",
+    mistake: "mistake",
+    date,
+    outcome: "Needs practice",
+  },
+  {
+    ...context,
+    id: "note",
+    kind: "note",
+    title: "Note",
+    content: "Synthetic note",
+    pinned: true,
+  },
+  {
+    ...context,
+    id: "task",
+    kind: "task",
+    title: "Task",
+    priority: "High",
+    date,
+  },
+  {
+    ...context,
+    id: "block",
+    kind: "block",
+    title: "Block",
+    task: "task",
+    category: "study",
+    date,
+    time: "19:00",
+    minutes: 30,
+  },
+  {
+    id: "milestone",
+    created,
+    track,
+    subject,
+    kind: "milestone",
+    title: "Deadline",
+    date,
+    topicIds: [topic.id],
+  },
+];
+const file = (records: Item[]) => ({ version: 2, records });
+const byId = (records: Item[]) =>
+  Object.fromEntries(records.map((record) => [record.id, record]));
+
+describe("backups", () => {
+  it("restores the same records from a current export and a version 1 backup", async () => {
+    const exported = exportBackup(records);
+    expect(exported).not.toHaveProperty("problem");
+    const input = await readBackup(new Blob([exported.contents]));
+    for (const backup of [input, { version: 1, records }]) {
+      const restored: Item[] = [...seeds];
+      const plan = prepareImport(backup, restored, "restore");
+      expect(plan.unresolved).toEqual([]);
+      expect(plan.warnings).toEqual([]);
+      await writeImport(
+        plan,
+        async (group) => restored.push(...group) && group.length,
+      );
+      expect(byId(restored)).toEqual(byId(records));
+      expect(prepareImport(backup, restored, "restore").duplicates).toBe(
+        records.length,
+      );
+    }
+  });
+
+  it("keeps overlapping history in restore mode and rejects it in merge", () => {
+    const second = { ...study, id: "overlap", seconds: 60 };
+    const backups = [...records, second];
+    expect(exportBackup(backups)).not.toHaveProperty("problem");
+    const plan = prepareImport(file(backups), seeds, "restore");
+    expect(plan.warnings).toEqual([
+      { id: "overlap", problem: "Study session overlaps study" },
+    ]);
+    expect(plan.fresh).toEqual(expect.arrayContaining([study, second]));
+    expect(() => prepareImport(file([second]), records)).toThrow("overlaps");
+  });
+
+  it("reports conflicts and isolates invalid relationships without changing the input", () => {
+    const lesson = records.find(
+      (record): record is Item<"lesson"> => record.kind === "lesson",
+    )!;
+    const broken = { ...lesson, subject: seeds[1].id };
+    const missing = {
+      ...lesson,
+      id: "missing-topic",
+      topicIds: ["missing"],
+      caughtUpTopicIds: [],
+    };
+    const archive = file([
+      ...records.filter((record) => record.id !== lesson.id),
+      broken,
+      missing,
+    ]);
+    const exported = exportBackup(archive.records);
+    expect(exported).toHaveProperty("problem");
+    expect(JSON.parse(exported.contents)).toEqual(archive);
+    const { fresh, unresolved } = prepareImport(archive, seeds, "restore");
+    expect(unresolved.map(({ id }) => id)).toEqual([broken.id, missing.id]);
+    expect(fresh.map(({ id }) => id)).toEqual(
+      records
+        .filter((x) => x.kind !== "subject" && x !== lesson)
+        .map(({ id }) => id),
+    );
+    expect(() => prepareImport(archive, seeds)).toThrow("different subject");
+    expect(() => prepareImport(file([broken]), records, "restore")).toThrow(
+      "Conflicting record ID",
+    );
+    expect(() => prepareImport(file([lesson, broken]), [])).toThrow(
+      "Conflicting record ID",
+    );
+    expect(prepareImport(file([lesson, lesson]), records).duplicates).toBe(2);
+  });
+
+  it("identifies unsupported versions, malformed records, and the exact byte limit", async () => {
+    expect(() => prepareImport({}, [])).toThrow("version and records");
+    expect(() => prepareImport({ version: 3, records: [] }, [])).toThrow(
+      "unsupported",
+    );
+    expect(() =>
+      prepareImport({ version: 2, records: [{ ...study, seconds: -1 }] }, []),
+    ).toThrow("Invalid backup record 1");
+    await expect(readBackup(new Blob(["{"]))).rejects.toThrow("valid JSON");
+    const envelope = '{"version":2,"records":[]}';
+    const padding = " ".repeat(backupByteLimit - envelope.length);
+    await expect(readBackup(new Blob([envelope, padding]))).resolves.toEqual(
+      file([]),
+    );
+    await expect(
+      readBackup(new Blob([envelope, padding.slice(1), "é"])),
+    ).rejects.toThrow("30 MB");
+    const note = records.find(
+      (item): item is Item<"note"> => item.kind === "note",
+    )!;
+    const large = Array.from({ length: 501 }, (_, index) => ({
+      ...note,
+      id: `n-${index}`,
+      content: "猫".repeat(20_000),
+    }));
+    const result = exportBackup(large);
+    expect(result).toHaveProperty(
+      "problem",
+      "This export exceeds the 30 MB restore limit.",
+    );
+    expect(JSON.parse(result.contents).records).toHaveLength(large.length);
+  });
+
+  it("reports the committed count and retries a partial restore without duplication", async () => {
+    const restored: Item[] = [...seeds];
+    const plan = prepareImport(file(records), restored, "restore");
+    let groups = 0;
+    await expect(
+      writeImport(plan, async (group) => {
+        if (groups++ === 1) throw Error("Connection lost");
+        restored.push(...group);
+        return group.length;
+      }),
+    ).rejects.toThrow("Saved 1 records before the import stopped");
+    const retry = prepareImport(file(records), restored, "restore");
+    await writeImport(retry, async (group) => {
+      restored.push(...group);
+      return group.length;
+    });
+    expect(restored).toHaveLength(records.length);
+    expect(byId(restored)).toEqual(byId(records));
+  });
+});

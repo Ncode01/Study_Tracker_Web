@@ -1,6 +1,7 @@
 import { memoryOnly, unsavedNotes } from "./note-drafts";
 import { MarkQueue } from "./marks";
 import { dayKey } from "./calculations";
+import { prepareImport, writeImport, type ImportMode, type ImportPlan } from "./backup";
 import { validatePlanChanges, checkCollision } from "./planning";
 import {
   createContext,
@@ -32,7 +33,6 @@ import {
 import { createTimer } from "./timer";
 import {
   itemsOf,
-  prepareImport,
   topicReferences,
   validateGraph,
   type Item,
@@ -92,7 +92,10 @@ type Workspace = {
   applyPlan: (changes: Item<"task">[], baselines: Item[]) => Promise<void>;
   orderPlan: (ordered: Item<"task">[]) => Promise<void>;
   remove: (ids: string[]) => Promise<void>;
-  importItems: (items: Item[]) => Promise<void>;
+  importItems: (input: unknown, mode?: ImportMode) => Promise<{
+    saved: number;
+    plan: ImportPlan;
+  }>;
   edit: (
     kind: EditorKind,
     defaults?: Record<string, unknown>,
@@ -599,26 +602,13 @@ function SignedInWorkspace({
       validateGraph(records, changes, allRecords);
       await repo.archiveTopics(ids);
     },
-    importItems: async (fresh) => {
+    importItems: async (input, mode) => {
       ensureWritable();
-      const { groups } = prepareImport(
-        { version: 2, records: fresh },
-        allRecords,
-      );
-      let committed = 0;
-      try {
-        for (const group of groups) {
-          await repo.batch(group, true);
-          committed += group.length;
-        }
-      } catch (error) {
-        throw new Error(
-          "Saved " +
-            committed +
-            " records. Refresh the import preview before retrying. " +
-            String(error),
-        );
-      }
+      const plan = prepareImport(input, allRecords, mode);
+      const unreadable = new Set(snapshot.invalid.map(({ id }) => id));
+      if (plan.fresh.some((item) => unreadable.has(item.id)))
+        throw Error("An unreadable workspace record shares an ID with the backup. Export its original data before resolving the conflict.");
+      return { plan, saved: await writeImport(plan, (group) => repo.batch(group)) };
     },
   };
   return (

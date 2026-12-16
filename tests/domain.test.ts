@@ -13,10 +13,10 @@ import {
 import {
   backupSchema,
   defaultSubjects,
-  prepareImport,
   validateHierarchy,
   type Item,
 } from "../src/domain";
+import { prepareImport } from "../src/backup";
 import { createTimer, elapsed, recover } from "../src/timer";
 
 const useTimer = createTimer("test");
@@ -106,8 +106,8 @@ describe("academic calculations", () => {
       }).success,
     ).toBe(false);
     expect(
-      prepareImport({ version: 1, records: [session, session] }, []),
-    ).toEqual({ fresh: [session], duplicates: 1, groups: [[session]] });
+      prepareImport({ version: 1, records: [session, session] }, defaultSubjects()),
+    ).toMatchObject({ fresh: [session], duplicates: 1, groups: [[session]] });
     expect(() => validateSave(session, [session])).not.toThrow();
     expect(() =>
       validateSave({ ...session, id: "another" }, [session]),

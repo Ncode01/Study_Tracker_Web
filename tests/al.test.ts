@@ -19,11 +19,11 @@ import { combinedMath, dayKey, totalSeconds } from "../src/calculations";
 import {
   defaultSubjects,
   itemsOf,
-  prepareImport,
   topicRelationshipIssues,
   validateGraph,
   type Item,
 } from "../src/domain";
+import { prepareImport } from "../src/backup";
 import { starterPreview } from "../src/curriculum";
 import { createTimer, freezeSession } from "../src/timer";
 
@@ -255,10 +255,11 @@ describe("A/L study map", () => {
       starterPreview(subject, new TopicIndex(customized), created).fresh,
     ).toEqual([]);
     const scope = { ...exam, topicIds: [first.fresh[0].id] };
-    const completed = prepareImport(
+    expect(() => prepareImport(
       { version: 2, records: [...first.fresh, scope] },
       [...subjects, ...customized],
-    );
+    )).toThrow("Conflicting record ID");
+    const completed = prepareImport({ version: 2, records: [scope] }, [...subjects, ...customized]);
     expect(completed.fresh).toEqual([scope]);
     expect(customized[0].title).toBe("My real numbers");
   });

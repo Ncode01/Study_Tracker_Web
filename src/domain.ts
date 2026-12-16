@@ -473,7 +473,7 @@ export const defaultSubjects = (): Item<"subject">[] =>
     id: "al-2028-subject-" + index,
     created: "2000-01-01T00:00:00.000Z",
   }));
-function hierarchyProblems(records: Item[]) {
+export function hierarchyProblems(records: Item[]) {
   const subjects = new Map(itemsOf(records, "subject").map((x) => [x.id, x]));
   const topics = new Map(itemsOf(records, "topic").map((x) => [x.id, x]));
   const problems = new Map<string, string>();
@@ -508,81 +508,6 @@ function hierarchyProblems(records: Item[]) {
 export function validateHierarchy(records: Item[]) {
   const problem = hierarchyProblems(records).values().next().value;
   if (problem) throw new Error(problem);
-}
-export function prepareImport(input: unknown, existing: Item[]) {
-  const { records } = backupSchema.parse(input);
-  const known = new Set(existing.map((x) => x.id));
-  const fresh = records.filter((x) => {
-    if (known.has(x.id)) return false;
-    known.add(x.id);
-    return true;
-  });
-  const merged = [...existing, ...fresh];
-  validateGraph(merged, fresh, existing, true);
-  const sessions = itemsOf(merged, "session").sort((a, b) =>
-    a.started.localeCompare(b.started),
-  );
-  const newIds = new Set(fresh.map((item) => item.id));
-  let lastEnd = "",
-    lastImportedEnd = "";
-  for (const session of sessions) {
-    const imported = newIds.has(session.id);
-    if (session.started < (imported ? lastEnd : lastImportedEnd))
-      throw new Error("Backup contains overlapping study sessions.");
-    if (session.ended > lastEnd) lastEnd = session.ended;
-    if (imported && session.ended > lastImportedEnd)
-      lastImportedEnd = session.ended;
-  }
-  const linked = new Map<string, Item[]>();
-  const independent: Item[] = [];
-  const reviewIds = new Map(
-    itemsOf(merged, "topicReview").map((event) => [event.id, event.topic]),
-  );
-  for (const item of fresh) {
-    const key =
-      item.kind === "topicReview"
-        ? item.topic
-        : item.kind === "topic" && item.schedule
-          ? item.id
-          : item.kind === "session" && item.reviewId
-            ? reviewIds.get(item.reviewId)
-            : undefined;
-    if (!key) {
-      independent.push(item);
-      continue;
-    }
-    const group = linked.get(key) ?? [];
-    group.push(item);
-    linked.set(key, group);
-  }
-  if ([...linked.values()].some((group) => group.length > 400))
-    throw new Error(
-      "A linked review history exceeds the 400-record import limit.",
-    );
-  const groups = [...linked.values()];
-  const subjects = independent.filter((item) => item.kind === "subject");
-  const topics = itemsOf(independent, "topic");
-  const depth = (topic: Item<"topic">): number =>
-    topic.parent
-      ? 1 +
-        (topicById.has(topic.parent) ? depth(topicById.get(topic.parent)!) : 0)
-      : 0;
-  const topicById = new Map(
-    itemsOf(merged, "topic").map((topic) => [topic.id, topic]),
-  );
-  topics.sort((a, b) => depth(a) - depth(b));
-  const rest = independent.filter(
-    (item) => item.kind !== "subject" && item.kind !== "topic",
-  );
-  const batch = (items: Item[]) =>
-    Array.from({ length: Math.ceil(items.length / 400) }, (_, index) =>
-      items.slice(index * 400, (index + 1) * 400),
-    );
-  return {
-    fresh,
-    duplicates: records.length - fresh.length,
-    groups: [...batch([...subjects, ...topics]), ...groups, ...batch(rest)],
-  };
 }
 export const topicReferences = (item: Item): string[] => [
   ...("topic" in item && item.topic ? [item.topic] : []),
@@ -794,7 +719,7 @@ function rejectNewProblems(
     if (old.get(id) !== issue) throw new Error(issue);
 }
 
-function reviewProblems(records: Item[]) {
+export function reviewProblems(records: Item[]) {
   const byId = new Map(records.map((item) => [item.id, item]));
   const topics = itemsOf(records, "topic");
   const parents = new Set(topics.map((item) => item.parent));
