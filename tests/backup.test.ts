@@ -7,6 +7,7 @@ import {
   readBackup,
   writeImport,
 } from "../src/backup";
+import { shiftDay } from "../src/calculations";
 import { defaultSubjects, type Item } from "../src/domain";
 import { DEFAULT_PERSONAL_ROUTINE } from "../src/planning";
 
@@ -202,6 +203,89 @@ describe("backups", () => {
     expect(prepareImport(backup, restored, "restore").duplicates).toBe(
       restored.length,
     );
+  });
+
+  it("preserves a chosen revision date and validates the recommendation and history chain", () => {
+    const reviewDate = shiftDay(date, 2);
+    const approvedDue = shiftDay(reviewDate, 8);
+    const enrolled = {
+      ...topic,
+      schedule: review.after,
+      revisionSeq: review.sequence,
+    };
+    const chosen = reviewChange(
+      enrolled,
+      reviewDate,
+      "Confident",
+      "chosen",
+      prefs.intervals,
+      approvedDue,
+    );
+    const record: Item<"topicReview"> = {
+      ...context,
+      id: "chosen",
+      kind: "topicReview",
+      date: reviewDate,
+      outcome: "Confident",
+      sequence: chosen.sequence,
+      before: chosen.before,
+      after: chosen.after,
+      intervalDays: chosen.intervalDays,
+      intervalsUsed: prefs.intervals,
+      approvedDue,
+    };
+    const nextDate = shiftDay(approvedDue, 1);
+    const next = reviewChange(
+      { ...enrolled, schedule: chosen.after, revisionSeq: chosen.sequence },
+      nextDate,
+      "Confident",
+      "next",
+      prefs.intervals,
+    );
+    const following: Item<"topicReview"> = {
+      ...context,
+      id: "next",
+      kind: "topicReview",
+      date: nextDate,
+      outcome: "Confident",
+      sequence: next.sequence,
+      before: next.before,
+      after: next.after,
+      intervalDays: next.intervalDays,
+    };
+    const history = [
+      ...records.filter(({ id }) => id !== topic.id),
+      { ...enrolled, schedule: next.after, revisionSeq: next.sequence },
+      following,
+    ];
+    expect(record.intervalDays).toBe(3);
+    expect(record.after.due).toBe(approvedDue);
+    expect(following.after.due).toBe(shiftDay(nextDate, 7));
+    const exported = exportBackup([...history, record]);
+    expect(exported).not.toHaveProperty("problem");
+    const backup = JSON.parse(exported.contents);
+    expect(backup.version).toBe(3);
+    const plan = prepareImport(backup, [], "restore");
+    expect(plan.unresolved).toEqual([]);
+    expect(plan.fresh).toContainEqual(record);
+    for (const corrupted of [
+      { ...record, approvedDue: undefined },
+      { ...record, approvedDue: shiftDay(reviewDate, 366) },
+      { ...record, intervalDays: 8 },
+    ]) {
+      const plan = prepareImport(
+        { version: 3, records: [...history, corrupted] },
+        [],
+        "restore",
+      );
+      expect(plan.unresolved).toContainEqual({
+        id: record.id,
+        problem: "The backup has inconsistent review history.",
+      });
+      expect(
+        plan.fresh.some(({ id }) => id === topic.id || id === following.id),
+      ).toBe(false);
+    }
   });
 
   it("keeps overlapping history in restore mode and rejects it in merge", () => {

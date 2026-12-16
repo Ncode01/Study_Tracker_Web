@@ -340,8 +340,10 @@ export async function writeImport(
 export function exportBackup(records: Item[], unreadable = false) {
   const version = records.some(
     (record) =>
-      record.kind === "preferences" &&
-      (record.personalRoutine !== undefined || record.dayOverrides !== undefined),
+      (record.kind === "preferences" &&
+        (record.personalRoutine !== undefined ||
+          record.dayOverrides !== undefined)) ||
+      (record.kind === "topicReview" && record.approvedDue !== undefined),
   )
     ? 3
     : 2;

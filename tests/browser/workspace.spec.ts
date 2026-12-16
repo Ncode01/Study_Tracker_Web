@@ -729,6 +729,131 @@ test("due reviews support timer, manual entry, and current cross-tab state", asy
   ).toHaveLength(4);
 });
 
+test("Focus keeps the chosen revision date through recovery, retry, and correction", async ({
+  page,
+}) => {
+  const [topic, enrollment] = dueTopic("chosen-date", "Graph shifts");
+  await fixture([
+    ...defaultSubjects(),
+    { ...topic, reviewMinutes: 22 },
+    enrollment,
+  ]);
+  await openWorkspace(page);
+  const row = page
+    .locator(".queue")
+    .getByText(topic.title, { exact: true })
+    .locator("..")
+    .locator("..");
+  await row.getByRole("button", { name: "Start review" }).click();
+  const clock = page.getByLabel("Focus time");
+  await expect(clock).not.toHaveText("00:00:00");
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  const frozen = await clock.textContent();
+  const suggested = shiftDay(today, 3);
+  const chosen = shiftDay(today, 8);
+  const confident = page.getByRole("button", {
+    name: `Confident · ${suggested}`,
+  });
+  await expect(confident).toBeVisible();
+  await expect(page.getByText("Estimated next revision · 22m")).toBeVisible();
+  await page.getByText("Choose a different date", { exact: true }).click();
+  const dateField = page.getByLabel("Next revision date");
+  await dateField.fill(today);
+  await expect(confident).toBeDisabled();
+  await dateField.fill(chosen);
+  await page.reload();
+  await expect(
+    page.getByRole("link", { name: "Synced", exact: true }),
+  ).toBeVisible();
+  await expect(clock).toHaveText(frozen!);
+  await page.getByText(`Chosen date · ${chosen}`, { exact: true }).click();
+  await expect(dateField).toHaveValue(chosen);
+  await confident.click();
+  await expect(page.getByRole("status")).toContainText("Session saved.");
+
+  const replayConflicts = await page.evaluate(
+    async ({ uid, today, chosen }) => {
+      const moduleUrl = "/src/store.ts";
+      const { cloudRepository } = (await import(
+        moduleUrl
+      )) as typeof import("../../src/store");
+      const repo = cloudRepository(uid);
+      const { records } = await repo.readForImport();
+      const session = records.find((record) => record.kind === "session");
+      if (session?.kind !== "session" || !session.reviewId)
+        throw Error("No linked session.");
+      const request = {
+        topicId: "chosen-date",
+        eventId: session.reviewId,
+        expected: 1,
+        date: today,
+        outcome: "Confident" as const,
+        intervals: [
+          1, 3, 7, 14, 30, 60, 90,
+        ] as Item<"preferences">["intervals"],
+        approvedDue: chosen,
+        session,
+      };
+      await repo.commitReview(request);
+      const conflicts = [];
+      for (const approvedDue of [undefined, request.date]) {
+        try {
+          await repo.commitReview({ ...request, approvedDue });
+        } catch (error) {
+          conflicts.push(String(error));
+        }
+      }
+      const correction = {
+        topicId: request.topicId,
+        eventId: request.eventId,
+        expected: 2,
+        correctionId: "chosen-date-correction",
+        outcome: "Struggled" as const,
+      };
+      await repo.correctReview(correction);
+      await repo.correctReview(correction);
+      return conflicts;
+    },
+    { uid, today, chosen },
+  );
+  expect(replayConflicts).toEqual([
+    expect.stringContaining("belongs to a different review"),
+    expect.stringContaining("belongs to a different review"),
+  ]);
+  await page.goto("/settings");
+  const { backup, path } = await exportBackup(page);
+  expect(backup.version).toBe(3);
+  const sessions = backup.records.filter((record) => record.kind === "session");
+  expect(sessions).toHaveLength(1);
+  expect(sessions[0].seconds).toBeGreaterThan(0);
+  const reviews = backup.records.filter(
+    (record) => record.kind === "topicReview",
+  );
+  expect(reviews).toHaveLength(2);
+  expect(
+    reviews.find((event) => event.id === sessions[0].reviewId),
+  ).toMatchObject({
+    approvedDue: chosen,
+    outcome: "Struggled",
+    intervalDays: 1,
+    after: { due: chosen, stage: 0 },
+    sequence: 3,
+    sessionId: sessions[0].id,
+  });
+  expect(backup.records.find((record) => record.id === topic.id)).toMatchObject(
+    {
+      schedule: { due: chosen, lastEventId: sessions[0].reviewId },
+      revisionSeq: 3,
+    },
+  );
+  await page.getByLabel("Choose backup").setInputFiles(path);
+  await expect(
+    page.getByText(
+      `0 new records · ${backup.records.length} duplicates skipped`,
+    ),
+  ).toBeVisible();
+});
+
 test("review transactions accept a stable retry and reject a competing sequence", async ({
   page,
 }) => {

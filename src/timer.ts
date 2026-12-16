@@ -86,6 +86,7 @@ export type FinishDraft = {
   practice?: boolean;
   saveStarted?: boolean;
   reviewDate?: string;
+  approvedDue?: string;
   intervals?: Item<"preferences">["intervals"];
 };
 export function freezeSession(
