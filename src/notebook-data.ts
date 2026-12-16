@@ -83,7 +83,7 @@ export function monthStudyData(
     total: 0,
   }));
   const rowStarts = new Map(
-    dates.map((date, i) => [date, Date.parse(colomboTime(date))]),
+    dates.map((date) => [date, Date.parse(colomboTime(date))]),
   );
   const lastMonthDay = dates[dates.length - 1];
   for (const session of sessions) {
