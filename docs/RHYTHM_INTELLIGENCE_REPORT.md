@@ -23,21 +23,26 @@ All commands used the dedicated candidate worktree `/workspace/Study_Tracker_Web
 - `npm run build` — passed; Vite emitted the existing advisory that the main JS chunk exceeds 500 kB.
 - `npm run test:deployment` — passed, 8 tests. This is test-only; no deploy was run.
 - `FIREBASE_EMULATORS_PATH=/tmp/studyforge-emulators XDG_CONFIG_HOME=/tmp/studyforge-config FIREBASE_CLI_DISABLE_UPDATE_CHECK=1 npm run test:rules` — passed, 7 tests. Firestore emulator JAR was `cloud-firestore-emulator-v1.22.0.jar`; project `demo-studyforge`.
-- `FIREBASE_EMULATORS_PATH=/tmp/studyforge-emulators XDG_CONFIG_HOME=/tmp/studyforge-config FIREBASE_CLI_DISABLE_UPDATE_CHECK=1 STUDYFORGE_CHROMIUM=/usr/bin/chromium npm run test:e2e` — completed against Auth and Firestore emulators for `demo-studyforge`; Chromium `/usr/bin/chromium`; 36 of 39 passed. Relevant passed cases include mobile Day Replay comparison/debrief copy, account isolation, missed recording continuation/explicit catch-up, bounded revision rescue and exam scope, Today recording recovery, completed playback routing, measured revision and transaction retry safety, and the duplicate-key regression. Fixture records/accounts were synthetic.
+- `FIREBASE_EMULATORS_PATH=/tmp/studyforge-emulators XDG_CONFIG_HOME=/tmp/studyforge-config FIREBASE_CLI_DISABLE_UPDATE_CHECK=1 STUDYFORGE_CHROMIUM=/usr/bin/chromium npm run test:e2e` — latest full run completed against Auth and Firestore emulators for `demo-studyforge`; Chromium `/usr/bin/chromium`; 38 of 40 passed. Relevant passes include mobile Day Replay comparison/debrief copy, the new connected recovery-to-replay flow, dynamic recurrence attendance, confirmed exam scope navigation, account isolation, missed recording continuation, bounded revision rescue, transaction retry safety, and the duplicate-key regression. Fixture records/accounts were synthetic.
 - Earlier targeted test: `INK_TEST_PATTERN='plan preview cancels, applies once, protects fixed time and survives reload'` with the same emulator/browser environment — passed; console assertion observed no duplicate `flex-…` key warning.
 
-The full browser command has three failures which remain release blockers pending triage: `Planner previews and adds bounded recurring class occurrences` timed out waiting for “Record attendance”; `creates syllabus, logs attendance and scope, and studies a topic` expected an outdated `Exam scope needs study · Confirmed` recommendation; `large study book, ink marks, drafts and navigation` ended at “Needs attention” during sync. These failures were not hidden or relaxed. Other browser coverage passed, but the complete end-to-end connected lifecycle was not verified as one single test.
+The full suite still has two failures. `paper attempt requires finalization, then marks, corrections, and retest persist` fails the final retest-in-backup assertion in the full run, but passes when run alone against a fresh emulator. `large study book, ink marks, drafts and navigation` fails its unchanged `Synced` assertion under full-suite load; it transitions through Offline to Needs attention. The Firestore v1.22.0 log records repeated `Failed to send a new message due to too many pending messagings in the back channel (10001)` and `NETWORK_ERROR`. This test passes alone with the same strict sync assertion. The remaining evidence points to emulator transport/backpressure during the long suite, but does not prove the cause. No retries or softened sync checks were added. The connected workflow is covered in one passing browser test, though the full suite is not green.
+
+The following passed in isolation with fresh emulators: recurring attendance, confirmed-exam scope navigation, the connected recovery-to-replay workflow, paper attempt/retest persistence, and the large study-book sync check. The first three also passed in the full run after their test corrections.
 
 Screenshots captured from the synthetic browser suite:
 
 - [Today mobile](rhythm-intelligence-evidence/today-mobile-synthetic.png)
 - [Notebook desktop](rhythm-intelligence-evidence/notebook-desktop-synthetic.png)
 - [Planner desktop](rhythm-intelligence-evidence/planner-desktop-synthetic.png)
+- [Connected recovery Today desktop](rhythm-intelligence-evidence/connected-recovery-today.png)
+- [Connected Day Replay desktop](rhythm-intelligence-evidence/connected-day-replay-desktop.png)
+- [Connected Day Replay mobile](rhythm-intelligence-evidence/connected-day-replay-mobile.png)
 
 ## Remaining gates and limits
 
-- Triage and resolve or explicitly accept the three browser-suite failures, then rerun the full e2e command to green.
-- Run a single connected synthetic workflow through lesson recovery, measured recording save, playback update, explicit catch-up, disappearance of recovery, eligible revision, dated Day Replay outcome, and changed next action; the suite currently verifies several component paths but not this entire chain in one browser test.
+- Resolve the two full-suite failures or establish and document a reliable emulator isolation strategy, then rerun the full e2e command to green.
+- The connected synthetic workflow is now covered: lesson recovery reuses an existing recording task, records one measured recording session, saves playback and explicit catch-up, removes missed-lesson recovery, records an eligible revision, verifies its outcome in Day Replay, confirms the next action advances, exports one task/session/review, and reloads the replay. Evidence is in `tests/browser/intelligence-flow.spec.ts` and the linked screenshots.
 - Review screenshots and accessibility/responsive details before visual refinement. This report is not a final design pass.
 - Confirm production Firebase configuration and rules separately before any production release. No production endpoint was contacted.
 - Final release commit SHA and candidate-only remote push SHA are reported in the parent-thread completion message to avoid a self-referential SHA in this file.

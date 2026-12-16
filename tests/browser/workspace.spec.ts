@@ -378,8 +378,14 @@ test("Planner previews and adds bounded recurring class occurrences", async ({ p
   await page.getByLabel("Title").fill("Weekly Mathematics class");
   await page.getByLabel("Type").selectOption("tuition");
   await page.getByLabel("Subject (optional)").selectOption(pure);
-  await page.getByRole("checkbox", { name: "Mon" }).uncheck();
-  await page.getByRole("checkbox", { name: "Tue" }).check();
+  const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const todayWeekday = new Date(`${today}T00:00:00Z`).getUTCDay();
+  const todayWeekdayIndex = (todayWeekday + 6) % 7;
+  for (const [index, weekday] of weekdays.entries()) {
+    const checkbox = page.getByRole("checkbox", { name: weekday, exact: true });
+    if (index === todayWeekdayIndex) await checkbox.check();
+    else await checkbox.uncheck();
+  }
   await page.getByLabel("Start time").fill("09:00");
   await page.getByLabel("Duration (minutes)").fill("90");
   await page.screenshot({ path: test.info().outputPath("recurring-editor.png"), fullPage: true });
@@ -405,13 +411,13 @@ test("Planner previews and adds bounded recurring class occurrences", async ({ p
   await expect(page.getByRole("button", { name: "Record attendance" })).toHaveCount(0);
   await page.goto("/settings");
   const { backup } = await exportBackup(page);
-  expect(backup.records.find((record) => record.kind === "commitmentSeries" && record.title === "Weekly Mathematics class")).toMatchObject({ weekdays: [2], subject: pure });
+  expect(backup.records.find((record) => record.kind === "commitmentSeries" && record.title === "Weekly Mathematics class")).toMatchObject({ weekdays: [todayWeekdayIndex + 1], subject: pure });
   expect(backup.records.filter((record) => record.kind === "block" && record.seriesId)).toHaveLength(2);
   expect(backup.records.filter((record) => record.kind === "lesson" && record.blockId)).toHaveLength(1);
   expect(backup.records.find((record) => record.kind === "lesson" && record.blockId)).toMatchObject({ date: today, subject: pure, source: "tuition", attendance: "missed", topicIds: [topic.id] });
   expect(backup.records.filter((record) => record.kind === "session")).toHaveLength(0);
   await page.goto("/planner");
-  await page.getByRole("button", { name: "Tuesday 15 December" }).click();
+  await page.getByRole("button", { name: today, exact: true }).click();
   await expect(page.getByText("Recurring commitment").first()).toBeVisible();
   await page.locator("html").evaluate((html) => html.setAttribute("data-theme", "dark"));
   await page.setViewportSize({ width: 390, height: 844 });
@@ -495,9 +501,12 @@ test("creates syllabus, logs attendance and scope, and studies a topic", async (
   ).toBeVisible();
 
   await nav(page).getByRole("link", { name: "Today" }).click();
-  await expect(
-    page.locator(".nextSheet").getByText(/Exam scope needs study · Confirmed/),
-  ).toBeVisible();
+  const examAttention = page.getByRole("region", { name: "Examination attention" });
+  await expect(examAttention).toContainText("Confirmed scope");
+  await expect(examAttention.getByRole("link", { name: "Open exam scope" })).toBeVisible();
+  await examAttention.getByRole("link", { name: "Open exam scope" }).click();
+  await expect(page.getByRole("heading", { name: /Term Test 2/ })).toBeVisible();
+  await nav(page).getByRole("link", { name: "Today" }).click();
   await page.getByRole("button", { name: "Add study" }).click();
   await page.getByLabel("Study title").fill("Practice derivatives");
   await page.getByRole("button", { name: "Save study" }).click();
