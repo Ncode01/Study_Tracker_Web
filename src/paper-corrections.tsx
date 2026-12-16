@@ -1,17 +1,268 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { itemSchema, makeBase, itemsOf, type Item } from "./domain";
 import { useWorkspace } from "./workspace";
 import { StudyDialog, useToday } from "./study-ui";
-import { markCorrectionsReviewed, paperState, stablePaperId } from "./paper-workflow";
+import {
+  markCorrectionsReviewed,
+  paperState,
+  stablePaperId,
+} from "./paper-workflow";
 
-const categories = ["Conceptual","Calculation","Careless","Wrong method","Time management","Incomplete solution","Forgotten theory","Programming logic","Syntax","Other"] as const;
-export function PaperCorrections({ paper, close }: { paper: Item<"paperPractice">; close: () => void }) {
-  const { items, commitAcademicChanges } = useWorkspace(); const [error,setError]=useState(""); const lifecycle=paperState(items,paper); const assessment=lifecycle.assessment; const today=useToday();
-  if (!assessment) return <StudyDialog title="Corrections" close={close}><p>Mark this attempt before recording corrections.</p></StudyDialog>;
-  const mistakes=lifecycle.mistakes;
-  return <StudyDialog title="Paper corrections" close={close}><div className="sf-stack">{mistakes.map(m=>{const retests=lifecycle.retests.filter(r=>r.mistake===m.id);return <article key={m.id}><h3>{m.question ?? m.title} · {m.category}</h3><p>{m.description}</p>{m.cause&&<p>Cause: {m.cause}</p>}{m.approach&&<p>Approach: {m.approach}</p>}<form onSubmit={async e=>{e.preventDefault();const data=new FormData(e.currentTarget);const outcome=String(data.get("outcome")) as Item<"retest">["outcome"];const date=String(data.get("date"));const previous=retests.find(r=>r.date===date);const base=previous ?? {...makeBase(),id:stablePaperId(paper.id,"retest",`${m.id}-${date}`)};const retest=itemSchema.parse({...base,kind:"retest",track:paper.track,subject:paper.subject,mistake:m.id,date,outcome,notes:String(data.get("notes")||"")||undefined});try{await commitAcademicChanges([retest],previous?[previous]:[]);}catch(x){setError(String(x));}}}><label>Retest outcome<select name="outcome"><option>Needs practice</option><option>Solved independently</option></select></label><label>Date<input name="date" type="date" required defaultValue={today}/></label><label>Notes<input name="notes"/></label><button>Record retest</button>{retests.map(r=><small key={r.id}>{r.date}: {r.outcome}</small>)}</form></article>;})}
-    <h3>Record significant mistake</h3><form className="sf-form" onSubmit={async e=>{e.preventDefault();const data=new FormData(e.currentTarget);const ref=String(data.get("question")||"");const id=stablePaperId(paper.id,"mistake",ref||makeBase().id);const existing=items.find((x):x is Item<"mistake">=>x.kind==="mistake"&&x.id===id);const base=existing ?? {...makeBase(),id};const parsed=itemSchema.safeParse({...base,kind:"mistake",track:paper.track,subject:paper.subject,title:ref||"Paper correction",question:ref||undefined,assessment:assessment.id,category:String(data.get("category")),description:String(data.get("description")||"")||undefined,cause:String(data.get("cause")||"")||undefined,approach:String(data.get("approach")||"")||undefined,topic:String(data.get("topic")||"")||undefined,date:today});if(!parsed.success){setError(parsed.error.issues.map(i=>i.message).join(" "));return;}try{await commitAcademicChanges([parsed.data],existing?[existing]:[]);}catch(x){setError(String(x));}}}>
-      <label>Question reference<input name="question" maxLength={200}/></label><label>Error category<select name="category">{categories.map(c=><option key={c}>{c}</option>)}</select></label><label>Topic<select name="topic"><option value="">Unknown</option>{itemsOf(items,"topic").filter(t=>t.subject===paper.subject).map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select></label><label>Error description<textarea name="description"/></label><label>Cause<textarea name="cause"/></label><label>Correct approach<textarea name="approach"/></label>{error&&<p role="alert">{error}</p>}<footer><button className="primary">Save mistake</button></footer></form>
-    {!paper.correctionsReviewedAt&&<footer><button className="primary" onClick={async()=>{try{await markCorrectionsReviewed(paper,commitAcademicChanges);close();}catch(x){setError(String(x));}}}>Complete correction review</button>{error&&<p role="alert">{error}</p>}</footer>}
-  </div></StudyDialog>;
+const categories = [
+  "Conceptual",
+  "Calculation",
+  "Careless",
+  "Wrong method",
+  "Time management",
+  "Incomplete solution",
+  "Forgotten theory",
+  "Programming logic",
+  "Syntax",
+  "Other",
+] as const;
+
+export function PaperCorrections({
+  paper,
+  close,
+}: {
+  paper: Item<"paperPractice">;
+  close: () => void;
+}) {
+  const { items, commitAcademicChanges } = useWorkspace();
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const saveLock = useRef(false);
+  const lifecycle = paperState(items, paper);
+  const assessment = lifecycle.assessment;
+  const today = useToday();
+
+  async function runCorrectionSave(action: () => Promise<void>) {
+    if (saveLock.current) return;
+
+    saveLock.current = true;
+    setSaving(true);
+    setError("");
+    try {
+      await action();
+    } catch (failure) {
+      setError(
+        failure instanceof Error ? failure.message : String(failure),
+      );
+    } finally {
+      saveLock.current = false;
+      setSaving(false);
+    }
+  }
+
+  if (!assessment)
+    return (
+      <StudyDialog title="Corrections" close={close}>
+        <p>Mark this attempt before recording corrections.</p>
+      </StudyDialog>
+    );
+
+  const mistakes = lifecycle.mistakes;
+  return (
+    <StudyDialog
+      title="Paper corrections"
+      close={() => {
+        if (!saveLock.current) close();
+      }}
+      busy={saving}
+    >
+      <div className="sf-stack">
+        {mistakes.map((mistake) => {
+          const retests = lifecycle.retests.filter(
+            (retest) => retest.mistake === mistake.id,
+          );
+          return (
+            <article key={mistake.id}>
+              <h3>
+                {mistake.question ?? mistake.title} · {mistake.category}
+              </h3>
+              <p>{mistake.description}</p>
+              {mistake.cause && <p>Cause: {mistake.cause}</p>}
+              {mistake.approach && <p>Approach: {mistake.approach}</p>}
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const form = event.currentTarget;
+                  void runCorrectionSave(async () => {
+                    const data = new FormData(form);
+                    const outcome = String(
+                      data.get("outcome"),
+                    ) as Item<"retest">["outcome"];
+                    const date = String(data.get("date"));
+                    const previous = retests.find(
+                      (retest) => retest.date === date,
+                    );
+                    const base =
+                      previous ?? {
+                        ...makeBase(),
+                        id: stablePaperId(
+                          paper.id,
+                          "retest",
+                          `${mistake.id}-${date}`,
+                        ),
+                      };
+                    const retest = itemSchema.parse({
+                      ...base,
+                      kind: "retest",
+                      track: paper.track,
+                      subject: paper.subject,
+                      mistake: mistake.id,
+                      date,
+                      outcome,
+                      notes: String(data.get("notes") || "") || undefined,
+                    });
+                    await commitAcademicChanges(
+                      [retest],
+                      previous ? [previous] : [],
+                    );
+                  });
+                }}
+              >
+                <label>
+                  Retest outcome
+                  <select name="outcome">
+                    <option>Needs practice</option>
+                    <option>Solved independently</option>
+                  </select>
+                </label>
+                <label>
+                  Date
+                  <input
+                    name="date"
+                    type="date"
+                    required
+                    defaultValue={today}
+                  />
+                </label>
+                <label>
+                  Notes
+                  <input name="notes" />
+                </label>
+                <button disabled={saving}>
+                  {saving ? "Saving…" : "Record retest"}
+                </button>
+                <div role="group" aria-label="Recorded retest history">
+                  {retests.map((retest) => (
+                    <small key={retest.id}>
+                      {retest.date}: {retest.outcome}
+                    </small>
+                  ))}
+                </div>
+              </form>
+            </article>
+          );
+        })}
+        <h3>Record significant mistake</h3>
+        <form
+          className="sf-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            void runCorrectionSave(async () => {
+              const data = new FormData(form);
+              const reference = String(data.get("question") || "");
+              const id = stablePaperId(
+                paper.id,
+                "mistake",
+                reference || makeBase().id,
+              );
+              const existing = items.find(
+                (item): item is Item<"mistake"> =>
+                  item.kind === "mistake" && item.id === id,
+              );
+              const base = existing ?? { ...makeBase(), id };
+              const parsed = itemSchema.safeParse({
+                ...base,
+                kind: "mistake",
+                track: paper.track,
+                subject: paper.subject,
+                title: reference || "Paper correction",
+                question: reference || undefined,
+                assessment: assessment.id,
+                category: String(data.get("category")),
+                description: String(data.get("description") || "") || undefined,
+                cause: String(data.get("cause") || "") || undefined,
+                approach: String(data.get("approach") || "") || undefined,
+                topic: String(data.get("topic") || "") || undefined,
+                date: today,
+              });
+              if (!parsed.success)
+                throw new Error(
+                  parsed.error.issues.map((issue) => issue.message).join(" "),
+                );
+              await commitAcademicChanges(
+                [parsed.data],
+                existing ? [existing] : [],
+              );
+            });
+          }}
+        >
+          <label>
+            Question reference
+            <input name="question" maxLength={200} />
+          </label>
+          <label>
+            Error category
+            <select name="category">
+              {categories.map((category) => (
+                <option key={category}>{category}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Topic
+            <select name="topic">
+              <option value="">Unknown</option>
+              {itemsOf(items, "topic")
+                .filter((topic) => topic.subject === paper.subject)
+                .map((topic) => (
+                  <option key={topic.id} value={topic.id}>
+                    {topic.title}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label>
+            Error description
+            <textarea name="description" />
+          </label>
+          <label>
+            Cause
+            <textarea name="cause" />
+          </label>
+          <label>
+            Correct approach
+            <textarea name="approach" />
+          </label>
+          <footer>
+            <button className="primary" disabled={saving}>
+              {saving ? "Saving…" : "Save mistake"}
+            </button>
+          </footer>
+        </form>
+        {!paper.correctionsReviewedAt && (
+          <footer>
+            <button
+              className="primary"
+              disabled={saving}
+              onClick={() =>
+                void runCorrectionSave(async () => {
+                  await markCorrectionsReviewed(paper, commitAcademicChanges);
+                  close();
+                })
+              }
+            >
+              {saving ? "Saving…" : "Complete correction review"}
+            </button>
+          </footer>
+        )}
+        {saving && <p role="status">Saving correction…</p>}
+        {error && <p role="alert">{error}</p>}
+      </div>
+    </StudyDialog>
+  );
 }
