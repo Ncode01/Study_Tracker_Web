@@ -301,6 +301,7 @@ export function proposeReplan({
   const capacity = sum(free);
   if (capacity < budget)
     warnings.push("Free time is shorter than your remaining focus budget.");
+  const initiallyNoRemainingBudget = budget <= 0;
   const priority = { High: 0, Normal: 1, Low: 2 };
   tasks.sort(
     (a, b) =>
@@ -385,7 +386,7 @@ export function proposeReplan({
   let lastEnd = -Infinity;
   for (const task of tasks) {
     const reason = reasons.get(task.id);
-    const noRemainingBudget = budget <= 0;
+    const noRemainingBudget = initiallyNoRemainingBudget;
     const estimate = remainingTaskMinutes(task, sessions);
     const review = task.purpose === "Revising";
     const min = review ? estimate : Math.min(5, estimate ?? 0);

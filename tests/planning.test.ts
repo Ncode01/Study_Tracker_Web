@@ -231,6 +231,42 @@ it("keeps manual timed study and adds no recommendations at a zero budget", () =
   }
   expect(manual).toMatchObject({ startMinute: 420, slotMinutes: 60 });
 });
+it("clears a conflicting later manual slot when a positive preview budget runs out", () => {
+  const available = { ...day, focusBudgetMinutes: 30 };
+  const highPriority: Item<"task"> = {
+    ...task,
+    id: "higher-priority",
+    title: "Higher priority",
+    priority: "High",
+    minutes: 30,
+  };
+  const timed: Item<"task"> = {
+    ...task,
+    id: "manual-timed",
+    title: "Manual timed work",
+    minutes: 60,
+    startMinute: 420,
+    slotMinutes: 60,
+  };
+  const items: Item[] = [available, highPriority, timed];
+  const result = proposeReplan({ date, now, items });
+  expect(result.rows.map(({ task: changed }) => [
+    changed.id,
+    changed.startMinute,
+    changed.slotMinutes,
+  ])).toEqual([
+    [highPriority.id, 425, 30],
+    [timed.id, undefined, undefined],
+  ]);
+  expect(() =>
+    validatePlanChanges(
+      items,
+      result.rows.map(({ task: changed }) => changed),
+      planBaselines(items, date, result.rows.map(({ task: changed }) => changed)),
+      now,
+    ),
+  ).not.toThrow();
+});
 it("credits only linked sessions compatible with the task's recorded context", () => {
   const described = {
     ...task,
