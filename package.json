@@ -11,7 +11,7 @@
     "lint": "eslint src tests",
     "format": "prettier --write src tests",
     "test": "vitest run",
-    "test:e2e": "firebase --config firebase.emulator.json emulators:exec --only auth,firestore --project demo-studyforge \"node tests/browser/run.mjs\"",
+    "test:e2e": "node tests/browser/run-sharded.mjs",
     "test:rules": "firebase --config firebase.emulator.json emulators:exec --only firestore --project demo-studyforge \"node --test tests/firestore.mjs\"",
     "test:deployment": "node --test tests/deployment.mjs",
     "deploy": "npm run build && node scripts/deploy.mjs hosting",
