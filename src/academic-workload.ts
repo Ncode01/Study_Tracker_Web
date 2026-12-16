@@ -21,26 +21,25 @@ export function enrichConfirmedExamRecommendations(
       const recommendation = ranked.find(({ topic }) => topic.id === id);
       if (!recommendation || !sameTopicContext(exam, recommendation.topic))
         continue;
-      const previous = strongestConfirmed.get(id);
-      if (
-        !previous ||
-        (exam.date && (!previous.date || exam.date < previous.date)) ||
-        (exam.date === previous.date && exam.id < previous.id)
-      ) {
-        strongestConfirmed.set(id, exam);
-      }
+      // upcomingExams already orders date, then known time, then stable ID.
+      // Keep the first applicable confirmed exam in that same order.
+      if (!strongestConfirmed.has(id)) strongestConfirmed.set(id, exam);
     }
   }
 
   return ranked
     .map((recommendation, index) => {
       const confirmed = strongestConfirmed.get(recommendation.topic.id);
-      if (!confirmed || !recommendation.reason.startsWith("exam"))
+      if (
+        !confirmed ||
+        recommendation.exam?.scopeStatus === "confirmed" ||
+        !recommendation.reason.startsWith("exam")
+      )
         return { recommendation, index };
       const days = confirmed.date
         ? (Date.parse(confirmed.date) - Date.parse(today)) / 86400000
         : undefined;
-      const tier =
+      const confirmedTier =
         days !== undefined && days <= 21
           ? recommendation.reason === "exam-unready"
             ? 0
@@ -50,10 +49,14 @@ export function enrichConfirmedExamRecommendations(
           : recommendation.reason === "exam-unready"
             ? 2
             : recommendation.tier;
+      // A distant confirmed exam must not displace a nearer tentative exam
+      // unless it actually improves the existing urgency tier.
+      if (confirmedTier >= recommendation.tier)
+        return { recommendation, index };
       return {
         recommendation: {
           ...recommendation,
-          tier,
+          tier: confirmedTier,
           exam: confirmed,
           ...(days === undefined ? {} : { examDays: days }),
         },
