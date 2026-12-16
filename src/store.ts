@@ -49,6 +49,7 @@ export type ReviewInput = {
   outcome: Item<"topicReview">["outcome"];
   date: string;
   intervals: Item<"preferences">["intervals"];
+  approvedDue?: string;
   note?: string;
   minutes?: number;
   session?: Item<"session">;
@@ -652,6 +653,7 @@ export const cloudRepository = (uid: string): Repository => {
         outcome,
         date,
         intervals,
+        approvedDue,
         note,
         minutes,
         session,
@@ -672,6 +674,7 @@ export const cloudRepository = (uid: string): Repository => {
             event.topic === topicId &&
             event.outcome === outcome &&
             event.date === date &&
+            event.approvedDue === approvedDue &&
             event.sessionId === session?.id &&
             (!linked || equal(sessionDoc?.data(), clean(linked)))
           )
@@ -699,7 +702,7 @@ export const cloudRepository = (uid: string): Repository => {
         )
           throw new Error("The focus session does not match this review.");
         const { after, before, sequence, learning, intervalDays } =
-          reviewChange(topic, date, outcome, eventId, intervals);
+          reviewChange(topic, date, outcome, eventId, intervals, approvedDue);
         const event: Item<"topicReview"> = {
           id: eventId,
           kind: "topicReview",
@@ -714,6 +717,7 @@ export const cloudRepository = (uid: string): Repository => {
           after,
           intervalDays,
           intervalsUsed: intervals,
+          approvedDue,
           note,
           minutes,
           sessionId: session?.id,
@@ -761,7 +765,7 @@ export const cloudRepository = (uid: string): Repository => {
           event.date,
           event.intervalsUsed ?? DEFAULT_INTERVALS,
         );
-        const after = { ...event.after, stage, due };
+        const after = { ...event.after, stage, due: event.approvedDue ?? due };
         transaction.update(topicDoc.ref, {
           schedule: after,
           revisionSeq: expected + 1,

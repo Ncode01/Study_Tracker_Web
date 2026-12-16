@@ -68,7 +68,16 @@ export const REVIEW_OUTCOMES = ["Forgot", "Struggled", "Confident"] as const;
 export const DEFAULT_INTERVALS = [1, 3, 7, 14, 30, 60, 90] as const;
 export const PURPOSES = ["Learning", "Practicing", "Revising"] as const;
 const alTrack = z.literal("al-2028");
-const interval = z.number().int().min(1).max(365);
+export const MAX_REVIEW_INTERVAL_DAYS = 365;
+const interval = z.number().int().min(1).max(MAX_REVIEW_INTERVAL_DAYS);
+export function validApprovedReviewDue(reviewedOn: string, approvedDue: string) {
+  const days = (Date.parse(approvedDue) - Date.parse(reviewedOn)) / 86400000;
+  return (
+    date.safeParse(approvedDue).success &&
+    days >= 1 &&
+    days <= MAX_REVIEW_INTERVAL_DAYS
+  );
+}
 export const intervalsSchema = z
   .tuple([interval, interval, interval, interval, interval, interval, interval])
   .refine(
@@ -381,6 +390,7 @@ export const models = {
     after: scheduleSchema,
     intervalDays: interval,
     intervalsUsed: intervalsSchema.optional(),
+    approvedDue: date.optional(),
     minutes: minutes.optional(),
     sessionId: id.optional(),
     note: shortNote.optional(),
@@ -895,7 +905,10 @@ export function reviewProblems(records: Item[]) {
         event.after.enrolled !== (prior?.after.enrolled ?? event.date) ||
         event.after.lastReviewed !== (prior ? event.date : undefined) ||
         event.after.stage !== expectedStage ||
-        event.after.due !== expectedDue ||
+        (event.approvedDue !== undefined &&
+          (event.outcome === "Learned" ||
+            !validApprovedReviewDue(event.date, event.approvedDue))) ||
+        event.after.due !== (event.approvedDue ?? expectedDue) ||
         event.intervalDays !==
           (event.intervalsUsed ?? DEFAULT_INTERVALS)[expectedStage]
       )

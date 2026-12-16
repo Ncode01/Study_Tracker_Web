@@ -3,6 +3,7 @@ import {
   defaultSubjects,
   itemsOf,
   sameTopicContext,
+  validApprovedReviewDue,
   type Item,
 } from "./domain";
 import { shiftDay } from "./calculations";
@@ -287,6 +288,7 @@ export function reviewChange(
   outcome: Item<"topicReview">["outcome"],
   id: string,
   intervals: Preferences["intervals"],
+  approvedDue?: string,
 ) {
   const before = topic.schedule;
   if (outcome === "Learned" ? before : !before)
@@ -301,13 +303,20 @@ export function reviewChange(
       (before.lastReviewed && date <= before.lastReviewed))
   )
     throw new Error("This topic has already been enrolled or reviewed today.");
+  if (
+    approvedDue !== undefined &&
+    (outcome === "Learned" || !validApprovedReviewDue(date, approvedDue))
+  )
+    throw new Error(
+      "Choose a next revision date within 365 days after the review.",
+    );
   const next =
     outcome === "Learned"
       ? { stage: 0, due: shiftDay(date, 1), intervalDays: 1 }
       : nextTopicSchedule(before!.stage, outcome, date, intervals);
   const after = {
     stage: next.stage,
-    due: next.due,
+    due: approvedDue ?? next.due,
     enrolled: before?.enrolled ?? date,
     lastEventId: id,
     ...(outcome === "Learned" ? {} : { lastReviewed: date }),

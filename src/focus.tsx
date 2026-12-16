@@ -1,23 +1,32 @@
 import { useLeaveGuard } from "./use-leave-guard";
 import { useStartFocus } from "./study-ui";
 import { useLocation } from "react-router-dom";
-import { nextTopicSchedule } from "./al";
 import type { FinishDraft } from "./timer";
 import { SingleTopic } from "./topic-picker";
 import { profileFor } from "./pilot";
 import { useEffect, useState } from "react";
 import { PageHeader } from "./dashboard";
-import { breadcrumb, learningOf } from "./al";
-import { dayKey, formatDuration } from "./calculations";
+import {
+  breadcrumb,
+  learningOf,
+  nextTopicSchedule,
+  reviewEstimate,
+} from "./al";
+import { dayKey, formatDuration, shiftDay } from "./calculations";
 import {
   itemsOf,
   LEARNING,
+  MAX_REVIEW_INTERVAL_DAYS,
   PURPOSES,
   REVIEW_OUTCOMES,
+  validApprovedReviewDue,
   type Item,
 } from "./domain";
 import { cap, elapsed } from "./timer";
 import { useWorkspace } from "./workspace";
+
+const approvedDueError =
+  "Choose a next revision date within 365 days after the review.";
 
 export function TimerDriver() {
   const { useTimer } = useWorkspace();
@@ -103,11 +112,16 @@ export function Focus() {
     !topics.children.has(activeTopic.id);
   const revising =
     !archived && active?.purpose === "Revising" && !finish?.practice;
+  const today = revising ? dayKey() : "";
+  const invalidApprovedDue =
+    revising &&
+    finish?.approvedDue !== undefined &&
+    !validApprovedReviewDue(today, finish.approvedDue);
   const reviewError =
     revising &&
     (!topicCanChange ||
       !activeTopic?.schedule ||
-      dayKey() <=
+      today <=
         (activeTopic.schedule.lastReviewed ?? activeTopic.schedule.enrolled) ||
       (active?.revisionExpected !== undefined &&
         active.revisionExpected !== (activeTopic.revisionSeq ?? 0)));
@@ -143,12 +157,22 @@ export function Focus() {
       (pilot && (sync === "Offline" || sync === "Cached"))
     )
       return;
+    const reviewDate = finish.reviewDate ?? dayKey();
+    if (
+      revising &&
+      !finish.practice &&
+      finish.approvedDue !== undefined &&
+      !validApprovedReviewDue(reviewDate, finish.approvedDue)
+    ) {
+      setError(approvedDueError);
+      return;
+    }
     setBusy(true);
     setError("");
     const draft = {
       ...finish,
       saveStarted: true,
-      reviewDate: finish.reviewDate ?? dayKey(),
+      reviewDate,
       intervals: finish.intervals ?? prefs.intervals,
     };
     timer.updateFinish(draft);
@@ -187,6 +211,7 @@ export function Focus() {
           outcome: draft.outcome,
           date: draft.reviewDate,
           intervals: draft.intervals,
+          approvedDue: draft.approvedDue,
           session,
           note: draft.notes,
         });
@@ -542,43 +567,78 @@ export function Focus() {
         )}
         {finish && (
           <div className="sf-form">
-            {pilot && revising && !reviewError && !finish.saveStarted && (
-              <div className="sf-stack">
-                <strong>How did it go?</strong>
-                <small>
-                  Choose an outcome to save. Days show the next review interval.
-                </small>
-                <div className="actions">
-                  {REVIEW_OUTCOMES.map((outcome) => (
-                    <button
-                      key={outcome}
-                      disabled={
-                        busy ||
-                        sync === "Offline" ||
-                        sync === "Cached" ||
-                        sync === "Error"
-                      }
-                      className="secondary"
-                      onClick={() => {
-                        timer.updateFinish({ outcome });
-                        void saveFinish();
-                      }}
-                    >
-                      {outcome} ·{" "}
-                      {
-                        nextTopicSchedule(
-                          activeTopic?.schedule?.stage ?? 0,
-                          outcome,
-                          dayKey(),
-                          prefs.intervals,
-                        ).intervalDays
-                      }
-                      d
-                    </button>
-                  ))}
+            {pilot &&
+              revising &&
+              activeTopic?.schedule &&
+              !reviewError &&
+              !finish.saveStarted && (
+                <div className="sf-stack">
+                  <strong>How did it go?</strong>
+                  <small>
+                    {finish.approvedDue
+                      ? "Choose an outcome to save with your chosen date."
+                      : "Choose an outcome to save with its suggested date."}
+                  </small>
+                  <small>
+                    Estimated next revision ·{" "}
+                    {formatDuration(reviewEstimate(activeTopic, prefs) * 60)}
+                  </small>
+                  <details>
+                    <summary>
+                      {finish.approvedDue
+                        ? "Chosen date · " + finish.approvedDue
+                        : "Choose a different date"}
+                    </summary>
+                    <label>
+                      Next revision date
+                      <input
+                        type="date"
+                        min={shiftDay(today, 1)}
+                        max={shiftDay(today, MAX_REVIEW_INTERVAL_DAYS)}
+                        value={finish.approvedDue ?? ""}
+                        disabled={busy}
+                        onChange={(event) => {
+                          timer.updateFinish({
+                            approvedDue: event.target.value || undefined,
+                          });
+                          setError("");
+                        }}
+                      />
+                    </label>
+                    <small>Leave blank to use the suggested date.</small>
+                  </details>
+                  {invalidApprovedDue && <p>{approvedDueError}</p>}
+                  <div className="actions">
+                    {REVIEW_OUTCOMES.map((outcome) => (
+                      <button
+                        key={outcome}
+                        disabled={
+                          busy ||
+                          invalidApprovedDue ||
+                          sync === "Offline" ||
+                          sync === "Cached" ||
+                          sync === "Error"
+                        }
+                        className="secondary"
+                        onClick={() => {
+                          timer.updateFinish({ outcome });
+                          void saveFinish();
+                        }}
+                      >
+                        {outcome} ·{" "}
+                        {
+                          nextTopicSchedule(
+                            activeTopic?.schedule?.stage ?? 0,
+                            outcome,
+                            today,
+                            prefs.intervals,
+                          ).due
+                        }
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
             {!pilot && revising && !reviewError && (
               <label>
                 Review outcome
@@ -603,6 +663,9 @@ export function Focus() {
             {pilot && finish.outcome && (
               <p>Review outcome · {finish.outcome}</p>
             )}
+            {pilot && revising && finish.saveStarted && finish.approvedDue && (
+              <p>Chosen date · {finish.approvedDue}</p>
+            )}
             {reviewError && (
               <p>
                 Review is unavailable because this topic changed, was reviewed
@@ -618,7 +681,11 @@ export function Focus() {
                     (!!pilot && (sync === "Offline" || sync === "Cached"))
                   }
                   onClick={() => {
-                    timer.updateFinish({ practice: true, saveStarted: false });
+                    timer.updateFinish({
+                      practice: true,
+                      saveStarted: false,
+                      approvedDue: undefined,
+                    });
                     if (pilot) void saveFinish();
                     setError("");
                   }}
