@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { sourceLabels, type Source } from "./al";
 import { InkSelect } from "./ink";
 import {
@@ -163,10 +164,23 @@ export function InkLessons({
                       Undo catch-up
                     </button>
                   )}
-                  {!isQuick(l) && (
-                    <button className="secondary" onClick={() => edit(l)}>
-                      Correct lesson
-                    </button>
+                  {l.occurrence ? (
+                    <Link
+                      to={
+                        "/planner?date=" +
+                        l.date +
+                        "&occurrence=" +
+                        l.occurrence
+                      }
+                    >
+                      Open class in Planner
+                    </Link>
+                  ) : (
+                    !isQuick(l) && (
+                      <button className="secondary" onClick={() => edit(l)}>
+                        Correct lesson
+                      </button>
+                    )
                   )}
                 </section>
               );

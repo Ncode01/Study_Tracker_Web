@@ -51,7 +51,8 @@ export async function attendanceChange(
     throw Error("Choose today or an earlier lesson date.");
   if (
     target &&
-    (isQuick(target) ||
+    (target.occurrence ||
+      isQuick(target) ||
       target.source !== source ||
       topics.some(
         (t) => t.subject !== target.subject || !target.topicIds.includes(t.id),
@@ -69,6 +70,10 @@ export async function attendanceChange(
     const lesson = target ?? found[0];
     if (lesson) {
       if (!target && lesson.attendance === attendance) continue;
+      if (lesson.occurrence)
+        throw Error(
+          "Update this class attendance through its Planner occurrence.",
+        );
       before.add(lesson);
     } else {
       // Concurrent overlapping selections address the same topic/day document.
@@ -177,6 +182,7 @@ export function mergeCatchUp(
   live: Item | undefined,
   before: Item,
   after: Item,
+  occurrence?: Item,
 ): Lesson | undefined {
   if (
     live?.kind !== "lesson" ||
@@ -184,7 +190,11 @@ export function mergeCatchUp(
     after.kind !== "lesson" ||
     live.id !== before.id ||
     live.created !== before.created ||
-    live.attendance !== "missed" ||
+    (live.occurrence
+      ? occurrence?.kind !== "occurrence" ||
+        occurrence.id !== live.occurrence ||
+        occurrence.outcome !== "missed"
+      : live.attendance !== "missed") ||
     live.date !== before.date ||
     live.subject !== before.subject ||
     live.source !== before.source

@@ -97,6 +97,7 @@ type Workspace = {
     saved: number;
     plan: ImportPlan;
   }>;
+  populate: (input: unknown, approved: Item[]) => Promise<number>;
   edit: (
     kind: EditorKind,
     defaults?: Record<string, unknown>,
@@ -304,12 +305,23 @@ function SignedInWorkspace({
   );
   const topicRecords = useRecords(items, "topic");
   const lessonRecords = useRecords(items, "lesson");
+  const occurrences = useRecords(items, "occurrence");
   const preferences = useRecords(items, "preferences");
   const goals = useRecords(items, "goal");
   const topics = useMemo(() => new TopicIndex(topicRecords), [topicRecords]);
   const lessons = useMemo(
-    () => new LessonIndex(lessonRecords),
-    [lessonRecords],
+    () => {
+      const outcomes = new Map(occurrences.map((entry) => [entry.id, entry.outcome]));
+      return new LessonIndex(lessonRecords.map((lesson) => {
+        if (!lesson.occurrence) return lesson;
+        const outcome = outcomes.get(lesson.occurrence);
+        return {
+          ...lesson,
+          attendance: outcome === "attended" || outcome === "missed" ? outcome : "unknown",
+        };
+      }));
+    },
+    [lessonRecords, occurrences],
   );
   const prefs = useMemo(
     () => preferences[0] ?? defaultPreferences(goals),
@@ -618,6 +630,10 @@ function SignedInWorkspace({
         repo.batch(group, preflight),
       );
       return { plan, saved };
+    },
+    populate: async (input, approved) => {
+      ensureWritable();
+      return repo.populate(input, username, approved);
     },
   };
   return (

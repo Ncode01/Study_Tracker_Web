@@ -305,7 +305,7 @@ export function reviewChange(
     throw new Error("This topic has already been enrolled or reviewed today.");
   if (
     approvedDue !== undefined &&
-    (outcome === "Learned" || !validApprovedReviewDue(date, approvedDue))
+    !validApprovedReviewDue(date, approvedDue)
   )
     throw new Error(
       "Choose a next revision date within 365 days after the review.",
@@ -357,6 +357,8 @@ export function planReviewBudget(topics: Topic[], prefs: Preferences) {
 }
 
 export const gapLabels = {
+  "prerequisite": "Required for a current lesson or exam topic",
+  "current-lesson": "Needed for your current or next lesson",
   "exam-unready": "Exam scope needs study",
   "exam-review": "Exam scope review due",
   "school-backlog": "School coverage needs study",

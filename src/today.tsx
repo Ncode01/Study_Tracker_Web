@@ -1,26 +1,30 @@
-import { enrichConfirmedExamRecommendations } from "./academic-workload";
+import {
+  currentStudyCapacity,
+  fitsCurrentStudy,
+  pendingAcademicWork,
+  rankAcademicWork,
+} from "./academic-workload";
 import { TodayLead } from "./pilot-today";
 import { Agenda } from "./planner";
 import { profileFor, palette } from "./pilot";
 import { subjectGroup } from "./notebook-data";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   dueRevisions,
   gapLabels,
   learningOf,
-  movePlan,
   planReviewBudget,
-  recommendations,
   reviewEstimate,
   upcomingExams,
 } from "./al";
-import { formatDuration, secondsForDay, shiftDay } from "./calculations";
+import { formatDuration, independentSecondsForDay } from "./calculations";
 import { PageHeader } from "./dashboard";
-import { itemsOf, makeBase, type Item } from "./domain";
+import { itemsOf, type Item } from "./domain";
 import { ExamSummary } from "./exams";
 import { useFocusLink, useToday } from "./study-ui";
 import { useWorkspace } from "./workspace";
+import { dayAvailability, taskCompleted } from "./planning";
 
 export function Today() {
   const { items, topics, lessons, prefs, user, useTimer, username } =
@@ -37,6 +41,11 @@ export function Today() {
   const [allNeeds, setAllNeeds] = useState(false),
     [allDue, setAllDue] = useState(false);
   const [queueView, setQueueView] = useState("due");
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [dismissed, setDismissed] = useState<Record<string, boolean>>(() => {
     try {
       return JSON.parse(
@@ -51,11 +60,14 @@ export function Today() {
     [items, today],
   );
   const ranked = useMemo(() => {
-    const baseline = recommendations(topics, lessons, prefs, exams, today);
-    return pilot
-      ? enrichConfirmedExamRecommendations(baseline, exams, today)
-      : baseline;
-  }, [topics, lessons, prefs, exams, today, pilot]);
+    return rankAcademicWork(items, topics, lessons, prefs, today);
+  }, [items, topics, lessons, prefs, today]);
+  const capacity = currentStudyCapacity(items, now);
+  const blockMinutes = dayAvailability(items, today)?.blockMinutes;
+  const attention = useMemo(
+    () => pendingAcademicWork(items, today),
+    [items, today],
+  );
   const due = useMemo(() => {
     const relevant = new Set(exams.flatMap((exam) => exam.topicIds));
     return dueRevisions(topics, today).sort(
@@ -95,7 +107,7 @@ export function Today() {
     </label>
   );
   const sessions = itemsOf(items, "session");
-  const focusToday = secondsForDay(sessions, today);
+  const focusToday = independentSecondsForDay(items, today);
   const latest = [...sessions]
     .sort((a, b) => b.ended.localeCompare(a.ended))
     .find((session) => {
@@ -134,9 +146,9 @@ export function Today() {
   const priorities = (
     <>
       {!needs.length && <p>No study priorities right now.</p>}
-      {needs
-        .slice(0, allNeeds ? undefined : 3)
-        .map(({ topic, reason, reasons, exam, purpose }) => (
+      {needs.slice(0, allNeeds ? undefined : 3).map((entry) => {
+        const { topic, reason, reasons, exam, purpose } = entry;
+        return (
           <article className="sf-row" key={topic.id}>
             <div>
               <Link
@@ -176,24 +188,31 @@ export function Today() {
               )}
             </div>
             <div className="actions">
-              <button
-                className="secondary"
-                onClick={() =>
-                  focus({
-                    subject: topic.subject,
-                    topic: topic.id,
-                    purpose,
-                  })
-                }
-              >
-                {running
-                  ? pilot
-                    ? "View timer"
-                    : "Resume focus"
-                  : purpose === "Revising"
-                    ? "Review"
-                    : "Study"}
-              </button>
+              {running ||
+              fitsCurrentStudy(entry, prefs, capacity, blockMinutes) ? (
+                <button
+                  className="secondary"
+                  onClick={() =>
+                    focus({
+                      subject: topic.subject,
+                      topic: topic.id,
+                      purpose,
+                    })
+                  }
+                >
+                  {running
+                    ? pilot
+                      ? "View timer"
+                      : "Resume focus"
+                    : purpose === "Revising"
+                      ? "Review"
+                      : "Study"}
+                </button>
+              ) : (
+                <Link className="secondary" to={"/planner?date=" + today}>
+                  Plan study
+                </Link>
+              )}
               <button
                 className="secondary"
                 onClick={() => dismiss(topic.id)}
@@ -203,7 +222,8 @@ export function Today() {
               </button>
             </div>
           </article>
-        ))}
+        );
+      })}
       {needs.length > 3 && (
         <button className="secondary" onClick={() => setAllNeeds(!allNeeds)}>
           {allNeeds ? "Show top three" : "View all priorities"}
@@ -239,7 +259,8 @@ export function Today() {
             </div>
             <div>
               <strong>
-                {plan.filter((entry) => entry.completed).length}/{plan.length}
+                {plan.filter((entry) => taskCompleted(entry, items)).length}/
+                {plan.length}
               </strong>
               <small>Plan done</small>
             </div>
@@ -265,8 +286,11 @@ export function Today() {
               date={today}
               latest={next}
               ranked={ranked.filter(
-                (r) => !dismissed[today + "/" + r.topic.id],
+                (r) =>
+                  !dismissed[today + "/" + r.topic.id] &&
+                  fitsCurrentStudy(r, prefs, capacity, blockMinutes),
               )}
+              capacity={capacity}
             />
           ) : (
             <section className="panel inset sf-stack">
@@ -306,6 +330,37 @@ export function Today() {
               ) : (
                 <p>Start a topic from your syllabus.</p>
               )}
+            </section>
+          )}
+          {attention.length > 0 && (
+            <section className="panel inset sf-stack">
+              <h2>Academic follow-up</h2>
+              {attention.slice(0, 5).map((item) => (
+                <div className="sf-row" key={item.id}>
+                  <div>
+                    <strong>{item.title}</strong>
+                    <p>
+                      {item.reason}
+                      {item.minutes > 0 &&
+                        " · " + item.minutes + " min estimated"}
+                    </p>
+                  </div>
+                  <Link
+                    className="secondary"
+                    to={
+                      "/planner?date=" +
+                      (item.assessment && item.date < today
+                        ? today
+                        : item.date) +
+                      (item.assessment
+                        ? "&correction=" + encodeURIComponent(item.assessment)
+                        : "&occurrence=" + encodeURIComponent(item.id))
+                    }
+                  >
+                    Plan
+                  </Link>
+                </div>
+              ))}
             </section>
           )}
           {pilot ? (
@@ -413,11 +468,7 @@ export function Today() {
           </section>
         </div>
         <div className="sf-stack">
-          {pilot ? (
-            <Agenda date={today} compact />
-          ) : (
-            <MyPlan key={today} today={today} />
-          )}
+          <Agenda date={today} compact />
           <section
             hidden={!!pilot && !exams.length && !deadlines.length}
             className="panel inset sf-stack"
@@ -498,307 +549,5 @@ function Deadlines({
         </details>
       )}
     </details>
-  );
-}
-function MyPlan({ today }: { today: string }) {
-  const { items, topics, save, orderPlan, remove, useTimer } = useWorkspace();
-  const running = useTimer((state) => Boolean(state.active));
-  const focus = useFocusLink();
-  const [date, setDate] = useState(today),
-    [add, setAdd] = useState(false);
-  const [subject, setSubject] = useState(""),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
-  const [moveDates, setMoveDates] = useState<Record<string, string>>({});
-  const base = useRef<ReturnType<typeof makeBase> | null>(null);
-  const entries = itemsOf(items, "task");
-  const undated = entries.filter((entry) => !entry.date);
-  const plan = entries
-    .filter((entry) => entry.date === date)
-    .sort(
-      (a, b) =>
-        (a.order ?? Infinity) - (b.order ?? Infinity) ||
-        a.created.localeCompare(b.created) ||
-        a.id.localeCompare(b.id),
-    );
-  const carry = entries
-    .filter(
-      (entry) =>
-        entry.date &&
-        entry.date < today &&
-        !entry.completed &&
-        entry.date !== date,
-    )
-    .sort((a, b) => a.date!.localeCompare(b.date!) || a.id.localeCompare(b.id));
-  const blocks = itemsOf(items, "block")
-    .filter((block) => block.date === date)
-    .sort((a, b) => a.time.localeCompare(b.time));
-  const subjects = itemsOf(items, "subject").sort((a, b) =>
-    a.id.localeCompare(b.id),
-  );
-  async function run(action: () => Promise<void>) {
-    if (busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      await action();
-    } catch (failure) {
-      setError(String(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
-  function addStudy(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const topic = String(data.get("topic") ?? "") || undefined;
-    const title = String(data.get("title") ?? "").trim();
-    base.current ??= makeBase();
-    const record: Item<"task"> = {
-      ...base.current,
-      kind: "task",
-      track: "al-2028",
-      title,
-      date,
-      subject: subject || undefined,
-      topic,
-      minutes: Number(data.get("minutes")) || undefined,
-      priority: "Normal",
-      order: Math.max(-1, ...plan.map((entry) => entry.order ?? -1)) + 1,
-    };
-    void run(async () => {
-      await save(record, null);
-      base.current = null;
-      setAdd(false);
-    });
-  }
-  function render(entry: Item<"task">, index: number) {
-    const moveTo = moveDates[entry.id] ?? shiftDay(today, 1);
-    return (
-      <article className="sf-plan-item sf-stack" key={entry.id}>
-        <label className="sf-inline">
-          <input
-            type="checkbox"
-            checked={!!entry.completed}
-            disabled={busy}
-            onChange={(event) => {
-              const completed = event.target.checked
-                ? new Date().toISOString()
-                : undefined;
-              void run(() => save({ ...entry, completed }, entry));
-            }}
-          />
-          {entry.title}
-        </label>
-        {(entry.minutes || entry.carriedFrom || index < 0) && (
-          <small>
-            {entry.minutes ? entry.minutes + " min · " : ""}
-            {entry.carriedFrom
-              ? "From " + entry.carriedFrom
-              : index < 0
-                ? entry.date
-                : ""}
-          </small>
-        )}
-        <div className="actions">
-          <button
-            className="secondary"
-            onClick={() =>
-              focus({
-                subject: entry.subject,
-                topic: entry.topic,
-                task: entry.id,
-                planId: entry.id,
-              })
-            }
-          >
-            {running ? "Resume focus" : "Focus"}
-          </button>
-          {index >= 0 &&
-            [-1, 1].map((offset) => (
-              <button
-                className="secondary"
-                key={offset}
-                disabled={
-                  busy || index + offset < 0 || index + offset >= plan.length
-                }
-                aria-label={
-                  "Move " + entry.title + (offset === -1 ? " up" : " down")
-                }
-                onClick={() => {
-                  const ordered = [...plan];
-                  [ordered[index], ordered[index + offset]] = [
-                    ordered[index + offset],
-                    ordered[index],
-                  ];
-                  void run(() => orderPlan(ordered));
-                }}
-              >
-                {offset === -1 ? "Up" : "Down"}
-              </button>
-            ))}
-        </div>
-        <details>
-          <summary>Move or remove</summary>
-          <div className="actions">
-            <button
-              className="secondary"
-              disabled={busy}
-              onClick={() =>
-                void run(() => save(movePlan(entry, shiftDay(today, 1)), entry))
-              }
-            >
-              Move to tomorrow
-            </button>
-            <label>
-              Move to date
-              <input
-                type="date"
-                aria-label={"Move date for " + entry.title}
-                value={moveTo}
-                onChange={(event) => {
-                  const selected = event.target.value;
-                  setMoveDates((dates) => ({ ...dates, [entry.id]: selected }));
-                }}
-              />
-            </label>
-            <button
-              className="secondary"
-              disabled={busy || !moveTo || moveTo === entry.date}
-              onClick={() =>
-                void run(() => save(movePlan(entry, moveTo), entry))
-              }
-            >
-              Move
-            </button>
-            <button
-              className="secondary"
-              disabled={busy}
-              onClick={() => {
-                if (confirm("Remove this plan entry?"))
-                  void run(() => remove([entry.id]));
-              }}
-            >
-              Remove
-            </button>
-          </div>
-        </details>
-      </article>
-    );
-  }
-  return (
-    <section className="panel inset sf-stack" id="plan">
-      <h2>My plan</h2>
-      <div className="sf-row">
-        <label>
-          Plan date
-          <input
-            type="date"
-            value={date}
-            onChange={(event) => setDate(event.target.value || today)}
-          />
-        </label>
-        {!add && (
-          <button className="primary" onClick={() => setAdd(true)}>
-            Add study
-          </button>
-        )}
-      </div>
-      {add && (
-        <form className="sf-form" onSubmit={addStudy}>
-          <label>
-            Study title
-            <input name="title" required maxLength={200} />
-          </label>
-          <label>
-            Estimate in minutes
-            <input name="minutes" type="number" min={1} max={1440} />
-          </label>
-          <label>
-            Subject
-            <select
-              value={subject}
-              onChange={(event) => setSubject(event.target.value)}
-            >
-              <option value="">Choose later</option>
-              {subjects.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.title}
-                </option>
-              ))}
-            </select>
-          </label>
-          {subject && (
-            <label>
-              Topic
-              <select key={subject} name="topic">
-                <option value="">General subject study</option>
-                {topics.under(subject).map((topic) => (
-                  <option key={topic.id} value={topic.id}>
-                    {topic.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <div className="actions">
-            <button className="primary" disabled={busy}>
-              Save study
-            </button>
-            <button
-              className="secondary"
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setAdd(false);
-                base.current = null;
-              }}
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
-      )}
-      {!plan.length && !blocks.length && !add && (
-        <p>No study planned for this date.</p>
-      )}
-      {plan.map(render)}
-      {blocks.map((block) => (
-        <div className="sf-row" key={block.id}>
-          <p>
-            {block.time} · {block.title} · {block.minutes} min
-            <br />
-            <small>Legacy planned block</small>
-          </p>
-          <button
-            className="secondary"
-            onClick={() =>
-              focus({
-                subject: block.subject,
-                topic: block.topic,
-                block: block.id,
-                task: block.task,
-                planId: block.task,
-              })
-            }
-          >
-            {running ? "Resume focus" : "Start"}
-          </button>
-        </div>
-      ))}
-      {carry.length > 0 && (
-        <details>
-          <summary>Carry over · {carry.length}</summary>
-          {carry.map((entry) => render(entry, -1))}
-        </details>
-      )}
-      {undated.length > 0 && (
-        <details>
-          <summary>Undated plan entries · {undated.length}</summary>
-          {undated.map((entry) => render(entry, -1))}
-        </details>
-      )}
-      {error && <p role="alert">{error}</p>}
-    </section>
   );
 }

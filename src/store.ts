@@ -28,15 +28,19 @@ import {
   itemSchema,
   itemsOf,
   PAPERS,
+  academicRelationshipIssues,
+  validateCommitmentEdit,
   validateGraph,
   type Item,
 } from "./domain";
 import { dayKey } from "./calculations";
-import { learningStatus, nextTopicSchedule, reviewChange } from "./al";
+import { alItems, learningStatus, nextTopicSchedule, reviewChange } from "./al";
 
 import { applied, matchesMark, type MarkWrite } from "./marks";
 import { relationshipBucket, topicCoordinator } from "./topic-writes";
 import { backupDependencies } from "./backup";
+import { validatePlanChanges } from "./planning";
+import { preparePopulation } from "./population";
 export type Snapshot = {
   records: Item[];
   invalid: { id: string; data: unknown }[];
@@ -68,6 +72,7 @@ export interface Repository {
     error: (error: unknown) => void,
   ): () => void;
   readForImport(): Promise<Pick<Snapshot, "records" | "invalid">>;
+  populate(input: unknown, owner: string, approved: Item[]): Promise<number>;
   commitMark(write: MarkWrite): Promise<void>;
   put(item: Item, baseline?: Item): Promise<void>;
   batch(items: Item[], preflight?: {
@@ -78,6 +83,7 @@ export interface Repository {
     changes: Item[],
     baselines: Item[],
     deleted?: string[],
+    revalidatePlan?: boolean,
   ): Promise<void>;
   applyPlan(changes: Item<"task">[], baselines: Item[]): Promise<void>;
   orderPlan(ordered: Item<"task">[]): Promise<void>;
@@ -226,6 +232,63 @@ export const cloudRepository = (uid: string): Repository => {
   const coordinateTopics = topicCoordinator(db, uid);
   const assessmentVersion = (id: string) =>
     doc(db, "users", uid, "relationshipVersions", relationshipBucket("assessment", id));
+  const agendaVersion = doc(db, "users", uid, "relationshipVersions", "agenda-0");
+  const scheduleKinds: Item["kind"][] = [
+    "commitment", "occurrence", "plannerDay", "preferences", "task", "block",
+    "exam", "event", "assessment", "lesson", "session", "topic", "subject",
+  ];
+  const isScheduleRecord = (item: Item) =>
+    item.track === "al-2028" && scheduleKinds.includes(item.kind);
+  const hasAcademicDependency = (item: Item) =>
+    item.kind === "commitment" || item.kind === "occurrence" ||
+    ((item.kind === "assessment" || item.kind === "lesson") && Boolean(item.occurrence)) ||
+    (item.kind === "task" && Boolean(item.assessment)) ||
+    (item.kind === "topic" && Boolean(item.prerequisiteIds?.length));
+  async function coordinateAcademic(
+    tx: Transaction,
+    changes: Item[],
+    before: Item[],
+    deleted: string[] = [],
+    revalidatePlan = false,
+  ) {
+    const affected = [...changes, ...before];
+    const removingTarget = before.some((item) =>
+      deleted.includes(item.id) &&
+      (item.kind === "subject" || item.kind === "assessment" || item.kind === "topic"));
+    const changingTarget = changes.some((item) =>
+      (item.kind === "topic" && item.archived) ||
+      (item.kind === "subject" && before.some((old) =>
+        old.id === item.id && (old.kind !== "subject" || old.track !== item.track || old.title !== item.title))));
+    const dependencyChange = affected.some(hasAcademicDependency) || removingTarget || changingTarget;
+    const touchesAgenda = revalidatePlan || dependencyChange || affected.some(isScheduleRecord);
+    if (!touchesAgenda) return false;
+    await tx.get(agendaVersion);
+    if (dependencyChange || revalidatePlan) {
+      const academicKinds: Item["kind"][] = ["commitment", "occurrence", "lesson", "assessment", "task", "topic", "subject"];
+      const collectionQuery = revalidatePlan
+        ? query(records, where("track", "==", "al-2028"))
+        : query(records, where("kind", "in", academicKinds));
+      const currentDocs = await getDocsFromServer(collectionQuery);
+      const current = new SnapshotCache().apply(
+        currentDocs.docs.map((snapshot) => ({ type: "added", doc: snapshot })),
+      ).records;
+      if (revalidatePlan) {
+        validatePlanChanges(alItems(current), itemsOf(changes, "task"), before, new Date());
+      }
+      if (dependencyChange) {
+        const next = new Map(current.map((item) => [item.id, item]));
+        for (const id of deleted) next.delete(id);
+        for (const item of changes) next.set(item.id, item);
+        const known = academicRelationshipIssues(current);
+        for (const [id, issue] of academicRelationshipIssues([...next.values()]))
+          if (known.get(id) !== issue) throw Error(issue + ".");
+      }
+    }
+    return true;
+  }
+  function touchAgenda(tx: Transaction, needed: boolean) {
+    if (needed) tx.set(agendaVersion, { stamp: crypto.randomUUID() });
+  }
   const stale =
     "This record changed on another device. Reload it and try again.";
   const staleReview = "Topic changed on another device. Reload review.";
@@ -240,8 +303,8 @@ export const cloudRepository = (uid: string): Repository => {
     return current.flatMap((snapshot) => {
       if (!snapshot.exists() || snapshot.data().assessment !== id) return [];
       const item = itemSchema.parse(snapshot.data());
-      if (item.id !== snapshot.id || item.kind !== "mistake") throw Error(stale);
-      return [item];
+      if (item.id !== snapshot.id) throw Error(stale);
+      return item.kind === "mistake" ? [item] : [];
     });
   }
 
@@ -280,6 +343,30 @@ export const cloudRepository = (uid: string): Repository => {
     }
   }
   return {
+    async populate(input, owner, approved) {
+      if (!isUsername(owner) || accounts[owner].uid !== uid)
+        throw Error("Open the authorized owner workspace for this package.");
+      return runTransaction(db, async (tx) => {
+        await tx.get(agendaVersion);
+        const snapshot = await this.readForImport();
+        if (snapshot.invalid.length)
+          throw Error("Export unreadable records before applying a workspace package.");
+        const plan = preparePopulation(input, snapshot.records, owner);
+        if (!equal(approved.map(clean), plan.changes.map(clean)))
+          throw Error("The workspace changed. Review the updated package preview.");
+        if (plan.changes.length) {
+          const docs = await Promise.all(plan.changes.map((item) => tx.get(ref(item.id))));
+          for (const [index, target] of docs.entries()) {
+            const previous = plan.changes[index].kind === "preferences" ? plan.preferences : undefined;
+            if (target.exists() ? !previous || !equal(target.data(), clean(previous)) : previous !== undefined)
+              throw Error(stale);
+          }
+          for (const item of plan.changes) tx.set(ref(item.id), clean(item));
+          touchAgenda(tx, true);
+        }
+        return plan.changes.length;
+      });
+    },
     async readForImport() {
       const snapshot = await getDocsFromServer(records);
       return new SnapshotCache().apply(snapshot.docs.map((doc) => ({ type: "added", doc })));
@@ -377,9 +464,14 @@ export const cloudRepository = (uid: string): Repository => {
             )
               throw Error("Class tracking is off.");
             if (kind === "catchUp") {
-              const changes = after.map((a, n) =>
-                mergeCatchUp(current.get(a.id), before[n], a),
-              );
+              const changes = await Promise.all(after.map(async (a, n) => {
+                const live = current.get(a.id);
+                const linked = live?.kind === "lesson" && live.occurrence
+                  ? await tx.get(ref(live.occurrence))
+                  : undefined;
+                const occurrence = linked?.exists() ? itemSchema.parse(linked.data()) : undefined;
+                return mergeCatchUp(live, before[n], a, occurrence);
+              }));
               if (changes.some((l) => !l)) throw Error(staleMark);
               for (const l of changes)
                 if (l)
@@ -443,7 +535,9 @@ export const cloudRepository = (uid: string): Repository => {
           }
           if (before.some((b) => !matchesMark(current.get(b.id), b)))
             throw Error(staleMark);
+          const agenda = await coordinateAcademic(tx, after, before, after.length ? [] : before.map((item) => item.id));
           await coordinateTopics(tx, after, [...current.values()]);
+          touchAgenda(tx, agenda);
           if (!after.length) for (const item of before) tx.delete(ref(item.id));
           for (const item of after) {
             if (kind === "learning" && item.kind === "topic") {
@@ -466,7 +560,9 @@ export const cloudRepository = (uid: string): Repository => {
           if (baseline) throw new Error(stale);
           validateOrdinaryHistoryChange(item);
           const assessmentKey = await validateAssessmentEdit(transaction, item);
+          const agenda = await coordinateAcademic(transaction, [item], []);
           await coordinateTopics(transaction, [item], []);
+          touchAgenda(transaction, agenda);
           touchAssessments(transaction, [assessmentKey]);
           transaction.set(target, data);
           return;
@@ -509,14 +605,20 @@ export const cloudRepository = (uid: string): Repository => {
             else delete actual[key];
           }
           const merged = itemSchema.parse(actual);
+          const agenda = await coordinateAcademic(transaction, [merged], [original]);
           await coordinateTopics(transaction, [merged], [original]);
+          touchAgenda(transaction, agenda);
           transaction.set(target, clean(merged));
           return;
         }
         if (!equal(actual, before)) throw new Error(stale);
         validateOrdinaryHistoryChange(item, original);
+        if (item.kind === "commitment" && original.kind === "commitment")
+          validateCommitmentEdit(item, original, dayKey());
         const assessmentKey = await validateAssessmentEdit(transaction, item, original);
+        const agenda = await coordinateAcademic(transaction, [item], [original]);
         await coordinateTopics(transaction, [item], [original]);
+        touchAgenda(transaction, agenda);
         touchAssessments(transaction, [assessmentKey]);
         transaction.set(target, data);
       });
@@ -557,7 +659,9 @@ export const cloudRepository = (uid: string): Repository => {
         const assessmentKeys = await Promise.all(fresh.map((item) =>
           validateAssessmentEdit(transaction, item, undefined, imported, preflight?.historicalAssessmentLinks.get(item.id)),
         ));
+        const agenda = await coordinateAcademic(transaction, fresh, []);
         await coordinateTopics(transaction, fresh, [], [], true);
+        touchAgenda(transaction, agenda);
         touchAssessments(transaction, assessmentKeys);
         for (const item of fresh) transaction.set(ref(item.id), clean(item));
         return fresh.length;
@@ -567,9 +671,9 @@ export const cloudRepository = (uid: string): Repository => {
       const ids = new Set([...baselines, ...changes].map((item) => item.id));
       if (changes.length > 100 || ids.size + changes.length > 400)
         throw Error("Too many records for one preview.");
-      await this.commitChanges(changes, baselines);
+      await this.commitChanges(changes, baselines, [], true);
     },
-    async commitChanges(changes, baselines, deleted = []) {
+    async commitChanges(changes, baselines, deleted = [], revalidatePlan = false) {
       const expected = new Map(baselines.map((b) => [b.id, clean(b)]));
       const next = new Map(changes.map((t) => [t.id, clean(t)]));
       const ids = [...new Set([...expected.keys(), ...next.keys()])];
@@ -613,11 +717,15 @@ export const cloudRepository = (uid: string): Repository => {
         const assessmentKeys = await Promise.all(changes.map((item) => {
           const original = baselines.find((old) => old.id === item.id);
           validateOrdinaryHistoryChange(item, original);
+          if (item.kind === "commitment" && original?.kind === "commitment")
+            validateCommitmentEdit(item, original, dayKey());
           if (item.kind === "mistake" && item.assessment && deleted.includes(item.assessment) && !detached.has(item.id))
             throw Error("The linked assessment is being deleted.");
           return validateAssessmentEdit(tx, item, original);
         }));
+        const agenda = await coordinateAcademic(tx, changes, baselines, deleted, revalidatePlan);
         await coordinateTopics(tx, changes, baselines, deleted);
+        touchAgenda(tx, agenda);
         touchAssessments(tx, assessmentKeys);
         deleted.forEach((id) => tx.delete(ref(id)));
         next.forEach((data, id) => tx.set(ref(id), data));
@@ -631,6 +739,7 @@ export const cloudRepository = (uid: string): Repository => {
         const docs = await Promise.all(
           ordered.map((task) => transaction.get(ref(task.id))),
         );
+        if (ordered.length) await transaction.get(agendaVersion);
         docs.forEach((document, order) => {
           const task = itemSchema.parse(document.data());
           if (
@@ -641,6 +750,7 @@ export const cloudRepository = (uid: string): Repository => {
             throw new Error(stale);
           if (task.order !== order) transaction.update(document.ref, { order });
         });
+        touchAgenda(transaction, ordered.length > 0);
       });
     },
     async catchUp(ids, topicId, done) {
@@ -651,20 +761,28 @@ export const cloudRepository = (uid: string): Repository => {
           [topicId, ...ids].map((id) => transaction.get(ref(id))),
         );
         const topic = itemSchema.parse(topicDoc.data());
-        for (const snapshot of docs) {
-          const item = itemSchema.parse(snapshot.data());
+        const lessons = docs.map((snapshot) => itemSchema.parse(snapshot.data()));
+        const linked = await Promise.all(lessons.map((item) =>
+          item.kind === "lesson" && item.occurrence
+            ? transaction.get(ref(item.occurrence)).then((snapshot) => itemSchema.parse(snapshot.data()))
+            : undefined,
+        ));
+        for (const [index, item] of lessons.entries()) {
+          const occurrence = linked[index];
           if (
             item.kind !== "lesson" ||
             topic.kind !== "topic" ||
             item.subject !== topic.subject ||
-            item.attendance !== "missed" ||
+            (item.occurrence
+              ? occurrence?.kind !== "occurrence" || occurrence.outcome !== "missed"
+              : item.attendance !== "missed") ||
             !item.topicIds.includes(topicId)
           )
             throw new Error(stale);
           const caughtUpTopicIds = done
             ? [...new Set([...item.caughtUpTopicIds, topicId])]
             : item.caughtUpTopicIds.filter((id) => id !== topicId);
-          transaction.update(snapshot.ref, { caughtUpTopicIds });
+          transaction.update(docs[index].ref, { caughtUpTopicIds });
         }
       });
     },
@@ -745,7 +863,9 @@ export const cloudRepository = (uid: string): Repository => {
           minutes,
           sessionId: session?.id,
         };
+        await transaction.get(agendaVersion);
         await coordinateTopics(transaction, linked ? [event, linked] : [event], []);
+        touchAgenda(transaction, true);
         transaction.update(topicRef, {
           schedule: after,
           revisionSeq: sequence,
@@ -789,6 +909,8 @@ export const cloudRepository = (uid: string): Repository => {
           event.intervalsUsed ?? DEFAULT_INTERVALS,
         );
         const after = { ...event.after, stage, due: event.approvedDue ?? due };
+        await transaction.get(agendaVersion);
+        touchAgenda(transaction, true);
         transaction.update(topicDoc.ref, {
           schedule: after,
           revisionSeq: expected + 1,
@@ -828,6 +950,8 @@ export const cloudRepository = (uid: string): Repository => {
           event.outcome !== "Learned"
         )
           throw new Error(staleReview);
+        await transaction.get(agendaVersion);
+        touchAgenda(transaction, true);
         transaction.delete(eventDoc.ref);
         transaction.update(topicDoc.ref, {
           schedule: deleteField(),

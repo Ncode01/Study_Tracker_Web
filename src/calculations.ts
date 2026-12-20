@@ -1,5 +1,10 @@
 import { itemsOf, type Item } from "./domain";
-import { secondsWithin } from "./study-time";
+import {
+  classifyStudyTime,
+  occurrenceStudyCredits,
+  secondsWithin,
+  type StudyTimeClassification,
+} from "./study-time";
 export const dayKey = (date = new Date()) =>
   new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Colombo",
@@ -26,13 +31,35 @@ export const formatDuration = (seconds: number) => {
         : "0m";
 };
 export const totalSeconds = (sessions: Item<"session">[]) =>
-  sessions.reduce((sum, x) => sum + x.seconds, 0);
-export function secondsForDay(sessions: Item<"session">[], day: string) {
+  sessions.reduce(
+    (sum, x) =>
+      sum + (classifyStudyTime(x) === "independent-study" ? x.seconds : 0),
+    0,
+  );
+export function secondsForDay(
+  sessions: Item<"session">[],
+  day: string,
+  classification: StudyTimeClassification = "independent-study",
+) {
   const start = Date.parse(colomboTime(day));
   return sessions.reduce((sum, x) => {
     // Without segment history, apportion focus across the recorded wall-clock interval.
-    return sum + secondsWithin(x, start, start + 86400000);
+    return classifyStudyTime(x) === classification
+      ? sum + secondsWithin(x, start, start + 86400000)
+      : sum;
   }, 0);
+}
+export function independentSecondsForDay(items: Item[], date: string) {
+  return (
+    secondsForDay(itemsOf(items, "session"), date) +
+    occurrenceStudyCredits(items).reduce(
+      (sum, credit) =>
+        credit.date === date && credit.classification === "independent-study"
+          ? sum + credit.seconds
+          : sum,
+      0,
+    )
+  );
 }
 export function streak(sessions: Item<"session">[], today: string) {
   let current =

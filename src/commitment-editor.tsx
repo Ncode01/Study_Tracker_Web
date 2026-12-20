@@ -1,0 +1,694 @@
+import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
+import { itemsOf, makeBase, type Item } from "./domain";
+import { shiftDay } from "./calculations";
+import { clock, minute } from "./planning";
+import type { ScheduledActivity } from "./schedule";
+import { StudyDialog, TopicPicker, useToday } from "./study-ui";
+import { useWorkspace } from "./workspace";
+import { CoverageForm } from "./coverage";
+
+type Series = Item<"commitment">;
+type Rule = Series["rules"][number];
+type Outcome = NonNullable<Item<"occurrence">["outcome"]>;
+type Occurrence = NonNullable<ScheduledActivity["occurrence"]>;
+export const activityLabels: Record<ScheduledActivity["activity"], string> = {
+  school: "School routine",
+  tuition: "Tuition",
+  paper: "Supervised paper",
+  "required-recording": "Compulsory recording",
+  "optional-recording": "Optional recording",
+  revision: "Revision due",
+  personal: "Personal commitment",
+  travel: "Travel",
+  exam: "Exam",
+  event: "Event",
+};
+const outcomeLabels: Record<Outcome, string> = {
+  attended: "Attended",
+  missed: "Missed",
+  written: "Written",
+  partial: "Partly watched",
+  completed: "Completed",
+};
+const weekdays = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+];
+const optionalNumber = (data: FormData, key: string) =>
+  data.get(key) ? Number(data.get(key)) : undefined;
+const optionalText = (data: FormData, key: string) =>
+  String(data.get(key) ?? "").trim() || undefined;
+
+function MinuteField({
+  name,
+  label,
+  value,
+  minimum = 1,
+}: {
+  name: string;
+  label: string;
+  value?: number;
+  minimum?: number;
+}) {
+  return (
+    <label>
+      {label}
+      <input
+        type="number"
+        name={name}
+        min={minimum}
+        max={1440}
+        defaultValue={value}
+      />
+    </label>
+  );
+}
+
+export function SeriesEditor({
+  date,
+  occurrence,
+  close,
+}: {
+  date: string;
+  occurrence?: Occurrence;
+  close: () => void;
+}) {
+  const { subjects, save } = useWorkspace();
+  const today = useToday();
+  const [base] = useState(makeBase);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const series = occurrence?.series;
+  const rule = occurrence?.rule;
+  const [weekly, setWeekly] = useState(
+    !rule?.until || rule.from !== rule.until,
+  );
+  const earliest =
+    occurrence?.change?.outcome && date <= today ? shiftDay(today, 1) : today;
+  const effective = date > earliest ? date : earliest;
+  const activities = Object.keys(activityLabels).filter(
+    (key): key is Series["activity"] =>
+      !["school", "exam", "event", "revision"].includes(key),
+  );
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const form = new FormData(event.currentTarget);
+      const from = String(form.get("from"));
+      const start = optionalText(form, "start");
+      const estimateMinutes = optionalNumber(form, "travel");
+      const beforeMinutes = optionalNumber(form, "before");
+      const afterMinutes = optionalNumber(form, "after");
+      if (
+        !estimateMinutes &&
+        (beforeMinutes !== undefined || afterMinutes !== undefined)
+      )
+        throw Error("Set a travel estimate before assigning travel time.");
+      const next: Rule = {
+        from,
+        until: weekly ? optionalText(form, "until") : from,
+        weekday: weekly
+          ? optionalNumber(form, "weekday")
+          : new Date(from + "T00:00:00Z").getUTCDay() || 7,
+        startMinute: start ? minute(start) : undefined,
+        durationMinutes: optionalNumber(form, "duration"),
+        maximumMinutes: optionalNumber(form, "maximum"),
+        fixed: form.has("fixed"),
+        hint: optionalText(form, "hint"),
+        travel: estimateMinutes
+          ? { estimateMinutes, beforeMinutes, afterMinutes }
+          : undefined,
+      };
+      const subject = optionalText(form, "subject");
+      const record: Series = {
+        ...(series ?? base),
+        kind: "commitment",
+        track: "al-2028",
+        title: series?.title ?? String(form.get("title")),
+        activity:
+          series?.activity ??
+          (String(form.get("activity")) as Series["activity"]),
+        subject: series
+          ? series.subject
+          : subject === "combined-maths"
+            ? undefined
+            : subject,
+        subjectGroup: series
+          ? series.subjectGroup
+          : subject === "combined-maths"
+            ? subject
+            : undefined,
+        rules: [
+          ...(series?.rules.filter((entry) => entry.from < from) ?? []),
+          next,
+        ],
+      };
+      await save(record, series ?? null);
+      close();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <StudyDialog
+      title={
+        series ? "Edit this and future occurrences" : "Add academic commitment"
+      }
+      close={close}
+      busy={busy}
+    >
+      <form className="sf-form" onSubmit={submit}>
+        {series ? (
+          <p>{series.title}</p>
+        ) : (
+          <>
+            <label>
+              Title
+              <input name="title" required maxLength={200} />
+            </label>
+            <div className="sf-fields">
+              <label>
+                Activity
+                <select name="activity">
+                  {activities.map((activity) => (
+                    <option key={activity} value={activity}>
+                      {activityLabels[activity]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Subject
+                <select name="subject">
+                  <option value="">None</option>
+                  <option value="combined-maths">Combined Maths</option>
+                  {subjects.map((subject) => (
+                    <option key={subject.id} value={subject.id}>
+                      {subject.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </>
+        )}
+        <div className="sf-fields">
+          <label className="sf-inline">
+            <input
+              type="checkbox"
+              checked={weekly}
+              onChange={(event) => setWeekly(event.target.checked)}
+            />
+            Repeats weekly
+          </label>
+          <label>
+            {weekly ? "Effective from" : "Date"}
+            <input
+              type="date"
+              name="from"
+              required
+              min={earliest}
+              defaultValue={effective}
+            />
+          </label>
+          {weekly && (
+            <label>
+              Ends on
+              <input
+                type="date"
+                name="until"
+                defaultValue={
+                  rule?.until && rule.until >= effective
+                    ? rule.until
+                    : undefined
+                }
+              />
+            </label>
+          )}
+        </div>
+        <div className="sf-fields">
+          {weekly && (
+            <label>
+              Weekday
+              <select
+                name="weekday"
+                defaultValue={
+                  rule
+                    ? (rule.weekday ?? "")
+                    : new Date(date + "T00:00:00Z").getUTCDay() || 7
+                }
+              >
+                <option value="">Unconfirmed</option>
+                {weekdays.map((name, index) => (
+                  <option key={name} value={index + 1}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label>
+            Start time
+            <input
+              type="time"
+              name="start"
+              defaultValue={
+                rule?.startMinute !== undefined ? clock(rule.startMinute) : ""
+              }
+            />
+          </label>
+        </div>
+        <div className="sf-fields">
+          <MinuteField
+            name="duration"
+            label="Estimated minutes"
+            value={rule?.durationMinutes}
+          />
+          <MinuteField
+            name="maximum"
+            label="Upper estimate (minutes)"
+            value={rule?.maximumMinutes}
+          />
+        </div>
+        <label>
+          Timing note
+          <input name="hint" maxLength={200} defaultValue={rule?.hint} />
+        </label>
+        <label className="sf-inline">
+          <input
+            type="checkbox"
+            name="fixed"
+            defaultChecked={rule?.fixed ?? true}
+          />{" "}
+          Fixed commitment
+        </label>
+        <details open={rule?.travel !== undefined}>
+          <summary>Travel estimate</summary>
+          <div className="sf-fields">
+            <MinuteField
+              name="travel"
+              label="Total travel minutes"
+              value={rule?.travel?.estimateMinutes}
+            />
+            <MinuteField
+              name="before"
+              label="Confirmed minutes before"
+              value={rule?.travel?.beforeMinutes}
+              minimum={0}
+            />
+            <MinuteField
+              name="after"
+              label="Confirmed minutes after"
+              value={rule?.travel?.afterMinutes}
+              minimum={0}
+            />
+          </div>
+        </details>
+        {error && <p role="alert">{error}</p>}
+        <footer>
+          <button className="primary" disabled={busy}>
+            Save commitment
+          </button>
+        </footer>
+      </form>
+    </StudyDialog>
+  );
+}
+
+export function occurrenceStatus(
+  activity: ScheduledActivity,
+  assessment?: Item<"assessment">,
+) {
+  const occurrence = activity.occurrence?.change;
+  if (occurrence?.cancelled) return "Cancelled";
+  if (assessment)
+    return assessment.correction?.completedOn
+      ? "Corrections completed"
+      : assessment.correction
+        ? "Marks recorded · corrections pending"
+        : "Marks recorded";
+  if (occurrence?.outcome === "written") return "Written · marks pending";
+  if (occurrence?.outcome) return outcomeLabels[occurrence.outcome];
+  if (activity.startMinute !== undefined)
+    return activity.fixed ? "Fixed" : "Scheduled";
+  return "Time unconfirmed";
+}
+
+export function OccurrenceEditor({
+  activity,
+  editSeries,
+  close,
+}: {
+  activity: ScheduledActivity & { occurrence: Occurrence };
+  editSeries: () => void;
+  close: () => void;
+}) {
+  const { items, subjects, topics, save, edit } = useWorkspace();
+  const today = useToday();
+  const { series, originalDate, change } = activity.occurrence;
+  const [base] = useState(makeBase);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [coverage, setCoverage] = useState<Item<"subject">>();
+  const recording = series.activity.endsWith("recording");
+  const past = activity.date <= today || Boolean(change?.outcome);
+  const [topicIds, setTopicIds] = useState(change?.topicIds ?? []);
+  const [viewingDate, setViewingDate] = useState(
+    change?.outcome === "completed" ? (change.outcomeOn ?? today) : today,
+  );
+  const viewing =
+    change?.execution ??
+    (change?.outcomeOn && change.actualMinutes
+      ? [{ date: change.outcomeOn, minutes: change.actualMinutes }]
+      : []);
+  const outcomes: Outcome[] =
+    series.activity === "tuition"
+      ? ["attended", "missed"]
+      : series.activity === "paper"
+        ? ["written", "missed"]
+        : recording
+          ? ["partial", "completed"]
+          : ["completed"];
+  const [outcome, setOutcome] = useState<Outcome | "">(change?.outcome ?? "");
+  const result = itemsOf(items, "assessment").find(
+    (a) => a.occurrence === activity.id,
+  );
+  const linkedCoverage = itemsOf(items, "lesson").some(
+    (lesson) => lesson.occurrence === activity.id,
+  );
+  const options = subjects.filter(
+    (subject) =>
+      subject.id === series.subject ||
+      (series.subjectGroup === "combined-maths" &&
+        /^(Pure|Applied) Mathematics$/i.test(subject.title)),
+  );
+  if (coverage && change)
+    return (
+      <CoverageForm
+        subject={coverage}
+        lesson={itemsOf(items, "lesson").find(
+          (l) => l.occurrence === change.id && l.subject === coverage.id,
+        )}
+        occurrence={change}
+        grouped={series.subjectGroup === "combined-maths"}
+        close={() => setCoverage(undefined)}
+      />
+    );
+  async function store(patch: Partial<Item<"occurrence">>) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await save(
+        {
+          ...(change ?? base),
+          kind: "occurrence",
+          id: activity.id,
+          track: "al-2028",
+          series: series.id,
+          originalDate,
+          ...patch,
+        },
+        change ?? null,
+      );
+      close();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(
+      event.currentTarget,
+      (event.nativeEvent as SubmitEvent).submitter,
+    );
+    if (form.get("action") === "schedule") {
+      const start = optionalText(form, "start");
+      const date = String(form.get("date"));
+      void store({
+        placement: {
+          date,
+          startMinute: start ? minute(start) : undefined,
+          durationMinutes: optionalNumber(form, "duration"),
+        },
+      });
+    } else {
+      const outcomeDate = String(form.get("outcomeDate") ?? "");
+      const actual = optionalNumber(form, "actual");
+      if (recording) {
+        const execution = new Map(
+          viewing.map((entry) => [entry.date, entry.minutes]),
+        );
+        if (actual === 0) execution.delete(outcomeDate);
+        else if (actual !== undefined) execution.set(outcomeDate, actual);
+        const entries = [...execution.entries()]
+          .sort(([left], [right]) => left.localeCompare(right))
+          .map(([date, minutes]) => ({ date, minutes }));
+        void store({
+          outcome: outcome || undefined,
+          outcomeOn: outcome
+            ? [outcomeDate, entries.at(-1)?.date ?? ""].sort().at(-1)
+            : undefined,
+          actualMinutes: undefined,
+          execution: outcome && entries.length ? entries : undefined,
+        });
+        return;
+      }
+      void store({
+        outcome: outcome || undefined,
+        outcomeOn: outcome ? outcomeDate : undefined,
+        actualMinutes: outcome && outcome !== "missed" ? actual : undefined,
+      });
+    }
+  }
+  return (
+    <StudyDialog title={activity.title} close={close} busy={busy}>
+      <div className="sf-stack">
+        <p>{occurrenceStatus(activity, result)}</p>
+        {(!change?.outcome || change.outcome === "partial") &&
+          !change?.cancelled && (
+            <form className="sf-form" onSubmit={submit}>
+              <div className="sf-fields">
+                <label>
+                  Date
+                  <input
+                    type="date"
+                    name="date"
+                    required
+                    defaultValue={activity.date}
+                  />
+                </label>
+                <label>
+                  Start time
+                  <input
+                    type="time"
+                    name="start"
+                    defaultValue={
+                      activity.startMinute !== undefined
+                        ? clock(activity.startMinute)
+                        : ""
+                    }
+                  />
+                </label>
+                <MinuteField
+                  name="duration"
+                  label="Planned minutes"
+                  value={activity.durationMinutes}
+                />
+              </div>
+              <button
+                type="submit"
+                name="action"
+                value="schedule"
+                className="primary"
+                disabled={busy}
+              >
+                Save this occurrence
+              </button>
+            </form>
+          )}
+        {past && !change?.cancelled && (
+          <form className="sf-form" onSubmit={submit}>
+            <div className="sf-fields">
+              <label>
+                Outcome
+                <select
+                  value={outcome}
+                  onChange={(event) =>
+                    setOutcome(event.target.value as Outcome | "")
+                  }
+                  disabled={!!result}
+                >
+                  <option value="">Unrecorded</option>
+                  {outcomes.map((value) => (
+                    <option key={value} value={value}>
+                      {outcomeLabels[value]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {outcome && (
+                <>
+                  <label>
+                    {recording ? "Viewing date" : "Actual date"}
+                    <input
+                      name="outcomeDate"
+                      type="date"
+                      required
+                      max={today}
+                      value={recording ? viewingDate : undefined}
+                      onChange={
+                        recording
+                          ? (event) => setViewingDate(event.target.value)
+                          : undefined
+                      }
+                      defaultValue={
+                        recording
+                          ? undefined
+                          : (change?.outcomeOn ?? activity.date)
+                      }
+                      readOnly={!!result || linkedCoverage}
+                    />
+                  </label>
+                  {outcome !== "missed" && (
+                    <MinuteField
+                      key={recording ? viewingDate : undefined}
+                      name="actual"
+                      label={
+                        recording
+                          ? "Minutes watched that day"
+                          : "Actual minutes in total"
+                      }
+                      minimum={recording ? 0 : 1}
+                      value={
+                        recording
+                          ? viewing.find((entry) => entry.date === viewingDate)
+                              ?.minutes
+                          : change?.actualMinutes
+                      }
+                    />
+                  )}
+                </>
+              )}
+            </div>
+            {recording && viewing.length > 0 && (
+              <p>
+                <small>
+                  {viewing
+                    .map(({ date, minutes }) => date + " · " + minutes + " min")
+                    .join(", ")}
+                </small>
+              </p>
+            )}
+            <button type="submit" className="secondary" disabled={busy}>
+              Save outcome
+            </button>
+          </form>
+        )}
+        {recording && series.subject && !change?.cancelled && (
+          <details>
+            <summary>Recording topics</summary>
+            <TopicPicker
+              subject={series.subject}
+              topics={topics}
+              selected={topicIds}
+              setSelected={setTopicIds}
+            />
+            <button
+              className="secondary"
+              disabled={busy}
+              onClick={() =>
+                void store({ topicIds: topicIds.length ? topicIds : undefined })
+              }
+            >
+              Save recording topics
+            </button>
+          </details>
+        )}
+        {recording &&
+          change?.outcome === "completed" &&
+          change.topicIds?.map((id) => {
+            const topic = topics.byId.get(id);
+            return topic && !topic.archived ? (
+              <Link key={id} to={"/syllabus/" + topic.subject + "?topic=" + id}>
+                Review {topic.title}
+              </Link>
+            ) : null;
+          })}
+        <div className="actions">
+          {series.activity === "tuition" &&
+            change?.outcome &&
+            options.map((subject) => (
+              <button
+                key={subject.id}
+                className="secondary"
+                onClick={() => setCoverage(subject)}
+              >
+                Coverage{options.length > 1 ? " · " + subject.title : ""}
+              </button>
+            ))}
+          {result ? (
+            <Link to={"/progress?tab=assessments#assessment-" + result.id}>
+              Open result in Notebook
+            </Link>
+          ) : (
+            change?.outcome === "written" && (
+              <button
+                className="secondary"
+                onClick={() => {
+                  close();
+                  edit("assessment", {
+                    occurrence: change.id,
+                    subject: series.subject,
+                    date: change.outcomeOn,
+                    subjectGroup: series.subjectGroup,
+                  });
+                }}
+              >
+                Record marks
+              </button>
+            )
+          )}
+          {!change?.outcome && (
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy}
+              onClick={() => {
+                if (
+                  !change?.placement ||
+                  confirm("Cancel this occurrence and clear its custom time?")
+                )
+                  void store({
+                    cancelled: change?.cancelled ? undefined : true,
+                    placement: undefined,
+                  });
+              }}
+            >
+              {change?.cancelled
+                ? "Restore occurrence"
+                : "Cancel this occurrence"}
+            </button>
+          )}
+          <button type="button" className="secondary" onClick={editSeries}>
+            Edit this and future
+          </button>
+        </div>
+        {error && <p role="alert">{error}</p>}
+      </div>
+    </StudyDialog>
+  );
+}

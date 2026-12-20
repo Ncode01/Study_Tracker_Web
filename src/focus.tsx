@@ -24,6 +24,7 @@ import {
 } from "./domain";
 import { cap, elapsed } from "./timer";
 import { useWorkspace } from "./workspace";
+import { taskCompleted } from "./planning";
 
 const approvedDueError =
   "Choose a next revision date within 365 days after the review.";
@@ -112,9 +113,10 @@ export function Focus() {
     !topics.children.has(activeTopic.id);
   const revising =
     !archived && active?.purpose === "Revising" && !finish?.practice;
-  const today = revising ? dayKey() : "";
+  const today = finish?.reviewDate ?? dayKey();
+  const enrolling = !revising && topicCanChange && !activeTopic.schedule && finish?.learned;
   const invalidApprovedDue =
-    revising &&
+    (revising || enrolling) &&
     finish?.approvedDue !== undefined &&
     !validApprovedReviewDue(today, finish.approvedDue);
   const reviewError =
@@ -128,6 +130,7 @@ export function Focus() {
   const plan = itemsOf(items, "task").find(
     (task) => task.id === (active?.planId ?? active?.task),
   );
+  const unfinishedPlan = plan && !taskCompleted(plan, items) ? plan : undefined;
   const activeSubject = subjects.find((item) => item.id === active?.subject);
   const activePath = activeTopic && breadcrumb(activeTopic.id, topics);
   function start() {
@@ -159,7 +162,7 @@ export function Focus() {
       return;
     const reviewDate = finish.reviewDate ?? dayKey();
     if (
-      revising &&
+      (revising || enrolling) &&
       !finish.practice &&
       finish.approvedDue !== undefined &&
       !validApprovedReviewDue(reviewDate, finish.approvedDue)
@@ -182,6 +185,7 @@ export function Focus() {
         id: active.id,
         created: started,
         kind: "session",
+        classification: "independent-study",
         track: active.track,
         subject: active.subject,
         topic: archived || activeTopic ? active.topic : undefined,
@@ -224,8 +228,9 @@ export function Focus() {
                 topicId: activeTopic.id,
                 eventId: active.id + "-learned",
                 expected: activeTopic.revisionSeq ?? 0,
-                date: dayKey(),
+                date: draft.reviewDate,
                 intervals: draft.intervals,
+                approvedDue: draft.approvedDue,
               });
             else if (
               !draft.learned &&
@@ -240,9 +245,30 @@ export function Focus() {
           );
         }
       }
-      if (draft.completePlan && plan && !plan.completed) {
+      if (draft.completePlan && unfinishedPlan) {
         try {
-          await save({ ...plan, completed: draft.ended }, plan);
+          if (unfinishedPlan.assessment) {
+            const assessment = itemsOf(items, "assessment").find(
+              (entry) => entry.id === unfinishedPlan.assessment,
+            );
+            if (!assessment)
+              throw new Error("The linked assessment is no longer available.");
+            await save(
+              {
+                ...assessment,
+                correction: {
+                  ...assessment.correction,
+                  completedOn: dayKey(new Date(draft.ended)),
+                },
+              },
+              assessment,
+            );
+          } else {
+            await save(
+              { ...unfinishedPlan, completed: draft.ended },
+              unfinishedPlan,
+            );
+          }
         } catch (failure) {
           throw new Error(
             "Focus saved. Retry completing the plan. " + String(failure),
@@ -305,6 +331,7 @@ export function Focus() {
                   patch({
                     learned: event.target.checked,
                     learning: undefined,
+                    approvedDue: undefined,
                   })
                 }
               />{" "}
@@ -333,7 +360,7 @@ export function Focus() {
           )}
         </>
       )}
-      {plan && !plan.completed && (
+      {unfinishedPlan && (
         <label className="sf-inline">
           <input
             type="checkbox"
@@ -341,7 +368,9 @@ export function Focus() {
             disabled={busy}
             onChange={(event) => patch({ completePlan: event.target.checked })}
           />{" "}
-          Mark plan entry done
+          {unfinishedPlan.assessment
+            ? "Mark corrections complete"
+            : "Mark plan entry done"}
         </label>
       )}
     </div>
@@ -694,6 +723,27 @@ export function Focus() {
                 </button>
               )}
             {detailFields}{" "}
+            {(enrolling || (!pilot && revising && !reviewError && finish.outcome)) && (
+              <>
+                <p>
+                  Suggested next revision · {enrolling
+                    ? shiftDay(today, 1)
+                    : nextTopicSchedule(activeTopic?.schedule?.stage ?? 0, finish.outcome!, today, prefs.intervals).due}
+                </p>
+                <label>
+                  Choose a different date
+                  <input
+                    type="date"
+                    min={shiftDay(today, 1)}
+                    max={shiftDay(today, MAX_REVIEW_INTERVAL_DAYS)}
+                    value={finish.approvedDue ?? ""}
+                    disabled={busy || finish.saveStarted}
+                    onChange={(event) => patch({ approvedDue: event.target.value || undefined })}
+                  />
+                </label>
+                {invalidApprovedDue && <p>{approvedDueError}</p>}
+              </>
+            )}
             {(sync === "Offline" || sync === "Cached") && (
               <p>Timer saved on this device. Connect to save the session.</p>
             )}
@@ -702,13 +752,15 @@ export function Focus() {
                 className="primary"
                 disabled={
                   busy ||
+                  invalidApprovedDue ||
                   (revising && !finish.outcome) ||
                   sync === "Offline" ||
                   sync === "Cached"
                 }
                 onClick={() => void saveFinish()}
               >
-                {busy ? "Saving…" : pilot ? "Retry save" : "Save session"}
+                {busy ? "Saving…" : finish.saveStarted ? "Retry save" :
+                  enrolling ? "Save session and revision date" : "Save session"}
               </button>
             )}
           </div>

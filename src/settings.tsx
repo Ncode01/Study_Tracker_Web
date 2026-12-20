@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Download, Upload } from "lucide-react";
 import {
+  academicRelationshipIssues,
   assessmentLinkProblem,
   hierarchyProblems,
   intervalsSchema,
@@ -22,7 +23,8 @@ import {
 } from "./backup";
 import { dayKey } from "./calculations";
 import { defaultPreferences, isAlItem } from "./al";
-import { DEFAULT_PERSONAL_ROUTINE } from "./planning";
+import { DEFAULT_PERSONAL_ROUTINE, clock } from "./planning";
+import { isPopulationPackage, preparePopulation } from "./population";
 import { download } from "./records";
 import { PageHeader } from "./dashboard";
 import { useWorkspace } from "./workspace";
@@ -49,16 +51,21 @@ export function Settings({
     username,
     logout,
     importItems,
+    populate,
     sync,
     syncError,
   } = useWorkspace();
   const { hash } = useLocation();
   const topicIssues = useMemo(() => topicRelationshipIssues(allRecords), [allRecords]);
+  const topicTitles = useMemo(() => new Map(
+    itemsOf(allRecords, "topic").map((topic) => [topic.id, topic.title]),
+  ), [allRecords]);
   const otherIssues = useMemo(() => {
     const assessments = new Map(itemsOf(allRecords, "assessment").map((item) => [item.id, item]));
     const issues = [
       ...hierarchyProblems(allRecords),
       ...reviewProblems(allRecords),
+      ...academicRelationshipIssues(allRecords),
     ].map(([id, problem]) => ({ id, problem }));
     for (const mistake of itemsOf(allRecords, "mistake")) {
       const problem = assessmentLinkProblem(mistake, assessments.get(mistake.assessment ?? ""));
@@ -68,14 +75,16 @@ export function Settings({
   }, [allRecords]);
   const [selected, setSelected] = useState<{ input: unknown }>();
   const [mode, setMode] = useState<ImportMode>("merge");
-  const { preview, previewError } = useMemo(() => {
+  const { preview, population, previewError } = useMemo(() => {
     if (!selected) return {};
     try {
+      if (isPopulationPackage(selected.input))
+        return { population: preparePopulation(selected.input, allRecords, username) };
       return { preview: prepareImport(selected.input, allRecords, mode) };
     } catch (error) {
       return { previewError: error instanceof Error ? error.message : String(error) };
     }
-  }, [selected, allRecords, mode]);
+  }, [selected, allRecords, mode, username]);
   const [archiveOpen, setArchiveOpen] = useState(hash === "#legacy");
   const [archiveFilter, setArchiveFilter] = useState("All records");
   const [message, setMessage] = useState(""),
@@ -196,7 +205,7 @@ export function Settings({
             <Download size={16} /> Export backup
           </button>
           <label className="secondary file-button">
-            <Upload size={16} /> Choose backup
+            <Upload size={16} /> Choose backup or schedule package
             <input
               type="file"
               accept=".json,application/json"
@@ -220,7 +229,7 @@ export function Settings({
         </div>
         {selected && (
           <div className="recovery sf-stack">
-            <label>
+            {!isPopulationPackage(selected.input) && <label>
               Backup action
               <select
                 value={mode}
@@ -233,8 +242,54 @@ export function Settings({
                 <option value="restore">Restore history</option>
                 <option value="merge">Merge records</option>
               </select>
-            </label>
+            </label>}
             {previewError && <p role="alert">{previewError}</p>}
+            {population && (
+              <>
+                <p>{population.changes.length} changes · {population.duplicates} commitments already present</p>
+                {population.routineChange && <p>Save the supplied school routine in Asia/Colombo.</p>}
+                <ul>
+                  {population.commitments.map((item, index) => {
+                    const rule = item.rules.at(-1)!;
+                    const weekday = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+                    const day = rule.weekday ? weekday[rule.weekday - 1] : "Weekday unconfirmed";
+                    const time = rule.startMinute === undefined
+                      ? rule.hint ?? "Time unconfirmed"
+                      : rule.durationMinutes
+                        ? clock(rule.startMinute) + "–" + clock(rule.startMinute + rule.durationMinutes)
+                        : clock(rule.startMinute);
+                    return <li key={item.id + "-" + index}>{item.title} · {day} · {time}</li>;
+                  })}
+                </ul>
+                {!!population.warnings.length && (
+                  <details>
+                    <summary>Check scheduling conflicts</summary>
+                    <ul>{population.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
+                  </details>
+                )}
+                {population.context.length > 0 && (
+                  <details>
+                    <summary>Teaching context to confirm in Studies</summary>
+                    {population.context.map(({ reportedOn, summary, subject, topics }) => (
+                      <div key={subject.id + summary}>
+                        <p>{summary} · Reported {reportedOn}</p>
+                        {topics.length ? (
+                          <ul>{topics.map((topic) => (
+                            <li key={topic.id}>
+                              <Link to={`/syllabus/${subject.id}?topic=${encodeURIComponent(topic.id)}`}>
+                                {topic.parent && topicTitles.get(topic.parent)
+                                  ? topicTitles.get(topic.parent) + " / " : ""}
+                                {topic.title}
+                              </Link>
+                            </li>
+                          ))}</ul>
+                        ) : <Link to={`/syllabus/${subject.id}`}>Open {subject.title} coverage</Link>}
+                      </div>
+                    ))}
+                  </details>
+                )}
+              </>
+            )}
             {preview && (
               <>
                 <p>
@@ -251,11 +306,16 @@ export function Settings({
             <div className="actions">
               <button
                 className="primary"
-                disabled={busy || !preview?.fresh.length}
+                disabled={busy || !(population?.changes.length ?? preview?.fresh.length)}
                 onClick={async () => {
                   setBusy(true);
                   setMessage("");
                   try {
+                    if (population) {
+                      const saved = await populate(selected.input, population.changes);
+                      setMessage(`Applied ${saved} schedule changes.`);
+                      return;
+                    }
                     const { saved, plan } = await importItems(selected.input, mode);
                     setMessage(
                       `Saved ${saved} records. ${plan.unresolved.length} unresolved records and ${plan.warnings.length} historical warnings.`,
@@ -269,7 +329,9 @@ export function Settings({
                   }
                 }}
               >
-                {mode === "restore" ? "Restore records" : "Confirm import"}
+                {isPopulationPackage(selected.input)
+                  ? "Apply schedule package"
+                  : mode === "restore" ? "Restore records" : "Confirm import"}
               </button>
               <button
                 className="secondary"

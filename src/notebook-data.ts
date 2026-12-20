@@ -5,6 +5,7 @@ import {
   classifyStudyTime,
   countsAsStudyTime,
   secondsWithin,
+  type OccurrenceStudyCredit,
   type StudyTimeClassification,
 } from "./study-time";
 export type Group = keyof typeof palette;
@@ -47,7 +48,10 @@ const emptyClassifications = (): ClassificationTotals => ({
 export function dayStudy(
   sessions: Item<"session">[],
   date: string,
-  explicitClassifications: Readonly<Record<string, StudyTimeClassification>> = {},
+  explicitClassifications: Readonly<
+    Record<string, StudyTimeClassification>
+  > = {},
+  credits: OccurrenceStudyCredit[] = [],
 ) {
   const values = empty();
   const byClassification = emptyClassifications();
@@ -63,6 +67,15 @@ export function dayStudy(
       values[subjectGroup(s.subject)] += seconds;
       byClassification[classification] += seconds;
     }
+  for (const credit of credits) {
+    if (credit.date !== date) continue;
+    const group =
+      credit.subjectGroup === "combined-maths"
+        ? "Maths"
+        : subjectGroup(credit.subject);
+    values[group] += credit.seconds;
+    byClassification[credit.classification] += credit.seconds;
+  }
   return {
     date,
     values,
@@ -73,7 +86,10 @@ export function dayStudy(
 export function monthStudyData(
   sessions: Item<"session">[],
   month: string,
-  explicitClassifications: Readonly<Record<string, StudyTimeClassification>> = {},
+  explicitClassifications: Readonly<
+    Record<string, StudyTimeClassification>
+  > = {},
+  credits: OccurrenceStudyCredit[] = [],
 ) {
   const dates = monthDays(month);
   const rows = dates.map((date) => ({
@@ -110,6 +126,17 @@ export function monthStudyData(
       row.byClassification[classification] += seconds;
       row.total += seconds;
     }
+  }
+  for (const credit of credits) {
+    if (!rowStarts.has(credit.date)) continue;
+    const row = rows[Number(credit.date.slice(-2)) - 1];
+    const group =
+      credit.subjectGroup === "combined-maths"
+        ? "Maths"
+        : subjectGroup(credit.subject);
+    row.values[group] += credit.seconds;
+    row.byClassification[credit.classification] += credit.seconds;
+    row.total += credit.seconds;
   }
   const totals = empty();
   for (const { values } of rows)

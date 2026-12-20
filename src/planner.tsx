@@ -19,20 +19,16 @@ import {
   type Item,
   type DayType,
 } from "./domain";
-import {
-  defaultPreferences,
-  movePlan,
-  recommendations,
-  upcomingExams,
-} from "./al";
+import { defaultPreferences, movePlan, upcomingExams } from "./al";
 import {
   weekStart,
   shiftDay,
-  secondsForDay,
+  independentSecondsForDay,
   formatDuration,
 } from "./calculations";
 import {
   agendaForDay,
+  agendaForRange,
   dayAvailability,
   clock,
   minute,
@@ -44,12 +40,25 @@ import {
   dayTypeLabels,
   routineAvailability,
   routineDayType,
+  taskCompleted,
 } from "./planning";
 import { StudyDialog, TopicPicker, useFocusLink, useToday } from "./study-ui";
 import { Masthead } from "./notebook-ui";
 import { useWorkspace } from "./workspace";
 import { subjectGroup, monthDays } from "./notebook-data";
 import { palette } from "./pilot";
+import {
+  rankAcademicWork,
+  suggestedCorrectionMinutes,
+} from "./academic-workload";
+import {
+  activityLabels,
+  occurrenceStatus,
+  OccurrenceEditor,
+  SeriesEditor,
+} from "./commitment-editor";
+import { CorrectionEditor } from "./assessments";
+import type { ScheduledActivity } from "./schedule";
 
 type Entry = Item<"task" | "block" | "milestone" | "plannerDay">;
 type Draft = {
@@ -57,6 +66,7 @@ type Draft = {
   entry?: Entry;
   context?: Item<"topic">;
   seed?: Item<"milestone">;
+  assessment?: Item<"assessment">;
   suggestedAvailability?: {
     startMinute: number;
     endMinute: number;
@@ -103,22 +113,33 @@ export function EntryForm({
   close: () => void;
 }) {
   const { items, save, remove, prefs, topics } = useWorkspace();
-  const { entry, kind, seed } = draft;
+  const { entry, kind, seed, assessment } = draft;
   const day = entry?.kind === "plannerDay" ? entry : undefined;
   const task = entry?.kind === "task" ? entry : undefined;
   const goal = entry?.kind === "milestone" ? entry : undefined;
   const block = entry?.kind === "block" ? entry : undefined;
+  const correctionId = task?.assessment ?? assessment?.id;
   const [topic, setTopic] = useState(draft.context?.id ?? task?.topic ?? "");
   const [studyTitle, setTitle] = useState(
-    draft.context?.title ?? task?.title ?? "",
+    draft.context?.title ??
+      task?.title ??
+      (assessment ? ("Correct " + assessment.title).slice(0, 200) : ""),
   );
-  const [estimate, setEstimate] = useState(String(task?.minutes ?? ""));
+  const [estimate, setEstimate] = useState(
+    String(
+      task?.minutes ??
+        (assessment
+          ? suggestedCorrectionMinutes(assessment, itemsOf(items, "mistake"))
+          : ""),
+    ),
+  );
   const [subject, setSubject] = useState(
     day?.prioritySubject ??
       task?.subject ??
       goal?.subject ??
       draft.context?.subject ??
       seed?.subject ??
+      assessment?.subject ??
       "",
   );
   const [selected, setSelected] = useState(goal?.topicIds ?? []);
@@ -146,7 +167,14 @@ export function EntryForm({
     const data = new FormData(e.currentTarget);
     const str = (key: string) => String(data.get(key) ?? "").trim();
     const num = (key: string) => Number(str(key));
-    const common = { ...base, track: "al-2028" as const };
+    const common = {
+      ...base,
+      id:
+        !entry && assessment && assessment.id.length <= 96
+          ? "fix-" + assessment.id
+          : base.id,
+      track: "al-2028" as const,
+    };
     const title = str("title");
     const start = str("start");
     setBusy(true);
@@ -219,10 +247,13 @@ export function EntryForm({
           topic: topic || undefined,
           priority: str("priority") as Item<"task">["priority"],
           minutes: num("estimate") || undefined,
-          purpose: str("purpose") as Item<"task">["purpose"],
+          purpose: correctionId
+            ? "Practicing"
+            : (str("purpose") as Item<"task">["purpose"]),
           startMinute: start ? minute(start) : undefined,
           slotMinutes: num("slot") || undefined,
           locked: data.has("locked"),
+          assessment: correctionId,
         };
       }
       await save(item, entry ?? null);
@@ -322,9 +353,7 @@ export function EntryForm({
                     )}
                   />
                 </label>
-                {endField(
-                  suggestion?.endMinute ?? copy?.endMinute ?? 1350,
-                )}
+                {endField(suggestion?.endMinute ?? copy?.endMinute ?? 1350)}
                 <label>
                   Focus budget (min)
                   <input
@@ -372,6 +401,7 @@ export function EntryForm({
               {kind === "plannerDay" ? "Priority subject" : "Subject"}
               <select
                 value={subject}
+                disabled={!!correctionId}
                 onChange={(e) => {
                   setSubject(e.target.value);
                   setSelected([]);
@@ -434,7 +464,7 @@ export function EntryForm({
           )}
           {kind === "task" && (
             <>
-              {subject && (
+              {subject && !correctionId && (
                 <SingleTopic
                   key={subject}
                   subject={subject}
@@ -474,7 +504,7 @@ export function EntryForm({
                   />
                 </label>
               </div>
-              <details open={!!task || undefined}>
+              <details open={!!task || !!assessment || undefined}>
                 <summary>Advanced · purpose, priority, date & time</summary>{" "}
                 <label>
                   Date (optional)
@@ -491,14 +521,22 @@ export function EntryForm({
                   day.
                 </p>
                 <div className="sf-fields">
-                  <label>
-                    Purpose
-                    <select name="purpose" defaultValue={task?.purpose}>
-                      {PURPOSES.map((p) => (
-                        <option key={p}>{p}</option>
-                      ))}
-                    </select>
-                  </label>
+                  {!correctionId && (
+                    <label>
+                      Purpose
+                      <select
+                        name="purpose"
+                        defaultValue={
+                          task?.purpose ??
+                          (assessment ? "Practicing" : undefined)
+                        }
+                      >
+                        {PURPOSES.map((p) => (
+                          <option key={p}>{p}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   <label>
                     Priority
                     <select
@@ -592,7 +630,7 @@ function Preview({ date, close }: { date: string; close: () => void }) {
   const [excluded, setExcluded] = useState<string[]>([]);
   function generate(suggest: boolean, skip: string[]) {
     const ranked = suggest
-      ? recommendations(topics, lessons, prefs, itemsOf(items, "exam"), date)
+      ? rankAcademicWork(items, topics, lessons, prefs, date)
       : [];
     const proposal = proposeReplan({
       date,
@@ -680,7 +718,9 @@ function Preview({ date, close }: { date: string; close: () => void }) {
         </p>
         {plan.unscheduled.length > 0 && (
           <details>
-            <summary>Unscheduled or unchanged ({plan.unscheduled.length})</summary>
+            <summary>
+              Unscheduled or unchanged ({plan.unscheduled.length})
+            </summary>
             {plan.unscheduled.map((s, i) => (
               <p key={i}>{s}</p>
             ))}
@@ -728,24 +768,52 @@ function Preview({ date, close }: { date: string; close: () => void }) {
 }
 export function Agenda({
   linkedTask,
+  linkedOccurrence,
+  correction,
+  clearCorrection,
   date,
   compact = false,
 }: {
   linkedTask?: string;
+  linkedOccurrence?: string;
+  correction?: Item<"assessment">;
+  clearCorrection?: () => void;
   date: string;
   compact?: boolean;
 }) {
-  const { items, save, orderPlan, savePreferences, useTimer } = useWorkspace();
+  const {
+    items,
+    save,
+    orderPlan,
+    savePreferences,
+    useTimer,
+    edit: editRecord,
+  } = useWorkspace();
   const active = useTimer((s) => !!s.active);
   const today = useToday();
   const focus = useFocusLink();
   const [draft, edit] = useState<Draft>(),
     [preview, setPreview] = useState(false),
     [error, setError] = useState("");
+  const [commitment, editCommitment] = useState<{
+    activity?: ScheduledActivity & {
+      occurrence: NonNullable<ScheduledActivity["occurrence"]>;
+    };
+    series: boolean;
+  }>();
+  const [finishCorrection, setFinishCorrection] =
+    useState<Item<"assessment">>();
   const preferences = itemsOf(items, "preferences")[0];
   const routine = preferences?.personalRoutine ?? DEFAULT_PERSONAL_ROUTINE;
-  const storedDayType = routineDayType(date, routine, preferences?.dayOverrides);
-  const [routineDraft, setRoutineDraft] = useState<{ date: string; type: DayType }>();
+  const storedDayType = routineDayType(
+    date,
+    routine,
+    preferences?.dayOverrides,
+  );
+  const [routineDraft, setRoutineDraft] = useState<{
+    date: string;
+    type: DayType;
+  }>();
   const selectedDayType =
     routineDraft?.date === date ? routineDraft.type : storedDayType;
   const [routineBusy, setRoutineBusy] = useState(false);
@@ -754,10 +822,30 @@ export function Agenda({
   useEffect(() => setRoutineDraft(undefined), [date]);
   const routineView = routineAvailability(items, date, today, selectedDayType);
   const rows = agendaForDay(items, date);
+  const occurrenceRow = rows.find(
+    ({ item }) => item.kind === "scheduled" && item.id === linkedOccurrence,
+  )?.item;
+  const requestedCommitment =
+    occurrenceRow?.kind === "scheduled" && occurrenceRow.occurrence
+      ? {
+          activity: { ...occurrenceRow, occurrence: occurrenceRow.occurrence },
+          series: false,
+        }
+      : undefined;
+  const commitmentDraft = commitment ?? requestedCommitment;
+  function closeCommitment() {
+    editCommitment(undefined);
+    if (linkedOccurrence) clearCorrection?.();
+  }
   const linkedRow =
     linkedTask &&
     rows.find(
-      ({ item }) => (item.kind === "task" ? item.id : item.task) === linkedTask,
+      ({ item }) =>
+        (item.kind === "task"
+          ? item.id
+          : item.kind === "block"
+            ? item.task
+            : undefined) === linkedTask,
     )?.item.id;
   useEffect(() => {
     if (!linkedRow) return;
@@ -766,17 +854,23 @@ export function Agenda({
     target?.scrollIntoView({ block: "center" });
   }, [linkedRow]);
   const tasks = itemsOf(items, "task");
+  const correctionTask = tasks.find(
+    (task) => task.assessment === correction?.id && task.assessment,
+  );
+  const assessments = itemsOf(items, "assessment");
   const sessions = itemsOf(items, "session");
   const fixed = itemsOf(items, "block");
   const backlog = tasks.filter(
     (t) =>
-      !t.completed &&
+      !taskCompleted(t, items) &&
       (!t.date || t.date < date) &&
       !fixed.some((b) => b.task === t.id),
   );
   const availability = dayAvailability(items, date);
   const hasDayOverride = preferences?.dayOverrides?.[date] !== undefined;
-  async function saveDayType(change: { type: "clear" } | { type: "set"; dayType: DayType }) {
+  async function saveDayType(
+    change: { type: "clear" } | { type: "set"; dayType: DayType },
+  ) {
     if (routineBusy) return;
     setRoutineBusy(true);
     setRoutineMessage("");
@@ -799,11 +893,8 @@ export function Agenda({
         dayOverrides:
           Object.keys(dayOverrides).length > 0 ? dayOverrides : undefined,
       };
-      await savePreferences(
-        updated,
-        latest ?? null,
-      );
-      setRoutineDraft((draft) => draft?.date === date ? undefined : draft);
+      await savePreferences(updated, latest ?? null);
+      setRoutineDraft((draft) => (draft?.date === date ? undefined : draft));
       setRoutineMessage(
         clearing
           ? "Day override cleared. Confirmed availability and scheduled activities were kept."
@@ -821,13 +912,21 @@ export function Agenda({
     (n, r) => n + (r.study && r.slot ? r.slot.end - r.slot.start : 0),
     0,
   );
-  const actual = secondsForDay(sessions, date);
-  const allocations = rows
-    .filter((r) => r.study && r.slot)
-    .map((r) => ({
-      name: subjectGroup(focusPlan(r.item, items).subject),
-      minutes: r.slot!.end - r.slot!.start,
-    }));
+  const actual = independentSecondsForDay(items, date);
+  const allocations = rows.flatMap((r) =>
+    r.study && r.slot
+      ? [
+          {
+            name: subjectGroup(
+              r.item.kind === "scheduled"
+                ? r.item.subject
+                : focusPlan(r.item, items).subject,
+            ),
+            minutes: r.slot.end - r.slot.start,
+          },
+        ]
+      : [],
+  );
   const untimed = rows.flatMap((r) =>
     r.item.kind === "task" && !r.slot ? [r.item] : [],
   );
@@ -837,6 +936,94 @@ export function Agenda({
     orderPlan(ordered).catch((e) => setError(String(e)));
   }
   function row({ item, slot, study }: (typeof rows)[number]) {
+    const timeConflict =
+      slot &&
+      (slot.end > 1440 ||
+        rows.some((r) => r.item !== item && r.slot && overlaps(slot, r.slot)));
+    if (item.kind === "scheduled") {
+      const occurrence = item.occurrence;
+      const assessment = assessments.find(
+        (entry) => entry.occurrence === item.id,
+      );
+      return (
+        <article
+          className="agendaLine"
+          key={item.id}
+          style={{ "--marker": "#91AB91" } as React.CSSProperties}
+        >
+          <span>
+            {item.activity === "revision"
+              ? "Due " + pretty(item.date, { month: "short", day: "numeric" })
+              : slot
+              ? clock(slot.start) + " – " + clock(slot.end)
+              : item.startMinute !== undefined
+                ? clock(item.startMinute) + " · duration unknown"
+                : item.durationMinutes
+                  ? duration(item.durationMinutes)
+                  : "Time unknown"}
+          </span>
+          <div className="highlight">
+            <div>
+              <strong>{activityLabels[item.activity]}</strong>
+              <p>{item.title}</p>
+              {occurrence && (
+                <small>{occurrenceStatus(item, assessment)}</small>
+              )}
+              {item.hint && (
+                <p>
+                  <small>{item.hint}</small>
+                </p>
+              )}
+              {item.note && (
+                <p>
+                  <small>{item.note}</small>
+                </p>
+              )}
+              {timeConflict && (
+                <p>
+                  <small>Check conflicting time</small>
+                </p>
+              )}
+            </div>
+            {!compact && occurrence && (
+              <button
+                aria-label={"Edit " + item.title}
+                onClick={() =>
+                  editCommitment({
+                    activity: { ...item, occurrence },
+                    series: false,
+                  })
+                }
+              >
+                <Pencil size={16} />
+              </button>
+            )}
+            {!compact && item.source?.kind === "event" && (
+              <button
+                aria-label={"Edit " + item.title}
+                onClick={() => editRecord("event", {}, item.source)}
+              >
+                <Pencil size={16} />
+              </button>
+            )}
+            {!compact && item.source?.kind === "exam" && (
+              <Link
+                to={
+                  "/syllabus/" + item.source.subject + "?exam=" + item.source.id
+                }
+              >
+                Exam scope
+              </Link>
+            )}
+            {item.source?.kind === "topic" && (
+              <Link to={"/syllabus/" + item.source.subject + "?topic=" + item.source.id}>
+                Open topic
+              </Link>
+            )}
+          </div>
+        </article>
+      );
+    }
     const task =
       item.kind === "task" ? item : tasks.find((t) => t.id === item.task);
     const subject = itemsOf(items, "subject").find(
@@ -844,10 +1031,12 @@ export function Agenda({
     );
     const color = study ? palette[subjectGroup(subject?.id)] : "#91AB91";
     const conflict =
-      slot &&
-      (slot.end > 1440 ||
-        rows.some((r) => r.item !== item && r.slot && overlaps(slot, r.slot)) ||
-        (item.kind === "block" && item.task && task?.date !== date));
+      timeConflict ||
+      (item.kind === "block" && item.task && task?.date !== date);
+    const linkedAssessment = task?.assessment
+      ? assessments.find((entry) => entry.id === task.assessment)
+      : undefined;
+    const completed = task && taskCompleted(task, items);
     const index = task ? untimed.indexOf(task) : -1;
     const remaining = task && remainingTaskMinutes(task, sessions);
     return (
@@ -867,7 +1056,7 @@ export function Agenda({
               : "Any time"}
         </span>
         <div className="highlight">
-          {task && (
+          {task && !linkedAssessment && (
             <input
               aria-label={task.title}
               type="checkbox"
@@ -894,20 +1083,30 @@ export function Agenda({
                     ? item.category
                     : "")}
             </strong>
-            <p className={task?.completed ? "line-through" : ""}>
-              {item.title}
-            </p>
+            <p className={completed ? "line-through" : ""}>{item.title}</p>
             {conflict && <small>Check conflicting time or link</small>}
             {task?.locked && <small>Locked · </small>}
             {task?.purpose === "Revising" && subject && (
               <small>Revision · </small>
             )}
-            {remaining === 0 && !task?.completed && (
+            {remaining === 0 && !completed && (
               <small>Estimate reached · review task</small>
             )}
             {task?.carriedFrom && <small>From {task.carriedFrom}</small>}
+            {linkedAssessment && (
+              <p>
+                <Link
+                  to={
+                    "/progress?tab=assessments#assessment-" +
+                    linkedAssessment.id
+                  }
+                >
+                  Paper result
+                </Link>
+              </p>
+            )}
           </div>
-          {study && !task?.completed && (
+          {study && !completed && (
             <button
               aria-label={
                 (active
@@ -919,6 +1118,15 @@ export function Agenda({
               onClick={() => focus(focusPlan(item, items))}
             >
               <Play size={16} />
+            </button>
+          )}
+          {linkedAssessment && !completed && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => setFinishCorrection(linkedAssessment)}
+            >
+              Finish correction
             </button>
           )}
           {!compact && (
@@ -957,16 +1165,22 @@ export function Agenda({
         <div className="sf-row">
           <h2>{compact ? "Today’s agenda" : pretty(date)}</h2>
           {compact ? (
-            <Link to="/planner">Edit plan</Link>
+            <Link to={"/planner?date=" + date}>Edit plan</Link>
           ) : (
             <b>{duration(planned)} planned</b>
           )}
         </div>
         {compact && (
           <small>
-            {tasks.filter((t) => t.date === date && t.completed).length}{" "}
+            {
+              tasks.filter((t) => t.date === date && taskCompleted(t, items))
+                .length
+            }{" "}
             completed ·{" "}
-            {tasks.filter((t) => t.date === date && !t.completed).length}{" "}
+            {
+              tasks.filter((t) => t.date === date && !taskCompleted(t, items))
+                .length
+            }{" "}
             remaining
           </small>
         )}
@@ -974,7 +1188,7 @@ export function Agenda({
         {!compact && !rows.some((r) => r.slot) && (
           <p>No timed plans yet. Add study or reserve time for a break.</p>
         )}
-        {untimed.length > 0 && (
+        {rows.some((r) => !r.slot) && (
           <>
             <h3>Unscheduled</h3>
             {rows.filter((r) => !r.slot).map(row)}
@@ -985,12 +1199,20 @@ export function Agenda({
             Add study
           </button>
           {!compact && (
-            <button
-              className="secondary"
-              onClick={() => edit({ kind: "block" })}
-            >
-              Add commitment
-            </button>
+            <>
+              <button
+                className="secondary"
+                onClick={() => edit({ kind: "block" })}
+              >
+                Add commitment
+              </button>
+              <button
+                className="secondary"
+                onClick={() => editCommitment({ series: true })}
+              >
+                Add academic commitment
+              </button>
+            </>
           )}
         </div>
         {!compact && backlog.length > 0 && (
@@ -1109,7 +1331,10 @@ export function Agenda({
             )}
           </div>
           {!compact && (
-            <section className="panel inset sf-stack" aria-label="Routine availability">
+            <section
+              className="panel inset sf-stack"
+              aria-label="Routine availability"
+            >
               <h2>{pretty(date)} · Personal routine</h2>
               <label>
                 Day type
@@ -1117,12 +1342,17 @@ export function Agenda({
                   value={selectedDayType}
                   disabled={date < today || routineBusy}
                   onChange={(event) => {
-                    setRoutineDraft({ date, type: event.target.value as DayType });
+                    setRoutineDraft({
+                      date,
+                      type: event.target.value as DayType,
+                    });
                     setRoutineMessage("");
                   }}
                 >
                   {Object.entries(dayTypeLabels).map(([value, label]) => (
-                    <option key={value} value={value}>{label}</option>
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
                   ))}
                 </select>
               </label>
@@ -1132,10 +1362,13 @@ export function Agenda({
                 <div className="actions">
                   <button
                     className="secondary"
-                    disabled={
-                      routineBusy || selectedDayType === storedDayType
+                    disabled={routineBusy || selectedDayType === storedDayType}
+                    onClick={() =>
+                      void saveDayType({
+                        type: "set",
+                        dayType: selectedDayType,
+                      })
                     }
-                    onClick={() => void saveDayType({ type: "set", dayType: selectedDayType })}
                   >
                     {routineBusy ? "Saving…" : "Save day type"}
                   </button>
@@ -1153,7 +1386,9 @@ export function Agenda({
               {routineMessage && <p role="status">{routineMessage}</p>}
               {routineError && <p role="alert">{routineError}</p>}
               {routineView.historical ? (
-                <p>Historical availability and attendance remain as recorded.</p>
+                <p>
+                  Historical availability and attendance remain as recorded.
+                </p>
               ) : routineView.window ? (
                 <>
                   <p>
@@ -1161,7 +1396,8 @@ export function Agenda({
                     {clock(routineView.window.end)}
                   </p>
                   <p>
-                    Available after commitments: {duration(routineView.freeMinutes ?? 0)}
+                    Available after commitments:{" "}
+                    {duration(routineView.freeMinutes ?? 0)}
                   </p>
                   <p>
                     {availability
@@ -1172,8 +1408,10 @@ export function Agenda({
                   </p>
                   {availability && (
                     <p>
-                      Current confirmed availability remains {clock(availability.startMinute)} –{" "}
-                      {clock(availability.endMinute)}. Applying the routine suggestion requires a separate save.
+                      Current confirmed availability remains{" "}
+                      {clock(availability.startMinute)} –{" "}
+                      {clock(availability.endMinute)}. Applying the routine
+                      suggestion requires a separate save.
                     </p>
                   )}
                   {routineView.dayType === "rest" && (
@@ -1182,7 +1420,9 @@ export function Agenda({
                   <button
                     className="secondary"
                     disabled={
-                      date < today || routineBusy || selectedDayType !== storedDayType
+                      date < today ||
+                      routineBusy ||
+                      selectedDayType !== storedDayType
                     }
                     onClick={() =>
                       edit({
@@ -1209,16 +1449,20 @@ export function Agenda({
                       window is assumed.
                     </p>
                   ) : routineView.dayType === "custom" ? (
-                    <p>Use the existing manual availability controls for this date.</p>
+                    <p>
+                      Use the existing manual availability controls for this
+                      date.
+                    </p>
                   ) : (
                     <p>
-                      Availability requires confirmation. Set a non-school
-                      study window in Settings or use manual availability.
+                      Availability requires confirmation. Set a non-school study
+                      window in Settings or use manual availability.
                     </p>
                   )}
                   {availability && (
                     <p>
-                      Current confirmed availability remains {clock(availability.startMinute)} –{" "}
+                      Current confirmed availability remains{" "}
+                      {clock(availability.startMinute)} –{" "}
                       {clock(availability.endMinute)} and is unchanged.
                     </p>
                   )}
@@ -1229,7 +1473,9 @@ export function Agenda({
                       edit({ kind: "plannerDay", entry: availability })
                     }
                   >
-                    {availability ? "Edit availability" : "Set availability manually"}
+                    {availability
+                      ? "Edit availability"
+                      : "Set availability manually"}
                   </button>
                 </>
               )}
@@ -1237,15 +1483,16 @@ export function Agenda({
           )}
           {!compact && (
             <>
-              <h2>Upcoming exams</h2>
-              {upcomingExams(itemsOf(items, "exam"), today).map((e) => (
-                <Link
-                  key={e.id}
-                  to={"/syllabus/" + e.subject + "?exam=" + e.id}
-                >
-                  {e.title} · {e.date ?? "Date unknown"}
-                </Link>
-              ))}
+              {upcomingExams(itemsOf(items, "exam"), today)
+                .filter((exam) => !exam.date)
+                .map((e) => (
+                  <Link
+                    key={e.id}
+                    to={"/syllabus/" + e.subject + "?exam=" + e.id}
+                  >
+                    {e.title} · {e.date ?? "Date unknown"}
+                  </Link>
+                ))}
               <Link to="/syllabus">Manage exam scope</Link>
             </>
           )}
@@ -1254,6 +1501,39 @@ export function Agenda({
       {error && <p role="alert">{error}</p>}
       {draft && (
         <EntryForm draft={draft} date={date} close={() => edit(undefined)} />
+      )}
+      {correction && !correction.correction?.completedOn && (
+        <EntryForm
+          draft={{
+            kind: "task",
+            entry: correctionTask,
+            assessment: correction,
+          }}
+          date={date}
+          close={() => clearCorrection?.()}
+        />
+      )}
+      {commitmentDraft?.series && (
+        <SeriesEditor
+          date={commitmentDraft.activity?.occurrence.originalDate ?? date}
+          occurrence={commitmentDraft.activity?.occurrence}
+          close={closeCommitment}
+        />
+      )}
+      {commitmentDraft?.activity && !commitmentDraft.series && (
+        <OccurrenceEditor
+          activity={commitmentDraft.activity}
+          editSeries={() =>
+            editCommitment({ ...commitmentDraft, series: true })
+          }
+          close={closeCommitment}
+        />
+      )}
+      {finishCorrection && (
+        <CorrectionEditor
+          assessment={finishCorrection}
+          close={() => setFinishCorrection(undefined)}
+        />
       )}
       {preview && <Preview date={date} close={() => setPreview(false)} />}
     </div>
@@ -1345,14 +1625,32 @@ export function Planner() {
   const view = params.get("view") ?? "week";
   const [selected, setDate] = useState<string>();
   const requestedTask = params.get("task");
+  const linkedOccurrence = params.get("occurrence") ?? undefined;
+  const recordedOccurrence = itemsOf(items, "occurrence").find(
+    (entry) => entry.id === linkedOccurrence,
+  );
+  const requestedDate = params.get("date");
+  const correction = itemsOf(items, "assessment").find(
+    (entry) => entry.id === params.get("correction"),
+  );
   const linkedDay = requestedTask
     ? itemsOf(items, "task").find((task) => task.id === requestedTask)?.date
     : undefined;
-  const date = selected ?? linkedDay ?? today;
+  const date =
+    selected ??
+    linkedDay ??
+    recordedOccurrence?.placement?.date ??
+    recordedOccurrence?.originalDate ??
+    (requestedDate &&
+    /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) &&
+    !Number.isNaN(Date.parse(requestedDate))
+      ? requestedDate
+      : today);
   const month = view === "month";
   const days = month
     ? monthDays(date.slice(0, 7))
     : Array.from({ length: 7 }, (_, i) => shiftDay(weekStart(date), i));
+  const rowsByDate = agendaForRange(items, days[0], days.at(-1)!, today);
   const jump = (n: number) =>
     setDate(
       month
@@ -1405,11 +1703,18 @@ export function Planner() {
         <>
           <div className={month ? "dates month" : "dates"}>
             {days.map((d, i) => {
-              const mins = agendaForDay(items, d).reduce(
+              const mins = (rowsByDate.get(d) ?? []).reduce(
                 (n, r) =>
                   n + (r.study && r.slot ? r.slot.end - r.slot.start : 0),
                 0,
               );
+              const commitments = (rowsByDate.get(d) ?? []).filter(
+                ({ item, study }) =>
+                  !study &&
+                  (item.kind !== "scheduled" ||
+                    (!item.occurrence?.change?.cancelled &&
+                      item.activity !== "travel")),
+              ).length;
               return (
                 <button
                   style={
@@ -1423,11 +1728,20 @@ export function Planner() {
                   key={d}
                   onClick={() => setDate(d)}
                   aria-pressed={date === d}
-                  aria-label={pretty(d)}
+                  aria-label={
+                    pretty(d) +
+                    (commitments ? ", " + commitments + " commitments" : "")
+                  }
                 >
                   <span>{pretty(d, { weekday: "short" })}</span>
                   <strong>{+d.slice(-2)}</strong>
                   <small>{mins ? duration(mins) : "–"}</small>
+                  {commitments > 0 && (
+                    <small>
+                      {commitments}{" "}
+                      {commitments === 1 ? "commitment" : "commitments"}
+                    </small>
+                  )}
                 </button>
               );
             })}
@@ -1441,6 +1755,14 @@ export function Planner() {
           <Agenda
             key={date}
             date={date}
+            correction={correction}
+            linkedOccurrence={selected ? undefined : linkedOccurrence}
+            clearCorrection={() => {
+              const next = new URLSearchParams(params);
+              next.delete("correction");
+              next.delete("occurrence");
+              setParams(next, { replace: true });
+            }}
             linkedTask={selected ? undefined : (requestedTask ?? undefined)}
           />
         </>

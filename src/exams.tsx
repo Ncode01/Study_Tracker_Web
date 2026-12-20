@@ -94,6 +94,7 @@ export function ExamForm({
     const data = new FormData(event.currentTarget);
     const value = (name: string) =>
       String(data.get(name) ?? "").trim() || undefined;
+    const duration = value("durationMinutes");
     if (scopeStatus !== "unknown" && !ids.length) {
       setError("Select at least one topic for this scope.");
       return;
@@ -111,6 +112,8 @@ export function ExamForm({
           series: value("series"),
           date: value("date"),
           time: value("time"),
+          durationMinutes:
+            duration === undefined ? undefined : Number(duration),
           scopeStatus,
           topicIds: scopeStatus === "unknown" ? [] : ids,
           notes: value("notes"),
@@ -160,6 +163,16 @@ export function ExamForm({
           <label>
             Time
             <input type="time" name="time" defaultValue={exam?.time} />
+          </label>
+          <label>
+            Duration in minutes (optional)
+            <input
+              type="number"
+              name="durationMinutes"
+              min={1}
+              max={1440}
+              defaultValue={exam?.durationMinutes}
+            />
           </label>
           <label>
             Scope certainty

@@ -15,10 +15,12 @@ export function FocusChart({
   sessions,
   end = dayKey(),
   days = 7,
+  recordedSeconds,
 }: {
   sessions: Item<"session">[];
   end?: string;
   days?: number;
+  recordedSeconds?: Readonly<Record<string, number>>;
 }) {
   const data = Array.from({ length: days }, (_, i) => {
     const date = shiftDay(end, i - days + 1);
@@ -29,7 +31,10 @@ export function FocusChart({
         month: days === 7 ? undefined : "short",
         timeZone: "UTC",
       }).format(new Date(date)),
-      minutes: Math.round(secondsForDay(sessions, date) / 6) / 10,
+      minutes:
+        Math.round(
+          (recordedSeconds?.[date] ?? secondsForDay(sessions, date)) / 6,
+        ) / 10,
     };
   });
   return (
