@@ -44,6 +44,7 @@ import "@fontsource-variable/lora";
 import "@fontsource-variable/lora/wght-italic.css";
 import "@fontsource-variable/caveat";
 import "./notebook.css";
+import "./planner.css";
 import "./studies.css";
 import { Binding } from "./notebook-ui";
 import { profileFor, recall, remember } from "./pilot";

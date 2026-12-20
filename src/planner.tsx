@@ -41,6 +41,7 @@ import {
   routineAvailability,
   routineDayType,
   taskCompleted,
+  availableSlots,
 } from "./planning";
 import { StudyDialog, TopicPicker, useFocusLink, useToday } from "./study-ui";
 import { Masthead } from "./notebook-ui";
@@ -948,19 +949,24 @@ export function Agenda({
       return (
         <article
           className="agendaLine"
+          id={`planner-row-${item.id}`}
           key={item.id}
-          style={{ "--marker": "#91AB91" } as React.CSSProperties}
+          style={
+            {
+              "--marker": palette[subjectGroup(item.subject)],
+            } as React.CSSProperties
+          }
         >
           <span>
             {item.activity === "revision"
               ? "Due " + pretty(item.date, { month: "short", day: "numeric" })
               : slot
-              ? clock(slot.start) + " – " + clock(slot.end)
-              : item.startMinute !== undefined
-                ? clock(item.startMinute) + " · duration unknown"
-                : item.durationMinutes
-                  ? duration(item.durationMinutes)
-                  : "Time unknown"}
+                ? clock(slot.start) + " – " + clock(slot.end)
+                : item.startMinute !== undefined
+                  ? clock(item.startMinute) + " · duration unknown"
+                  : item.durationMinutes
+                    ? duration(item.durationMinutes)
+                    : "Time unknown"}
           </span>
           <div className="highlight">
             <div>
@@ -1016,7 +1022,14 @@ export function Agenda({
               </Link>
             )}
             {item.source?.kind === "topic" && (
-              <Link to={"/syllabus/" + item.source.subject + "?topic=" + item.source.id}>
+              <Link
+                to={
+                  "/syllabus/" +
+                  item.source.subject +
+                  "?topic=" +
+                  item.source.id
+                }
+              >
                 Open topic
               </Link>
             )}
@@ -1042,7 +1055,7 @@ export function Agenda({
     return (
       <article
         className="agendaLine"
-        id={item.id === linkedRow ? "linked-study" : undefined}
+        id={item.id === linkedRow ? "linked-study" : `planner-row-${item.id}`}
         tabIndex={item.id === linkedRow ? -1 : undefined}
         aria-label={item.id === linkedRow ? task?.title : undefined}
         key={item.id}
@@ -1194,27 +1207,27 @@ export function Agenda({
             {rows.filter((r) => !r.slot).map(row)}
           </>
         )}
-        <div className="actions">
-          <button className="secondary" onClick={() => edit({ kind: "task" })}>
-            Add study
-          </button>
-          {!compact && (
-            <>
-              <button
-                className="secondary"
-                onClick={() => edit({ kind: "block" })}
-              >
-                Add commitment
-              </button>
-              <button
-                className="secondary"
-                onClick={() => editCommitment({ series: true })}
-              >
-                Add academic commitment
-              </button>
-            </>
-          )}
-        </div>
+        <details className="plannerAddMenu">
+          <summary className="secondary">
+            Add <span aria-hidden="true">＋</span>
+          </summary>
+          <div role="group" aria-label="Add to planner">
+            <button onClick={() => edit({ kind: "task" })}>Study</button>
+            {!compact && (
+              <>
+                <button onClick={() => edit({ kind: "block" })}>
+                  Commitment
+                </button>
+                <button onClick={() => editCommitment({ series: true })}>
+                  Recurring academic commitment
+                </button>
+                <button onClick={() => edit({ kind: "milestone" })}>
+                  Milestone
+                </button>
+              </>
+            )}
+          </div>
+        </details>
         {!compact && backlog.length > 0 && (
           <details>
             <summary>Undated &amp; carry-over ({backlog.length})</summary>
@@ -1251,7 +1264,9 @@ export function Agenda({
       </section>
       {!compact && (
         <section className="budget sf-stack">
-          <h2>{compact ? "Today’s focus budget" : "Daily focus budget"}</h2>
+          <h2 id="planner-availability">
+            {compact ? "Today’s focus budget" : "Study time"}
+          </h2>
           <p>
             {duration(planned)} planned · {formatDuration(Math.round(actual))}{" "}
             studied
@@ -1622,7 +1637,12 @@ export function Planner() {
   const today = useToday(),
     { items } = useWorkspace();
   const [params, setParams] = useSearchParams();
-  const view = params.get("view") ?? "week";
+  const requestedView = params.get("view");
+  const view =
+    requestedView &&
+    ["day", "week", "ribbon", "month", "goals"].includes(requestedView)
+      ? requestedView
+      : "day";
   const [selected, setDate] = useState<string>();
   const requestedTask = params.get("task");
   const linkedOccurrence = params.get("occurrence") ?? undefined;
@@ -1653,31 +1673,80 @@ export function Planner() {
   const rowsByDate = agendaForRange(items, days[0], days.at(-1)!, today);
   const jump = (n: number) =>
     setDate(
-      month
+      view === "month"
         ? shiftDay(n < 0 ? days[0] : days.at(-1)!, n)
-        : shiftDay(date, 7 * n),
+        : shiftDay(date, (view === "day" ? 1 : 7) * n),
     );
+  function changeView(nextView: string) {
+    const next = new URLSearchParams(params);
+    if (nextView === "day") next.delete("view");
+    else next.set("view", nextView);
+    setParams(next);
+  }
+  const selectedRows = rowsByDate.get(date) ?? agendaForDay(items, date, today);
+  const attention = selectedRows.flatMap(({ item, slot }) => {
+    if (item.kind !== "scheduled") return [];
+    if (
+      slot &&
+      selectedRows.some(
+        (row) =>
+          row.item.id !== item.id && row.slot && overlaps(slot, row.slot),
+      )
+    )
+      return [{ id: item.id, text: `Check timing: ${item.title}` }];
+    if (item.startMinute !== undefined && !item.durationMinutes)
+      return [{ id: item.id, text: `Confirm duration: ${item.title}` }];
+    if (!slot && item.activity !== "revision")
+      return [{ id: item.id, text: `Time needs planning: ${item.title}` }];
+    return [];
+  });
+  const availability = dayAvailability(items, date);
+  if (!availability && !routineAvailability(items, date, today).historical)
+    attention.unshift({
+      id: "availability",
+      text: "Confirm today’s study availability",
+    });
+  const [showAllAttention, setShowAllAttention] = useState(false);
+  const visibleAttention = showAllAttention ? attention : attention.slice(0, 3);
+  const dayName = (d: string) =>
+    pretty(d, { weekday: "long", day: "numeric", month: "long" });
   return (
-    <>
+    <div className={`plannerExperience planner-${view}`}>
       <Masthead
         title="Planner"
-        note="Plan, adapt, and stay consistent."
-        art="laptop"
+        note="Plan, balance and keep up with your academic work."
+        art="study-together"
       />
-      <div className="sf-row">
-        <div className="switcher">
-          {["week", "month", "goals"].map((v) => (
+      <div className="plannerToolbar">
+        <div className="switcher" aria-label="Planner view">
+          {["day", "week", "ribbon"].map((v) => (
             <button
               key={v}
               aria-pressed={view === v}
-              onClick={() => setParams({ view: v })}
+              onClick={() => changeView(v)}
             >
-              {v === "goals" ? "Long term" : v}
+              {v}
             </button>
           ))}
+          <label className="plannerSecondaryView">
+            More views
+            <select
+              aria-label="More planner views"
+              value={view === "month" || view === "goals" ? view : ""}
+              onChange={(event) =>
+                event.target.value && changeView(event.target.value)
+              }
+            >
+              <option value="" disabled>
+                More
+              </option>
+              <option value="month">Month</option>
+              <option value="goals">Long term</option>
+            </select>
+          </label>
         </div>
         {view !== "goals" && (
-          <div className="actions">
+          <div className="plannerDateNav">
             <button
               className="secondary"
               aria-label="Previous"
@@ -1685,7 +1754,22 @@ export function Planner() {
             >
               <ChevronLeft size={17} />
             </button>
-            <b>{pretty(date, { month: "long", year: "numeric" })}</b>
+            <b>
+              {view === "day"
+                ? dayName(date)
+                : `${pretty(days[0], { month: "short", day: "numeric" })} – ${pretty(days.at(-1)!, { month: "short", day: "numeric", year: "numeric" })}`}
+            </b>
+            <label className="plannerDatePicker">
+              Choose date
+              <input
+                aria-label="Choose date"
+                type="date"
+                value={date}
+                onChange={(event) =>
+                  event.target.value && setDate(event.target.value)
+                }
+              />
+            </label>
             <button
               className="secondary"
               aria-label="Next"
@@ -1701,73 +1785,270 @@ export function Planner() {
       </div>
       {view !== "goals" && (
         <>
-          <div className={month ? "dates month" : "dates"}>
-            {days.map((d, i) => {
-              const mins = (rowsByDate.get(d) ?? []).reduce(
-                (n, r) =>
-                  n + (r.study && r.slot ? r.slot.end - r.slot.start : 0),
-                0,
-              );
-              const commitments = (rowsByDate.get(d) ?? []).filter(
-                ({ item, study }) =>
-                  !study &&
-                  (item.kind !== "scheduled" ||
-                    (!item.occurrence?.change?.cancelled &&
-                      item.activity !== "travel")),
-              ).length;
-              return (
+          {view === "day" && (
+            <div className="plannerDayLayout">
+              <aside className="plannerOverview">
+                <section className="plannerPaper">
+                  <h2>This week</h2>
+                  <div className="plannerWeekList">
+                    {days.map((d) => {
+                      const dayRows = rowsByDate.get(d) ?? [];
+                      const mins = dayRows.reduce(
+                        (n, r) =>
+                          n +
+                          (r.study && r.slot ? r.slot.end - r.slot.start : 0),
+                        0,
+                      );
+                      const budget = dayAvailability(
+                        items,
+                        d,
+                      )?.focusBudgetMinutes;
+                      const ratio =
+                        budget === undefined
+                          ? undefined
+                          : budget > 0
+                            ? Math.min(100, (mins / budget) * 100)
+                            : 0;
+                      return (
+                        <button
+                          key={d}
+                          onClick={() => setDate(d)}
+                          aria-pressed={date === d}
+                          aria-label={`${dayName(d)}${budget === undefined ? ", availability unconfirmed" : `, ${duration(mins)} planned of ${duration(budget)} available`}`}
+                        >
+                          <span>{pretty(d, { weekday: "short" })}</span>
+                          <strong>{+d.slice(-2)}</strong>
+                          <i aria-hidden="true">
+                            <i style={{ width: `${ratio ?? 0}%` }} />
+                          </i>
+                          <small>
+                            {ratio === undefined
+                              ? "Unconfirmed"
+                              : `${duration(mins)} / ${duration(budget!)}`}
+                          </small>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+                <section className="plannerAttention">
+                  <h2>
+                    To keep in mind <span aria-hidden="true">⌖</span>
+                  </h2>
+                  {visibleAttention.length ? (
+                    visibleAttention.map((entry) => (
+                      <button
+                        key={entry.id}
+                        onClick={() =>
+                          entry.id === "availability"
+                            ? document
+                                .getElementById("planner-availability")
+                                ?.scrollIntoView({
+                                  behavior: "smooth",
+                                  block: "center",
+                                })
+                            : document
+                                .getElementById(`planner-row-${entry.id}`)
+                                ?.scrollIntoView({
+                                  behavior: "smooth",
+                                  block: "center",
+                                })
+                        }
+                      >
+                        {entry.text}
+                      </button>
+                    ))
+                  ) : (
+                    <p>All clear for this day.</p>
+                  )}
+                  {attention.length > 3 && (
+                    <button
+                      className="plannerShowAll"
+                      onClick={() => setShowAllAttention((value) => !value)}
+                    >
+                      {showAllAttention ? "Show less" : "Show all"}
+                    </button>
+                  )}
+                </section>
+              </aside>
+              <div className="plannerMain">
+                {requestedTask && !linkedDay && !selected && (
+                  <p role="status">
+                    The linked study has no date or is unavailable. Showing
+                    today’s agenda.
+                  </p>
+                )}
+                <Agenda
+                  key={date}
+                  date={date}
+                  correction={correction}
+                  linkedOccurrence={selected ? undefined : linkedOccurrence}
+                  clearCorrection={() => {
+                    const next = new URLSearchParams(params);
+                    next.delete("correction");
+                    next.delete("occurrence");
+                    setParams(next, { replace: true });
+                  }}
+                  linkedTask={
+                    selected ? undefined : (requestedTask ?? undefined)
+                  }
+                />
+              </div>
+            </div>
+          )}
+          {(view === "week" || view === "ribbon") && (
+            <section
+              className={`plannerWeekView ${view}`}
+              aria-label={
+                view === "week" ? "Week schedule" : "Weekly time ribbon"
+              }
+            >
+              {days.map((d) => {
+                const dayRows = rowsByDate.get(d) ?? [];
+                const budget = dayAvailability(items, d);
+                const work = dayRows.filter((row) => row.slot);
+                const busy = work.filter((row) => !row.study);
+                const planned = work.filter((row) => row.study);
+                const free = budget
+                  ? availableSlots(
+                      { start: budget.startMinute, end: budget.endMinute },
+                      busy.flatMap((row) => (row.slot ? [row.slot] : [])),
+                    )
+                  : [];
+                return (
+                  <article key={d} className={date === d ? "is-selected" : ""}>
+                    <button
+                      className="plannerWeekHeading"
+                      onClick={() => {
+                        setDate(d);
+                        changeView("day");
+                      }}
+                    >
+                      <strong>{pretty(d, { weekday: "short" })}</strong>
+                      <span>{+d.slice(-2)}</span>
+                    </button>
+                    <p className="plannerCapacity">
+                      {budget
+                        ? `${duration(dayRows.reduce((n, r) => n + (r.study && r.slot ? r.slot.end - r.slot.start : 0), 0))} / ${duration(budget.focusBudgetMinutes)}`
+                        : "Availability unconfirmed"}
+                    </p>
+                    {view === "ribbon" ? (
+                      <div
+                        className="plannerRibbon"
+                        aria-label={`${dayName(d)} time allocation`}
+                      >
+                        {budget &&
+                          free.map((slot, i) => (
+                            <span
+                              key={i}
+                              className="plannerRemaining"
+                              title={`Potential availability ${clock(slot.start)} to ${clock(slot.end)}`}
+                              style={{
+                                left: `${(slot.start / 1440) * 100}%`,
+                                width: `${((slot.end - slot.start) / 1440) * 100}%`,
+                              }}
+                            />
+                          ))}
+                        {!budget && (
+                          <span className="plannerUnknown">
+                            Availability unconfirmed
+                          </span>
+                        )}
+                        {busy.map(({ item, slot }) => (
+                          <button
+                            key={item.id}
+                            title={`${clock(slot!.start)}–${clock(slot!.end)} ${item.title}`}
+                            style={{
+                              left: `${Math.max(0, (slot!.start / 1440) * 100)}%`,
+                              width: `${Math.min(100, Math.max(0.7, ((slot!.end - slot!.start) / 1440) * 100))}%`,
+                            }}
+                            onClick={() => {
+                              setDate(d);
+                              changeView("day");
+                            }}
+                          >
+                            {item.title}
+                          </button>
+                        ))}
+                        {planned.map(({ item, slot }) => (
+                          <button
+                            key={item.id}
+                            className="planned"
+                            title={`${clock(slot!.start)}–${clock(slot!.end)} ${item.title}`}
+                            style={{
+                              left: `${Math.max(0, (slot!.start / 1440) * 100)}%`,
+                              width: `${Math.min(100, Math.max(0.7, ((slot!.end - slot!.start) / 1440) * 100))}%`,
+                            }}
+                            onClick={() => {
+                              setDate(d);
+                              changeView("day");
+                            }}
+                          >
+                            {item.title}
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="plannerWeekItems">
+                        {dayRows.slice(0, 5).map(({ item, slot }) => (
+                          <button
+                            key={item.id}
+                            onClick={() => {
+                              setDate(d);
+                              changeView("day");
+                            }}
+                          >
+                            <small>
+                              {slot ? clock(slot.start) : "Plan time"}
+                            </small>
+                            <span>{item.title}</span>
+                          </button>
+                        ))}
+                        {dayRows.length > 5 && (
+                          <small>+{dayRows.length - 5} more</small>
+                        )}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </section>
+          )}
+          {month && (
+            <div className="dates month">
+              {days.map((d, i) => (
                 <button
+                  key={d}
+                  onClick={() => {
+                    setDate(d);
+                    changeView("day");
+                  }}
+                  aria-pressed={date === d}
                   style={
-                    month && !i
+                    !i
                       ? {
                           gridColumnStart:
                             1 + ((new Date(d).getUTCDay() + 6) % 7),
                         }
                       : undefined
                   }
-                  key={d}
-                  onClick={() => setDate(d)}
-                  aria-pressed={date === d}
-                  aria-label={
-                    pretty(d) +
-                    (commitments ? ", " + commitments + " commitments" : "")
-                  }
                 >
                   <span>{pretty(d, { weekday: "short" })}</span>
                   <strong>{+d.slice(-2)}</strong>
-                  <small>{mins ? duration(mins) : "–"}</small>
-                  {commitments > 0 && (
-                    <small>
-                      {commitments}{" "}
-                      {commitments === 1 ? "commitment" : "commitments"}
-                    </small>
-                  )}
+                  <small>{(rowsByDate.get(d) ?? []).length} items</small>
                 </button>
-              );
-            })}
-          </div>
-          {requestedTask && !linkedDay && !selected && (
-            <p role="status">
-              The linked study has no date or is unavailable. Showing today’s
-              agenda.
-            </p>
+              ))}
+            </div>
           )}
-          <Agenda
-            key={date}
-            date={date}
-            correction={correction}
-            linkedOccurrence={selected ? undefined : linkedOccurrence}
-            clearCorrection={() => {
-              const next = new URLSearchParams(params);
-              next.delete("correction");
-              next.delete("occurrence");
-              setParams(next, { replace: true });
-            }}
-            linkedTask={selected ? undefined : (requestedTask ?? undefined)}
-          />
         </>
       )}
-      <Milestones date={date} days={view === "goals" ? undefined : days} />
-    </>
+      {view === "goals" && <Milestones date={date} />}
+      {view !== "goals" && (
+        <details className="plannerMilestones">
+          <summary>Milestones {days.length === 7 ? "this week" : ""}</summary>
+          <Milestones date={date} days={days} />
+        </details>
+      )}
+    </div>
   );
 }
