@@ -4,13 +4,16 @@ import {
   formatDuration,
   secondsForDay,
   shiftDay,
-  streak,
   weekStart,
 } from "./calculations";
 import { itemsOf, LEARNING, REVIEW_OUTCOMES, type Item } from "./domain";
 import { coverageForTopic, learningOf } from "./al";
 import { useToday } from "./study-ui";
 import { useWorkspace } from "./workspace";
+import {
+  occurrenceStudyCredits,
+  type StudyTimeClassification,
+} from "./study-time";
 
 export function PageHeader({
   eyebrow,
@@ -102,14 +105,46 @@ export function Analytics() {
     subjects = itemsOf(items, "subject").sort((a, b) =>
       a.id.localeCompare(b.id),
     );
-  const matching = (item: { subject?: string }) =>
-    !subject || item.subject === subject;
-  const sessions = allSessions.filter(matching);
+  const math = new Set(["al-2028-subject-0", "al-2028-subject-1"]);
+  const subjectMatches = (id?: string, group?: string) =>
+    !subject ||
+    id === subject ||
+    (subject === "combined-maths" &&
+      (math.has(id ?? "") || group === "combined-maths"));
+  const matching = (item: { subject?: string }) => subjectMatches(item.subject);
+  const sessions = allSessions.filter((session) =>
+    subjectMatches(session.subject),
+  );
+  const credits = occurrenceStudyCredits(items).filter((credit) =>
+    subjectMatches(credit.subject, credit.subjectGroup),
+  );
   const leaves = topics.leaves.filter(matching);
-  const rangeSeconds = (list: Item<"session">[], first = start) =>
-    Array.from({ length: days }, (_, i) => shiftDay(first, i))
-      .filter((date) => date <= end)
-      .reduce((sum, date) => sum + secondsForDay(list, date), 0);
+  const dates = Array.from({ length: days }, (_, i) => shiftDay(start, i));
+  const recorded = (
+    date: string,
+    classification: StudyTimeClassification = "independent-study",
+    owner: (id?: string, group?: string) => boolean = () => true,
+  ) =>
+    secondsForDay(
+      sessions.filter((session) => owner(session.subject)),
+      date,
+      classification,
+    ) +
+    credits.reduce(
+      (sum, credit) =>
+        sum +
+        (credit.date === date &&
+        credit.classification === classification &&
+        owner(credit.subject, credit.subjectGroup)
+          ? credit.seconds
+          : 0),
+      0,
+    );
+  const rangeSeconds = (
+    classification: StudyTimeClassification = "independent-study",
+    owner?: (id?: string, group?: string) => boolean,
+  ) =>
+    dates.reduce((sum, date) => sum + recorded(date, classification, owner), 0);
   const within = (date?: string) => !!date && date >= start && date <= end;
   const assessments = itemsOf(items, "assessment").filter(
     (item) => matching(item) && within(item.date),
@@ -117,15 +152,14 @@ export function Analytics() {
   const reviews = itemsOf(items, "topicReview").filter(
     (item) => matching(item) && within(item.date),
   );
-  const planned = [...itemsOf(items, "block"), ...itemsOf(items, "task")]
-    .filter((item) => matching(item) && within(item.date))
-    .reduce((sum, item) => sum + (item.minutes ?? 0) * 60, 0);
-  const math = new Set(["al-2028-subject-0", "al-2028-subject-1"]);
   const weekSeconds = Array.from({ length: 7 }, (_, i) =>
     shiftDay(weekStart(end), i),
   )
     .filter((date) => date <= end)
-    .reduce((sum, date) => sum + secondsForDay(sessions, date), 0);
+    .reduce((sum, date) => sum + recorded(date), 0);
+  const independent = rangeSeconds();
+  const formal = rangeSeconds("formal-class");
+  const papers = rangeSeconds("supervised-paper");
   return (
     <>
       <PageHeader title="Progress">
@@ -136,6 +170,9 @@ export function Analytics() {
             onChange={(event) => setSubject(event.target.value)}
           >
             <option value="">All subjects</option>
+            {subjects.some((entry) => math.has(entry.id)) && (
+              <option value="combined-maths">Combined Mathematics</option>
+            )}
             {subjects.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.title}
@@ -156,10 +193,12 @@ export function Analytics() {
       </PageHeader>
       <div className="sf-summary panel inset">
         {[
-          ["Focus today", secondsForDay(sessions, end)],
-          ["Focus this week", weekSeconds],
-          ["Actual in range", rangeSeconds(sessions)],
-          ["Planned in range", planned],
+          ["Independent study today", recorded(end)],
+          ["Independent study this week", weekSeconds],
+          ["Independent study in range", independent],
+          ["Formal instruction in range", formal],
+          ["Supervised papers in range", papers],
+          ["Total academic time in range", independent + formal + papers],
         ].map(([label, value]) => (
           <div key={label}>
             <strong>{formatDuration(Number(value))}</strong>
@@ -171,19 +210,21 @@ export function Analytics() {
         <div className="section-head">
           <h2>Daily focus minutes</h2>
         </div>
-        <FocusChart sessions={sessions} days={days} end={end} />
+        <FocusChart
+          sessions={sessions}
+          days={days}
+          end={end}
+          recordedSeconds={Object.fromEntries(
+            dates.map((date) => [date, recorded(date)]),
+          )}
+        />
       </section>
       <div className="sf-layout">
         <section className="panel inset sf-stack">
           <h2>Study consistency</h2>
           <p>
-            {streak(sessions, end)} consecutive days ·{" "}
-            {
-              Array.from({ length: days }, (_, i) =>
-                secondsForDay(sessions, shiftDay(start, i)),
-              ).filter((seconds) => seconds > 0).length
-            }
-            /{days} days with focus
+            {dates.filter((date) => recorded(date) > 0).length}/{days} days with
+            focus
           </p>
           <h3>Time by subject</h3>
           {subjects
@@ -193,16 +234,12 @@ export function Analytics() {
                 {entry.title}
                 <strong>
                   {formatDuration(
-                    rangeSeconds(
-                      sessions.filter(
-                        (session) => session.subject === entry.id,
-                      ),
-                    ),
+                    rangeSeconds("independent-study", (id) => id === entry.id),
                   )}
                 </strong>
               </div>
             ))}
-          {!subject && (
+          {(!subject || subject === "combined-maths") && (
             <div className="sf-row">
               <span>
                 Combined Mathematics <small>Pure + Applied</small>
@@ -210,7 +247,9 @@ export function Analytics() {
               <strong>
                 {formatDuration(
                   rangeSeconds(
-                    sessions.filter((session) => math.has(session.subject)),
+                    "independent-study",
+                    (id, group) =>
+                      math.has(id ?? "") || group === "combined-maths",
                   ),
                 )}
               </strong>

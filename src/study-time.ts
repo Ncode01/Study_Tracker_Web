@@ -1,24 +1,77 @@
-import type { Item } from "./domain";
+import { itemsOf, type Item } from "./domain";
 
-/** Explicit classifications stay out of persisted records until the domain has a contract for them. */
-export type StudyTimeClassification =
-  | "independent-study"
-  | "formal-class"
-  | "supervised-paper"
-  | "logistics";
+export type StudyTimeClassification = NonNullable<
+  Item<"session">["classification"]
+>;
 
 export type StudyTimeInput = Pick<
   Item<"session">,
-  "started" | "ended" | "seconds"
+  "started" | "ended" | "seconds" | "classification"
 >;
 
 /** Existing saved sessions remain included as historical independent study. */
 export function classifyStudyTime(
-  _session: StudyTimeInput,
+  session: StudyTimeInput,
   explicit?: StudyTimeClassification,
 ): StudyTimeClassification {
-  return explicit ?? "independent-study";
+  return explicit ?? session.classification ?? "independent-study";
 }
+
+export function commitmentClassification(
+  activity: Item<"commitment">["activity"],
+): StudyTimeClassification {
+  switch (activity) {
+    case "tuition":
+    case "required-recording":
+      return "formal-class";
+    case "paper":
+      return "supervised-paper";
+    case "optional-recording":
+      return "independent-study";
+    default:
+      return "logistics";
+  }
+}
+
+export function occurrenceExecution(item: Item<"occurrence">) {
+  return (
+    item.execution ??
+    (item.actualMinutes && item.outcomeOn
+      ? [{ date: item.outcomeOn, minutes: item.actualMinutes }]
+      : [])
+  );
+}
+
+export function occurrenceStudyCredits(items: Item[]) {
+  const series = new Map(
+    itemsOf(items, "commitment").map((item) => [item.id, item]),
+  );
+  return itemsOf(items, "occurrence").flatMap((item) => {
+    const commitment = series.get(item.series);
+    if (!commitment || item.cancelled) return [];
+    const outcomes: Partial<
+      Record<typeof commitment.activity, NonNullable<typeof item.outcome>[]>
+    > = {
+      tuition: ["attended"],
+      paper: ["written"],
+      "required-recording": ["partial", "completed"],
+      "optional-recording": ["partial", "completed"],
+    };
+    if (!item.outcome || !outcomes[commitment.activity]?.includes(item.outcome))
+      return [];
+    return occurrenceExecution(item).map(({ date, minutes }) => ({
+      date,
+      subject: commitment.subject,
+      subjectGroup: commitment.subjectGroup,
+      classification: commitmentClassification(commitment.activity),
+      seconds: minutes * 60,
+    }));
+  });
+}
+
+export type OccurrenceStudyCredit = ReturnType<
+  typeof occurrenceStudyCredits
+>[number];
 
 export function countsAsStudyTime(classification: StudyTimeClassification) {
   return classification !== "logistics";

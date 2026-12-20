@@ -1,5 +1,6 @@
 import { InkSelect, options } from "./ink";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { Download, Pencil, Plus, Trash2 } from "lucide-react";
 import {
   PAPERS,
@@ -16,6 +17,7 @@ import { palette } from "./pilot";
 import { csv } from "./records";
 import { AssessmentChart } from "./dashboard";
 import { dayKey } from "./calculations";
+import { suggestedCorrectionMinutes } from "./academic-workload";
 
 const percent = (score: number, max: number) =>
   Number(((score / max) * 100).toFixed(2)) + "%";
@@ -32,10 +34,22 @@ export function AssessmentEditor({
   const today = useToday();
   const [base] = useState(makeBase);
   const record = draft.record?.kind === "assessment" ? draft.record : undefined;
-  const legacy = !!record && !record.paper;
-  const subjects = itemsOf(items, "subject").sort((a, b) =>
-    a.id.localeCompare(b.id),
+  const occurrenceId =
+    record?.occurrence ?? (draft.defaults?.occurrence as string | undefined);
+  const occurrence = itemsOf(items, "occurrence").find(
+    (entry) => entry.id === occurrenceId,
   );
+  const series = itemsOf(items, "commitment").find(
+    (entry) => entry.id === occurrence?.series,
+  );
+  const aggregatePaper = series?.subjectGroup === "combined-maths";
+  const legacy = !!record && !record.paper;
+  const subjects = itemsOf(items, "subject")
+    .filter(
+      (entry) =>
+        !aggregatePaper || /^(Pure|Applied) Mathematics$/i.test(entry.title),
+    )
+    .sort((a, b) => a.id.localeCompare(b.id));
   const [subject, setSubject] = useState(
     record?.subject ?? String(draft.defaults?.subject ?? ""),
   );
@@ -71,7 +85,11 @@ export function AssessmentEditor({
           e.preventDefault();
           if (busy) return;
           const missing =
-            paper && !subject ? "Subject" : termTest && !term ? "Term" : "";
+            paper && !subject && !aggregatePaper
+              ? "Subject"
+              : termTest && !term
+                ? "Term"
+                : "";
           if (missing) {
             setError(
               "Choose " + (missing === "Term" ? "a term" : "a subject") + ".",
@@ -98,26 +116,33 @@ export function AssessmentEditor({
             const data = new FormData(e.currentTarget);
             const number = (key: string) =>
               data.get(key) ? Number(data.get(key)) : undefined;
-            const date = String(data.get("date"));
+            const date = occurrence?.outcomeOn ?? String(data.get("date"));
             const term = termTest ? String(data.get("term")) : undefined;
-            const title = paper
-              ? [
-                  paper,
-                  term,
-                  subjects.find((s) => s.id === subject)?.title,
-                  date,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")
-                  .slice(0, 200)
-              : record?.title;
+            const title =
+              occurrence && series
+                ? series.title
+                : paper
+                  ? [
+                      paper,
+                      term,
+                      subjects.find((s) => s.id === subject)?.title,
+                      date,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
+                      .slice(0, 200)
+                  : record?.title;
             const result = itemSchema.safeParse({
               ...base,
               ...record,
+              id: occurrenceId
+                ? "result-" + occurrenceId
+                : (record?.id ?? base.id),
               kind: "assessment",
               track: "al-2028",
               title,
               subject: subject || undefined,
+              occurrence: occurrenceId,
               date,
               paper: paper || undefined,
               term,
@@ -129,7 +154,7 @@ export function AssessmentEditor({
                   ? {}
                   : undefined,
               notes: data.get("notes") || undefined,
-              minutes: number("minutes"),
+              minutes: occurrenceId ? undefined : number("minutes"),
               correct: number("correct"),
               incorrect: number("incorrect"),
               unanswered: number("unanswered"),
@@ -159,38 +184,51 @@ export function AssessmentEditor({
         }}
       >
         <div className="sf-fields">
-          <label>
-            Assessment category
-            <InkSelect
-              label="Assessment category"
-              value={paper}
-              items={[
-                ...(legacy ? [{ value: "", label: "Unclassified" }] : []),
-                ...options(PAPERS),
-              ]}
-              onValue={(v) => {
-                setPaper(v);
-                if (!v || v === PAPERS[0]) setTerm("");
-              }}
-            />
-          </label>
-          <label>
-            Subject
-            <InkSelect
-              label="Subject"
-              value={subject}
-              required={!!paper}
-              items={[
-                { value: "", label: "Choose subject" },
-                ...subjects.map((s) => ({ value: s.id, label: s.title })),
-              ]}
-              onValue={(v) => {
-                setSubject(v);
-                setIds([]);
-                setChanged(true);
-              }}
-            />
-          </label>
+          {occurrenceId ? (
+            <p>Scheduled paper · {series?.title}</p>
+          ) : (
+            <label>
+              Assessment category
+              <InkSelect
+                label="Assessment category"
+                value={paper}
+                items={[
+                  ...(legacy ? [{ value: "", label: "Unclassified" }] : []),
+                  ...options(PAPERS),
+                ]}
+                onValue={(v) => {
+                  setPaper(v);
+                  if (!v || v === PAPERS[0]) setTerm("");
+                }}
+              />
+            </label>
+          )}
+          {series?.subject ? (
+            <p>
+              {subjects.find((entry) => entry.id === series.subject)?.title}
+            </p>
+          ) : (
+            <label>
+              Subject
+              <InkSelect
+                label="Subject"
+                value={subject}
+                required={!!paper && !aggregatePaper}
+                items={[
+                  {
+                    value: "",
+                    label: aggregatePaper ? "Combined Maths" : "Choose subject",
+                  },
+                  ...subjects.map((s) => ({ value: s.id, label: s.title })),
+                ]}
+                onValue={(v) => {
+                  setSubject(v);
+                  setIds([]);
+                  setChanged(true);
+                }}
+              />
+            </label>
+          )}
         </div>
         <div className="sf-fields">
           {termTest && (
@@ -216,7 +254,8 @@ export function AssessmentEditor({
               name="date"
               max={latestWrittenDate}
               required
-              defaultValue={record?.date ?? today}
+              defaultValue={occurrence?.outcomeOn ?? record?.date ?? today}
+              readOnly={!!occurrenceId}
             />
           </label>
         </div>
@@ -264,19 +303,20 @@ export function AssessmentEditor({
           <summary>More options</summary>
           <div className="sf-stack">
             <div className="sf-fields">
-              {(["correct", "incorrect", "unanswered", "minutes"] as const).map(
-                (k) => (
-                  <label key={k}>
-                    {k[0].toUpperCase() + k.slice(1)}
-                    <input
-                      type="number"
-                      name={k}
-                      defaultValue={record?.[k]}
-                      min={k === "minutes" ? 1 : 0}
-                    />
-                  </label>
-                ),
-              )}
+              {(occurrenceId
+                ? (["correct", "incorrect", "unanswered"] as const)
+                : (["correct", "incorrect", "unanswered", "minutes"] as const)
+              ).map((k) => (
+                <label key={k}>
+                  {k[0].toUpperCase() + k.slice(1)}
+                  <input
+                    type="number"
+                    name={k}
+                    defaultValue={record?.[k]}
+                    min={k === "minutes" ? 1 : 0}
+                  />
+                </label>
+              ))}
             </div>
             <label>
               Source
@@ -315,16 +355,22 @@ export function AssessmentEditor({
   );
 }
 
-function CorrectionEditor({
+export function CorrectionEditor({
   assessment,
   close,
 }: {
   assessment: Assessment;
   close: () => void;
 }) {
-  const { save } = useWorkspace();
+  const { save, items } = useWorkspace();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const mistakes = itemsOf(items, "mistake").filter(
+    (mistake) => mistake.assessment === assessment.id,
+  );
+  const task = itemsOf(items, "task").find(
+    (entry) => entry.assessment === assessment.id,
+  );
   return (
     <StudyDialog title="Paper corrections" close={close} busy={busy}>
       <form
@@ -352,7 +398,11 @@ function CorrectionEditor({
               {
                 ...assessment,
                 correction: {
-                  minutes: duration ? Number(duration) : undefined,
+                  minutes: task
+                    ? assessment.correction?.minutes
+                    : duration
+                      ? Number(duration)
+                      : undefined,
                   completedOn,
                 },
               },
@@ -369,22 +419,45 @@ function CorrectionEditor({
         }}
       >
         <p>{assessment.title}</p>
-        <label>
-          Correction duration (minutes, optional)
-          <input
-            type="number"
-            name="duration"
-            min={1}
-            max={1440}
-            defaultValue={assessment.correction?.minutes}
-            disabled={busy}
-          />
-        </label>
+        {mistakes.length > 0 && (
+          <ul>
+            {mistakes.map((mistake) => (
+              <li key={mistake.id}>{mistake.question ?? mistake.title}</li>
+            ))}
+          </ul>
+        )}
+        {task ? (
+          <p>
+            Planner estimate
+            {task.minutes ? " · " + task.minutes + " min" : " unconfirmed"}
+          </p>
+        ) : (
+          <label>
+            Correction duration (minutes, optional)
+            <input
+              type="number"
+              name="duration"
+              min={1}
+              max={1440}
+              defaultValue={suggestedCorrectionMinutes(assessment, mistakes)}
+              disabled={busy}
+            />
+          </label>
+        )}
         {error && <p role="alert">{error}</p>}
         <footer>
-          <button type="submit" className="secondary" disabled={busy}>
-            Save duration
-          </button>
+          <Link
+            className="secondary"
+            onClick={close}
+            to={"/planner?correction=" + assessment.id}
+          >
+            {task ? "Edit correction plan" : "Plan correction"}
+          </Link>
+          {!task && (
+            <button type="submit" className="secondary" disabled={busy}>
+              Save duration
+            </button>
+          )}
           <button
             type="submit"
             name="action"
@@ -392,7 +465,7 @@ function CorrectionEditor({
             className="primary"
             disabled={busy}
           >
-            Finish corrections
+            Finish without recording time
           </button>
         </footer>
       </form>
@@ -409,6 +482,11 @@ export function Results() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [correctionDraft, setCorrectionDraft] = useState<Assessment>();
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash.startsWith("#assessment-"))
+      document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash, items]);
   const subjects = itemsOf(items, "subject").sort((a, b) =>
     a.id.localeCompare(b.id),
   );
@@ -519,6 +597,7 @@ export function Results() {
       {rows.map((a) => (
         <article
           key={a.id}
+          id={"assessment-" + a.id}
           style={
             {
               "--pencil": palette[subjectGroup(a.subject)],
@@ -576,7 +655,14 @@ export function Results() {
               aria-label={"Delete " + a.title}
               disabled={busy}
               onClick={async () => {
-                if (!confirm("Delete " + a.title + "? Linked mistakes and retests will remain in your history.")) return;
+                if (
+                  !confirm(
+                    "Delete " +
+                      a.title +
+                      "? Linked mistakes and retests will remain in your history.",
+                  )
+                )
+                  return;
                 setBusy(true);
                 setError("");
                 try {
