@@ -137,3 +137,12 @@
 
 - C05 feature `feature/notebook-classification-summary` at `18afa0fb6931a3039dce79b567b7a2821b6429c4` was merged non-fast-forward into the verified integration tip `a602cf76372b8c983cd7b7cbf393035cb10f726b` as `fbdcea62ec8eb47b42930cd4c4802dfad1021d21`. The merge's source diff is limited to `src/notebook-data.ts`, `src/notebook.tsx` and `tests/notebook.test.ts`; C02 and C03 changes remain preserved.
 - The feature worker's focused Notebook tests passed (5/5). Combined integration checks passed: `npm run typecheck`, `npm run lint`, `npm test` (17 files, 117 tests), `npm run build`, and `git diff --check`. The build retains the large main JavaScript chunk warning (~1.18 MB minified). No broad browser suite was run. `main` was verified unchanged at `218c574bd2078c671bec02db748a744909d21ae7`.
+
+## A05 academic system contracts
+
+- Docs branch `docs/academic-system-contracts` at `7dc863fb110eacec07017bb4a0a627e16612063f` was verified against remote integration `1999056022993107e94b2d49bcd5fa1bb0209908` and merged non-fast-forward here as `d621b1f2b0e6f6634e894b3effe3f6841550a58b`. Its source diff is documentation only: `docs/ACADEMIC_SYSTEM.md`, `docs/DATA_MODEL.md`, and this ledger. No code or tests changed; no tests were repeated. The C05 code candidate at `1999056` had already passed typecheck, lint, build and 117 unit tests as recorded above. A separate focused browser smoke on the identical code SHA was still running at this ledger update; no result is claimed here.
+
+## 04:00 candidate scope and remaining risks
+
+- Candidate includes the integrated foundation, bounded Journey curriculum graph, canonical workload and Focus completion contracts, Today/Planner review capacity and pending-mark queue, and independent versus recorded Notebook time labels. Documentation now describes the implemented data and transaction boundaries.
+- The candidate is not a broad release clearance: broad browser coverage and mobile validation remain incomplete; dark-mode and persistence behavior have not had dedicated release-wide validation; R16 Studies synchronization risk remains unresolved; Journey curriculum coverage and inferred prerequisite research are incomplete. No production authentication/data change or deployment was performed.
