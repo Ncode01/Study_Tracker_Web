@@ -1,53 +1,54 @@
-﻿@real Real numbers
-1.1–1.2 Number systems:Classifying real numbers|Recurring decimals|Surd simplification|Rationalizing denominators
+@real Real numbers
+1.1–1.2 Number systems;Number systems:Classifying real numbers|Recurring decimals|Surd simplification|Rationalizing denominators
 @functions Functions
-2.1–2.2 Functions and graphs:Domain and range|Function notation|Reading Cartesian graphs|Codomain and one-to-one functions|Inverse functions|Composite functions|Piecewise and modulus functions
+2.1–2.2 Functions and graphs;Functions and graphs:Domain and range|Function notation|Reading Cartesian graphs|Codomain and one-to-one functions|Inverse functions|Composite functions|Piecewise and modulus functions
 @angles Angular measurement
-8.1–8.2 Radians:Degree and radian conversion|Arc length and sector area
+8.1–8.2 Radians;Radians:Degree and radian conversion|Arc length and sector area
 @coordinates Cartesian coordinates and straight lines
-17.1–17.2 Coordinate basics:Distance between points|Section formula|Gradient and line equations
+17.1–17.2 Coordinate basics;Coordinate basics:Distance between points|Section formula|Gradient and line equations
 @circular Circular functions
-9.1–9.4 Circular functions:Unit circle definitions|Signs by quadrant|Periodicity|Graphs of sine, cosine and tangent|Exact values at standard angles|Related-angle identities|Combined circular-function graphs
+9.1–9.4 Circular functions;Circular functions:Unit circle definitions|Signs by quadrant|Periodicity|Graphs of sine, cosine and tangent|Exact values at standard angles|Related-angle identities|Combined circular-function graphs
 @triangles Sine and cosine rules
-11.1–11.2 Solving triangles:Sine rule|Cosine rule|Ambiguous case|Area from two sides and included angle
+11.1–11.2 Solving triangles;Solving triangles:Sine rule|Cosine rule|Ambiguous case|Area from two sides and included angle
 @polynomials Polynomials
-4.1–4.3 Polynomial algebra:Polynomial division|Remainder theorem|Factor theorem|Polynomial roots and identities
+4.1–4.3 Polynomial algebra;Polynomial algebra:Polynomial division|Remainder theorem|Factor theorem|Polynomial roots and identities
 @identities Trigonometric identities
-10.1–10.4 Identities:Basic identities|Compound-angle identities|Double and triple angles|Half angles|Product and sum conversions|Linear sine-cosine equations
+10.1–10.4 Identities;Identities:Basic identities|Compound-angle identities|Double and triple angles|Half angles|Product and sum conversions|Linear sine-cosine equations
 @rational Rational functions
-5.1 Partial fractions:Proper and improper rational functions|Distinct linear factors|Repeated factors|Irreducible quadratic factors
+5.1 Partial fractions;Partial fractions:Proper and improper rational functions|Distinct linear factors|Repeated factors|Irreducible quadratic factors
 @indices Indices and logarithms
-6.1 Powers and logarithms:Index laws|Logarithm laws|Change of base
+6.1 Powers and logarithms;Powers and logarithms:Index laws|Logarithm laws|Change of base
 @inequalities Inequalities
-7.1–7.3 Inequality methods:Order properties|Sign charts|Absolute-value inequalities|Polynomial and rational inequalities
+7.1–7.3 Inequality methods;Inequality methods:Order properties|Sign charts|Absolute-value inequalities|Polynomial and rational inequalities
 @trigequations Trigonometric equations
-9.5 Trigonometric solutions:Principal solutions|General solutions|Solutions on a restricted interval
+9.5 Trigonometric solutions;Trigonometric solutions:Principal solutions|General solutions|Solutions on a restricted interval
 @quadratics Quadratics
-3.1–3.2 Quadratic analysis:Completing the square|Discriminant|Relations between roots and coefficients|Quadratic graphs and ranges|Quadratic equations with parameters
+3.1–3.2 Quadratic analysis;Quadratic analysis:Completing the square|Discriminant|Relations between roots and coefficients|Quadratic graphs and ranges|Quadratic equations with parameters
 @inverse Inverse trigonometric functions
-12.1–12.3 Principal branches:Restricted domains|Graphs of inverse trigonometric functions|Evaluating inverse compositions
+12.1–12.3 Principal branches;Principal branches:Restricted domains|Graphs of inverse trigonometric functions|Evaluating inverse compositions
 @limits Limits
-13.1–13.8 Limits and continuity:One-sided limits|Limit laws|Limits of rational functions|Standard trigonometric limits|Limits at infinity|Continuity|Limit existence|Rational power difference quotient|Sandwich theorem|Infinite limits and vertical asymptotes|Horizontal asymptotes
+13.1–13.8 Limits and continuity;Limits and continuity:One-sided limits|Limit laws|Limits of rational functions|Standard trigonometric limits|Limits at infinity|Continuity|Limit existence|Rational power difference quotient|Sandwich theorem|Infinite limits and vertical asymptotes|Horizontal asymptotes
 @derivatives Differentiation
-14.1–14.8 Derivative rules:Derivative from first principles|Sum, product and quotient rules|Chain rule|Trigonometric derivatives|Exponential and logarithmic derivatives|Implicit and parametric differentiation|Higher derivatives|Inverse-trigonometric derivatives|Natural exponential and logarithmic functions
+14.1–14.8 Derivative rules;Derivative rules:Derivative from first principles|Sum, product and quotient rules|Chain rule|Trigonometric derivatives|Exponential and logarithmic derivatives|Implicit and parametric differentiation|Higher derivatives|Inverse-trigonometric derivatives|Natural exponential and logarithmic functions
 @applications Applications of derivatives
-15.1–15.4 Analysing change:Tangent and normal|Related rates|Stationary points and classification|Curve sketching and optimization|Increasing and decreasing functions|Concavity and inflection
+15.1–15.4 Analysing change;Analysing change:Tangent and normal|Related rates|Stationary points and classification|Curve sketching and optimization|Increasing and decreasing functions|Concavity and inflection
 @lines Further straight lines
-18.1–18.5 Line geometry:Angles between lines|Parallel and perpendicular lines|Point-to-line distance|Families through intersections|Angle bisectors
+18.1–18.5 Line geometry;Line geometry:Angles between lines|Parallel and perpendicular lines|Point-to-line distance|Families through intersections|Angle bisectors|Line intercepts and equation forms|Intersection of nonparallel lines|Same-side and opposite-side tests|Parametric equation of a line
 @integration Integration
-16.1–16.9 Integrals:Antiderivatives|Substitution|Integration by parts|Integration using partial fractions|Definite integrals|Area between curves|Integration rules and fundamental theorem|Trigonometric integration|Volume of revolution
+16.1–16.9 Integrals;Integrals:Antiderivatives|Substitution|Integration by parts|Integration using partial fractions|Definite integrals|Area between curves|Integration rules and fundamental theorem|Trigonometric integration|Volume of revolution
 @circles Circles
-26.1,27.1–27.5 Circle geometry:Standard and general circle equations|Parametric circle form|Line–circle intersection|Tangent and normal to a circle|Common chords
+26.1,27.1–27.5 Circle geometry;Circle geometry:Standard and general circle equations|Parametric circle form|Line–circle intersection|Tangent and normal to a circle|Common chords|Circle with given diameter|Tangents from an external point|Tangent length and chord of contact|Circle-line intersection family|Relative positions of two circles|Orthogonal circles
 @combinations Permutations and combinations
-24.1–24.5 Counting:Multiplication principle|Permutations including repeats|Combinations|Counting with restrictions
+24.1–24.5 Counting;Counting:Multiplication principle|Permutations including repeats|Combinations|Counting with restrictions|Factorial and recursion|Permutations of distinct objects|Permutation versus combination
 @induction Mathematical induction
-19.1 Inductive proof:Base case|Induction hypothesis and step
+19.1 Inductive proof;Inductive proof:Base case|Induction hypothesis and step|Inductive divisibility proofs|Inductive summation proofs|Inductive inequality proofs
 @series Series
-20.1–21.2 Progressions:Arithmetic sequences and sums|Geometric sequences and sums|Infinite geometric series|Finite sums using sigma notation
+20.1–21.2 Progressions;Progressions:Arithmetic sequences and sums|Geometric sequences and sums|Infinite geometric series|Finite sums using sigma notation|Sums of powers of natural numbers|Method of differences|Partial-fraction summation|Partial sums and convergence
 @binomial Binomial expansion
-22.1–22.3 Binomial theorem:Positive integer expansion|General term and coefficient|Non-integer powers and convergence
+22.1–22.3 Binomial theorem;Binomial theorem:Positive integer expansion|General term and coefficient|Non-integer powers and convergence|Binomial coefficient identities|Inductive proof of binomial theorem
 @complex Complex numbers
-23.1–23.6 Complex arithmetic:Real and imaginary parts|Conjugation|Argand diagram|Modulus and argument|Polar form and De Moivre’s theorem|Complex roots
+23.1–23.6 Complex arithmetic;Complex arithmetic:Real and imaginary parts|Conjugation|Argand diagram|Modulus and argument|Polar form and De Moivre’s theorem|Complex roots|Complex-number equality and algebraic operations|Properties of complex modulus and conjugate|Geometric sum and difference|Polar multiplication and division|Principal argument|Triangle and reverse triangle inequalities
+23.7 Complex loci and regions:Modulus loci and regions|Argument loci and regions|Equidistance locus|Cartesian equations of complex loci
 @matrices Matrices
-25.1–25.4 Matrix methods:Matrix operations|Determinant|Inverse of a two-by-two matrix|Linear systems using matrices
+25.1–25.4 Matrix methods;Matrix methods:Matrix operations|Determinant|Inverse of a two-by-two matrix|Linear systems using matrices|Matrix dimensions and multiplication compatibility|Special square matrices|Matrix transpose|Existence and number of solutions
 

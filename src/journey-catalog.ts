@@ -167,7 +167,7 @@ const conceptDetails: Record<
   },
   "physics/4.5/calorimetry-of-mixtures": {
     objective: "Compare heat exchanged by substances mixed at different initial temperatures.",
-    sourceReference: "Physics 2017, competency 4.5, printed pp. 21–22",
+    sourceReference: "Physics practical handbook, experiment 25, printed p. 59",
     practicalCompetency: "Measure temperature change in a calorimetry experiment; separate from calculating energy balance in mixture problems.",
   },
   "chemistry/1.1/atomic-number-and-mass-number": {
@@ -257,7 +257,221 @@ const conceptDetails: Record<
     objective: "Compare projectile ranges for complementary and selected launch angles at a fixed speed, with equal launch and landing levels and no air resistance.",
     sourceReference: "Combined Mathematics syllabus, competency 3.7, PDF pp. 65–66",
   },
+  "physics/3.1/shm-characteristic-equation-and-graphs": {
+    objective: "Relate the displacement, velocity and acceleration of simple harmonic motion to its defining differential equation.",
+    formula: "a = −ω²x",
+    sourceReference: "Physics 2017, competency 3.1, printed pp. 11–12",
+  },
+  "physics/3.6/sonic-boom": {
+    objective: "Explain the shock-wave effect when a source moves faster than sound.",
+    sourceReference: "Physics 2017, competency 3.6, printed p. 15",
+  },
+  "physics/4.8/isothermal-and-adiabatic-processes": {
+    objective: "Distinguish idealized thermal processes using their constraints and pressure-volume paths.",
+    sourceReference: "Physics 2017, competency 4.8, printed p. 23",
+  },
+  "physics/8.8/ac-peak-and-rms-values": {
+    objective: "Relate peak and root-mean-square values for sinusoidal alternating current and voltage.",
+    sourceReference: "Physics 2017, competency 8.8, printed pp. 36–38",
+  },
+  "physics/10.2/poiseuille-equation-and-validity": {
+    objective: "Apply Poiseuille's relation within its stated laminar-flow assumptions.",
+    formula: "Q = πr⁴ΔP/(8ηL)",
+    sourceReference: "Physics 2017, competency 10.2, printed pp. 43–44",
+  },
+  "chemistry/12.1/kp-and-kc-relationship": {
+    objective: "Relate gaseous equilibrium constants using the change in gaseous stoichiometric amount.",
+    formula: "Kₚ = K꜀(RT)^Δn",
+    sourceReference: "Chemistry syllabus, competency 12.1, printed pp. 51–52",
+  },
+  "chemistry/12.3/henderson-relation-for-monoprotic-buffers": {
+    objective: "Estimate buffer pH for a monoprotic weak acid and its conjugate base.",
+    formula: "pH = pKₐ + log₁₀([A⁻]/[HA])",
+    sourceReference: "Chemistry syllabus, competency 12.3, printed p. 54",
+    scopeNote: "Monoprotic weak-acid/conjugate-base systems only; do not infer polyprotic or quadratic buffer calculations.",
+  },
+  "chemistry/13.4/aqueous-and-molten-electrode-product-prediction": {
+    objective: "Predict cathode and anode products while accounting for aqueous or molten electrolyte and active or inert electrodes.",
+    sourceReference: "Chemistry syllabus, competency 13.4, printed p. 63",
+  },
+  "chemistry/14.3/titanium-dioxide-manufacture": {
+    objective: "Describe the curriculum's titanium dioxide production scope and its industrial context.",
+    sourceReference: "Chemistry syllabus, competency 14.3, printed p. 65",
+    scopeNote: "This specific syllabus item is titanium dioxide manufacture. The pre-existing broader titanium-production catalog title is retained for ID stability.",
+  },
+  "chemistry/14.3/titanium-production": {
+    objective: "Identify titanium resources and applications within the syllabus's mineral-resources scope.",
+    sourceReference: "Chemistry syllabus, competency 14.3, printed p. 65",
+    scopeNote: "The syllabus also names titanium dioxide manufacture. The existing broader concept key is retained for ID stability; production methods are not inferred from this summary label.",
+  },
+  "chemistry/11.3/arrhenius-relationship": {
+    objective: "Review the relationship of temperature and rate where supported by course material.",
+    sourceReference: "Chemistry syllabus, competency 11.3; exact detailed-scope placement unconfirmed",
+    scopeNote: "Extension/unresolved: the reviewed detailed syllabus did not establish Arrhenius as a required competency.",
+  },
+  "chemistry/13.1/specific-and-molar-conductivity": {
+    objective: "Interpret molar conductivity as conductivity normalized by amount concentration.",
+    sourceReference: "Chemistry syllabus, competency 13.1; exact detailed-scope placement unconfirmed",
+    scopeNote: "Extension/unresolved: the reviewed detailed syllabus did not establish molar conductivity as a required competency.",
+  },
+  "pure/23.1–23.6/complex-roots": {
+    objective: "Explore roots of polynomial equations over the complex numbers.",
+    sourceReference: "Combined Mathematics syllabus, competency 23.1–23.6; exact scope unconfirmed",
+    scopeNote: "Extension/unresolved: the detailed-syllabus source review did not confirm complex roots as a required competency.",
+  },
+  "applied/5.1–5.9/z-score": {
+    objective: "Standardize a value relative to a mean and standard deviation when this extension is in the taught scope.",
+    sourceReference: "Combined Mathematics term table lists competency 5.1–5.9; detailed scope requires confirmation",
+    scopeNote: "Unresolved extension: detailed Applied Mathematics competencies stop at 5.5 while the term table lists through 5.9.",
+  },
+  "applied/5.1–5.9/pearson-measures-of-skewness": {
+    objective: "Interpret a Pearson measure of distribution skewness when this extension is in the taught scope.",
+    sourceReference: "Combined Mathematics term table lists competency 5.1–5.9; detailed scope requires confirmation",
+    scopeNote: "Unresolved extension: detailed Applied Mathematics competencies stop at 5.5 while the term table lists through 5.9.",
+  },
+  "chemistry/11.3/first-order-half-life-graph": {
+    objective: "Interpret half-life from a first-order concentration-time graph; no half-life formula is required by this competency.",
+    sourceReference: "Chemistry syllabus, competency 11.3, printed pp. 48–49",
+  },
+  "applied/3.9–3.10/tractive-force-and-power": {
+    objective: "Relate tractive force, displacement and power when force acts parallel to motion.",
+    formula: "P = Fv; W = Fs cos θ",
+    sourceReference: "Combined Mathematics syllabus, competencies 3.9–3.10, PDF pp. 68–69",
+  },
+  "applied/3.14–3.16/angular-acceleration-and-tangential-acceleration": {
+    objective: "Relate angular acceleration to tangential acceleration at a radius.",
+    formula: "aₜ = rα",
+    sourceReference: "Combined Mathematics syllabus, competencies 3.14–3.16, PDF pp. 70–71",
+  },
+  "applied/3.17–3.19/shm-differential-equation-and-solutions": {
+    objective: "Connect the SHM differential equation with displacement, velocity and acceleration solutions.",
+    formula: "x″ = −ω²x; v² = ω²(A² − x²)",
+    sourceReference: "Combined Mathematics syllabus, competencies 3.17–3.19, PDF p. 72",
+  },
+  "pure/23.7/modulus-loci-and-regions": {
+    objective: "Represent complex-number conditions on modulus as loci or regions in the Argand plane.",
+    sourceReference: "Combined Mathematics Grade 13 teacher guide, competency 23.7, PDF p. 83",
+    source: "https://nie.lk/pdffiles/tg/egr13tg%20commathamatic.pdf#page=83",
+  },
+  "pure/23.7/argument-loci-and-regions": {
+    objective: "Represent complex-number argument conditions as loci or regions in the Argand plane.",
+    sourceReference: "Combined Mathematics Grade 13 teacher guide, competency 23.7, PDF p. 83",
+    source: "https://nie.lk/pdffiles/tg/egr13tg%20commathamatic.pdf#page=83",
+  },
+  "pure/23.7/equidistance-locus": {
+    objective: "Identify an equidistance condition as a geometric locus in the complex plane.",
+    sourceReference: "Combined Mathematics Grade 13 teacher guide, competency 23.7, PDF p. 83",
+    source: "https://nie.lk/pdffiles/tg/egr13tg%20commathamatic.pdf#page=83",
+  },
+  "pure/23.7/cartesian-equations-of-complex-loci": {
+    objective: "Translate complex-locus conditions into Cartesian equations or inequalities.",
+    sourceReference: "Combined Mathematics Grade 13 teacher guide, competency 23.7, PDF p. 83",
+    source: "https://nie.lk/pdffiles/tg/egr13tg%20commathamatic.pdf#page=83",
+  },
 };
+type PracticalReference = {
+  id: string;
+  experiment: string;
+  printedPage: number;
+  title: string;
+};
+const practicalReferences: PracticalReference[] = [
+  ["physics/1.4/vernier-caliper", "1", 1, "vernier caliper"],
+  ["physics/1.4/micrometer-screw-gauge", "2", 6, "micrometer screw gauge"],
+  ["physics/2.2/force-parallelogram-practical", "5", 14, "parallelogram of forces"],
+  ["physics/2.4/principle-of-moments-practical", "6", 16, "principle of moments"],
+  ["physics/2.7/u-tube-density-practical", "7", 18, "density with a U tube"],
+  ["physics/2.7/hare-apparatus-density-practical", "8", 20, "density with Hare apparatus"],
+  ["physics/2.7/weighted-test-tube-density-practical", "9", 22, "fluid density using a weighted test tube"],
+  ["physics/3.1/pendulum-period-practical", "10", 24, "pendulum period"],
+  ["physics/3.1/mass-spring-period-practical", "11", 26, "mass-spring period"],
+  ["physics/3.4/sonometer-practical", "12", 28, "sonometer"],
+  ["physics/3.4/sonometer-length-frequency-practical", "13", 30, "sonometer length and frequency"],
+  ["physics/3.5/resonance-tube-practical", "14", 32, "resonance tube"],
+  ["physics/3.5/multiple-frequency-resonance-practical", "15", 34, "multiple-frequency resonance"],
+  ["physics/3.9/refractive-index-microscope-practical", "16", 36, "refractive index with a microscope"],
+  ["physics/3.9/prism-minimum-deviation-practical", "17", 38, "prism minimum deviation"],
+  ["physics/3.9/prism-critical-angle-practical", "18", 40, "prism critical angle"],
+  ["physics/3.9/spectrometer-prism-angle-practical", "19", 42, "spectrometer prism angle"],
+  ["physics/3.9/spectrometer-refractive-index-practical", "20", 45, "spectrometer refractive index"],
+  ["physics/3.9/lens-focal-length-practical", "21.1", 47, "convex lens focal length"],
+  ["physics/3.9/concave-lens-focal-length-practical", "21.2", 51, "concave lens focal length"],
+  ["physics/4.3/atmospheric-pressure-quill-tube-practical", "22", 53, "atmospheric pressure with a quill tube"],
+  ["physics/4.3/constant-pressure-gas-practical", "23", 55, "constant-pressure gas relationship"],
+  ["physics/4.3/constant-volume-gas-practical", "24", 57, "constant-volume gas relationship"],
+  ["physics/4.5/calorimetry-of-mixtures", "25", 59, "calorimetry of mixtures"],
+  ["physics/4.5/liquid-heat-capacity-cooling-practical", "26", 61, "liquid heat capacity by cooling"],
+  ["physics/4.6/ice-fusion-latent-heat-practical", "27", 64, "latent heat of fusion of ice"],
+  ["physics/4.6/water-vaporization-latent-heat-practical", "28", 66, "latent heat of water vaporization"],
+  ["physics/4.7/relative-humidity-calorimeter-practical", "29", 68, "relative humidity by calorimetry"],
+  ["physics/4.9/searle-thermal-conductivity-practical", "30", 70, "thermal conductivity with Searle apparatus"],
+  ["physics/8.3/dry-cell-emf-and-internal-resistance-practical", "31", 73, "dry-cell emf and internal resistance"],
+  ["physics/8.6/metre-bridge-practical", "32", 75, "resistance temperature coefficient with a metre bridge"],
+  ["physics/8.7/comparing-electromotive-forces", "33", 77, "comparison of electromotive forces"],
+  ["physics/8.7/measuring-internal-resistance", "34", 79, "measurement of internal resistance"],
+  ["physics/9.1/diode-forward-i-v-practical", "35", 81, "diode forward current-voltage characteristics"],
+  ["physics/9.2/transistor-transfer-curve-practical", "36", 83, "transistor transfer curve"],
+  ["physics/9.4/logic-gate-truth-table-practical", "37", 85, "logic-gate truth tables"],
+  ["physics/10.1/young-modulus-practical", "38", 87, "Young modulus"],
+  ["physics/10.2/capillary-flow-viscosity-practical", "39", 90, "viscosity by capillary flow"],
+  ["physics/10.3/microscope-slide-surface-tension-practical", "40", 92, "surface tension with microscope slides"],
+  ["physics/10.3/capillary-rise-surface-tension-practical", "41", 94, "surface tension by capillary rise"],
+  ["physics/10.3/jaeger-surface-tension-practical", "42", 96, "surface tension with Jaeger apparatus"],
+  ["chemistry/1.1/cathode-rays", "1", 10, "cathode rays"],
+  ["chemistry/2.2/electron-domain-and-molecular-geometry", "2", 15, "electron-domain and molecular geometry"],
+  ["chemistry/3.2/glassware-and-balance-handling", "3", 17, "glassware and balance handling"],
+  ["chemistry/3.3/standard-solution-practical", "4", 21, "standard solution preparation"],
+  ["chemistry/4.2/molar-volume-of-oxygen-practical", "5", 23, "molar volume of oxygen"],
+  ["chemistry/4.2/relative-atomic-mass-of-magnesium-practical", "6", 27, "relative atomic mass of magnesium"],
+  ["chemistry/5.2/enthalpy-of-neutralization", "7", 31, "enthalpy of neutralization"],
+  ["chemistry/5.2/hess-law-calorimetry-practical", "8", 35, "Hess law calorimetry"],
+  ["chemistry/6.1/comparison-of-s-block-metal-reactivity-practical", "9", 42, "reactivity of s-block metals"],
+  ["chemistry/6.1/flame-tests-practical", "10", 44, "flame tests"],
+  ["chemistry/6.2/anion-identification-practical", "11", 46, "anion identification"],
+  ["chemistry/6.2/nitrogen-in-air-practical", "12", 49, "nitrogen in air"],
+  ["chemistry/6.2/halide-identification-practical", "13", 51, "halide identification"],
+  ["chemistry/6.2/thiosulfate-standardization-practical", "14", 54, "thiosulfate standardization"],
+  ["chemistry/6.2/ammonia-and-ammonium-identification-practical", "15", 57, "ammonia and ammonium identification"],
+  ["chemistry/6.3/salt-solubility-comparison-practical", "16", 59, "salt solubility comparison"],
+  ["chemistry/6.3/thermal-stability-comparison-practical", "17", 61, "thermal stability comparison"],
+  ["chemistry/6.4/aqueous-complex-ion-colours-practical", "18", 63, "aqueous complex ion colours"],
+  ["chemistry/6.5/iron-ii-redox-titration-practical", "19", 65, "iron(II) redox titration"],
+  ["chemistry/6.5/permanganate-standardization-practical", "20", 67, "permanganate standardization"],
+  ["chemistry/6.6/complex-colour-changes-practical", "21", 69, "complex ion colour changes"],
+  ["chemistry/6.6/manganese-oxidation-states-practical", "22", 71, "manganese oxidation states"],
+  ["chemistry/6.6/qualitative-cation-tests", "23", 73, "qualitative cation tests"],
+  ["chemistry/8.2/alkene-and-alkyne-identification-practical", "24", 75, "alkene and alkyne identification"],
+  ["chemistry/9.1/alcohol-identification-practical", "25", 80, "alcohol identification"],
+  ["chemistry/9.3/phenol-identification", "26", 81, "phenol identification"],
+  ["chemistry/9.4/carbonyl-identification-practical", "27", 83, "carbonyl identification"],
+  ["chemistry/9.5/carboxylic-acid-properties-practical", "28", 86, "carboxylic acid properties"],
+  ["chemistry/10.3/aniline-identification-practical", "29", 88, "aniline identification"],
+  ["chemistry/11.3/magnesium-concentration-rate-practical", "30", 90, "magnesium concentration and rate"],
+  ["chemistry/11.3/thiosulfate-concentration-rate-practical", "31", 95, "thiosulfate concentration and rate"],
+  ["chemistry/11.5/iron-iii-iodide-reaction-order-practical", "32", 98, "iron(III) iodide reaction order"],
+  ["chemistry/12.1/iron-iii-thiocyanate-equilibrium-practical", "33", 102, "iron(III) thiocyanate equilibrium"],
+  ["chemistry/12.1/temperature-and-gas-equilibrium-practical", "34", 105, "temperature and gas equilibrium"],
+  ["chemistry/12.2/salt-solution-ph-practical", "35", 109, "salt solution pH"],
+  ["chemistry/12.2/carbonate-titration-practical", "36", 111, "carbonate titration"],
+  ["chemistry/12.4/calcium-hydroxide-solubility-product-practical", "37", 114, "calcium hydroxide solubility product"],
+  ["chemistry/12.7/partition-coefficient-measurement-practical", "38", 117, "partition coefficient measurement"],
+  ["chemistry/13.3/electrochemical-series-practical", "39", 120, "electrochemical series"],
+  ["chemistry/13.3/silver-silver-chloride-reference-electrode-practical", "40", 122, "silver-silver chloride reference electrode"],
+  ["chemistry/14.1/soap-preparation-practical", "41", 126, "soap preparation"],
+  ["chemistry/14.5/essential-oil-steam-distillation-practical", "42", 130, "essential oil steam distillation"],
+  ["chemistry/14.5/biodiesel-preparation-practical", "43", 133, "biodiesel preparation"],
+  ["chemistry/14.5/vinegar-acidity-practical", "44", 135, "vinegar acidity"],
+  ["chemistry/14.7/winkler-dissolved-oxygen-practical", "45", 138, "dissolved oxygen by Winkler method"],
+].map(([id, experiment, printedPage, title]) => ({
+  id: String(id),
+  experiment: String(experiment),
+  printedPage: Number(printedPage),
+  title: String(title),
+}));
+export const journeyPracticalReferences = practicalReferences;
+const practicalById = new Map(
+  practicalReferences.map((entry) => [entry.id, entry]),
+);
 const gasSinhalaSource =
   "https://nie.lk/pdffiles/other/sGr12OM%20CheResoBookU45.pdf#page=8";
 const sinhala: Record<string, string> = {
@@ -361,6 +575,12 @@ for (const subject of journeySubjects) {
         const slug = journeySlug(concept);
         const conceptId = `${id}/${slug}`;
         const detail = conceptDetails[conceptId];
+        const practical = practicalById.get(conceptId);
+        const practicalSource = practical
+          ? subject.code === "physics"
+            ? `https://nie.lk/pdffiles/other/eALOM%20PysicsPracBook.pdf#page=${practical.printedPage + 14}`
+            : `https://nie.lk/pdffiles/other/eALOM%20Chemistry%20Practical%20Handbook.pdf#page=${practical.printedPage + 1}`
+          : undefined;
         const [gasObjective, gasFormula] =
           subject.code === "chemistry" && key.startsWith("4.")
             ? (gasDetails[slug] ?? [])
@@ -381,10 +601,18 @@ for (const subject of journeySubjects) {
           researchStatus: "unresolved",
           prerequisiteResearchStatus: "unresolved",
           provenance: "Official syllabus scope; concept breakdown is editorial.",
-          sourceReference: detail?.sourceReference ?? `NIE competency ${key}`,
-          practicalCompetency: detail?.practicalCompetency,
+          sourceReference:
+            detail?.sourceReference ??
+            (practical
+              ? `${subject.color} practical handbook, experiment ${practical.experiment}, printed p. ${practical.printedPage}`
+              : `NIE competency ${key}`),
+          practicalCompetency:
+            detail?.practicalCompetency ??
+            (practical
+              ? `Recognize and interpret the ${practical.title} practical competency. Catalog inclusion does not record practical completion.`
+              : undefined),
           scopeNote: detail?.scopeNote,
-          source: detail?.source ?? common.source,
+          source: detail?.source ?? practicalSource ?? common.source,
         });
       }
     }
