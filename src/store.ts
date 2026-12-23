@@ -43,6 +43,7 @@ import { relationshipBucket, topicCoordinator } from "./topic-writes";
 import { backupDependencies } from "./backup";
 import { validatePlanChanges } from "./planning";
 import { preparePopulation } from "./population";
+import { shouldRevalidateJourneyFastPath, validateJourneyPlan, type JourneyWorkIntent } from "./journey-planning";
 export type Snapshot = {
   records: Item[];
   invalid: { id: string; data: unknown }[];
@@ -86,6 +87,7 @@ export interface Repository {
     baselines: Item[],
     deleted?: string[],
     revalidatePlan?: boolean,
+    journeyIntent?: JourneyWorkIntent,
   ): Promise<void>;
   applyPlan(changes: Item<"task">[], baselines: Item[]): Promise<void>;
   orderPlan(ordered: Item<"task">[]): Promise<void>;
@@ -255,6 +257,7 @@ export const cloudRepository = (uid: string): Repository => {
     before: Item[],
     deleted: string[] = [],
     revalidatePlan = false,
+    journeyIntent?: JourneyWorkIntent,
   ) {
     const affected = [...changes, ...before];
     const removingTarget = before.some((item) =>
@@ -265,25 +268,28 @@ export const cloudRepository = (uid: string): Repository => {
       (item.kind === "subject" && before.some((old) =>
         old.id === item.id && (old.kind !== "subject" || old.track !== item.track || old.title !== item.title))));
     const dependencyChange = affected.some(hasAcademicDependency) || removingTarget || changingTarget;
-    const touchesAgenda = revalidatePlan || dependencyChange || affected.some(isScheduleRecord);
+    const touchesAgenda = Boolean(journeyIntent) || revalidatePlan || dependencyChange || affected.some(isScheduleRecord);
     if (!touchesAgenda) return false;
     await tx.get(agendaVersion);
-    if (dependencyChange || revalidatePlan) {
+    if (dependencyChange || revalidatePlan || journeyIntent) {
       const academicKinds: Item["kind"][] = ["commitment", "occurrence", "lesson", "assessment", "task", "topic", "subject", "session"];
-      const collectionQuery = revalidatePlan
+      const collectionQuery = revalidatePlan || journeyIntent
         ? query(records, where("track", "==", "al-2028"))
         : query(records, where("kind", "in", academicKinds));
       const currentDocs = await getDocsFromServer(collectionQuery);
       const current = new SnapshotCache().apply(
         currentDocs.docs.map((snapshot) => ({ type: "added", doc: snapshot })),
       ).records;
+      if (journeyIntent)
+        validateJourneyPlan(changes, before, current, journeyIntent);
       if (revalidatePlan) {
         validatePlanChanges(alItems(current), itemsOf(changes, "task"), before, new Date());
       }
-      if (dependencyChange) {
+      if (dependencyChange || journeyIntent) {
         const next = new Map(current.map((item) => [item.id, item]));
         for (const id of deleted) next.delete(id);
         for (const item of changes) next.set(item.id, item);
+        if (journeyIntent) validateGraph([...next.values()], changes, current);
         const known = academicRelationshipIssues(current);
         for (const [id, issue] of academicRelationshipIssues([...next.values()]))
           if (known.get(id) !== issue) throw Error(issue + ".");
@@ -678,7 +684,7 @@ export const cloudRepository = (uid: string): Repository => {
         throw Error("Too many records for one preview.");
       await this.commitChanges(changes, baselines, [], true);
     },
-    async commitChanges(changes, baselines, deleted = [], revalidatePlan = false) {
+    async commitChanges(changes, baselines, deleted = [], revalidatePlan = false, journeyIntent) {
       const expected = new Map(baselines.map((b) => [b.id, clean(b)]));
       const next = new Map(changes.map((t) => [t.id, clean(t)]));
       const ids = [...new Set([...expected.keys(), ...next.keys()])];
@@ -700,8 +706,11 @@ export const cloudRepository = (uid: string): Repository => {
                 : (next.get(id) ?? expected.get(id)),
             ),
           )
-        )
+        ) {
+          if (journeyIntent && shouldRevalidateJourneyFastPath(changes))
+            await coordinateAcademic(tx, [], baselines, [], false, journeyIntent);
           return;
+        }
         if (!ids.every((id, i) => equal(current[i], expected.get(id))))
           throw Error(stale);
         const detached = new Map<string, Item<"mistake">>();
@@ -728,7 +737,7 @@ export const cloudRepository = (uid: string): Repository => {
             throw Error("The linked assessment is being deleted.");
           return validateAssessmentEdit(tx, item, original);
         }));
-        const agenda = await coordinateAcademic(tx, changes, baselines, deleted, revalidatePlan);
+        const agenda = await coordinateAcademic(tx, changes, baselines, deleted, revalidatePlan, journeyIntent);
         await coordinateTopics(tx, changes, baselines, deleted);
         touchAgenda(tx, agenda);
         touchAssessments(tx, assessmentKeys);

@@ -46,6 +46,7 @@ import {
   TopicIndex,
   learningStatus,
 } from "./al";
+import { validateJourneyPlan, type JourneyWorkIntent } from "./journey-planning";
 
 export type Draft = {
   kind: EditorKind;
@@ -89,6 +90,7 @@ type Workspace = {
     changes: Item<"lesson" | "topic" | "task">[],
     baselines: Item[],
   ) => Promise<void>;
+  saveJourneyPlan: (changes: Item[], baselines: Item[], intent: JourneyWorkIntent) => Promise<void>;
   removeRecord: (
     record: Item<"lesson" | "assessment" | "note">,
   ) => Promise<void>;
@@ -594,6 +596,22 @@ function SignedInWorkspace({
       try {
         await repo.commitChanges(changes, baselines);
         if (changes.every((i) => i.kind === "task"))
+          await marks.waitForTasks(ids);
+      } finally {
+        setPlanning((n) => n - 1);
+      }
+    },
+    saveJourneyPlan: async (changes, baselines, intent) => {
+      ensureWritable();
+      const ids = new Set(changes.map((item) => item.id));
+      if (ids.size !== changes.length) throw Error("Duplicate changes.");
+      validateJourneyPlan(changes, baselines, allRecords, intent);
+      const next = [...allRecords.filter((item) => !ids.has(item.id)), ...changes];
+      validateGraph(next, changes, allRecords);
+      setPlanning((n) => n + 1);
+      try {
+        await repo.commitChanges(changes, baselines, [], false, intent);
+        if (changes.every((item) => item.kind === "task"))
           await marks.waitForTasks(ids);
       } finally {
         setPlanning((n) => n - 1);
