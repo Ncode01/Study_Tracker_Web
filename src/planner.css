@@ -3,6 +3,7 @@
   --planner-paper: #fcf9f5;
   --planner-ink: #182655;
   --planner-blue: #304b91;
+  --planner-action: #263f78;
   --planner-line: #a8b0cd;
   --planner-muted: #596587;
   --planner-lavender: #e9eafa;
@@ -26,6 +27,7 @@
   --planner-paper: #1b2137;
   --planner-ink: #e8eaff;
   --planner-blue: #455fa8;
+  --planner-action: #a6b8ff;
   --planner-line: #6972a5;
   --planner-muted: #c0c7e8;
   --planner-lavender: #303653;
@@ -33,11 +35,16 @@
   --planner-grid-line: #acb5ff13;
 }
 
-.plannerExperience :is(button, summary, select, input) {
-  color: inherit;
+.plannerExperience button:not(.primary),
+.plannerExperience :is(summary, select, input) {
+  color: var(--planner-ink);
+}
+.plannerExperience :is(select, input:not([type="checkbox"]):not([type="radio"])) {
+  border-color: var(--planner-line);
+  background-color: var(--planner-paper);
 }
 .plannerExperience :focus-visible {
-  outline: 2px solid var(--planner-blue);
+  outline: 2px solid var(--planner-action);
   outline-offset: 3px;
 }
 .plannerHeading {
@@ -211,7 +218,7 @@
 }
 .plannerSummary b { margin-inline-end: 3px; color: var(--planner-ink); }
 .plannerMain .actions { flex-wrap: wrap; gap: 6px; }
-.plannerMain .actions a { color: var(--planner-blue); }
+.plannerMain .actions a { color: var(--planner-action); }
 
 .plannerTimeline { display: grid; gap: 8px; }
 .plannerTimeRail { padding: 5px 9px 8px 86px; }
@@ -224,9 +231,11 @@
 }
 .plannerTimeTrack i { position: absolute; top: 3px; height: 6px; min-width: 2px; border-radius: 4px; }
 .plannerTimeTrack .commitment { background: color-mix(in srgb, var(--planner-muted) 50%, transparent); }
-.plannerTimeTrack .planned { border: 1px solid var(--planner-blue); background: color-mix(in srgb, var(--planner-lavender) 55%, transparent); }
-.plannerTimeTrack .actual,
-.plannerTimeTrack .estimated { top: 12px; background: var(--planner-blue); }
+.plannerTimeTrack .planned {
+  border: 1px solid var(--marker, var(--planner-blue));
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--marker, var(--planner-blue)) 28%, var(--planner-paper)) 0 3px, transparent 3px 6px);
+}
+.plannerTimeTrack :is(.actual, .estimated) { top: 12px; background: var(--marker, var(--planner-blue)); }
 .plannerTimeTrack .estimated { opacity: 0.55; }
 .plannerExperience .agendaLine { min-width: 0; }
 .plannerExperience .agendaLine > span { color: var(--planner-muted); font-size: 12px; }
@@ -245,7 +254,7 @@
 .plannerExperience .highlight a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 .plannerExperience .highlight button { min-width: 34px; min-height: 36px; border-radius: 8px; }
 .plannerExperience .plannerActual .highlight {
-  background-color: color-mix(in srgb, var(--marker, var(--planner-blue)) 24%, var(--planner-paper));
+  background-color: color-mix(in srgb, var(--marker, var(--planner-blue)) 38%, var(--planner-paper));
   border-style: solid;
 }
 .plannerExperience .plannerPlanned .highlight { background-color: color-mix(in srgb, var(--planner-paper) 75%, transparent); }
@@ -314,12 +323,12 @@
 .plannerRemaining { position: absolute; top: 7px; bottom: 7px; border: 1px dashed color-mix(in srgb, var(--planner-muted) 60%, transparent); border-radius: 5px; }
 .plannerUnknown { position: absolute; inset: 28px 2px auto; color: var(--planner-muted); font-size: 9px; text-align: center; }
 .plannerMilestones { margin-top: 5px; }
-.plannerMilestones > summary { cursor: pointer; color: var(--planner-blue); font-weight: 650; }
+.plannerMilestones > summary { cursor: pointer; color: var(--planner-action); font-weight: 650; }
 .plannerMilestones > section { margin-top: 12px; }
 
 @media (max-width: 1080px) {
   .plannerDayLayout { grid-template-columns: 1fr; }
-  .plannerOverview { grid-template-columns: minmax(0, 1.6fr) minmax(180px, 1fr); }
+  .plannerOverview { grid-template-columns: 1fr; }
   .plannerWeekList { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .plannerWeekList > button { grid-template-columns: 1fr 1fr; text-align: center; }
   .plannerWeekList > button > i { grid-column: 1 / -1; }
