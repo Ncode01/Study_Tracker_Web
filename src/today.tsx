@@ -27,6 +27,7 @@ import { useFocusLink, useToday } from "./study-ui";
 import { useWorkspace } from "./workspace";
 import { dayAvailability, routineAvailability, taskCompleted } from "./planning";
 import { PendingMarksPanel } from "./pending-marks-panel";
+import { prioritizeDueReviews } from "./review-priority";
 
 export function Today() {
   const { items, topics, lessons, prefs, user, useTimer, username } =
@@ -75,12 +76,16 @@ export function Today() {
   const pendingWork = useMemo(() => pendingAcademicWork(items, today, prefs), [items, today, prefs]);
   const attention = pendingWork.filter((item) => item.date <= today && item.purpose !== "Revising");
   const sessions = itemsOf(items, "session");
-  const due = useMemo(() => {
-    const relevant = new Set(exams.flatMap((exam) => exam.topicIds));
-    return dueRevisions(topics, today).sort(
-      (a, b) => Number(relevant.has(b.id)) - Number(relevant.has(a.id)),
-    );
-  }, [topics, today, exams]);
+  const dueReviewRows = useMemo(
+    () => prioritizeDueReviews(dueRevisions(topics, today), exams, today),
+    [topics, today, exams],
+  );
+  const due = dueReviewRows.map((row) => row.topic);
+  const reviewExamReasons = new Map(
+    dueReviewRows.flatMap((row) =>
+      row.exam && row.reason ? [[row.topic.id, { exam: row.exam, reason: row.reason }] as const] : [],
+    ),
+  );
   const dueIds = new Set(due.map((topic) => topic.id));
   const remainingByTopic = new Map(
     pendingWork
@@ -475,6 +480,15 @@ export function Today() {
                     {topic.schedule!.due} · {remainingByTopic.get(topic.id) ?? reviewEstimate(topic, prefs)} min remaining
                     {suggested.has(topic.id) && " · Suggested"}
                   </p>
+                  {reviewExamReasons.has(topic.id) && (
+                    <small>
+                      <Link
+                        to={`/syllabus/${topic.subject}?exam=${encodeURIComponent(reviewExamReasons.get(topic.id)!.exam.id)}`}
+                      >
+                        {reviewExamReasons.get(topic.id)!.reason}
+                      </Link>
+                    </small>
+                  )}
                 </div>
                 <button
                   className="secondary"
