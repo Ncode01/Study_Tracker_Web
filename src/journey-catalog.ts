@@ -511,7 +511,7 @@ const foundations: Record<string, string> = {
   "chemistry/4.2/pressure-measurement-and-units":
     "O/L gas and liquid pressure measurement and pressure units.",
   "chemistry/3.2/mole-and-avogadro-constant":
-    "O/L mole, Avogadro constant and molar-mass calculations.",
+    "O/L mole and molar-mass calculations.",
   "chemistry/4.2/avogadro-s-law":
     "O/L mole and molar-mass calculations.",
   "chemistry/2.1/lewis-structures":
