@@ -714,6 +714,16 @@ export function JourneyDetail({
             : "Learning breakdown based on the NIE syllabus"}
         </a>
       )}
+      {node.supplementarySource && (
+        <a
+          className="journeySource"
+          href={node.supplementarySource}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Supplementary NIE teacher guide
+        </a>
+      )}
     </aside>
   );
 }

@@ -1,4 +1,4 @@
-﻿chemistry/1.1/subatomic-particles > chemistry/1.4/quantum-numbers | Quantum numbers describe the states of electrons in an atom.
+chemistry/1.1/subatomic-particles > chemistry/1.4/quantum-numbers | Quantum numbers describe the states of electrons in an atom.
 chemistry/1.4/quantum-numbers > chemistry/1.4/orbital-occupancy | Permitted electron states determine the capacity of orbitals and subshells.
 chemistry/1.4/orbital-occupancy > chemistry/1.4/aufbau-pauli-and-hund-rules | Filling rules use orbital capacity and electron spin.
 chemistry/1.4/aufbau-pauli-and-hund-rules > chemistry/1.4/electron-configurations-of-ions | Start with the neutral arrangement before adding or removing electrons.
@@ -216,3 +216,87 @@ applied/3.1–3.3/acceleration-and-motion-graphs > applied/3.1–3.3/signed-slop
 applied/3.7/horizontal-and-vertical-components > applied/3.7/complementary-and-optimum-launch-angles | Launch-angle results follow from horizontal and vertical components.
 applied/3.8/newton-s-three-laws ~ physics/2.3/newton-s-laws | Both syllabi treat Newton’s laws; the subject routes remain distinct.
 applied/2.9/limiting-friction ~ physics/2.3/friction | Both syllabi treat friction with different course scopes.
+physics/3.1/simple-harmonic-motion > physics/3.1/shm-characteristic-equation-and-graphs | In SHM, acceleration is proportional to and opposite displacement.
+physics/3.1/mass-spring-system > physics/3.1/mass-spring-period-practical | The mass-spring model is the basis for its period practical.
+physics/3.2/wave-speed + physics/3.4/wave-speed-on-stretched-strings | Wave speed on a string is a specific mechanical-wave application.
+physics/3.4/string-harmonics > physics/3.4/sonometer-length-frequency-practical | String harmonics support interpreting sonometer length and frequency.
+physics/3.5/closed-pipe-harmonics > physics/3.5/resonance-tube-end-correction | Closed-pipe harmonics explain the resonance-tube correction.
+physics/3.5/resonance-tube-end-correction > physics/3.5/multiple-frequency-resonance-practical | The resonance correction is used when comparing resonances at several frequencies.
+physics/3.6/moving-source > physics/3.6/moving-source-and-observer-together | The combined Doppler case applies the source-motion case.
+physics/3.6/moving-observer > physics/3.6/moving-source-and-observer-together | The combined Doppler case applies the observer-motion case.
+physics/3.9/snell-s-law > physics/3.9/apparent-depth-and-displacement | Apparent depth follows from refraction at an interface.
+physics/3.9/apparent-depth-and-displacement > physics/3.9/refractive-index-microscope-practical | The practical compares apparent and real position to estimate refractive index.
+physics/3.9/thin-lenses > physics/3.9/lens-sign-convention-and-magnification | Lens calculations require consistent signs and magnification conventions.
+physics/4.3/pressure-volume-relationship > physics/4.3/atmospheric-pressure-quill-tube-practical | The pressure-volume relationship underlies the quill-tube gas practical.
+physics/4.5/newton-law-of-cooling > physics/4.5/liquid-heat-capacity-cooling-practical | Cooling measurements use the cooling-law context when interpreting heat capacity.
+physics/4.8/first-law-of-thermodynamics + physics/4.8/pressure-volume-process-graphs | Process graphs are useful for interpreting work and energy changes.
+physics/5.2/satellite-orbits > physics/5.2/geostationary-satellites | Geostationary motion is a specified satellite orbit.
+physics/6.2/gauss-s-law > physics/6.2/gauss-law-for-a-conducting-sphere | The conducting-sphere result applies Gauss law to spherical symmetry.
+physics/7.1/force-on-a-moving-charge > physics/7.1/hall-effect-and-voltage | Hall voltage follows from magnetic force on moving charge carriers.
+physics/8.3/terminal-voltage > physics/8.3/dry-cell-emf-and-internal-resistance-practical | The practical interprets measured terminal voltage using emf and internal resistance.
+physics/9.4/truth-tables > physics/9.4/sr-flip-flop-memory | Truth tables describe the set-reset memory states and transitions.
+physics/10.2/poiseuille-equation-and-validity > physics/10.2/capillary-flow-viscosity-practical | The viscosity practical applies capillary-flow relationships within their assumptions.
+physics/10.3/contact-angle-and-meniscus > physics/10.3/capillary-rise-surface-tension-practical | Meniscus geometry is needed to interpret capillary rise.
+physics/11.2/work-function > physics/11.2/threshold-frequency | Work function determines the threshold frequency for photoemission.
+chemistry/1.4/electron-configurations-of-ions + chemistry/6.1/group-1-reactivity | Electron arrangements help explain the reactivity of Group 1 elements.
+chemistry/1.4/electron-configurations-of-ions + chemistry/6.1/group-2-reactivity | Electron arrangements help explain the reactivity of Group 2 elements.
+chemistry/6.4/transition-element-configurations > chemistry/6.4/variable-oxidation-states | Transition-element configurations frame their variable oxidation states.
+chemistry/3.1/oxidation-and-reduction > chemistry/6.5/redox-reactions-of-transition-ions | Redox ideas support interpreting transition-ion reactions.
+chemistry/6.6/ligands-and-coordination-number + chemistry/6.6/complex-ion-geometry-and-colour | Ligand coordination is related to, but does not by itself determine, complex geometry and colour.
+chemistry/2.3/intermolecular-forces-and-physical-properties + chemistry/8.1/physical-property-trends | Intermolecular forces help explain hydrocarbon physical-property trends.
+chemistry/8.7/carbocation-stability > chemistry/8.2/regioselectivity | Carbocation stability supports the qualitative direction of some addition reactions.
+chemistry/8.1/alkanes-alkenes-and-alkynes > chemistry/8.2/alkyne-reactions | Hydrocarbon classification identifies the alkyne reaction family.
+chemistry/8.6/substitution-and-elimination + chemistry/8.7/one-step-substitution | Substitution mechanisms are related to the broader substitution and elimination context.
+chemistry/8.7/carbocation-stability + chemistry/8.7/two-step-substitution | Carbocation stability is useful in the two-step substitution model.
+chemistry/9.1/alcohol-classification > chemistry/9.1/oxidation-of-alcohols | Alcohol class determines the likely oxidation outcome.
+chemistry/9.2/phenoxide-stabilization > chemistry/9.2/acidity-of-phenol | Phenoxide stabilization explains the acidity comparison.
+chemistry/10.2/lone-pair-availability > chemistry/10.2/aliphatic-versus-aromatic-amines | Lone-pair availability explains the basicity comparison.
+chemistry/11.3/orders-of-reaction > chemistry/11.3/rate-constant-units | Rate-law order determines the units of the rate constant.
+chemistry/11.2/activation-energy > chemistry/11.4/catalysis | Catalysis is interpreted through its effect on the activation-energy pathway.
+chemistry/12.2/acid-base-models > chemistry/12.2/weak-acid-and-base-equilibria | Weak acid and base equilibria apply the acid-base models.
+chemistry/12.4/solubility-product + chemistry/12.4/common-ion-effect | The common-ion effect is related to solubility-product equilibrium.
+chemistry/12.6/raoult-s-law > chemistry/12.6/vapour-liquid-composition | Raoult's law relates liquid composition and vapour pressure.
+chemistry/12.7/partition-coefficient + chemistry/12.7/solvent-extraction | Partitioning supports solvent extraction, but extraction also depends on practical choices.
+chemistry/3.1/oxidation-and-reduction > chemistry/13.4/electrode-product-prediction | Electrode products require identifying oxidation and reduction at the electrodes.
+pure/17.1–17.2/gradient-and-line-equations > pure/18.1–18.5/line-intercepts-and-equation-forms | Line equations support deriving equivalent intercept forms.
+pure/18.1–18.5/intersection-of-nonparallel-lines > pure/18.1–18.5/families-through-intersections | A family through two fixed lines uses their intersection point.
+pure/18.1–18.5/line-intercepts-and-equation-forms > pure/18.1–18.5/same-side-and-opposite-side-tests | The line equation determines which side contains a point.
+pure/18.1–18.5/point-to-line-distance > pure/18.1–18.5/angle-bisectors | Equal perpendicular distances characterize an angle bisector.
+pure/19.1/induction-hypothesis-and-step > pure/19.1/inductive-divisibility-proofs | Divisibility induction uses the induction hypothesis and step.
+pure/19.1/induction-hypothesis-and-step > pure/19.1/inductive-summation-proofs | Summation induction proves the next finite-sum case from the prior case.
+pure/19.1/induction-hypothesis-and-step > pure/19.1/inductive-inequality-proofs | Inequality induction proves preservation from one case to the next.
+pure/20.1–21.2/finite-sums-using-sigma-notation > pure/20.1–21.2/sums-of-powers-of-natural-numbers | Sigma notation represents sums of powers compactly.
+pure/5.1/distinct-linear-factors > pure/20.1–21.2/partial-fraction-summation | Partial fractions support finite summation by cancellation.
+pure/20.1–21.2/method-of-differences + pure/20.1–21.2/partial-fraction-summation | Both techniques reduce finite sums by cancellation.
+pure/13.1–13.8/limit-laws + pure/20.1–21.2/partial-sums-and-convergence | Limits provide the basis for deciding convergence of partial sums.
+pure/20.1–21.2/geometric-sequences-and-sums > pure/20.1–21.2/infinite-geometric-series | Convergence of the geometric series depends on the common ratio.
+pure/19.1/induction-hypothesis-and-step > pure/22.1–22.3/inductive-proof-of-binomial-theorem | The binomial theorem proof applies mathematical induction.
+pure/24.1–24.5/factorial-and-recursion > pure/24.1–24.5/permutations-of-distinct-objects | Factorials count arrangements of distinct objects.
+pure/23.1–23.6/argand-diagram > pure/23.1–23.6/geometric-sum-and-difference | The Argand diagram represents geometric relations between complex numbers.
+pure/23.1–23.6/modulus-and-argument > pure/23.1–23.6/triangle-and-reverse-triangle-inequalities | The modulus is the geometric quantity bounded by these inequalities.
+pure/23.1–23.6/modulus-and-argument > pure/23.7/modulus-loci-and-regions | Modulus conditions define distance-based loci and regions.
+pure/23.1–23.6/principal-argument > pure/23.7/argument-loci-and-regions | Argument conditions define angular loci and regions.
+pure/25.1–25.4/inverse-of-a-two-by-two-matrix > pure/25.1–25.4/linear-systems-using-matrices | A nonsingular 2×2 system is solved using the inverse; singular systems need a separate consistency check.
+pure/26.1,27.1–27.5/standard-and-general-circle-equations > pure/26.1,27.1–27.5/relative-positions-of-two-circles | Circle equations support checking intersections and separation.
+pure/26.1,27.1–27.5/standard-and-general-circle-equations > pure/26.1,27.1–27.5/orthogonal-circles | Circle equations allow the radii and intersection geometry to be compared.
+pure/26.1,27.1–27.5/tangents-from-an-external-point > pure/26.1,27.1–27.5/tangent-length-and-chord-of-contact | The tangent construction gives equal tangent lengths and the chord of contact.
+applied/2.11/bow-s-notation-and-stress-diagrams + applied/2.11/method-of-joints | Both are methods for interpreting forces in a pin-jointed framework.
+applied/1.1–1.4/scalar-product-and-perpendicular-condition + applied/3.9–3.10/work-of-a-force | The scalar product expresses work as force times displacement with an angle factor.
+applied/3.11–3.13/impulse-and-momentum-change + applied/3.11–3.13/change-in-kinetic-energy-during-impact | Impact energy change is studied alongside impulse and momentum change.
+applied/3.11–3.13/coefficient-of-restitution > applied/3.11–3.13/direct-impact-against-a-fixed-plane | Fixed-plane impact uses the coefficient of restitution.
+applied/3.9–3.10/kinetic-and-potential-energy > applied/3.9–3.10/conservation-of-mechanical-energy | Mechanical-energy conservation combines kinetic and potential energy.
+applied/3.9–3.10/conservative-and-dissipative-forces > applied/3.9–3.10/conservation-of-mechanical-energy | Conservation conditions depend on whether forces are conservative or dissipative.
+applied/3.9–3.10/work-of-a-force > applied/3.9–3.10/tractive-force-and-power | Work uses W = Fs cos θ for constant force; P = Fv applies when force is parallel to velocity.
+applied/3.14–3.16/angular-speed-and-radial-acceleration > applied/3.14–3.16/radial-force-balance-in-a-vertical-circle | Radial acceleration is required for vertical-circle force balance.
+applied/3.8/newton-s-three-laws > applied/3.14–3.16/radial-force-balance-in-a-vertical-circle | Newton's laws determine the radial force balance.
+applied/3.14–3.16/radial-force-balance-in-a-vertical-circle > applied/3.14–3.16/contact-and-tension-conditions-in-vertical-motion | Contact and tension limits are evaluated after the radial balance is established.
+applied/3.17–3.19/restoring-acceleration > applied/3.17–3.19/shm-differential-equation-and-solutions | The restoring-acceleration model defines SHM.
+applied/3.17–3.19/hooke-law-for-elastic-strings-and-springs > applied/3.17–3.19/horizontal-and-vertical-elastic-oscillations | Elastic oscillation problems require the string or spring force model.
+applied/3.17–3.19/shm-differential-equation-and-solutions > applied/3.17–3.19/horizontal-and-vertical-elastic-oscillations | The SHM solution describes the oscillatory motion.
+pure/16.1–16.9/definite-integrals + applied/2.12–2.17/centre-of-mass-by-integration | Definite integrals provide the continuous summation method used for centres of mass.
+applied/2.12–2.17/composite-bodies > applied/2.12–2.17/remaining-bodies | Subtracting a removed part extends composite-body calculations.
+applied/4.3–4.5/conditional-events > applied/4.3–4.5/multiplication-rule | The multiplication rule follows from conditional probability.
+applied/4.3–4.5/independent-events > applied/4.3–4.5/pairwise-and-mutual-independence | Pairwise and mutual independence generalize the independence criterion.
+applied/4.3–4.5/partition-and-total-probability > applied/4.3–4.5/bayes-theorem | Bayes' theorem uses a partition and total probability.
+applied/5.1–5.9/variance-and-standard-deviation > applied/5.1–5.9/z-score | Standardization uses a mean and standard deviation.
+applied/5.1–5.9/variance-and-standard-deviation > applied/5.1–5.9/pearson-measures-of-skewness | Pearson skewness uses a dispersion measure with location statistics.

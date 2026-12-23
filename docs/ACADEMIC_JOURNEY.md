@@ -8,12 +8,12 @@ The catalog uses the detailed National Institute of Education syllabi effective 
 
 | Route | Units or topic groups | Lessons | Subtopics | Concepts |
 | --- | ---: | ---: | ---: | ---: |
-| Physics | 11 | 63 | 63 | 240 |
-| Chemistry | 14 | 69 | 72 | 258 |
-| Pure Mathematics | 26 | 26 | 26 | 127 |
-| Applied Mathematics | 19 | 19 | 19 | 85 |
+| Physics | 11 | 63 | 65 | 368 |
+| Chemistry | 14 | 69 | 72 | 328 |
+| Pure Mathematics | 26 | 27 | 27 | 163 |
+| Applied Mathematics | 19 | 19 | 19 | 116 |
 
-Science unit and competency references follow the detailed syllabus tables. Combined Mathematics topic groups follow the suggested teaching order and cite ranges for their competencies. Subtopics and study concepts are application-level breakdowns. The catalog now contains 710 concepts across the four top-level routes and includes selected practicals. An exhaustive audit of each practical, competency outcome, objective and formula remains open. Eight Sinhala labels are verified against the NIE Sinhala Chemistry resource book: the gaseous-state unit, gas laws, Boyle’s law, Charles’s law, molar volume, ideal gas equation, combined gas relationship and Dalton’s partial-pressure law. Other labels remain in English.
+Science unit and competency references follow the detailed syllabus tables. Combined Mathematics topic groups follow the suggested teaching order and cite ranges for their competencies. Subtopics and study concepts are application-level breakdowns. The catalog now contains 975 concepts across the four top-level routes. Catalogued course content is not evidence that a learner attended a class, performed a practical or mastered a topic. Eight Sinhala labels are verified against the NIE Sinhala Chemistry resource book: the gaseous-state unit, gas laws, Boyle’s law, Charles’s law, molar volume, ideal gas equation, combined gas relationship and Dalton’s partial-pressure law. Other labels remain in English.
 
 Sources
 
@@ -21,7 +21,7 @@ Sources
 - [NIE Chemistry syllabus](https://nie.lk/pdffiles/tg/eALSyl%20Chemistry.pdf)
 - [NIE Physics Grade 12 teacher guide](https://nie.lk/pdffiles/tg/eGr12TG%20Physics.pdf#page=31)
 - [NIE Physics practical handbook](https://nie.lk/pdffiles/other/eALOM%20PysicsPracBook.pdf#page=23)
-- [NIE Chemistry practical handbook](https://nie.lk/pdffiles/other/eALOM%20Chemistry%20Practical%20Handbook.pdf#page=16)
+- [NIE Chemistry practical handbook](https://nie.lk/pdffiles/other/eALOM%20Chemistry%20Practical%20Handbook.pdf#page=18)
 - [NIE Combined Mathematics syllabus](https://nie.lk/pdffiles/tg/eALSyl%20ComMaths.pdf)
 - [NIE resource and practical handbook index](https://nie.lk/showom)
 - [NIE Sinhala Chemistry resource book, gaseous state](https://nie.lk/pdffiles/other/sGr12OM%20CheResoBookU45.pdf#page=8)
@@ -42,7 +42,17 @@ Journey planning joins the canonical Planner workload with the shared prerequisi
 
 Every concept now carries a competency reference and official syllabus source, editorial provenance, and explicit unresolved research and prerequisite status by default. An absent edge is not treated as evidence of readiness. Existing gas-law objective/formula details are retained, the existing molar-volume node now carries Vₘ = RT/P, and selected new objectives, formulas and practical competency mappings are documented. Other objectives, formulas and practical mappings remain unresolved. The bounded additions prioritize atomic structure/bonding, gas kinetics, measurement/mechanics/thermal physics, functions/trigonometry/limits, vectors/statics and kinematics. They do not claim full syllabus coverage or B completion.
 
-The bounded update does not add the later-priority theory/practical catalog items from the source packet. Explicit unresolved scope includes the Physics practical sequence beyond selected apparatus and the competency 2.7 English-syllabus/teacher-guide mismatch (including suggested term 7.6); Chemistry unit 14.8 and exhaustive practical objectives; Pure Mathematics non-integer-power convergence, the unit 23.7/24.4–24.5/25/27 extensions and term-table ambiguity; and Applied Mathematics after the detailed 5.5 endpoint versus term-table 5.9. Existing route keys were retained. The Pure and Applied Mathematics competency ranges use the detailed syllabus, with term labels treated as suggested where the detailed tables and term summary disagree.
+At the B01 stage, the later-priority Physics practical sequence and Pure Mathematics competency 23.7 had not yet been added. Explicit source-review issues carried forward included the Physics competency 2.7 English-syllabus/teacher-guide mismatch (including suggested term 7.6), Chemistry unit 14.8 and exhaustive practical coverage, and Applied Mathematics scope after detailed competency 5.5 despite the term-table range through 5.9. Existing route keys were retained. The Pure and Applied Mathematics competency ranges use the detailed syllabus, with term labels treated as suggested where the detailed tables and term summary disagree.
 
 
 Source corrections from the B01 subject review: Chemistry electron-domain geometry uses practical experiment 2 (printed p. 15); neutralization uses experiment 7 (printed p. 31); ideal-gas molar volume points to competency 4.2 (printed p. 13, PDF p. 21). Physics measurement apparatus links use the practical handbook; fluid-statics competency 2.7 links to the Grade 12 teacher guide because it is absent from the English syllabus body. Cross-course force and inverse-function prerequisites are kept qualified as noted in the graph explanations.
+
+## B03 later-scope package
+
+B03 adds 265 concepts over the 710-concept integration baseline: Physics 128, Chemistry 70, Pure Mathematics 36 and Applied Mathematics 31. It retains all 710 prior concept IDs. The resulting catalog has 975 concepts. The Pure Mathematics 23.7 lesson cites the final detailed syllabus (PDF p. 44) and the supplementary Grade 13 teacher guide (PDF p. 83), which also lists complex loci even though the term table omits it. Both source links appear in Journey detail. Later theory additions cover the researched Physics Units 3–11, Chemistry Units 6–14 and the specified Grade 13 extension topics in both Mathematics routes. These additions are bounded to the supplied source review and do not establish that every syllabus competency is represented.
+
+The practical index contains 43 Physics entries covering numbered experiments 1–42, including both lens variants 21.1 and 21.2, and all 45 Chemistry handbook experiments. It adds high-level practical competency descriptions and exact handbook references; it does not include procedures or represent that a practical was completed. Chemistry handbook links use PDF page = printed page + 8; for example, experiment 1 is printed p. 10 / PDF p. 18, experiment 38 is printed p. 117 / PDF p. 125, and experiment 45 is printed p. 138 / PDF p. 146. Experiment 29 is the Unit 10.3 aniline identification practical (printed p. 88). Physics #3 spherometer and #4 travelling microscope are included in the practical index.
+
+The relationship file now contains 302 source-explained inferred edges: 259 required, 38 helpful and 5 related. Required edges pass the existing acyclic-graph check. These are pedagogical links inferred from syllabus content; they are not official prerequisite declarations. Every concept keeps unresolved prerequisite research by default, and no incoming edge is not treated as proof of readiness. Eight Sinhala gas-law labels remain verified as recorded above.
+
+Remaining source limitations are explicit: Physics competency 2.7 is cited to the Grade 12 teacher guide because the English syllabus body omits it; pre-existing spherical mirrors and electrical-heating practical entries are marked supplementary/unresolved. Chemistry has no researched 14.8 competency, its term-table and detailed-syllabus placement for Unit 10 differ, and detailed scope for Arrhenius kinetics and molar conductivity was not confirmed. Azeotropes and the Nernst equation are not included because the reviewed syllabus scope does not require them. Pure Mathematics non-integer binomial convergence and complex roots remain extensions/unresolved. Applied Mathematics detailed statistics verifies Z-score as competency 5.4 and Pearson skewness as 5.5 (PDF p. 77 / printed p. 65); the term-table extension through 5.9 remains unresolved. No unsupported procedures, concepts or live topic/task records were generated.
