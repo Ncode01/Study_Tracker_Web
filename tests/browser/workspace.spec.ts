@@ -3197,50 +3197,39 @@ test("MVP manual history changes update Planner and independent study", async ({
 });
 
 test("Focus timer ownership protects a frozen draft across tabs", async ({ page, context }) => {
-  const sessionId = "synthetic-focus-owner-session";
-  const started = Date.now() - 8_000;
-  const active = {
-    track,
-    subject: pure,
-    goal: "Synthetic handoff",
-    mode: "Stopwatch",
-    focus: 60,
-    rest: 5,
-    id: sessionId,
-    workspace: uid,
-    started,
-    accumulated: 5_000,
-    paused: 0,
-    phase: "focus",
-    roundStart: 0,
-    runWall: null,
-    runMono: null,
-    pauseWall: started + 5_000,
-    spans: [[started, started + 5_000]],
-  };
-  const finish = {
-    sessionId,
-    ended: new Date(started + 5_000).toISOString(),
-    seconds: 5,
-    paused: 0,
-    studyIntervals: [{ start: new Date(started).toISOString(), end: new Date(started + 5_000).toISOString() }],
-  };
+  const topic = baseTopic("timer-owner-topic", "Timer ownership topic");
+  await fixture([...defaultSubjects(), topic]);
   const key = `studyforge-timer-${uid}`;
-  await page.addInitScript(({ storageKey, state }) => {
-    localStorage.setItem(storageKey, JSON.stringify({ state, version: 0 }));
-  }, { storageKey: key, state: { active, finish } });
-
   await openWorkspace(page, "/timer");
-  await expect(page.getByRole("button", { name: "Save session", exact: true })).toBeVisible();
-  const original = await page.evaluate((storageKey) => localStorage.getItem(storageKey), key);
-  expect(JSON.parse(original!).state.finish.sessionId).toBe(sessionId);
-
+  await expect(page.getByRole("button", { name: "Start focus", exact: true })).toBeVisible();
   const secondary = await context.newPage();
   await secondary.goto("/timer");
   await expect(secondary.getByRole("link", { name: "Synced", exact: true })).toBeVisible();
   await expect(secondary.getByRole("heading", { name: "Timer is controlled in another tab" })).toBeVisible();
   await expect(secondary.getByRole("button", { name: "Start focus" })).toHaveCount(0);
+  await expect(secondary.getByRole("button", { name: "Finish", exact: true })).toHaveCount(0);
+  await expect(secondary.getByRole("button", { name: "Pause", exact: true })).toHaveCount(0);
+  await expect(secondary.getByRole("button", { name: "Discard timer", exact: true })).toHaveCount(0);
+  await expect(secondary.getByLabel("Purpose", { exact: true })).toHaveCount(0);
+  await expect(secondary.getByRole("button", { name: "Manual entry", exact: true })).toBeVisible();
   await expect(secondary.getByRole("button", { name: "Save session" })).toHaveCount(0);
+  await secondary.getByRole("button", { name: "Manual entry", exact: true }).click();
+  await expect(secondary.getByRole("dialog")).toBeVisible();
+  await secondary.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(secondary.getByRole("dialog")).toHaveCount(0);
+
+  await page.getByRole("button", { name: /Topic · General subject study/ }).click();
+  await page.getByRole("searchbox", { name: "Search topics" }).fill(topic.title);
+  await page.getByRole("button", { name: topic.title, exact: true }).click();
+  await page.getByRole("button", { name: "Start focus", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Save session", exact: true })).toBeVisible();
+  const original = await page.evaluate((storageKey) => localStorage.getItem(storageKey), key);
+  const sessionId = JSON.parse(original!).state.finish.sessionId;
+  expect(JSON.parse(original!).state.active.id).toBe(sessionId);
+  expect(JSON.parse(original!).state.active.runMono).toBeNull();
   expect(await secondary.evaluate((storageKey) => localStorage.getItem(storageKey), key)).toBe(original);
 
   await page.reload();

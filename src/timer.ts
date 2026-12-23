@@ -180,6 +180,8 @@ export const createTimer = (
   let generation = -1;
   let canPersist = !requireOwnership;
   let rehydrate = async () => {};
+  let hasHydrated = () => false;
+  let hydrationFailure: unknown;
   const storage: StateStorage = {
     getItem: (name) => typeof localStorage === "undefined" ? null : localStorage.getItem(name),
     setItem: (name, value) => {
@@ -201,8 +203,29 @@ export const createTimer = (
         claimOwnership: async (nextGeneration, lockSupported) => {
           generation = nextGeneration;
           canPersist = false;
+          hydrationFailure = undefined;
+          set({
+            config: initialTimer,
+            active: null,
+            finish: null,
+            recovered: false,
+            timerWritable: false,
+            timerLockSupported: null,
+          });
           await rehydrate();
           if (generation !== nextGeneration) return false;
+          if (hydrationFailure !== undefined) {
+            const detail =
+              hydrationFailure instanceof Error
+                ? hydrationFailure.message
+                : String(hydrationFailure);
+            throw new Error(
+              `The saved timer draft could not be read safely: ${detail}. It was left unchanged.`,
+              { cause: hydrationFailure },
+            );
+          }
+          if (!hasHydrated())
+            throw new Error("The saved timer draft could not be read safely. It was left unchanged.");
           canPersist = true;
           set({ timerWritable: true, timerLockSupported: lockSupported });
           return true;
@@ -378,22 +401,100 @@ export const createTimer = (
         name: "studyforge-timer-" + workspace,
         storage: createJSONStorage(() => storage),
         skipHydration: requireOwnership,
+        onRehydrateStorage: () => {
+          const hydrationGeneration = generation;
+          return (_state, error) => {
+            if (error && generation === hydrationGeneration)
+              hydrationFailure = error;
+          };
+        },
         partialize: (s) => ({
           config: s.config,
           active: s.active,
           finish: s.finish,
         }),
         merge: (stored, current) => {
-          let previous = stored as
-            Pick<TimerState, "config" | "active" | "finish"> | undefined;
-          if (!previous && typeof localStorage !== "undefined") {
+          const validateStored = (value: unknown) => {
+            if (!value || typeof value !== "object")
+              throw new Error("The saved timer draft is malformed.");
+            const candidate = value as Partial<Pick<TimerState, "config" | "active" | "finish">>;
+            if (
+              !("active" in candidate) ||
+              !("finish" in candidate) ||
+              !candidate.config ||
+              typeof candidate.config !== "object" ||
+              typeof candidate.config.track !== "string" ||
+              typeof candidate.config.subject !== "string" ||
+              typeof candidate.config.goal !== "string" ||
+              !["Stopwatch", "Countdown", "Pomodoro"].includes(candidate.config.mode) ||
+              !Number.isFinite(candidate.config.focus) ||
+              candidate.config.focus < 1 ||
+              !Number.isFinite(candidate.config.rest) ||
+              candidate.config.rest < 1
+            )
+              throw new Error("The saved timer configuration is malformed.");
+            if (candidate.active !== null && candidate.active !== undefined) {
+              const active = candidate.active;
+              if (
+                typeof active.id !== "string" ||
+                !active.id ||
+                active.workspace !== workspace ||
+                typeof active.subject !== "string" ||
+                typeof active.track !== "string" ||
+                !Number.isFinite(active.started) ||
+                !Number.isFinite(active.accumulated) ||
+                active.accumulated < 0 ||
+                !Number.isFinite(active.paused) ||
+                active.paused < 0 ||
+                !Number.isFinite(active.roundStart) ||
+                !(active.phase === "focus" || active.phase === "break") ||
+                !["Stopwatch", "Countdown", "Pomodoro"].includes(active.mode) ||
+                !(active.runWall === null || Number.isFinite(active.runWall)) ||
+                !(active.runMono === null || Number.isFinite(active.runMono)) ||
+                !(active.pauseWall === null || Number.isFinite(active.pauseWall)) ||
+                !Number.isFinite(active.focus) ||
+                active.focus < 1 ||
+                !Number.isFinite(active.rest) ||
+                active.rest < 1 ||
+                (active.spans !== undefined &&
+                  (!Array.isArray(active.spans) ||
+                    active.spans.some(
+                      (span) =>
+                        !Array.isArray(span) ||
+                        span.length !== 2 ||
+                        !Number.isFinite(span[0]) ||
+                        !Number.isFinite(span[1]) ||
+                        span[1] < span[0],
+                    )))
+              )
+                throw new Error("The saved timer belongs to a different workspace or is malformed.");
+            }
+            if (candidate.finish !== null && candidate.finish !== undefined) {
+              if (
+                !candidate.active ||
+                candidate.finish.sessionId !== candidate.active.id ||
+                typeof candidate.finish.ended !== "string" ||
+                !Number.isFinite(Date.parse(candidate.finish.ended)) ||
+                !Number.isFinite(candidate.finish.seconds) ||
+                candidate.finish.seconds < 1 ||
+                !Number.isFinite(candidate.finish.paused) ||
+                candidate.finish.paused < 0
+              )
+                throw new Error("The saved finish draft does not match its active timer.");
+            }
+            return candidate as Pick<TimerState, "config" | "active" | "finish">;
+          };
+          let previous = stored === undefined ? undefined : validateStored(stored);
+          if (stored === undefined && typeof localStorage !== "undefined") {
             try {
-              const legacy = JSON.parse(
-                localStorage.getItem("studyforge-timer") ?? "null",
-              )?.state;
-              if (legacy?.active?.workspace === workspace) previous = legacy;
-            } catch {
-              // A corrupt legacy timer should not block the workspace.
+              const rawLegacy = localStorage.getItem("studyforge-timer");
+              if (rawLegacy !== null) {
+                const legacy = JSON.parse(rawLegacy)?.state;
+                if (legacy?.active?.workspace === workspace)
+                  previous = validateStored(legacy);
+              }
+            } catch (error) {
+              throw new Error("The legacy timer draft could not be read safely.", { cause: error });
             }
           }
           return {
@@ -410,5 +511,18 @@ export const createTimer = (
     ),
   );
   rehydrate = () => store.persist.rehydrate();
+  hasHydrated = () => store.persist.hasHydrated();
+  const directSetState = store.setState;
+  store.setState = (partial, replace) => {
+    if (requireOwnership && !canPersist) return;
+    if (replace === true) return directSetState(partial as TimerState, true);
+    return directSetState(
+      partial as
+        | TimerState
+        | Partial<TimerState>
+        | ((state: TimerState) => TimerState | Partial<TimerState>),
+      false,
+    );
+  };
   return store;
 };
