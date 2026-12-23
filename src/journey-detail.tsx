@@ -235,11 +235,9 @@ export function JourneyDetail({
         <h3>{way === "up" ? "Prerequisites" : "Future impact"}</h3>
         {!entries.length && (
           <p>
-            {way === "up" && node.foundation
-              ? node.foundation
-              : way === "up"
-                ? "No prerequisite relationships match these filters."
-                : "No downstream relationships match these filters."}
+            {way === "up"
+              ? "No prerequisite relationships match these filters."
+              : "No downstream relationships match these filters."}
           </p>
         )}
         <ul className="journeyList">
@@ -471,6 +469,24 @@ export function JourneyDetail({
             </p>
           )}
           {node.scopeNote && <p className="muted">{node.scopeNote}</p>}
+          {node.foundation && (
+            <section>
+              <h3>External foundation to check</h3>
+              <p>{node.foundation}</p>
+              {node.foundationSource && node.foundationReference ? (
+                <small>
+                  <a href={node.foundationSource} target="_blank" rel="noreferrer">
+                    {node.foundationReference}
+                  </a>
+                </small>
+              ) : (
+                <small>Suggested background · source not verified</small>
+              )}
+              <p className="muted">
+                Curriculum exposure is not tracked completion or verified mastery.
+              </p>
+            </section>
+          )}
           {concept &&
             !node.foundation &&
             !(graph.incoming.get(node.id) ?? []).some(

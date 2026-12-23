@@ -97,6 +97,31 @@ describe("Academic Journey catalog", () => {
     );
   });
 
+  it("records verified external foundations without changing prerequisite research status", () => {
+    const expected: Record<string, [string, string]> = {
+      "chemistry/4.2/pressure-measurement-and-units": ["e10tim110.pdf", "competency 3.7"],
+      "chemistry/3.2/mole-and-avogadro-constant": ["e10tim110.pdf", "competency 2.2"],
+      "chemistry/4.2/avogadro-s-law": ["e10tim110.pdf", "competency 2.2"],
+      "chemistry/2.1/lewis-structures": ["e10tim110.pdf", "competency 2.3"],
+      "chemistry/4.2/gas-stoichiometry": ["e10tim110.pdf", "competency 2.4"],
+      "physics/1.5/vector-addition": ["e10tim109.pdf", "PDF p. 139"],
+      "applied/1.1–1.4/magnitude-and-direction": ["e10tim109.pdf", "PDF p. 139"],
+      "physics/1.5/vector-resolution": ["s11tim168.pdf#page=133", "printed p. 120"],
+      "physics/2.2/moments": ["s11tim168.pdf#page=133", "printed p. 120"],
+    };
+    for (const [id, [source, reference]] of Object.entries(expected)) {
+      const node = byId.get(id);
+      expect(node?.foundation).toBeTruthy();
+      expect(node?.foundationSource).toContain(source);
+      expect(node?.foundationReference).toContain(reference);
+      expect(node?.prerequisiteResearchStatus).toBe("unresolved");
+    }
+    const unsourced = byId.get("physics/1.2/si-base-quantities");
+    expect(unsourced?.foundation).toBeTruthy();
+    expect(unsourced?.foundationSource).toBeUndefined();
+    expect(unsourced?.prerequisiteResearchStatus).toBe("unresolved");
+  });
+
   it("finds a shortest downstream path and places prerequisites before dependents", () => {
     const graph = academicGraph(new TopicIndex([]));
     const affected = graph
