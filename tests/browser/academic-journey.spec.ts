@@ -40,12 +40,26 @@ test("Academic Journey opens from Studies and plans a concept once", async ({
   await details
     .getByRole("button", { name: "Add to plan", exact: true })
     .click();
-  await details.getByRole("button", { name: "Add 1 to Planner" }).click();
+  await details
+    .getByRole("checkbox", { name: "Ideal gas equation" })
+    .check();
+  await details
+    .getByRole("button", { name: "Preview 1 selected item" })
+    .click();
+  await expect(
+    details.getByRole("heading", { name: "Review batch", exact: true }),
+  ).toBeVisible();
+  await details
+    .getByRole("button", { name: "Confirm and add batch", exact: true })
+    .click();
   await expect(
     details.getByRole("heading", { name: "Added to Planner" }),
   ).toBeVisible();
   await expect(
     details.getByRole("link", { name: "Open in Studies" }),
+  ).toBeVisible();
+  await expect(
+    details.getByRole("link", { name: "Ideal gas equation", exact: true }),
   ).toBeVisible();
   await details
     .getByRole("button", { name: "Close", exact: true })
@@ -55,7 +69,9 @@ test("Academic Journey opens from Studies and plans a concept once", async ({
     .getByRole("button", { name: "Add to plan", exact: true })
     .click();
   await expect(
-    details.getByRole("link", { name: /already planned/ }),
+    details.getByRole("link", {
+      name: "Ideal gas equation · existing learning task unchanged",
+    }),
   ).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect
