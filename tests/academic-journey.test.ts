@@ -1,5 +1,5 @@
 ﻿import { describe, expect, it } from "vitest";
-import { TopicIndex } from "../src/al";
+import { LessonIndex, TopicIndex } from "../src/al";
 import { academicGraph, defaultRelationships } from "../src/academic-graph";
 import { defaultSubjects, itemSchema, type Item } from "../src/domain";
 import {
@@ -7,7 +7,11 @@ import {
   journeySlug,
   journeySubjects,
 } from "../src/journey-catalog";
-import { topicDraft } from "../src/journey-evidence";
+import {
+  journeyTaskForStart,
+  topicDraft,
+  unresolvedMissedTopics,
+} from "../src/journey-evidence";
 
 const gas = "chemistry/4.2/ideal-gas-equation";
 const mole = "chemistry/3.2/mole-and-avogadro-constant";
@@ -106,5 +110,59 @@ describe("Academic Journey catalog", () => {
       graph.walk(gas, "up", ["required"]).map((path) => path.id),
     ).not.toContain(mole);
     expect(draft(mole).id).toBe("journey-" + journeySlug(mole));
+  });
+
+  it("does not bind Journey Focus to a recovery task as ordinary learning", () => {
+    const tracked = draft(gas);
+    const recovery: Item<"task"> = {
+      ...tracked,
+      kind: "task",
+      id: "recovery-task",
+      title: "Catch up",
+      work: { kind: "recovery", id: "missed-lesson" },
+    };
+    const ordinary: Item<"task"> = {
+      ...recovery,
+      id: "ordinary-task",
+      work: undefined,
+      purpose: "Learning",
+    };
+    expect(journeyTaskForStart([recovery, ordinary], "Learning", tracked)?.id)
+      .toBe("ordinary-task");
+    expect(journeyTaskForStart([recovery], "Learning", tracked)).toBeUndefined();
+  });
+
+  it("uses canonical missed recovery completion while keeping attendance history", () => {
+    const tracked = draft(gas);
+    const graph = academicGraph(new TopicIndex([tracked]));
+    const lesson: Item<"lesson"> = {
+      ...tracked,
+      kind: "lesson",
+      id: "missed-lesson",
+      title: "Missed class",
+      source: "school",
+      date: "2026-12-20",
+      attendance: "missed",
+      topicIds: [tracked.id],
+      recoveryMinutes: 30,
+      caughtUpTopicIds: [],
+    };
+    const lessons = new LessonIndex([lesson]);
+    expect(unresolvedMissedTopics([lesson], graph, lessons, "2026-12-23"))
+      .toContain(gas);
+    const recovered: Item<"session"> = {
+      ...tracked,
+      kind: "session",
+      id: "recovered-session",
+      subject: tracked.subject,
+      topic: tracked.id,
+      ended: "2026-12-23T09:00:00.000Z",
+      seconds: 900,
+      work: { kind: "recovery", id: lesson.id },
+      recoveredTopicIds: [tracked.id],
+    };
+    expect(unresolvedMissedTopics([lesson, recovered], graph, lessons, "2026-12-23"))
+      .not.toContain(gas);
+    expect(lesson.attendance).toBe("missed");
   });
 });

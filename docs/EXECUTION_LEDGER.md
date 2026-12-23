@@ -3,7 +3,7 @@
 **Target:** 2026-12-24 04:00 Asia/Colombo (2026-12-23 22:30 UTC).  
 **Repository:** `Ncode01/Study_Tracker_Web`  
 **Integration branch:** `integration/academic-journey`  
-**Status:** Integration ported and core checks passed; independent review pending. No release or deployment performed.
+**Status:** A01 review findings fixed on the integration branch; core checks passed. No release or deployment performed.
 
 **Execution window:** 2026-12-23 19:39–19:44 UTC (checkout inspection through verification).
 
@@ -41,9 +41,17 @@
 
 ## Verification and remaining issues
 
-- `npm run typecheck`: passed. `npm run lint`: passed. `npm test`: 13 files and 77 tests passed. `npm run build`: passed; Vite reports the existing large chunk warning (main JS bundle ~1.09 MB minified).
+- Latest post-review `npm run typecheck`: passed. `npm run lint`: passed. `npm test`: 13 files and 79 tests passed, including regression checks for recovery context and canonical missed-work resolution. `npm run build`: passed; Vite reports the large main chunk warning (~1.09 MB minified).
 - Browser entry-point verification: not run. No configured authenticated workspace is available in this environment; the entry-point route is wired at `/syllabus/journey`.
 - Mobile validation (F) and Hesara validation (G): deferred by scope.
-- Curriculum catalog coverage is intentionally incomplete for every practical, competency outcome, objective, formula, and Sinhala label; see `ACADEMIC_JOURNEY.md`.
+- The older notebook-style Planner presentation was not ported in A01. Some main Planner styles already cover the current page; the remaining presentation-only adaptation is deferred, with the current two-column Planner structure and responsive order preserved.
+- Curriculum catalog coverage is intentionally incomplete for every practical, competency outcome, objective, formula, and Sinhala label; see `ACADEMIC_JOURNEY.md`. The eight verified Sinhala terms are now UTF-8 source text and remain limited to those labels.
 - R16 sync risk remains unresolved: local and remote synchronization can still conflict across stale edits; no sync protocol change is included in A01.
 - Independent review is pending. Do not continue implementation until that review is received.
+
+## A01 independent review fixes
+
+- Journey Focus now selects only ordinary tasks for ordinary study, and only current-cycle revision tasks for revision. Recovery launches require an explicitly selected missed lesson and carry its recovery work identity and task/plan identity; non-selected recovery obligations cannot attach implicitly.
+- Journey missed overlays derive from `recoveryRemaining`, including missed occurrence outcomes and actual recovered topic IDs, while historical attendance stays unchanged. Batch planning routes current revision and missed-recovery obligations to canonical Planner work instead of creating competing standalone tasks.
+- Topic assessment history displays “Marks pending” when score/maximum are absent. Eight Sinhala gas-term labels were restored from the cited NIE resource and verified as UTF-8 bytes.
+- Focused unit coverage was added. Browser entry-point coverage remains unrun due to no authenticated workspace; no browser suite or deployment was run.

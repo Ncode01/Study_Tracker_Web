@@ -1,4 +1,4 @@
-import { itemsOf, type Item } from "./domain";
+import { itemsOf, revisionCycleOf, type Item } from "./domain";
 import {
   learningOf,
   coverageForTopic,
@@ -11,7 +11,7 @@ import {
   journeySlug,
   type JourneyNode,
 } from "./journey-catalog";
-import { agendaForRange, taskCompleted } from "./planning";
+import { agendaForRange, recoveryRemaining, taskCompleted } from "./planning";
 import { dayKey, shiftDay } from "./calculations";
 import { classifyStudyTime, countsAsStudyTime } from "./study-time";
 
@@ -33,6 +33,37 @@ export function topicDraft(
     difficulty: "Medium",
     reference: node.source,
   };
+}
+
+export function journeyTaskForStart(
+  tasks: Item<"task">[],
+  purpose: Item<"session">["purpose"],
+  topic: Item<"topic">,
+) {
+  return tasks.find((task) => {
+    if (task.assessment || task.work) return false;
+    if (purpose === "Revising")
+      return task.purpose === "Revising" &&
+        task.revisionCycle === revisionCycleOf(topic) && task.topic === topic.id;
+    return task.revisionCycle === undefined &&
+      (task.purpose ?? "Learning") === purpose;
+  });
+}
+
+export function unresolvedMissedTopics(
+  items: Item[],
+  graph: AcademicGraph,
+  lessons: LessonIndex,
+  today: string,
+) {
+  const missed = new Set<string>();
+  for (const [nodeId, topic] of graph.topicByNode) {
+    if (topic.archived) continue;
+    if (lessons.forTopic(topic).some((lesson) =>
+      lesson.date <= today && recoveryRemaining(lesson, items).includes(topic.id),
+    )) missed.add(nodeId);
+  }
+  return missed;
 }
 
 export function journeyEvidence(
@@ -149,16 +180,11 @@ export function journeyEvidence(
     string,
     { ready: number; tracked: number; missed: number; reviews: number }
   >();
-  const missedNodes = new Set<string>();
+  const missedNodes = unresolvedMissedTopics(items, graph, lessons, today);
   for (const [id, topic] of graph.topicByNode) {
     if (topic.archived) continue;
-    const coverage = coverageForTopic(topic, lessons, prefs);
     const ready = readyForStudy(topic);
-    const missed =
-      [...coverage.school.missed, ...coverage.tuition.missed].some(
-        (row) => row.date <= today,
-      ) && !ready;
-    if (missed) missedNodes.add(id);
+    const missed = missedNodes.has(id);
     for (const key of [
       topic.subject,
       ...graph.path(id).map((node) => node.id),

@@ -2,15 +2,21 @@ import { useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { learningOf } from "./al";
 import { readyForStudy, type AcademicGraph } from "./academic-graph";
-import { itemsOf, makeBase, type Item } from "./domain";
+import { itemsOf, makeBase, revisionCycleOf, type Item } from "./domain";
 import { CoverageForm } from "./coverage";
 import { formatDuration, dayKey, shiftDay } from "./calculations";
 import { type JourneyNode } from "./journey-catalog";
-import { topicDraft, type JourneyEvidence } from "./journey-evidence";
+import {
+  journeyTaskForStart,
+  topicDraft,
+  type JourneyEvidence,
+} from "./journey-evidence";
 import { InkSelect, options } from "./ink";
 import { profileFor } from "./pilot";
 import { useFocusLink, useToday } from "./study-ui";
 import { useWorkspace } from "./workspace";
+import { recoveryRemaining } from "./planning";
+import { academicWorkLink, pendingAcademicWork } from "./academic-workload";
 
 type Purpose = "Learning" | "Practicing" | "Revising";
 const purposes: Purpose[] = ["Learning", "Practicing", "Revising"];
@@ -177,24 +183,38 @@ export function JourneyDetail({
     }
   }
 
-  function start(id: string, purpose: Purpose) {
+  function start(id: string, purpose: Purpose, recoveryLessonId?: string) {
     const tracked = graph.topicByNode.get(id);
     if (!tracked || !workspace.topics.leafIds.has(tracked.id)) {
       choose(id);
       return;
     }
-    const task = evidence.tasks
-      .get(tracked.id)
-      ?.find(
-        (entry) =>
-          !entry.assessment && (entry.purpose ?? "Learning") === purpose,
-      );
+    const task = journeyTaskForStart(
+      evidence.tasks.get(tracked.id) ?? [],
+      purpose,
+      tracked,
+    );
+    const lesson = recoveryLessonId
+      ? itemsOf(workspace.allRecords, "lesson").find(
+          (entry) =>
+            entry.id === recoveryLessonId &&
+            entry.subject === tracked.subject &&
+            recoveryRemaining(entry, workspace.allRecords).includes(tracked.id),
+        )
+      : undefined;
+    const work = lesson ? { kind: "recovery" as const, id: lesson.id } : undefined;
     focus({
       subject: tracked.subject,
       topic: tracked.id,
       purpose,
-      task: task?.id,
-      planId: task?.id,
+      task: work ? itemsOf(workspace.allRecords, "task").find(
+        (entry) => entry.work?.kind === "recovery" && entry.work.id === work.id,
+      )?.id : task?.id,
+      planId: work ? itemsOf(workspace.allRecords, "task").find(
+        (entry) => entry.work?.kind === "recovery" && entry.work.id === work.id,
+      )?.id : task?.id,
+      work,
+      reviewCycle: purpose === "Revising" ? revisionCycleOf(tracked) : undefined,
     });
   }
 
@@ -515,7 +535,9 @@ export function JourneyDetail({
             {record?.assessments.map((row) => (
               <li key={row.id}>
                 <Link to="/progress?tab=assessments">{row.title}</Link> ·{" "}
-                {row.date} · {row.score}/{row.maximum}
+                {row.date} · {row.score === undefined || row.maximum === undefined
+                  ? "Marks pending"
+                  : `${row.score}/${row.maximum}`}
                 {row.correction?.completedOn
                   ? " · Corrections complete"
                   : row.correction
@@ -586,17 +608,30 @@ export function JourneyDetail({
               <ol className="journeyList">
                 {recovery.map((id) => {
                   const row = evidence.detail(id);
-                  const planned = row?.tasks.find(
-                    (task) => task.purpose !== "Revising" && !task.assessment,
-                  );
+                  const missed = row?.topic
+                    ? itemsOf(workspace.allRecords, "lesson").filter((lesson) =>
+                        lesson.subject === row.topic?.subject &&
+                        recoveryRemaining(lesson, workspace.allRecords).includes(row.topic!.id),
+                      )
+                    : [];
                   return (
                     <li key={id}>
                       {link(id)}
-                      {planned ? (
-                        <Link to={planLink(planned)}>
-                          Planned · {planned.date ?? "Undated"}
-                        </Link>
-                      ) : (
+                      {missed.map((lesson) => {
+                        const obligation = pendingAcademicWork(workspace.allRecords, today)
+                          .find((item) => item.work?.kind === "recovery" && item.work.id === lesson.id);
+                        return obligation ? (
+                          <span key={lesson.id}>
+                            <Link to={academicWorkLink(obligation, today)}>
+                              Open recovery in Planner · {lesson.date}
+                            </Link>{" "}
+                            <button className="journeyTextButton" onClick={() => start(id, "Learning", lesson.id)}>
+                              Start this catch-up
+                            </button>
+                          </span>
+                        ) : null;
+                      })}
+                      {!missed.length && (
                         <button
                           className="journeyTextButton"
                           onClick={() =>
@@ -689,6 +724,7 @@ function JourneyPlan({
   const [created, setCreated] = useState<Item<"task">[]>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const canonicalWork = pendingAcademicWork(workspace.allRecords, today);
   const rows = ids.flatMap((id) => {
     const node = graph.nodes.get(id);
     if (!node) return [];
@@ -699,11 +735,23 @@ function JourneyPlan({
         .get(topic.id)
         ?.find(
           (task) =>
-            !task.assessment &&
+            !task.assessment && !task.work &&
             (purpose === "Revising"
-              ? task.purpose === "Revising"
-              : task.purpose !== "Revising"),
+              ? task.purpose === "Revising" && task.revisionCycle === revisionCycleOf(topic)
+              : task.purpose !== "Revising" && task.revisionCycle === undefined),
         );
+    const canonical = topic
+      ? canonicalWork.filter((item) =>
+          purpose === "Revising"
+            ? item.purpose === "Revising" && item.topic === topic.id
+            : item.work?.kind === "recovery" &&
+              itemsOf(workspace.allRecords, "lesson").some((lesson) =>
+                lesson.id === item.work?.id &&
+                lesson.subject === topic.subject &&
+                recoveryRemaining(lesson, workspace.allRecords).includes(topic.id),
+              ),
+        )
+      : [];
     const reason = graph.ambiguous.has(id)
       ? "Review the ambiguous Studies mapping"
       : topic && !workspace.topics.leafIds.has(topic.id)
@@ -715,10 +763,10 @@ function JourneyPlan({
           : !topic && node.kind !== "concept"
             ? "Choose a study concept below this group"
             : undefined;
-    return [{ id, node, topic, duplicate, reason }];
+    return [{ id, node, topic, duplicate, canonical, reason }];
   });
   const selected = rows.filter(
-    (row) => !row.duplicate && !row.reason && !excluded.includes(row.id),
+    (row) => !row.duplicate && !row.canonical.length && !row.reason && !excluded.includes(row.id),
   );
   const canPlan = profileFor(workspace.username)?.planner;
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -837,6 +885,12 @@ function JourneyPlan({
                   <Link to={planLink(row.duplicate)}>
                     {row.node.title} · already planned
                   </Link>
+                ) : row.canonical.length ? (
+                  <p>
+                    {row.node.title} · existing canonical work: {row.canonical.map((item) => (
+                      <Link key={item.id} to={academicWorkLink(item, today)}>{item.reason} in Planner</Link>
+                    ))}
+                  </p>
                 ) : row.reason ? (
                   <p>
                     {row.node.title} · {row.reason}

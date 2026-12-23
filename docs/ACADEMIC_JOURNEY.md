@@ -13,7 +13,7 @@ The catalog uses the detailed National Institute of Education syllabi effective 
 | Pure Mathematics | 26 | 26 | 26 | 107 |
 | Applied Mathematics | 19 | 19 | 19 | 71 |
 
-Science unit and competency references follow the detailed syllabus tables. Combined Mathematics topic groups follow the suggested teaching order and cite ranges for their competencies. Subtopics and study concepts are application-level breakdowns. The catalog covers the top-level routes and includes selected practicals. An exhaustive audit of each practical, competency outcome, objective and formula remains open. Sinhala labels are verified for selected Chemistry gas concepts, and other labels remain in English.
+Science unit and competency references follow the detailed syllabus tables. Combined Mathematics topic groups follow the suggested teaching order and cite ranges for their competencies. Subtopics and study concepts are application-level breakdowns. The catalog covers the top-level routes and includes selected practicals. An exhaustive audit of each practical, competency outcome, objective and formula remains open. Eight Sinhala labels are verified against the NIE Sinhala Chemistry resource book: the gaseous-state unit, gas laws, Boyle’s law, Charles’s law, molar volume, ideal gas equation, combined gas relationship and Dalton’s partial-pressure law. Other labels remain in English.
 
 Sources
 
