@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import { makeBase, type Track, type Item } from "./domain";
 
 export type Mode = "Stopwatch" | "Countdown" | "Pomodoro";
@@ -159,6 +159,10 @@ type TimerState = {
   config: TimerConfig;
   active: Active | null;
   recovered: boolean;
+  timerWritable: boolean;
+  timerLockSupported: boolean | null;
+  claimOwnership: (generation: number, lockSupported: boolean) => Promise<boolean>;
+  releaseOwnership: (generation: number) => void;
   setConfig: (v: Partial<TimerConfig>) => void;
   start: (workspace: string) => void;
   pause: () => void;
@@ -168,27 +172,67 @@ type TimerState = {
   transition: () => void;
   checkpoint: () => void;
 };
-export const createTimer = (workspace: string) =>
-  create<TimerState>()(
+export const createTimer = (
+  workspace: string,
+  options: { requireOwnership?: boolean } = {},
+) => {
+  const requireOwnership = options.requireOwnership ?? true;
+  let generation = -1;
+  let canPersist = !requireOwnership;
+  let rehydrate = async () => {};
+  const storage: StateStorage = {
+    getItem: (name) => typeof localStorage === "undefined" ? null : localStorage.getItem(name),
+    setItem: (name, value) => {
+      if (canPersist && typeof localStorage !== "undefined") localStorage.setItem(name, value);
+    },
+    removeItem: (name) => {
+      if (canPersist && typeof localStorage !== "undefined") localStorage.removeItem(name);
+    },
+  };
+  const store = create<TimerState>()(
     persist(
       (set, get) => ({
         config: initialTimer,
         active: null,
         recovered: false,
+        timerWritable: !requireOwnership,
+        timerLockSupported: null,
         finish: null,
+        claimOwnership: async (nextGeneration, lockSupported) => {
+          generation = nextGeneration;
+          canPersist = false;
+          await rehydrate();
+          if (generation !== nextGeneration) return false;
+          canPersist = true;
+          set({ timerWritable: true, timerLockSupported: lockSupported });
+          return true;
+        },
+        releaseOwnership: (ownerGeneration) => {
+          if (generation !== ownerGeneration) return;
+          generation = -1;
+          canPersist = false;
+          set({ timerWritable: false, timerLockSupported: null });
+        },
         freeze: () => {
+          if (requireOwnership && !canPersist) return;
           const { active, recovered, finish } = get();
           if (!active || recovered || finish) return;
           const draft = freezeSession(active, Date.now(), performance.now());
           get().pause();
           set({ finish: draft });
         },
-        updateFinish: (patch) =>
+        updateFinish: (patch) => {
+          if (requireOwnership && !canPersist) return;
           set((state) => ({
             finish: state.finish ? { ...state.finish, ...patch } : null,
-          })),
-        setConfig: (v) => set((s) => ({ config: { ...s.config, ...v } })),
+          }));
+        },
+        setConfig: (v) => {
+          if (requireOwnership && !canPersist) return;
+          set((s) => ({ config: { ...s.config, ...v } }));
+        },
         start: (workspace) => {
+          if (requireOwnership && !canPersist) return;
           const { config, active } = get();
           if (active || !config.subject) return;
           const { id } = makeBase();
@@ -211,6 +255,7 @@ export const createTimer = (workspace: string) =>
           });
         },
         pause: () => {
+          if (requireOwnership && !canPersist) return;
           const a = get().active;
           if (!a || a.runMono === null) return;
           const mono = performance.now();
@@ -234,6 +279,7 @@ export const createTimer = (workspace: string) =>
           });
         },
         resume: () => {
+          if (requireOwnership && !canPersist) return;
           const a = get().active;
           if (!a || get().finish || a.runMono !== null) return;
           const now = Date.now();
@@ -249,13 +295,18 @@ export const createTimer = (workspace: string) =>
             },
           });
         },
-        clear: () => set({ active: null, recovered: false, finish: null }),
+        clear: () => {
+          if (requireOwnership && !canPersist) return;
+          set({ active: null, recovered: false, finish: null });
+        },
         resolve: (accept) => {
+          if (requireOwnership && !canPersist) return;
           const a = get().active;
           if (a)
             set({ active: recover(a, Date.now(), accept), recovered: false });
         },
         checkpoint: () => {
+          if (requireOwnership && !canPersist) return;
           const { active: a, recovered } = get();
           if (!a || recovered || a.runMono === null || a.runWall === null)
             return;
@@ -277,6 +328,7 @@ export const createTimer = (workspace: string) =>
             });
         },
         transition: () => {
+          if (requireOwnership && !canPersist) return;
           const a = get().active;
           if (
             !a ||
@@ -324,6 +376,8 @@ export const createTimer = (workspace: string) =>
       }),
       {
         name: "studyforge-timer-" + workspace,
+        storage: createJSONStorage(() => storage),
+        skipHydration: requireOwnership,
         partialize: (s) => ({
           config: s.config,
           active: s.active,
@@ -355,3 +409,6 @@ export const createTimer = (workspace: string) =>
       },
     ),
   );
+  rehydrate = () => store.persist.rehydrate();
+  return store;
+};

@@ -20,7 +20,7 @@ import {
 import { prepareImport } from "../src/backup";
 import { createTimer, elapsed, recover } from "../src/timer";
 
-const useTimer = createTimer("test");
+const useTimer = createTimer("test", { requireOwnership: false });
 import { validateSave } from "../src/store";
 import { DEFAULT_PERSONAL_ROUTINE } from "../src/planning";
 

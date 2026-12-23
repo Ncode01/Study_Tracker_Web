@@ -3195,3 +3195,85 @@ test("MVP manual history changes update Planner and independent study", async ({
   await page.goto("/planner?date=" + date);
   await expect(page.locator(".plannerSummary")).toContainText("0m Independent study");
 });
+
+test("Focus timer ownership protects a frozen draft across tabs", async ({ page, context }) => {
+  const sessionId = "synthetic-focus-owner-session";
+  const started = Date.now() - 8_000;
+  const active = {
+    track,
+    subject: pure,
+    goal: "Synthetic handoff",
+    mode: "Stopwatch",
+    focus: 60,
+    rest: 5,
+    id: sessionId,
+    workspace: uid,
+    started,
+    accumulated: 5_000,
+    paused: 0,
+    phase: "focus",
+    roundStart: 0,
+    runWall: null,
+    runMono: null,
+    pauseWall: started + 5_000,
+    spans: [[started, started + 5_000]],
+  };
+  const finish = {
+    sessionId,
+    ended: new Date(started + 5_000).toISOString(),
+    seconds: 5,
+    paused: 0,
+    studyIntervals: [{ start: new Date(started).toISOString(), end: new Date(started + 5_000).toISOString() }],
+  };
+  const key = `studyforge-timer-${uid}`;
+  await page.addInitScript(({ storageKey, state }) => {
+    localStorage.setItem(storageKey, JSON.stringify({ state, version: 0 }));
+  }, { storageKey: key, state: { active, finish } });
+
+  await openWorkspace(page, "/timer");
+  await expect(page.getByRole("button", { name: "Save session", exact: true })).toBeVisible();
+  const original = await page.evaluate((storageKey) => localStorage.getItem(storageKey), key);
+  expect(JSON.parse(original!).state.finish.sessionId).toBe(sessionId);
+
+  const secondary = await context.newPage();
+  await secondary.goto("/timer");
+  await expect(secondary.getByRole("link", { name: "Synced", exact: true })).toBeVisible();
+  await expect(secondary.getByRole("heading", { name: "Timer is controlled in another tab" })).toBeVisible();
+  await expect(secondary.getByRole("button", { name: "Start focus" })).toHaveCount(0);
+  await expect(secondary.getByRole("button", { name: "Save session" })).toHaveCount(0);
+  expect(await secondary.evaluate((storageKey) => localStorage.getItem(storageKey), key)).toBe(original);
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Save session", exact: true })).toBeVisible();
+  expect(
+    await page.evaluate((storageKey) => JSON.parse(localStorage.getItem(storageKey)!).state.finish.sessionId, key),
+  ).toBe(sessionId);
+
+  await page.close();
+  await secondary.getByRole("button", { name: "Retry timer control" }).first().click();
+  await expect(secondary.getByRole("button", { name: "Save session", exact: true })).toBeVisible();
+  expect(
+    await secondary.evaluate((storageKey) => JSON.parse(localStorage.getItem(storageKey)!).state.finish.sessionId, key),
+  ).toBe(sessionId);
+  await secondary.getByRole("button", { name: "Save session", exact: true }).click();
+  await expect(secondary.getByText(/Session saved\./)).toBeVisible();
+
+  expect(
+    await secondary.evaluate((storageKey) => {
+      const state = JSON.parse(localStorage.getItem(storageKey)!).state;
+      return { active: state.active, finish: state.finish };
+    }, key),
+  ).toEqual({ active: null, finish: null });
+  const environment = await initializeTestEnvironment({ projectId: "demo-studyforge" });
+  try {
+    await environment.withSecurityRulesDisabled(async (testContext) => {
+      const saved = await getDocs(
+        collection(testContext.firestore(), "users", uid, "records"),
+      );
+      expect(saved.docs.filter((record) => record.id === sessionId)).toHaveLength(1);
+    });
+  } finally {
+    await environment.cleanup();
+  }
+  await expect(secondary.getByRole("button", { name: "Save session", exact: true })).toHaveCount(0);
+});

@@ -31,6 +31,7 @@ import {
   type Correction,
 } from "./store";
 import { createTimer } from "./timer";
+import { TimerTabOwnership, type TimerOwnershipResult } from "./timer-ownership";
 import {
   hasTopicHistory,
   itemsOf,
@@ -109,6 +110,8 @@ type Workspace = {
   ) => void;
   user: User;
   useTimer: ReturnType<typeof createTimer>;
+  timerOwnership: TimerOwnershipResult["status"];
+  retryTimerOwnership: () => void;
   username: keyof typeof accounts;
   logout: () => Promise<void>;
 };
@@ -288,13 +291,58 @@ function SignedInWorkspace({
   user,
   username,
 }: WorkspaceProps & { user: User; username: keyof typeof accounts }) {
-  const [useTimer] = useState(() => createTimer(user.uid));
+  const [useTimer] = useState(() => createTimer(user.uid, { requireOwnership: true }));
+  const ownership = useRef<TimerTabOwnership | null>(null);
+  if (!ownership.current) ownership.current = new TimerTabOwnership();
+  const [timerOwnership, setTimerOwnership] = useState<TimerOwnershipResult["status"]>("checking");
+  const [ownershipAttempt, setOwnershipAttempt] = useState(0);
   const [repo] = useState(() => cloudRepository(user.uid));
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const online = useOnline();
+
+  useEffect(() => {
+    let mounted = true;
+    let claimGeneration: number | undefined;
+    const manager = ownership.current!;
+    void (async () => {
+      try {
+        const result = await manager.acquire(user.uid);
+        claimGeneration = result.generation;
+        if (!mounted || !manager.isCurrent(result.generation)) return;
+        if (result.status === "owner" || result.status === "unsupported") {
+          const claimed = await useTimer.getState().claimOwnership(
+            result.generation,
+            result.status === "owner",
+          );
+          if (!mounted || !manager.isCurrent(result.generation)) {
+            useTimer.getState().releaseOwnership(result.generation);
+            return;
+          }
+          if (!claimed) {
+            manager.release(result.generation);
+            setTimerOwnership("error");
+            return;
+          }
+        }
+        setTimerOwnership(result.status);
+      } catch {
+        if (claimGeneration !== undefined) {
+          useTimer.getState().releaseOwnership(claimGeneration);
+          manager.release(claimGeneration);
+        }
+        if (mounted) setTimerOwnership("error");
+      }
+    })();
+    return () => {
+      mounted = false;
+      if (claimGeneration !== undefined)
+        useTimer.getState().releaseOwnership(claimGeneration);
+      manager.release();
+    };
+  }, [useTimer, user.uid, ownershipAttempt]);
 
   useEffect(() => {
     setError("");
@@ -494,6 +542,11 @@ function SignedInWorkspace({
     user,
     username,
     useTimer,
+    timerOwnership,
+    retryTimerOwnership: () => {
+      setTimerOwnership("checking");
+      setOwnershipAttempt((attempt) => attempt + 1);
+    },
     save,
     saveAcademic: async (changes, baselines) => {
       ensureWritable();
@@ -674,6 +727,33 @@ function SignedInWorkspace({
   };
   return (
     <Context.Provider value={value}>
+      {timerOwnership === "other" && (
+        <div role="alert" className="error">
+          Timer is controlled in another tab. Close or sign out of that tab, then retry here.
+          <button className="secondary" onClick={() => {
+            setTimerOwnership("checking");
+            setOwnershipAttempt((attempt) => attempt + 1);
+          }}>
+            Retry timer control
+          </button>
+        </div>
+      )}
+      {timerOwnership === "unsupported" && (
+        <div role="status" className="error">
+          This browser cannot protect timer drafts across tabs. Use one tab for Focus to avoid draft conflicts.
+        </div>
+      )}
+      {timerOwnership === "error" && (
+        <div role="alert" className="error">
+          Timer ownership could not be checked. Retry before using Focus.
+          <button className="secondary" onClick={() => {
+            setTimerOwnership("checking");
+            setOwnershipAttempt((attempt) => attempt + 1);
+          }}>
+            Retry timer control
+          </button>
+        </div>
+      )}
       {children}
       {draft && editor(draft, () => setDraft(null))}
     </Context.Provider>

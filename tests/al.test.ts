@@ -479,7 +479,7 @@ describe("Topic reviews", () => {
   });
 
   it("freezes one stable finish and does not resume during a save retry", () => {
-    const timer = createTimer("freeze-test");
+    const timer = createTimer("freeze-test", { requireOwnership: false });
     timer.getState().start("freeze-test");
     const active = timer.getState().active!;
     const wall = active.started + 2300;
