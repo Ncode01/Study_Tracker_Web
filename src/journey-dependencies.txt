@@ -216,7 +216,7 @@ applied/3.1–3.3/acceleration-and-motion-graphs > applied/3.1–3.3/signed-slop
 applied/3.7/horizontal-and-vertical-components > applied/3.7/complementary-and-optimum-launch-angles | Launch-angle results follow from horizontal and vertical components.
 applied/3.8/newton-s-three-laws ~ physics/2.3/newton-s-laws | Both syllabi treat Newton’s laws; the subject routes remain distinct.
 applied/2.9/limiting-friction ~ physics/2.3/friction | Both syllabi treat friction with different course scopes.
-physics/3.1/simple-harmonic-motion > physics/3.1/shm-characteristic-equation-and-graphs | The SHM acceleration model gives the characteristic differential equation.
+physics/3.1/simple-harmonic-motion > physics/3.1/shm-characteristic-equation-and-graphs | In SHM, acceleration is proportional to and opposite displacement.
 physics/3.1/mass-spring-system > physics/3.1/mass-spring-period-practical | The mass-spring model is the basis for its period practical.
 physics/3.2/wave-speed + physics/3.4/wave-speed-on-stretched-strings | Wave speed on a string is a specific mechanical-wave application.
 physics/3.4/string-harmonics > physics/3.4/sonometer-length-frequency-practical | String harmonics support interpreting sonometer length and frequency.
