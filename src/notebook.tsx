@@ -172,7 +172,7 @@ export function Notebook() {
             longer days.{" "}
           </small>
           <small>
-            Recorded time only. Focus sessions crossing Colombo midnight are
+            Independent study only. Focus sessions crossing Colombo midnight are
             split proportionally. Times display whole minutes, or seconds below
             one minute.
           </small>
@@ -222,8 +222,8 @@ export function Notebook() {
             {marks.length ? (
               marks.slice(0, 4).map((a) => (
                 <p key={a.id}>
-                  <b>{a.title}</b> · {a.score}/{a.maximum} (
-                  {Math.round((100 * a.score) / a.maximum)}%)
+                  <b>{a.title}</b> ? {a.score === undefined || a.maximum === undefined
+                    ? "Marks pending" : a.score + "/" + a.maximum + " (" + Math.round(100 * a.score / a.maximum) + "%)"}
                   <br />
                   {a.date} ·{" "}
                   {itemsOf(items, "subject").find((s) => s.id === a.subject)

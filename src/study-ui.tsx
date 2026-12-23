@@ -305,6 +305,7 @@ export function useFocusLink() {
         task: undefined,
         block: undefined,
         planId: undefined,
+        work: undefined,
         purpose: "Learning",
         ...selection,
         subject,

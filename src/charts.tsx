@@ -87,7 +87,7 @@ export function AssessmentChart({
 }: {
   assessments: Item<"assessment">[];
 }) {
-  const data = [...assessments]
+  const data = assessments.filter((item) => item.score !== undefined && item.maximum !== undefined)
     .sort(
       (a, b) =>
         a.date.localeCompare(b.date) || a.created.localeCompare(b.created),

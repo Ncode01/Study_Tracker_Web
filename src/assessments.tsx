@@ -19,8 +19,8 @@ import { AssessmentChart } from "./dashboard";
 import { dayKey } from "./calculations";
 import { suggestedCorrectionMinutes } from "./academic-workload";
 
-const percent = (score: number, max: number) =>
-  Number(((score / max) * 100).toFixed(2)) + "%";
+const percent = (score?: number, max?: number) =>
+  score === undefined || max === undefined ? "" : Number(((score / max) * 100).toFixed(2)) + "%";
 type Assessment = Item<"assessment">;
 
 export function AssessmentEditor({
@@ -101,7 +101,7 @@ export function AssessmentEditor({
               ?.focus();
             return;
           }
-          if (score === "" || Number(max) <= 0 || Number(score) > Number(max)) {
+          if (score !== "" && (Number(max) <= 0 || Number(score) > Number(max))) {
             setError("Check the score and maximum.");
             e.currentTarget
               .querySelector<HTMLInputElement>(
@@ -146,8 +146,8 @@ export function AssessmentEditor({
               date,
               paper: paper || undefined,
               term,
-              score: Number(score),
-              maximum: Number(max),
+              score: score === "" ? undefined : Number(score),
+              maximum: score === "" ? undefined : Number(max),
               correction: record
                 ? record.correction
                 : paper === PAPERS[0]
@@ -641,7 +641,7 @@ export function Results() {
             )}
           </div>
           <b>
-            {a.score} / {a.maximum}
+            {a.score === undefined ? "Marks pending" : a.score + " / " + a.maximum}
           </b>
           <strong>{percent(a.score, a.maximum)}</strong>
           <div>

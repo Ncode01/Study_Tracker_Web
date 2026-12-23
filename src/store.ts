@@ -242,7 +242,8 @@ export const cloudRepository = (uid: string): Repository => {
   const hasAcademicDependency = (item: Item) =>
     item.kind === "commitment" || item.kind === "occurrence" ||
     ((item.kind === "assessment" || item.kind === "lesson") && Boolean(item.occurrence)) ||
-    (item.kind === "task" && Boolean(item.assessment)) ||
+    ((item.kind === "task" || item.kind === "session") && Boolean(item.work)) ||
+    (item.kind === "task" && (Boolean(item.assessment) || item.revisionCycle !== undefined)) ||
     (item.kind === "topic" && Boolean(item.prerequisiteIds?.length));
   async function coordinateAcademic(
     tx: Transaction,
@@ -254,7 +255,7 @@ export const cloudRepository = (uid: string): Repository => {
     const affected = [...changes, ...before];
     const removingTarget = before.some((item) =>
       deleted.includes(item.id) &&
-      (item.kind === "subject" || item.kind === "assessment" || item.kind === "topic"));
+      (item.kind === "subject" || item.kind === "assessment" || item.kind === "topic" || item.kind === "lesson" || item.kind === "occurrence" || item.kind === "commitment"));
     const changingTarget = changes.some((item) =>
       (item.kind === "topic" && item.archived) ||
       (item.kind === "subject" && before.some((old) =>
@@ -264,7 +265,7 @@ export const cloudRepository = (uid: string): Repository => {
     if (!touchesAgenda) return false;
     await tx.get(agendaVersion);
     if (dependencyChange || revalidatePlan) {
-      const academicKinds: Item["kind"][] = ["commitment", "occurrence", "lesson", "assessment", "task", "topic", "subject"];
+      const academicKinds: Item["kind"][] = ["commitment", "occurrence", "lesson", "assessment", "task", "topic", "subject", "session"];
       const collectionQuery = revalidatePlan
         ? query(records, where("track", "==", "al-2028"))
         : query(records, where("kind", "in", academicKinds));
@@ -822,7 +823,7 @@ export const cloudRepository = (uid: string): Repository => {
             return;
           throw new Error("This review ID belongs to a different review.");
         }
-        if (date !== dayKey())
+        if (date !== (session ? dayKey(new Date(session.ended)) : dayKey()))
           throw new Error("Use today's Colombo date to record a review.");
         const topic = itemSchema.parse(topicDoc.data());
         if (
@@ -837,11 +838,11 @@ export const cloudRepository = (uid: string): Repository => {
           (linked.track !== topic.track ||
             linked.subject !== topic.subject ||
             linked.topic !== topic.id ||
-            linked.purpose !== "Revising" ||
-            outcome === "Learned" ||
+            (outcome === "Learned" ? linked.purpose === "Revising" : linked.purpose !== "Revising") ||
             (sessionDoc?.exists() && !equal(sessionDoc.data(), clean(linked))))
         )
           throw new Error("The focus session does not match this review.");
+        const agenda = linked?.work ? await coordinateAcademic(transaction, [linked], []) : false;
         const { after, before, sequence, learning, intervalDays } =
           reviewChange(topic, date, outcome, eventId, intervals, approvedDue);
         const event: Item<"topicReview"> = {
@@ -872,6 +873,7 @@ export const cloudRepository = (uid: string): Repository => {
           learning,
           status: learningStatus(learning),
         });
+        touchAgenda(transaction, agenda);
         transaction.set(eventRef, clean(event));
         if (linked) transaction.set(ref(linked.id), clean(linked));
       });
@@ -968,20 +970,4 @@ export function validateSave(item: Item, records: Item[]) {
     [item],
     records,
   );
-  if (
-    item.kind === "session" &&
-    !records.some(
-      (x) => x.kind === "session" && x.id === item.id &&
-        x.started === item.started && x.ended === item.ended,
-    ) &&
-    itemsOf(records, "session").some(
-      (x) =>
-        x.id !== item.id &&
-        Date.parse(x.started) < Date.parse(item.ended) &&
-        Date.parse(item.started) < Date.parse(x.ended),
-    )
-  )
-    throw new Error(
-      "This session overlaps an existing session. Adjust its start or duration.",
-    );
 }

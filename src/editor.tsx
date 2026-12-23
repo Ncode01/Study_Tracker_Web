@@ -330,6 +330,7 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
           started,
           seconds,
           paused: unchanged ? savedSession.paused : 0,
+          intervals: unchanged ? savedSession.intervals : undefined,
           ended: unchanged
             ? savedSession.ended
             : new Date(Date.parse(started) + seconds * 1000).toISOString(),

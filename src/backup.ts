@@ -78,12 +78,14 @@ export function backupDependencies(item: Item): [string, Kind][] {
       if (item.occurrence) links.push([item.occurrence, "occurrence"]);
       break;
     case "task":
+      if (item.work) links.push([item.work.id, item.work.kind === "recovery" ? "lesson" : "occurrence"]);
       if (item.assessment) links.push([item.assessment, "assessment"]);
       break;
     case "topicReview":
       if (item.sessionId) links.push([item.sessionId, "session"]);
       break;
     case "session":
+      if (item.work) links.push([item.work.id, item.work.kind === "recovery" ? "lesson" : "occurrence"]);
       if (item.reviewId) links.push([item.reviewId, "topicReview"]);
       break;
     case "plannerDay":

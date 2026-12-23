@@ -1,10 +1,8 @@
-import { colomboTime, dayKey, shiftDay } from "./calculations";
+import { colomboTime, shiftDay } from "./calculations";
 import type { Item } from "./domain";
 import { palette } from "./pilot";
 import {
-  classifyStudyTime,
-  countsAsStudyTime,
-  secondsWithin,
+  creditedSessions,
   type OccurrenceStudyCredit,
   type StudyTimeClassification,
 } from "./study-time";
@@ -56,24 +54,19 @@ export function dayStudy(
   const values = empty();
   const byClassification = emptyClassifications();
   const start = Date.parse(colomboTime(date));
-  for (const s of sessions)
-    if (s.track === "al-2028") {
-      const classification = classifyStudyTime(
-        s,
-        explicitClassifications[s.id],
-      );
-      if (!countsAsStudyTime(classification)) continue;
-      const seconds = secondsWithin(s, start, start + 86400000);
-      values[subjectGroup(s.subject)] += seconds;
-      byClassification[classification] += seconds;
-    }
+  for (const { session, classification, seconds } of creditedSessions(
+    sessions.filter(({ track }) => track === "al-2028"), start, start + 86400000, explicitClassifications,
+  )) {
+    if (classification === "independent-study") values[subjectGroup(session.subject)] += seconds;
+    byClassification[classification] += seconds;
+  }
   for (const credit of credits) {
     if (credit.date !== date) continue;
     const group =
       credit.subjectGroup === "combined-maths"
         ? "Maths"
         : subjectGroup(credit.subject);
-    values[group] += credit.seconds;
+    if (credit.classification === "independent-study") values[group] += credit.seconds;
     byClassification[credit.classification] += credit.seconds;
   }
   return {
@@ -91,53 +84,15 @@ export function monthStudyData(
   > = {},
   credits: OccurrenceStudyCredit[] = [],
 ) {
-  const dates = monthDays(month);
-  const rows = dates.map((date) => ({
-    date,
-    values: empty(),
-    byClassification: emptyClassifications(),
-    total: 0,
-  }));
-  const rowStarts = new Map(
-    dates.map((date) => [date, Date.parse(colomboTime(date))]),
-  );
-  const lastMonthDay = dates[dates.length - 1];
-  for (const session of sessions) {
-    if (session.track !== "al-2028") continue;
-    const classification = classifyStudyTime(
-      session,
-      explicitClassifications[session.id],
-    );
-    if (!countsAsStudyTime(classification)) continue;
-    const start = Date.parse(session.started);
-    const end = Date.parse(session.ended);
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start)
-      continue;
-    let date = dayKey(new Date(start));
-    const lastDate = dayKey(new Date(end - 1));
-    if (date < dates[0]) date = dates[0];
-    for (; date <= lastDate && date <= lastMonthDay; date = shiftDay(date, 1)) {
-      const dayStart = rowStarts.get(date);
-      if (dayStart === undefined) continue;
-      const seconds = secondsWithin(session, dayStart, dayStart + 86400000);
-      if (seconds <= 0) continue;
-      const row = rows[Number(date.slice(-2)) - 1];
-      row.values[subjectGroup(session.subject)] += seconds;
-      row.byClassification[classification] += seconds;
-      row.total += seconds;
-    }
-  }
+  const creditByDate = new Map<string, OccurrenceStudyCredit[]>();
   for (const credit of credits) {
-    if (!rowStarts.has(credit.date)) continue;
-    const row = rows[Number(credit.date.slice(-2)) - 1];
-    const group =
-      credit.subjectGroup === "combined-maths"
-        ? "Maths"
-        : subjectGroup(credit.subject);
-    row.values[group] += credit.seconds;
-    row.byClassification[credit.classification] += credit.seconds;
-    row.total += credit.seconds;
+    const current = creditByDate.get(credit.date) ?? [];
+    current.push(credit);
+    creditByDate.set(credit.date, current);
   }
+  const rows = monthDays(month).map((date) =>
+    dayStudy(sessions, date, explicitClassifications, creditByDate.get(date)),
+  );
   const totals = empty();
   for (const { values } of rows)
     for (const key of groups) totals[key] += values[key];

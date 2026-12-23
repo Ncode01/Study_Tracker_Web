@@ -21,6 +21,7 @@ import {
   type BackupIssue,
   type ImportMode,
 } from "./backup";
+import { SeriesEditor } from "./commitment-editor";
 import { dayKey } from "./calculations";
 import { defaultPreferences, isAlItem } from "./al";
 import { DEFAULT_PERSONAL_ROUTINE, clock } from "./planning";
@@ -56,6 +57,7 @@ export function Settings({
     syncError,
   } = useWorkspace();
   const { hash } = useLocation();
+  const [addingCommitment, setAddingCommitment] = useState(false);
   const topicIssues = useMemo(() => topicRelationshipIssues(allRecords), [allRecords]);
   const topicTitles = useMemo(() => new Map(
     itemsOf(allRecords, "topic").map((topic) => [topic.id, topic.title]),
@@ -175,7 +177,15 @@ export function Settings({
         </section>
       </div>
       <StudyPreferences />
-      {username === "nadula" && <PersonalRoutineSettings />}
+      {username === "nadula" && <>
+        <section className="panel inset sf-stack">
+          <h2>Recurring timetable</h2>
+          <button className="secondary" onClick={() => setAddingCommitment(true)}>Add recurring commitment</button>
+          <Link to="/planner">Manage dates and occurrence changes in Planner</Link>
+        </section>
+        <PersonalRoutineSettings />
+        {addingCommitment && <SeriesEditor date={dayKey()} close={() => setAddingCommitment(false)} />}
+      </>}
       <section className="panel inset sf-stack">
         <h2>Backups</h2>
         <p>

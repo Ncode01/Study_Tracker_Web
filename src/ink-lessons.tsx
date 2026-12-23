@@ -164,6 +164,11 @@ export function InkLessons({
                       Undo catch-up
                     </button>
                   )}
+                  {l.attendance === "missed" && !caught && (
+                    <Link to={"/planner?" + new URLSearchParams({ work: l.id }).toString()}>
+                      Recover missed lesson
+                    </Link>
+                  )}
                   {l.occurrence ? (
                     <Link
                       to={

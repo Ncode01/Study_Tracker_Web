@@ -2,7 +2,7 @@ import { memoryOnly, unsavedNotes } from "./note-drafts";
 import { MarkQueue } from "./marks";
 import { dayKey } from "./calculations";
 import { prepareImport, writeImport, type ImportMode, type ImportPlan } from "./backup";
-import { validatePlanChanges, checkCollision } from "./planning";
+import { validatePlanChanges, checkCollision, recoveryRemaining } from "./planning";
 import {
   createContext,
   useContext,
@@ -64,6 +64,7 @@ type Workspace = {
   lessons: LessonIndex;
   prefs: Item<"preferences">;
   save: (item: Item, baseline?: Item | null) => Promise<void>;
+  saveAcademic: (items: Item[], baselines: Item[]) => Promise<void>;
   saveLesson: (
     lesson: Item<"lesson">,
     baseline?: Item<"lesson">,
@@ -313,15 +314,20 @@ function SignedInWorkspace({
     () => {
       const outcomes = new Map(occurrences.map((entry) => [entry.id, entry.outcome]));
       return new LessonIndex(lessonRecords.map((lesson) => {
-        if (!lesson.occurrence) return lesson;
+        const remaining = recoveryRemaining(lesson, items);
+        const caughtUpTopicIds = remaining.length || lesson.attendance === "missed" ||
+          (lesson.occurrence && outcomes.get(lesson.occurrence) === "missed")
+          ? lesson.topicIds.filter((id) => !remaining.includes(id)) : lesson.caughtUpTopicIds;
+        if (!lesson.occurrence) return { ...lesson, caughtUpTopicIds };
         const outcome = outcomes.get(lesson.occurrence);
         return {
           ...lesson,
+          caughtUpTopicIds,
           attendance: outcome === "attended" || outcome === "missed" ? outcome : "unknown",
         };
       }));
     },
-    [lessonRecords, occurrences],
+    [lessonRecords, occurrences, items],
   );
   const prefs = useMemo(
     () => preferences[0] ?? defaultPreferences(goals),
@@ -486,6 +492,13 @@ function SignedInWorkspace({
     username,
     useTimer,
     save,
+    saveAcademic: async (changes, baselines) => {
+      ensureWritable();
+      const byId = new Map(allRecords.map((item) => [item.id, item]));
+      for (const item of changes) byId.set(item.id, item);
+      validateGraph([...byId.values()], changes, allRecords);
+      await repo.commitChanges(changes, baselines);
+    },
     edit: (kind, defaults, record) => setDraft({ kind, defaults, record }),
     logout: async () => {
       if (planning)

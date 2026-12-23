@@ -248,14 +248,15 @@ export function agendaForDay(
     });
   }
   const plannedReviews = new Set(itemsOf(items, "task")
-    .filter((task) => task.purpose === "Revising" && task.date === date)
+    .filter((task) => task.purpose === "Revising" && task.date && !taskCompleted(task, items) &&
+      (task.revisionCycle !== undefined || task.date === date))
     .map((task) => task.topic));
   const prefs = preferences ?? defaultPreferences(items);
   for (const topic of itemsOf(items, "topic")) {
     if (topic.archived || topic.schedule?.due !== date || plannedReviews.has(topic.id)) continue;
     scheduled.push({
       kind: "scheduled",
-      id: "revision-" + topic.id + "-" + date,
+      id: "revision-" + topic.id + "-" + (topic.revisionSeq ?? 0),
       title: topic.title,
       date,
       subject: topic.subject,
@@ -375,7 +376,33 @@ export function remainingTaskMinutes(task: Task, sessions: Item<"session">[]) {
   );
 }
 
+export function recoveryRemaining(lesson: Item<"lesson">, items: Item[]) {
+  const occurrence = lesson.occurrence
+    ? itemsOf(items, "occurrence").find(({ id }) => id === lesson.occurrence)
+    : undefined;
+  if (lesson.occurrence ? occurrence?.outcome !== "missed" : lesson.attendance !== "missed") return [];
+  const recovered = new Set([
+    ...lesson.caughtUpTopicIds,
+    ...itemsOf(items, "session").flatMap((session) =>
+      session.work?.kind === "recovery" && session.work.id === lesson.id
+        ? session.recoveredTopicIds ?? [] : []),
+  ]);
+  return lesson.topicIds.filter((id) => !recovered.has(id));
+}
 export function taskCompleted(task: Task, items: Item[]) {
+  if (task.revisionCycle !== undefined) {
+    const topic = itemsOf(items, "topic").find(({ id }) => id === task.topic);
+    if (!topic?.schedule || topic.archived || (topic.revisionSeq ?? 0) !== task.revisionCycle) return true;
+  }
+  if (task.work?.kind === "recovery") {
+    const lesson = itemsOf(items, "lesson").find(({ id }) => id === task.work?.id);
+    return !lesson || recoveryRemaining(lesson, items).length === 0;
+  }
+  if (task.work?.kind === "recording") {
+    const change = itemsOf(items, "occurrence").find(({ id }) => id === task.work?.id);
+    return Boolean(change?.cancelled || change?.outcome === "completed" ||
+      itemsOf(items, "session").some((session) => session.work?.id === task.work?.id && session.resolved));
+  }
   if (!task.assessment) return Boolean(task.completed);
   return itemsOf(items, "assessment").some(
     (item) =>
@@ -386,6 +413,11 @@ export function sessionMatchesTask(
   task: Task,
   session: Item<"session">,
 ): boolean {
+  if (task.revisionCycle !== undefined && session.revisionCycle !== undefined)
+    return task.revisionCycle === session.revisionCycle && task.topic === session.topic &&
+      session.purpose === "Revising" && task.track === session.track;
+  if (task.work)
+    return session.work?.kind === task.work.kind && session.work.id === task.work.id;
   const hasTaskLink = session.planId === task.id || session.task === task.id;
   const linksAgree =
     (session.planId === undefined || session.planId === task.id) &&
@@ -458,7 +490,9 @@ export function proposeReplan({
         date,
       ) / 60,
     );
-  const seen = new Set<string>();
+  const seen = new Set(itemsOf(items, "task").filter((task) =>
+    task.revisionCycle !== undefined && !taskCompleted(task, items)
+  ).map((task) => task.topic + "/Revising"));
   for (const { item, slot, study: focus } of agenda) {
     const task =
       item.kind === "task"
@@ -467,8 +501,8 @@ export function proposeReplan({
           ? itemsOf(items, "task").find((t) => t.id === item.task)
           : undefined;
     const topic = item.topic ?? task?.topic;
-    if (topic) seen.add(topic + "/" + (task?.purpose ?? "Learning"));
     const completed = task && taskCompleted(task, items);
+    if (topic && !completed) seen.add(topic + "/" + (task?.purpose ?? "Learning"));
     if (task?.purpose === "Revising" && !completed)
       reviews -= slot
         ? slot.end - slot.start
@@ -579,6 +613,7 @@ export function proposeReplan({
       subject: topic.subject,
       topic: topic.id,
       purpose,
+      revisionCycle: purpose === "Revising" ? topic.revisionSeq ?? 0 : undefined,
       title: topic.title,
       priority: "Normal",
       date,

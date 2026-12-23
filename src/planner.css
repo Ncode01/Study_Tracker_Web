@@ -485,3 +485,64 @@
     margin: 0;
   }
 }
+
+.plannerHeading { margin: 0 0 .5rem; }
+.plannerTimeline { display: grid; gap: .4rem; }
+.plannerTimeline .plannerActual .highlight {
+  background: color-mix(in srgb, var(--marker) 42%, var(--paper, #fbf5e5));
+  color: #242334;
+  border-inline-start: 4px solid var(--marker);
+}
+.plannerActual small { display: block; }
+.plannerTimeline .plannerPlanned .highlight {
+  background: transparent;
+  border: 1px solid var(--marker);
+  border-inline-start-width: 4px;
+}
+.plannerTimeline .plannerLive .highlight { border: 2px dashed currentColor; }
+
+.plannerDayLayout {
+  display: block;
+}
+.plannerOverview {
+  margin-bottom: 1rem;
+}
+.plannerOverview .plannerPaper {
+  padding: .5rem;
+}
+.plannerOverview h2, .plannerWeekList > button > i, .plannerWeekList > button small {
+  display: none;
+}
+.plannerWeekList {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.plannerWeekList > button {
+  display: grid;
+  justify-items: center;
+  gap: .15rem;
+  min-width: 0;
+  padding: .45rem .15rem;
+}
+.plannerSummary {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem 1.1rem;
+  padding: .55rem 0;
+  font-size: .85rem;
+}
+.plannerSummary b { margin-inline-end: .2rem; }
+.plannerWorkItem {
+  padding: 0 0 .6rem;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+}
+.plannerWorkItem small { display: block; margin: .25rem 0 .4rem; }
+.plannerAvailability {
+  grid-column: 1 / -1;
+}
+.plannerAvailability summary { cursor: pointer; }
+.plannerActual .highlight a { color: inherit; }
+@media (max-width: 700px) {
+  .plannerMain .planColumns { grid-template-columns: minmax(0, 1fr); }
+}

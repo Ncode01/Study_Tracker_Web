@@ -88,6 +88,8 @@ export function CoverageForm({
           attendance,
           topicIds: ids,
           notes: String(data.get("notes") || "") || undefined,
+          resource: String(data.get("resource") || "") || undefined,
+          recoveryMinutes: Number(data.get("recoveryMinutes")) || undefined,
           caughtUpTopicIds:
             (attendance === "missed" || linked?.outcome === "missed") &&
             lesson?.source === source
@@ -184,6 +186,15 @@ export function CoverageForm({
           selected={ids}
           setSelected={setIds}
         />
+        <details>
+          <summary>Recovery resource and estimate</summary>
+          <label>Recording or resource URL
+            <input type="url" name="resource" defaultValue={lesson?.resource} />
+          </label>
+          <label>Estimated recovery minutes
+            <input type="number" name="recoveryMinutes" min={1} max={1440} defaultValue={lesson?.recoveryMinutes} />
+          </label>
+        </details>
         <label>
           Lesson notes
           <textarea name="notes" maxLength={500} defaultValue={lesson?.notes} />

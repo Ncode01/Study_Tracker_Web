@@ -22,6 +22,7 @@ export function ExamSummary({
       <p>
         {exam.series && exam.series + " · "}
         {exam.date ?? "Date unknown"}
+        {exam.dateStatus === "tentative" && " ? Tentative date"}
         {exam.time && " · " + exam.time}
         {metrics.days !== undefined &&
           metrics.days >= 0 &&
@@ -111,6 +112,7 @@ export function ExamForm({
           title: value("title") ?? "",
           series: value("series"),
           date: value("date"),
+          dateStatus: value("date") ? value("dateStatus") as Item<"exam">["dateStatus"] : undefined,
           time: value("time"),
           durationMinutes:
             duration === undefined ? undefined : Number(duration),
@@ -160,6 +162,14 @@ export function ExamForm({
             Date
             <input type="date" name="date" defaultValue={exam?.date} />
           </label>
+          <label>Date confidence
+            <select name="dateStatus" defaultValue={exam?.dateStatus ?? ""}>
+              <option value="">Unspecified</option>
+              <option value="tentative">Tentative</option>
+              <option value="confirmed">Confirmed</option>
+            </select>
+          </label>
+
           <label>
             Time
             <input type="time" name="time" defaultValue={exam?.time} />

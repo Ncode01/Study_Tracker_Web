@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { itemsOf, makeBase, type Item } from "./domain";
+import { itemsOf, makeBase, PAPERS, type Item } from "./domain";
 import { shiftDay } from "./calculations";
 import { clock, minute } from "./planning";
 import type { ScheduledActivity } from "./schedule";
@@ -28,6 +28,7 @@ const outcomeLabels: Record<Outcome, string> = {
   attended: "Attended",
   missed: "Missed",
   written: "Written",
+  skipped: "Skipped",
   partial: "Partly watched",
   completed: "Completed",
 };
@@ -354,7 +355,7 @@ export function OccurrenceEditor({
   editSeries: () => void;
   close: () => void;
 }) {
-  const { items, subjects, topics, save, edit } = useWorkspace();
+  const { items, subjects, topics, save, saveAcademic, edit } = useWorkspace();
   const today = useToday();
   const { series, originalDate, change } = activity.occurrence;
   const [base] = useState(makeBase);
@@ -376,9 +377,9 @@ export function OccurrenceEditor({
     series.activity === "tuition"
       ? ["attended", "missed"]
       : series.activity === "paper"
-        ? ["written", "missed"]
+        ? ["written", "missed", "skipped"]
         : recording
-          ? ["partial", "completed"]
+          ? ["partial", "completed", "skipped"]
           : ["completed"];
   const [outcome, setOutcome] = useState<Outcome | "">(change?.outcome ?? "");
   const result = itemsOf(items, "assessment").find(
@@ -410,18 +411,24 @@ export function OccurrenceEditor({
     setBusy(true);
     setError("");
     try {
-      await save(
-        {
-          ...(change ?? base),
-          kind: "occurrence",
-          id: activity.id,
-          track: "al-2028",
-          series: series.id,
-          originalDate,
-          ...patch,
-        },
-        change ?? null,
-      );
+      const occurrence: Item<"occurrence"> = {
+        ...(change ?? base), kind: "occurrence", id: activity.id,
+        track: "al-2028", series: series.id, originalDate, ...patch,
+      };
+      if (series.activity === "paper" && occurrence.outcome === "written" && !result) {
+        await saveAcademic([
+          occurrence,
+          {
+            ...base, kind: "assessment", track: "al-2028", id: "result-" + occurrence.id,
+            title: series.title, subject: series.subject, occurrence: occurrence.id,
+            paper: PAPERS[0], date: occurrence.outcomeOn!, correction: {},
+          },
+        ], change ? [change] : []);
+      } else if (result && occurrence.outcome === "written" && occurrence.outcomeOn !== result.date) {
+        await saveAcademic([occurrence, { ...result, date: occurrence.outcomeOn! }], [change!, result]);
+      } else {
+        await save(occurrence, change ?? null);
+      }
       close();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
@@ -439,6 +446,7 @@ export function OccurrenceEditor({
       const start = optionalText(form, "start");
       const date = String(form.get("date"));
       void store({
+        resource: optionalText(form, "resource") ?? change?.resource,
         placement: {
           date,
           startMinute: start ? minute(start) : undefined,
@@ -463,14 +471,14 @@ export function OccurrenceEditor({
             ? [outcomeDate, entries.at(-1)?.date ?? ""].sort().at(-1)
             : undefined,
           actualMinutes: undefined,
-          execution: outcome && entries.length ? entries : undefined,
+          execution: outcome && outcome !== "skipped" && entries.length ? entries : undefined,
         });
         return;
       }
       void store({
         outcome: outcome || undefined,
         outcomeOn: outcome ? outcomeDate : undefined,
-        actualMinutes: outcome && outcome !== "missed" ? actual : undefined,
+        actualMinutes: outcome && outcome !== "missed" && outcome !== "skipped" ? actual : undefined,
       });
     }
   }
@@ -509,6 +517,9 @@ export function OccurrenceEditor({
                   value={activity.durationMinutes}
                 />
               </div>
+              {recording && <label>Recording URL
+                <input type="url" name="resource" defaultValue={change?.resource} />
+              </label>}
               <button
                 type="submit"
                 name="action"

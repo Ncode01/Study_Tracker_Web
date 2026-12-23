@@ -24,7 +24,7 @@ import {
 } from "./domain";
 import { cap, elapsed } from "./timer";
 import { useWorkspace } from "./workspace";
-import { taskCompleted } from "./planning";
+import { recoveryRemaining, taskCompleted } from "./planning";
 
 const approvedDueError =
   "Choose a next revision date within 365 days after the review.";
@@ -51,7 +51,7 @@ export function TimerDriver() {
 
 export function Focus() {
   const workspace = useWorkspace();
-  const { items, topics, prefs, save, useTimer, sync } = workspace;
+  const { items, topics, prefs, save, saveAcademic, useTimer, sync, edit } = workspace;
   const pilot = profileFor(workspace.username);
   const timer = useTimer();
   const { active, config, recovered, finish } = timer;
@@ -112,8 +112,17 @@ export function Focus() {
     !activeTopic.archived &&
     !topics.children.has(activeTopic.id);
   const revising =
-    !archived && active?.purpose === "Revising" && !finish?.practice;
-  const today = finish?.reviewDate ?? dayKey();
+    !archived && active?.purpose === "Revising" && !finish?.practice && !finish?.partialReview;
+  const lesson = active?.work?.kind === "recovery"
+    ? itemsOf(items, "lesson").find(({ id }) => id === active.work?.id)
+    : undefined;
+  const recording = active?.work?.kind === "recording"
+    ? itemsOf(items, "occurrence").find(({ id }) => id === active.work?.id)
+    : undefined;
+  const recordingSeries = recording && itemsOf(items, "commitment").find(({ id }) => id === recording.series);
+  const pendingScope = lesson ? recoveryRemaining(lesson, items) : [];
+  const resource = lesson?.resource ?? recording?.resource;
+  const today = finish?.reviewDate ?? (finish ? dayKey(new Date(finish.ended)) : dayKey());
   const enrolling = !revising && topicCanChange && !activeTopic.schedule && finish?.learned;
   const invalidApprovedDue =
     (revising || enrolling) &&
@@ -160,7 +169,7 @@ export function Focus() {
       (pilot && (sync === "Offline" || sync === "Cached"))
     )
       return;
-    const reviewDate = finish.reviewDate ?? dayKey();
+    const reviewDate = finish.reviewDate ?? dayKey(new Date(finish.ended));
     if (
       (revising || enrolling) &&
       !finish.practice &&
@@ -185,7 +194,11 @@ export function Focus() {
         id: active.id,
         created: started,
         kind: "session",
-        classification: "independent-study",
+        classification: recordingSeries?.activity === "required-recording" ? "formal-class" : "independent-study",
+        work: active.work,
+        recoveredTopicIds: draft.recoveredTopicIds,
+        resolved: recording && draft.completePlan ? true : undefined,
+        revisionCycle: active.purpose === "Revising" && !draft.practice ? active.revisionExpected : undefined,
         track: active.track,
         subject: active.subject,
         topic: archived || activeTopic ? active.topic : undefined,
@@ -201,10 +214,14 @@ export function Focus() {
         ended: draft.ended,
         seconds: draft.seconds,
         paused: draft.paused,
+        intervals: draft.studyIntervals,
         mode: active.mode,
         notes:
           [active.goal, draft.notes].filter(Boolean).join("\n") || undefined,
       };
+      const completePlacement = draft.completePlan && unfinishedPlan && !active.work && active.purpose !== "Revising";
+      const assessment = completePlacement && unfinishedPlan.assessment
+        ? itemsOf(items, "assessment").find(({ id }) => id === unfinishedPlan.assessment) : undefined;
       if (revising && !draft.practice) {
         if (!draft.outcome || !active.topic)
           throw new Error("Choose a review outcome or save as practice.");
@@ -219,20 +236,30 @@ export function Focus() {
           session,
           note: draft.notes,
         });
+      } else if (draft.learned && topicCanChange && !archived) {
+        await workspace.enrollTopic({
+          topicId: activeTopic.id,
+          eventId: active.id + "-learned",
+          expected: active.revisionExpected ?? activeTopic.revisionSeq ?? 0,
+          date: draft.reviewDate,
+          intervals: draft.intervals,
+          approvedDue: draft.approvedDue,
+          session,
+        });
       } else {
-        await save(session, null);
+        if (completePlacement) {
+          if (unfinishedPlan.assessment && !assessment) throw new Error("The linked assessment is unavailable.");
+          const baseline = assessment ?? unfinishedPlan;
+          const completed: Item = assessment
+            ? { ...assessment, correction: { ...assessment.correction, completedOn: dayKey(new Date(draft.ended)) } }
+            : { ...unfinishedPlan, completed: draft.ended };
+          await saveAcademic([session, completed], [baseline]);
+        } else {
+          await save(session, null);
+        }
         try {
           if (topicCanChange && !archived) {
-            if (draft.learned && !activeTopic.schedule)
-              await workspace.enrollTopic({
-                topicId: activeTopic.id,
-                eventId: active.id + "-learned",
-                expected: activeTopic.revisionSeq ?? 0,
-                date: draft.reviewDate,
-                intervals: draft.intervals,
-                approvedDue: draft.approvedDue,
-              });
-            else if (
+            if (
               !draft.learned &&
               draft.learning &&
               learningOf(activeTopic) !== draft.learning
@@ -245,36 +272,6 @@ export function Focus() {
           );
         }
       }
-      if (draft.completePlan && unfinishedPlan) {
-        try {
-          if (unfinishedPlan.assessment) {
-            const assessment = itemsOf(items, "assessment").find(
-              (entry) => entry.id === unfinishedPlan.assessment,
-            );
-            if (!assessment)
-              throw new Error("The linked assessment is no longer available.");
-            await save(
-              {
-                ...assessment,
-                correction: {
-                  ...assessment.correction,
-                  completedOn: dayKey(new Date(draft.ended)),
-                },
-              },
-              assessment,
-            );
-          } else {
-            await save(
-              { ...unfinishedPlan, completed: draft.ended },
-              unfinishedPlan,
-            );
-          }
-        } catch (failure) {
-          throw new Error(
-            "Focus saved. Retry completing the plan. " + String(failure),
-          );
-        }
-      }
       update({});
       timer.clear();
       if (pilot)
@@ -283,6 +280,8 @@ export function Focus() {
           planId: undefined,
           block: undefined,
           task: undefined,
+          work: undefined,
+          revisionExpected: undefined,
           purpose: "Learning",
         });
       setMessage(
@@ -360,15 +359,31 @@ export function Focus() {
           )}
         </>
       )}
-      {unfinishedPlan && (
+      {lesson && pendingScope.map((id) => (
+        <label className="sf-inline" key={id}>
+          <input type="checkbox" disabled={busy || values.saveStarted} checked={values.recoveredTopicIds?.includes(id) ?? false}
+            onChange={(event) => patch({ recoveredTopicIds: event.target.checked
+              ? [...(values.recoveredTopicIds ?? []), id]
+              : values.recoveredTopicIds?.filter((entry) => entry !== id) })} />
+          Recovered {topics.byId.get(id)?.title ?? id}
+        </label>
+      ))}
+      {active?.purpose === "Revising" && !values.practice && (
+        <label className="sf-inline">
+          <input type="checkbox" disabled={busy || values.saveStarted} checked={Boolean(values.partialReview)}
+            onChange={(event) => patch({ partialReview: event.target.checked })} />
+          Leave this review pending
+        </label>
+      )}
+      {(recording || (unfinishedPlan && !active?.work && active?.purpose !== "Revising")) && (
         <label className="sf-inline">
           <input
             type="checkbox"
             checked={!!values.completePlan}
-            disabled={busy}
+            disabled={busy || values.saveStarted}
             onChange={(event) => patch({ completePlan: event.target.checked })}
           />{" "}
-          {unfinishedPlan.assessment
+          {recording ? "Finish recording" : unfinishedPlan?.assessment
             ? "Mark corrections complete"
             : "Mark plan entry done"}
         </label>
@@ -382,6 +397,12 @@ export function Focus() {
         className="panel inset sf-focus sf-stack"
         data-setup={pilot && !active ? true : undefined}
       >
+        {!active && <button className="secondary" onClick={() => edit("session", { date: dayKey(), subject: subject?.id })}>
+          Manual entry
+        </button>}
+        {resource && <a href={resource} target="_blank" rel="noreferrer">Open recording or lesson resource</a>}
+        {recordingSeries && <p>{recordingSeries.title}</p>}
+
         {active && (
           <div>
             {pilot && active.goal && <p className="scribble">{active.goal}</p>}
@@ -577,7 +598,10 @@ export function Focus() {
                   timer.freeze();
                   if (pilot && !archived) {
                     timer.updateFinish(details);
-                    if (!revising) void saveFinish();
+                    if ((!revising || details.partialReview) && !active.work && !details.learned && !unfinishedPlan?.assessment) {
+                      if (sync === "Offline" || sync === "Cached") timer.updateFinish({ saveStarted: true });
+                      else void saveFinish();
+                    }
                   }
                 } catch (failure) {
                   setError(String(failure));

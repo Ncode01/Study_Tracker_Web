@@ -22,6 +22,7 @@ import {
 import { defaultPreferences, movePlan, upcomingExams } from "./al";
 import {
   weekStart,
+  colomboTime,
   shiftDay,
   independentSecondsForDay,
   formatDuration,
@@ -44,12 +45,14 @@ import {
   availableSlots,
 } from "./planning";
 import { StudyDialog, TopicPicker, useFocusLink, useToday } from "./study-ui";
-import { Masthead } from "./notebook-ui";
+import { studySpans, secondsWithin, classifyStudyTime } from "./study-time";
 import { useWorkspace } from "./workspace";
 import { subjectGroup, monthDays } from "./notebook-data";
 import { palette } from "./pilot";
 import {
   rankAcademicWork,
+  pendingAcademicWork,
+  type AcademicWork,
   suggestedCorrectionMinutes,
 } from "./academic-workload";
 import {
@@ -66,8 +69,14 @@ type Draft = {
   kind: Entry["kind"];
   entry?: Entry;
   context?: Item<"topic">;
+  purpose?: Item<"task">["purpose"];
+  estimate?: number;
   seed?: Item<"milestone">;
   assessment?: Item<"assessment">;
+  work?: Item<"task">["work"];
+  startMinute?: number;
+  subject?: string;
+  title?: string;
   suggestedAvailability?: {
     startMinute: number;
     endMinute: number;
@@ -102,6 +111,7 @@ export function focusPlan(item: Item<"task" | "block">, items: Item[]) {
     task: task?.id,
     block: item.kind === "block" ? item.id : undefined,
     purpose: task?.purpose ?? ("Learning" as const),
+    work: task?.work,
   };
 }
 export function EntryForm({
@@ -122,13 +132,13 @@ export function EntryForm({
   const correctionId = task?.assessment ?? assessment?.id;
   const [topic, setTopic] = useState(draft.context?.id ?? task?.topic ?? "");
   const [studyTitle, setTitle] = useState(
-    draft.context?.title ??
+    draft.title ?? draft.context?.title ??
       task?.title ??
       (assessment ? ("Correct " + assessment.title).slice(0, 200) : ""),
   );
   const [estimate, setEstimate] = useState(
     String(
-      task?.minutes ??
+      task?.minutes ?? draft.estimate ??
         (assessment
           ? suggestedCorrectionMinutes(assessment, itemsOf(items, "mistake"))
           : ""),
@@ -139,7 +149,7 @@ export function EntryForm({
       task?.subject ??
       goal?.subject ??
       draft.context?.subject ??
-      seed?.subject ??
+      draft.subject ?? seed?.subject ??
       assessment?.subject ??
       "",
   );
@@ -255,6 +265,10 @@ export function EntryForm({
           slotMinutes: num("slot") || undefined,
           locked: data.has("locked"),
           assessment: correctionId,
+          work: task?.work ?? draft.work,
+          revisionCycle: str("purpose") === "Revising" && topic && topics.byId.get(topic)?.schedule
+            ? (task?.topic === topic ? task.revisionCycle : undefined) ?? topics.byId.get(topic)?.revisionSeq ?? 0
+            : undefined,
         };
       }
       await save(item, entry ?? null);
@@ -505,7 +519,7 @@ export function EntryForm({
                   />
                 </label>
               </div>
-              <details open={!!task || !!assessment || undefined}>
+              <details open={!!task || !!assessment || !!draft.purpose || undefined}>
                 <summary>Advanced · purpose, priority, date & time</summary>{" "}
                 <label>
                   Date (optional)
@@ -528,7 +542,7 @@ export function EntryForm({
                       <select
                         name="purpose"
                         defaultValue={
-                          task?.purpose ??
+                          task?.purpose ?? draft.purpose ??
                           (assessment ? "Practicing" : undefined)
                         }
                       >
@@ -562,7 +576,7 @@ export function EntryForm({
                         defaultValue={
                           !moved && task?.startMinute !== undefined
                             ? clock(task.startMinute)
-                            : ""
+                            : !task && draft.startMinute !== undefined ? clock(draft.startMinute) : ""
                         }
                       />
                     </label>
@@ -573,7 +587,7 @@ export function EntryForm({
                         type="number"
                         min={1}
                         max={1440}
-                        defaultValue={moved ? "" : task?.slotMinutes}
+                        defaultValue={moved ? "" : task?.slotMinutes ?? (!task && draft.startMinute !== undefined ? draft.estimate : "")}
                       />
                     </label>
                     <label className="sf-inline">
@@ -767,9 +781,22 @@ function Preview({ date, close }: { date: string; close: () => void }) {
     </StudyDialog>
   );
 }
+function useClock(enabled: boolean) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!enabled) return;
+    const tick = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(tick);
+  }, [enabled]);
+  return now;
+}
+
 export function Agenda({
   linkedTask,
   linkedOccurrence,
+  linkedWork,
+  topicRequest,
+  purposeRequest,
   correction,
   clearCorrection,
   date,
@@ -777,6 +804,9 @@ export function Agenda({
 }: {
   linkedTask?: string;
   linkedOccurrence?: string;
+  linkedWork?: string;
+  topicRequest?: string;
+  purposeRequest?: Item<"task">["purpose"];
   correction?: Item<"assessment">;
   clearCorrection?: () => void;
   date: string;
@@ -786,14 +816,21 @@ export function Agenda({
     items,
     save,
     orderPlan,
+    topics,
     savePreferences,
     useTimer,
     edit: editRecord,
   } = useWorkspace();
+  const live = useTimer((s) => s.recovered || s.finish ? null : s.active);
   const active = useTimer((s) => !!s.active);
+  const now = useClock(!!live);
+
   const today = useToday();
   const focus = useFocusLink();
-  const [draft, edit] = useState<Draft>(),
+  const [draft, edit] = useState<Draft | undefined>(() => {
+    const context = topicRequest ? topics.byId.get(topicRequest) : undefined;
+    return context ? { kind: "task", context, purpose: purposeRequest } : undefined;
+  }),
     [preview, setPreview] = useState(false),
     [error, setError] = useState("");
   const [commitment, editCommitment] = useState<{
@@ -802,6 +839,7 @@ export function Agenda({
     };
     series: boolean;
   }>();
+  const [showAllWork, setShowAllWork] = useState(false);
   const [finishCorrection, setFinishCorrection] =
     useState<Item<"assessment">>();
   const preferences = itemsOf(items, "preferences")[0];
@@ -860,13 +898,31 @@ export function Agenda({
   );
   const assessments = itemsOf(items, "assessment");
   const sessions = itemsOf(items, "session");
-  const fixed = itemsOf(items, "block");
-  const backlog = tasks.filter(
-    (t) =>
-      !taskCompleted(t, items) &&
-      (!t.date || t.date < date) &&
-      !fixed.some((b) => b.task === t.id),
+  const dayStart = Date.parse(colomboTime(date));
+  const dayEnd = dayStart + 86400000;
+  const timeline = rows.filter((entry) => entry.slot).map((entry) => ({
+    key: entry.item.id, start: entry.slot!.start, entry,
+  }));
+  const actualRows = sessions.flatMap((session) =>
+    studySpans(session).flatMap(({ start, end }, index) => {
+      const from = Math.max(start, dayStart);
+      const to = Math.min(end, dayEnd);
+      if (!(to > from)) return [];
+      const exact = Boolean(session.intervals) || (session.paused === 0 &&
+        Math.abs((end - start) / 1000 - session.seconds) < 1);
+      return [{
+        key: session.id + "-" + index,
+        start: (from - dayStart) / 60000,
+        end: (to - dayStart) / 60000,
+        session, exact,
+        seconds: Math.round(secondsWithin(session, from, to)),
+      }];
+    }),
   );
+  const liveStart = live?.phase === "focus" ? live.runWall : null;
+  const liveMinute = liveStart != null && now >= dayStart && now < dayEnd
+    ? (Math.max(liveStart, dayStart) - dayStart) / 60000
+    : undefined;
   const availability = dayAvailability(items, date);
   const hasDayOverride = preferences?.dayOverrides?.[date] !== undefined;
   async function saveDayType(
@@ -914,20 +970,46 @@ export function Agenda({
     0,
   );
   const actual = independentSecondsForDay(items, date);
-  const allocations = rows.flatMap((r) =>
-    r.study && r.slot
-      ? [
-          {
-            name: subjectGroup(
-              r.item.kind === "scheduled"
-                ? r.item.subject
-                : focusPlan(r.item, items).subject,
-            ),
-            minutes: r.slot.end - r.slot.start,
-          },
-        ]
-      : [],
-  );
+  const workload = compact ? [] : pendingAcademicWork(items, today);
+  const outstanding = workload.filter((item) =>
+    item.id === linkedWork || !item.placed || item.placed < date);
+  const visibleWork = [
+    ...outstanding.filter(({ id }) => id === linkedWork),
+    ...outstanding.filter(({ id }) => id !== linkedWork),
+  ];
+  const window = availability
+    ? { start: availability.startMinute, end: availability.endMinute }
+    : routineView.window;
+  const freeSlots = window ? availableSlots(window, rows.flatMap(({ slot }) => slot ? [slot] : [])) : [];
+  function scheduleWork(item: AcademicWork) {
+    if (item.occurrence) {
+      editCommitment({ activity: item.occurrence, series: false });
+      return;
+    }
+    const assessment = assessments.find(({ id }) => id === item.assessment);
+    edit({
+      kind: "task", entry: item.task, assessment, work: item.work, title: item.task?.title ?? item.title,
+      estimate: item.minutes || 15, purpose: item.purpose, subject: item.subject,
+      context: item.topic ? topics.byId.get(item.topic) : undefined,
+      startMinute: freeSlots.find((slot) => slot.end - slot.start >= item.minutes)?.start,
+    });
+  }
+  async function startWork(item: AcademicWork) {
+    const occurrence = item.occurrence?.occurrence;
+    if (item.work?.kind === "recording" && occurrence && !occurrence.change) {
+      try {
+        await save({ ...makeBase(), id: item.id, kind: "occurrence", track: "al-2028",
+          originalDate: occurrence.originalDate, series: occurrence.series.id }, null);
+      } catch (failure) {
+        setError(String(failure));
+        return;
+      }
+    }
+    focus({
+      subject: item.subject, topic: item.topic, purpose: item.purpose,
+      work: item.work, goal: item.title, task: item.task?.id, planId: item.task?.id,
+    });
+  }
   const untimed = rows.flatMap((r) =>
     r.item.kind === "task" && !r.slot ? [r.item] : [],
   );
@@ -991,6 +1073,10 @@ export function Agenda({
                 </p>
               )}
             </div>
+            {item.activity.endsWith("-recording") && workload.find((entry) => entry.id === item.id && entry.subject) &&
+              <button className="secondary" onClick={() => void startWork(workload.find((entry) => entry.id === item.id)!)}>
+                Start recording
+              </button>}
             {!compact && occurrence && (
               <button
                 aria-label={"Edit " + item.title}
@@ -1054,7 +1140,7 @@ export function Agenda({
     const remaining = task && remainingTaskMinutes(task, sessions);
     return (
       <article
-        className="agendaLine"
+        className={study ? "agendaLine plannerPlanned" : "agendaLine"}
         id={item.id === linkedRow ? "linked-study" : `planner-row-${item.id}`}
         tabIndex={item.id === linkedRow ? -1 : undefined}
         aria-label={item.id === linkedRow ? task?.title : undefined}
@@ -1069,7 +1155,7 @@ export function Agenda({
               : "Any time"}
         </span>
         <div className="highlight">
-          {task && !linkedAssessment && (
+          {task && !linkedAssessment && !task.work && task.revisionCycle === undefined && (
             <input
               aria-label={task.title}
               type="checkbox"
@@ -1098,6 +1184,7 @@ export function Agenda({
             </strong>
             <p className={completed ? "line-through" : ""}>{item.title}</p>
             {conflict && <small>Check conflicting time or link</small>}
+            {completed && task?.revisionCycle !== undefined && <small>Review resolved</small>}
             {task?.locked && <small>Locked · </small>}
             {task?.purpose === "Revising" && subject && (
               <small>Revision · </small>
@@ -1174,13 +1261,20 @@ export function Agenda({
   }
   return (
     <div id="plan" className={compact ? "" : "planColumns"}>
+      {!compact && <div className="plannerSummary">
+        <span><b>{routineView.window ? duration(routineView.window.end - routineView.window.start) : "?"}</b> Study window</span>
+        <span><b>{routineView.freeMinutes === undefined ? "?" : duration(routineView.freeMinutes)}</b> Free after commitments</span>
+        <span><b>{availability ? duration(availability.focusBudgetMinutes) : "?"}</b> Budget</span>
+        <span><b>{duration(planned)}</b> Planned</span>
+        <span><b>{formatDuration(Math.round(actual))}</b> Independent study</span>
+      </div>}
       <section className="sf-stack">
         <div className="sf-row">
           <h2>{compact ? "Today’s agenda" : pretty(date)}</h2>
           {compact ? (
             <Link to={"/planner?date=" + date}>Edit plan</Link>
           ) : (
-            <b>{duration(planned)} planned</b>
+            <a href="#planner-outstanding">Outstanding work</a>
           )}
         </div>
         {compact && (
@@ -1197,16 +1291,51 @@ export function Agenda({
             remaining
           </small>
         )}
-        {rows.filter((r) => r.slot).map(row)}
-        {!compact && !rows.some((r) => r.slot) && (
+        {compact ? timeline.map(({ entry }) => row(entry)) : (
+          <div className="plannerTimeline" aria-label="Daily timeline">
+            {[
+              ...timeline.map(({ key, start, entry }) => ({ key, start, view: row(entry) })),
+              ...actualRows.map(({ key, start, end, session, exact, seconds }) => {
+                const subject = itemsOf(items, "subject").find((item) => item.id === session.subject);
+                const topic = itemsOf(items, "topic").find((item) => item.id === session.topic);
+                const plan = items.find((item) => item.id === (session.block ?? session.planId ?? session.task));
+                const conflict = actualRows.some((other) => other.session.id !== session.id &&
+                  other.start < end && start < other.end);
+                return { key, start, view: (
+                  <article className="agendaLine plannerActual" style={{
+                    "--marker": palette[subjectGroup(session.subject)],
+                  } as React.CSSProperties}>
+                    <span>{clock(Math.floor(start))}{exact && " - " + clock(Math.floor(end))}</span>
+                    <div className="highlight">
+                      <div>
+                        <strong>{topic?.title ?? subject?.title ?? "Study"}</strong>
+                        <p>{session.purpose ?? "Study"} ? {formatDuration(seconds)} active</p>
+                        {!exact && <small>Recorded duration ? active intervals unavailable</small>}
+                        {plan && "title" in plan && <small>Planned as {plan.title}</small>}
+                        {conflict && <small>Overlapping history ? <Link to="/progress?tab=history">Review sessions</Link></small>}
+                        {classifyStudyTime(session) !== "independent-study" && <small>{classifyStudyTime(session) === "formal-class" ? "Formal instruction" : classifyStudyTime(session) === "supervised-paper" ? "Supervised paper" : "Non-study time"}</small>}
+                      </div>
+                    </div>
+                  </article>
+                ) };
+              }),
+              ...(live && liveMinute !== undefined ? [{
+                key: "live", start: liveMinute, view: (
+                  <article className="agendaLine plannerLive">
+                    <span>{clock(Math.floor(liveMinute))}</span>
+                    <div className="highlight"><Link to="/timer">Focus in progress</Link></div>
+                  </article>
+                ),
+              }] : []),
+            ].sort((a, b) => a.start - b.start).map(({ key, view }) => (
+              <div key={key}>{view}</div>
+            ))}
+          </div>
+        )}
+        {!compact && !timeline.length && !actualRows.length && liveMinute === undefined && (
           <p>No timed plans yet. Add study or reserve time for a break.</p>
         )}
-        {rows.some((r) => !r.slot) && (
-          <>
-            <h3>Unscheduled</h3>
-            {rows.filter((r) => !r.slot).map(row)}
-          </>
-        )}
+        {compact && rows.filter((entry) => !entry.slot).map(row)}
         <details className="plannerAddMenu">
           <summary className="secondary">
             Add <span aria-hidden="true">＋</span>
@@ -1228,42 +1357,31 @@ export function Agenda({
             )}
           </div>
         </details>
-        {!compact && backlog.length > 0 && (
-          <details>
-            <summary>Undated &amp; carry-over ({backlog.length})</summary>
-            {backlog.map((t) => (
-              <div className="sf-row ruled" key={t.id}>
-                <span>
-                  {t.date ?? "Undated"} · {t.title}
-                </span>
-                <button
-                  className="secondary"
-                  onClick={() => edit({ kind: "task", entry: t })}
-                >
-                  Edit / move
-                </button>
-                <button
-                  className="secondary"
-                  onClick={() => {
-                    if (
-                      confirm(
-                        "Move to " + date + " and clear any old slot and lock?",
-                      )
-                    )
-                      save(movePlan(t, date), t).catch((e) =>
-                        setError(String(e)),
-                      );
-                  }}
-                >
-                  Move here
-                </button>
-              </div>
-            ))}
-          </details>
-        )}
       </section>
+      {!compact && <aside id="planner-outstanding" className="plannerWork sf-stack">
+        <h2>Outstanding work</h2>
+        {!visibleWork.length && <p>No outstanding work.</p>}
+        {visibleWork.slice(0, showAllWork ? undefined : 5).map((item) => (
+          <article className="plannerWorkItem" key={item.id}>
+            <strong>{item.title}</strong>
+            <small>{item.reason} ? {item.minutes > 0 ? duration(item.minutes) + " left" : "Confirm completion"}</small>
+            <div className="actions">
+              {item.subject && item.occurrence?.activity !== "paper" && (!item.assessment || item.task) &&
+                <button className="secondary" onClick={() => void startWork(item)}>Start</button>}
+              <button className="secondary" onClick={() => scheduleWork(item)}>
+                {item.occurrence?.activity === "paper" ? "Open paper" : item.placed ? "Move" : "Schedule"}
+              </button>
+              {item.resource && <a href={item.resource} target="_blank" rel="noreferrer">Resource</a>}
+            </div>
+          </article>
+        ))}
+        {visibleWork.length > 5 && <button className="secondary" onClick={() => setShowAllWork(!showAllWork)}>
+          {showAllWork ? "Show fewer" : "Show all " + visibleWork.length}
+        </button>}
+      </aside>}
       {!compact && (
-        <section className="budget sf-stack">
+        <details className="budget plannerAvailability"><summary>Availability and replan</summary>
+          <div className="sf-stack">
           <h2 id="planner-availability">
             {compact ? "Today’s focus budget" : "Study time"}
           </h2>
@@ -1271,36 +1389,6 @@ export function Agenda({
             {duration(planned)} planned · {formatDuration(Math.round(actual))}{" "}
             studied
           </p>
-          {!compact && planned > 0 && (
-            <>
-              <div className="allocation">
-                {allocations.map(({ name, minutes }, i) => (
-                  <span
-                    key={i}
-                    style={{
-                      width: (minutes / planned) * 100 + "%",
-                      background: palette[name],
-                    }}
-                  />
-                ))}
-              </div>
-              {[...new Set(allocations.map((a) => a.name))].map((name) => (
-                <div className="sf-row" key={name}>
-                  <span>
-                    <i className="chip" style={{ background: palette[name] }} />
-                    {name}
-                  </span>
-                  <b>
-                    {duration(
-                      allocations
-                        .filter((a) => a.name === name)
-                        .reduce((n, a) => n + a.minutes, 0),
-                    )}
-                  </b>
-                </div>
-              ))}
-            </>
-          )}
           {availability ? (
             <>
               <strong>
@@ -1511,7 +1599,7 @@ export function Agenda({
               <Link to="/syllabus">Manage exam scope</Link>
             </>
           )}
-        </section>
+        </div></details>
       )}
       {error && <p role="alert">{error}</p>}
       {draft && (
@@ -1683,40 +1771,11 @@ export function Planner() {
     else next.set("view", nextView);
     setParams(next);
   }
-  const selectedRows = rowsByDate.get(date) ?? agendaForDay(items, date, today);
-  const attention = selectedRows.flatMap(({ item, slot }) => {
-    if (item.kind !== "scheduled") return [];
-    if (
-      slot &&
-      selectedRows.some(
-        (row) =>
-          row.item.id !== item.id && row.slot && overlaps(slot, row.slot),
-      )
-    )
-      return [{ id: item.id, text: `Check timing: ${item.title}` }];
-    if (item.startMinute !== undefined && !item.durationMinutes)
-      return [{ id: item.id, text: `Confirm duration: ${item.title}` }];
-    if (!slot && item.activity !== "revision")
-      return [{ id: item.id, text: `Time needs planning: ${item.title}` }];
-    return [];
-  });
-  const availability = dayAvailability(items, date);
-  if (!availability && !routineAvailability(items, date, today).historical)
-    attention.unshift({
-      id: "availability",
-      text: "Confirm today’s study availability",
-    });
-  const [showAllAttention, setShowAllAttention] = useState(false);
-  const visibleAttention = showAllAttention ? attention : attention.slice(0, 3);
   const dayName = (d: string) =>
     pretty(d, { weekday: "long", day: "numeric", month: "long" });
   return (
     <div className={`plannerExperience planner-${view}`}>
-      <Masthead
-        title="Planner"
-        note="Plan, balance and keep up with your academic work."
-        art="study-together"
-      />
+      <h1 className="plannerHeading">Planner</h1>
       <div className="plannerToolbar">
         <div className="switcher" aria-label="Planner view">
           {["day", "week", "ribbon"].map((v) => (
@@ -1740,7 +1799,6 @@ export function Planner() {
               <option value="" disabled>
                 More
               </option>
-              <option value="month">Month</option>
               <option value="goals">Long term</option>
             </select>
           </label>
@@ -1831,45 +1889,6 @@ export function Planner() {
                     })}
                   </div>
                 </section>
-                <section className="plannerAttention">
-                  <h2>
-                    To keep in mind <span aria-hidden="true">⌖</span>
-                  </h2>
-                  {visibleAttention.length ? (
-                    visibleAttention.map((entry) => (
-                      <button
-                        key={entry.id}
-                        onClick={() =>
-                          entry.id === "availability"
-                            ? document
-                                .getElementById("planner-availability")
-                                ?.scrollIntoView({
-                                  behavior: "smooth",
-                                  block: "center",
-                                })
-                            : document
-                                .getElementById(`planner-row-${entry.id}`)
-                                ?.scrollIntoView({
-                                  behavior: "smooth",
-                                  block: "center",
-                                })
-                        }
-                      >
-                        {entry.text}
-                      </button>
-                    ))
-                  ) : (
-                    <p>All clear for this day.</p>
-                  )}
-                  {attention.length > 3 && (
-                    <button
-                      className="plannerShowAll"
-                      onClick={() => setShowAllAttention((value) => !value)}
-                    >
-                      {showAllAttention ? "Show less" : "Show all"}
-                    </button>
-                  )}
-                </section>
               </aside>
               <div className="plannerMain">
                 {requestedTask && !linkedDay && !selected && (
@@ -1883,6 +1902,9 @@ export function Planner() {
                   date={date}
                   correction={correction}
                   linkedOccurrence={selected ? undefined : linkedOccurrence}
+                  linkedWork={params.get("work") ?? undefined}
+                  topicRequest={params.get("topic") ?? undefined}
+                  purposeRequest={PURPOSES.find((purpose) => purpose === params.get("purpose"))}
                   clearCorrection={() => {
                     const next = new URLSearchParams(params);
                     next.delete("correction");

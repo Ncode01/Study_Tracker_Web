@@ -422,7 +422,7 @@ export function recommendations(
       const examDays = exam?.date ? dayDistance(today, exam.date) : Infinity;
       const urgent = examDays <= 21;
       const tiers: [number, Gap[]][] = [
-        ...(exam?.scopeStatus === "confirmed"
+        ...(exam?.scopeStatus === "confirmed" && exam.dateStatus !== "tentative"
           ? urgent
             ? ([
                 [0, ["exam-unready"]],

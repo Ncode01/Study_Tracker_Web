@@ -1,4 +1,5 @@
 import {
+  defaultPreferences,
   learningOf,
   recommendations,
   reviewEstimate,
@@ -16,15 +17,17 @@ import {
 } from "./calculations";
 import {
   agendaForDay,
-  agendaForRange,
   availableSlots,
   dayAvailability,
   minuteOfDayColombo,
   pendingTravelMinutes,
   remainingTaskMinutes,
   routineAvailability,
+  taskCompleted,
+  recoveryRemaining,
 } from "./planning";
-import { occurrenceExecution } from "./study-time";
+import { creditedSessions, occurrenceExecution } from "./study-time";
+import { commitmentOccurrences, type ScheduledActivity } from "./schedule";
 
 type RankedRecommendations = ReturnType<typeof recommendations>;
 
@@ -133,7 +136,7 @@ export function suggestedCorrectionMinutes(
     linked,
     (assessment.incorrect ?? 0) + (assessment.unanswered ?? 0),
   );
-  const proportion = 1 - assessment.score / assessment.maximum;
+  const proportion = assessment.score !== undefined && assessment.maximum !== undefined ? 1 - assessment.score / assessment.maximum : 0.25;
   const estimate = questions
     ? questions * 5
     : (assessment.minutes ?? 60) * proportion;
@@ -200,100 +203,122 @@ export function fitsCurrentStudy(
   return capacity === undefined || estimate <= capacity;
 }
 
-export function pendingAcademicWork(items: Item[], today: string) {
+export type AcademicWork = {
+  id: string;
+  date: string;
+  placed?: string;
+  title: string;
+  minutes: number;
+  reason: string;
+  subject?: string;
+  topic?: string;
+  purpose?: Item<"task">["purpose"];
+  assessment?: string;
+  task?: Item<"task">;
+  occurrence?: ScheduledActivity & { occurrence: NonNullable<ScheduledActivity["occurrence"]> };
+  work?: Item<"task">["work"];
+  resource?: string;
+};
+
+export function pendingAcademicWork(items: Item[], today: string): AcademicWork[] {
   const mistakes = itemsOf(items, "mistake");
   const tasks = itemsOf(items, "task");
   const sessions = itemsOf(items, "session");
-  const work = itemsOf(items, "assessment")
-    .filter(
-      (assessment) =>
-        !assessment.correction?.completedOn &&
-        (assessment.correction ||
-          assessment.score < assessment.maximum ||
-          mistakes.some((mistake) => mistake.assessment === assessment.id)),
-    )
-    .map((assessment) => {
-      const task = tasks.find((item) => item.assessment === assessment.id);
-      return {
-        id: assessment.id,
-        date: task?.date ?? today,
-        title: assessment.title,
-        minutes:
-          (task && remainingTaskMinutes(task, sessions)) ??
-          suggestedCorrectionMinutes(assessment, mistakes),
-        reason: "Corrections pending",
-        assessment: assessment.id as string | undefined,
-      };
+  const work: AcademicWork[] = [];
+  const linked = (task?: Item<"task">) =>
+    task?.startMinute !== undefined || itemsOf(items, "block").some((block) => block.task === task?.id && block.task)
+      ? task?.date : undefined;
+  for (const assessment of itemsOf(items, "assessment")) {
+    if (assessment.track !== "al-2028" || assessment.correction?.completedOn ||
+        !(assessment.correction || (assessment.score !== undefined && assessment.maximum !== undefined && assessment.score < assessment.maximum) ||
+          mistakes.some((mistake) => mistake.assessment === assessment.id))) continue;
+    const task = tasks.find((item) => item.assessment === assessment.id);
+    work.push({
+      id: assessment.id, date: assessment.date, title: assessment.title, task, placed: linked(task),
+      subject: assessment.subject, purpose: "Practicing",
+      minutes: (task && remainingTaskMinutes(task, sessions)) ?? suggestedCorrectionMinutes(assessment, mistakes),
+      reason: "Corrections pending", assessment: assessment.id,
     });
-  const first = shiftDay(weekStart(today), -7);
-  const last = shiftDay(today, 6);
-  const planned = agendaForRange(items, first, last, today);
-  const recordingSeries = new Set(
-    itemsOf(items, "commitment")
-      .filter(({ activity }) => activity.endsWith("recording"))
-      .map(({ id }) => id),
-  );
-  for (const occurrence of itemsOf(items, "occurrence")) {
-    if (
-      !recordingSeries.has(occurrence.series) ||
-      occurrence.cancelled ||
-      occurrence.outcome === "completed" ||
-      (!occurrence.placement && occurrence.outcome !== "partial")
-    )
-      continue;
-    const date = occurrence.placement?.date ?? occurrence.originalDate;
-    if (date < first && !planned.has(date))
-      planned.set(date, agendaForDay(items, date, today));
   }
-  for (const rows of planned.values()) {
-    for (const { item, slot } of rows) {
-      if (
-        item.kind !== "scheduled" ||
-        (item.activity !== "required-recording" &&
-          item.activity !== "optional-recording") ||
-        !item.occurrence ||
-        item.occurrence.change?.cancelled ||
-        (item.activity === "optional-recording" &&
-          !item.occurrence.change?.placement &&
-          item.occurrence.change?.outcome !== "partial") ||
-        (item.date < first &&
-          !item.occurrence.change?.placement &&
-          item.occurrence.change?.outcome !== "partial") ||
-        item.occurrence.change?.outcome === "completed"
-      )
-        continue;
-      const recorded = item.occurrence.change
-        ? occurrenceExecution(item.occurrence.change).reduce(
-            (sum, entry) => sum + entry.minutes,
-            0,
-          )
-        : 0;
-      const recording =
-        item.activity === "required-recording"
-          ? "Required recording"
-          : "Recording";
+  for (const topic of itemsOf(items, "topic")) {
+    if (!topic.schedule || topic.archived) continue;
+    const task = tasks.find((item) => item.topic === topic.id &&
+      item.revisionCycle === (topic.revisionSeq ?? 0) && !item.completed);
+    const reviewed = creditedSessions(sessions.filter((session) =>
+      session.topic === topic.id && session.revisionCycle === (topic.revisionSeq ?? 0) &&
+      session.purpose === "Revising")).reduce((sum, credit) => sum + credit.seconds, 0);
+    work.push({
+      id: "revision-" + topic.id + "-" + (topic.revisionSeq ?? 0),
+      date: topic.schedule.due, title: topic.title, task, placed: linked(task),
+      subject: topic.subject, topic: topic.id, purpose: "Revising",
+      minutes: (task && remainingTaskMinutes(task, sessions)) ?? Math.max(0, Math.ceil(reviewEstimate(topic, defaultPreferences(items)) - reviewed / 60)),
+      reason: topic.schedule.due < today ? "Revision overdue" : "Revision due",
+    });
+  }
+  for (const lesson of itemsOf(items, "lesson")) {
+    const remaining = recoveryRemaining(lesson, items);
+    if (!remaining.length) continue;
+    const task = tasks.find((entry) => entry.work?.kind === "recovery" && entry.work.id === lesson.id);
+    const title = itemsOf(items, "topic").find(({ id }) => id === remaining[0])?.title ?? "Missed lesson";
+    const spent = creditedSessions(sessions.filter(({ work }) => work?.kind === "recovery" && work.id === lesson.id))
+      .reduce((sum, credit) => sum + credit.seconds, 0);
+    work.push({
+      id: lesson.id, date: lesson.date, title, task, placed: linked(task), resource: lesson.resource,
+      subject: lesson.subject, topic: remaining.length === 1 ? remaining[0] : undefined, purpose: "Learning",
+      minutes: Math.max(0, Math.ceil((task?.minutes ?? lesson.recoveryMinutes ?? 30) - spent / 60)),
+      reason: "Missed lesson recovery", work: { kind: "recovery", id: lesson.id },
+    });
+  }
+  const dates = new Set<string>();
+  const last = shiftDay(today, 6);
+  const relevant = itemsOf(items, "commitment").filter(({ activity }) =>
+    activity === "paper" || activity.endsWith("-recording"));
+  for (const series of relevant) {
+    for (const [index, rule] of series.rules.entries()) {
+      const until = [rule.until ?? last, last,
+        series.rules[index + 1] ? shiftDay(series.rules[index + 1].from, -1) : last].sort()[0];
+      for (let date = shiftDay(weekStart(rule.from), (rule.weekday ?? 1) - 1); date <= until; date = shiftDay(date, 7))
+        if (date >= rule.from) dates.add(date);
+    }
+  }
+  for (const change of itemsOf(items, "occurrence"))
+    if (relevant.some(({ id }) => id === change.series)) dates.add(change.placement?.date ?? change.originalDate);
+  for (const date of dates) {
+    for (const item of commitmentOccurrences(items, date)) {
+      const occurrence = item.occurrence;
+      if (!occurrence || !relevant.some(({ id }) => id === occurrence.series.id)) continue;
+      const change = occurrence.change;
+      if (change?.cancelled || change?.outcome === "completed" || change?.outcome === "written" ||
+          change?.outcome === "skipped" ||
+          (item.activity === "optional-recording" && !change?.placement && change?.outcome !== "partial")) continue;
+      const viewing = sessions.filter(({ work }) => work?.kind === "recording" && work.id === item.id);
+      if (viewing.some(({ resolved }) => resolved)) continue;
+      const recorded = (change ? occurrenceExecution(change).reduce((sum, entry) => sum + entry.minutes, 0) : 0) +
+        creditedSessions(viewing).reduce((sum, credit) => sum + credit.seconds, 0) / 60;
       work.push({
-        id: item.id,
-        date: item.date,
-        title: item.title,
-        minutes: Math.max(
-          0,
-          (item.occurrence.rule.durationMinutes ?? item.durationMinutes ?? 0) -
-            recorded,
-        ),
-        reason:
-          slot && item.date < today
-            ? recording + " awaiting an outcome"
-            : slot
-              ? recording + " scheduled"
-              : recording + " needs a viewing block",
-        assessment: undefined,
+        id: item.id, date: occurrence.originalDate, placed: item.fixed && item.startMinute !== undefined && item.durationMinutes ? item.date : undefined,
+        title: item.title, subject: item.subject, occurrence: { ...item, occurrence },
+        minutes: Math.max(0, Math.ceil((change?.placement?.durationMinutes ?? occurrence.rule.durationMinutes ?? 30) - recorded)),
+        reason: item.activity === "paper" ? "Paper pending" : item.activity === "required-recording" ? "Required recording" : "Recording",
+        purpose: "Learning", work: item.activity === "paper" ? undefined : { kind: "recording", id: item.id },
+        resource: change?.resource,
       });
     }
   }
-  return work.sort(
-    (a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id),
-  );
+  for (const task of tasks) {
+    if (task.assessment || task.work || task.revisionCycle !== undefined || taskCompleted(task, items)) continue;
+    work.push({
+      id: task.id, date: task.date ?? today, placed: linked(task), title: task.title, task,
+      subject: task.subject, topic: task.topic, purpose: task.purpose,
+      minutes: remainingTaskMinutes(task, sessions) ?? 25, reason: "Planned study",
+    });
+  }
+  return work.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+}
+
+export function academicWorkLink(item: AcademicWork, date: string) {
+  const query = new URLSearchParams({ date, work: item.id });
+  return "/planner?" + query.toString();
 }
 
 /**
@@ -309,7 +334,7 @@ export function enrichConfirmedExamRecommendations(
   const exams = upcomingExams(examRecords, today);
   const strongestConfirmed = new Map<string, Item<"exam">>();
   for (const exam of exams) {
-    if (exam.scopeStatus !== "confirmed" || !exam.date) continue;
+    if (exam.scopeStatus !== "confirmed" || exam.dateStatus === "tentative" || !exam.date) continue;
     for (const id of exam.topicIds) {
       const recommendation = ranked.find(({ topic }) => topic.id === id);
       if (!recommendation || !sameTopicContext(exam, recommendation.topic))
@@ -325,7 +350,7 @@ export function enrichConfirmedExamRecommendations(
       const confirmed = strongestConfirmed.get(recommendation.topic.id);
       if (
         !confirmed ||
-        recommendation.exam?.scopeStatus === "confirmed" ||
+        (recommendation.exam?.scopeStatus === "confirmed" && recommendation.exam.dateStatus !== "tentative") ||
         !recommendation.reason.startsWith("exam")
       )
         return { recommendation, index };

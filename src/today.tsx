@@ -2,6 +2,7 @@ import {
   currentStudyCapacity,
   fitsCurrentStudy,
   pendingAcademicWork,
+  academicWorkLink,
   rankAcademicWork,
 } from "./academic-workload";
 import { TodayLead } from "./pilot-today";
@@ -65,7 +66,7 @@ export function Today() {
   const capacity = currentStudyCapacity(items, now);
   const blockMinutes = dayAvailability(items, today)?.blockMinutes;
   const attention = useMemo(
-    () => pendingAcademicWork(items, today),
+    () => pendingAcademicWork(items, today).filter((item) => item.date <= today && item.purpose !== "Revising"),
     [items, today],
   );
   const due = useMemo(() => {
@@ -209,7 +210,7 @@ export function Today() {
                       : "Study"}
                 </button>
               ) : (
-                <Link className="secondary" to={"/planner?date=" + today}>
+                <Link className="secondary" to={"/planner?" + new URLSearchParams({ date: today, topic: topic.id, purpose }).toString()}>
                   Plan study
                 </Link>
               )}
@@ -345,20 +346,14 @@ export function Today() {
                         " · " + item.minutes + " min estimated"}
                     </p>
                   </div>
-                  <Link
-                    className="secondary"
-                    to={
-                      "/planner?date=" +
-                      (item.assessment && item.date < today
-                        ? today
-                        : item.date) +
-                      (item.assessment
-                        ? "&correction=" + encodeURIComponent(item.assessment)
-                        : "&occurrence=" + encodeURIComponent(item.id))
-                    }
-                  >
-                    Plan
-                  </Link>
+                  <div className="actions">
+                    {item.subject && !item.occurrence && !item.assessment &&
+                      <button className="secondary" onClick={() => focus({
+                        subject: item.subject, topic: item.topic, purpose: item.purpose,
+                        task: item.task?.id, planId: item.task?.id, work: item.work, goal: item.title,
+                      })}>Start</button>}
+                    <Link className="secondary" to={academicWorkLink(item, today)}>Plan</Link>
+                  </div>
                 </div>
               ))}
             </section>

@@ -110,14 +110,15 @@ service cloud.firestore {
     }
     function academicOccurrence(d) {
       return d.keys().hasOnly(['id','created','track','kind','series','originalDate','placement',
-          'cancelled','outcome','outcomeOn','actualMinutes','topicIds','execution'])
+          'cancelled','outcome','outcomeOn','actualMinutes','topicIds','execution','resource'])
         && id(d.series) && d.series.size() <= 80 && date(d.originalDate)
         && d.id == d.series + '-' + d.originalDate
         && (!('placement' in d) || academicPlacement(d.placement))
         && (!('cancelled' in d) || (d.cancelled == true && !d.keys().hasAny(['placement','outcome'])))
         && (('outcome' in d) == ('outcomeOn' in d))
-        && (!('outcome' in d) || (d.outcome in ['attended','missed','written','partial','completed'] && date(d.outcomeOn)))
-        && (!('actualMinutes' in d) || ('outcome' in d && d.outcome != 'missed' && bounded(d.actualMinutes,1,1440)))
+        && (!('outcome' in d) || (d.outcome in ['attended','missed','written','partial','completed','skipped'] && date(d.outcomeOn)))
+        && (!('actualMinutes' in d) || ('outcome' in d && !(d.outcome in ['missed','skipped']) && bounded(d.actualMinutes,1,1440)))
+        && (!('resource' in d) || (d.resource is string && d.resource.matches('https?://.+')))
         && (!('topicIds' in d) || (d.topicIds is list && d.topicIds.size() <= 100
           && d.topicIds.toSet().size() == d.topicIds.size()))
         && (!('execution' in d) || (!('actualMinutes' in d) && d.outcome in ['partial','completed']
