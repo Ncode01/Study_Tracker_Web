@@ -20,7 +20,7 @@ export type TimerConfig = {
   rest: number;
 };
 type Phase = "focus" | "break";
-type Active = TimerConfig & {
+export type Active = TimerConfig & {
   id: string;
   workspace: string;
   started: number;
@@ -107,6 +107,13 @@ export type FinishDraft = {
   approvedDue?: string;
   intervals?: Item<"preferences">["intervals"];
   studyIntervals?: Item<"session">["intervals"];
+  commitBundle?: FinishCommitBundle;
+};
+export type FinishCommitBundle = {
+  session: Item<"session">;
+  changes: Item[];
+  baselines: Item[];
+  blockedOptional?: string;
 };
 export function freezeSession(
   active: Active,

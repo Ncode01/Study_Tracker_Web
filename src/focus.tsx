@@ -2,6 +2,7 @@ import { useLeaveGuard } from "./use-leave-guard";
 import { useStartFocus } from "./study-ui";
 import { useLocation } from "react-router-dom";
 import type { FinishDraft } from "./timer";
+import { freezeOrdinaryFinish, inspectFrozenFinish } from "./focus-finish";
 import { SingleTopic } from "./topic-picker";
 import { profileFor } from "./pilot";
 import { useEffect, useState } from "react";
@@ -51,7 +52,7 @@ export function TimerDriver() {
 
 export function Focus() {
   const workspace = useWorkspace();
-  const { items, topics, prefs, save, saveAcademic, useTimer, sync, edit } = workspace;
+  const { items, topics, prefs, saveAcademic, useTimer, sync, edit } = workspace;
   const pilot = profileFor(workspace.username);
   const timer = useTimer();
   const { active, config, recovered, finish } = timer;
@@ -172,6 +173,7 @@ export function Focus() {
       return;
     const reviewDate = finish.reviewDate ?? dayKey(new Date(finish.ended));
     if (
+      !finish.commitBundle &&
       (revising || enrolling) &&
       !finish.practice &&
       finish.approvedDue !== undefined &&
@@ -190,6 +192,19 @@ export function Focus() {
     };
     timer.updateFinish(draft);
     try {
+      const legacySession = workspace.allRecords.find(
+        (item) => item.id === active.id && item.kind === "session",
+      );
+      if (
+        !draft.commitBundle &&
+        legacySession &&
+        sync === "Synced" &&
+        !revising
+      ) {
+        throw new Error(
+          "This session was already saved by an older timer draft. It was not changed. Use the separate topic action below if you still want to apply the selected learning status.",
+        );
+      }
       const started = new Date(active.started).toISOString();
       const session: Item<"session"> = {
         id: active.id,
@@ -224,10 +239,11 @@ export function Focus() {
         notes:
           [active.goal, draft.notes].filter(Boolean).join("\n") || undefined,
       };
-      const completePlacement = draft.completePlan && unfinishedPlan && !active.work && active.purpose !== "Revising";
-      const assessment = completePlacement && unfinishedPlan.assessment
-        ? itemsOf(items, "assessment").find(({ id }) => id === unfinishedPlan.assessment) : undefined;
-      if (revising && !draft.practice) {
+      if (draft.commitBundle) {
+        if (draft.commitBundle.blockedOptional)
+          throw new Error(draft.commitBundle.blockedOptional + " Save measured time only to leave that optional choice unapplied.");
+        await saveAcademic(draft.commitBundle.changes, draft.commitBundle.baselines);
+      } else if (revising && !draft.practice) {
         if (!draft.outcome || !active.topic)
           throw new Error("Choose a review outcome or save as practice.");
         await workspace.submitTopicReview({
@@ -241,7 +257,7 @@ export function Focus() {
           session,
           note: draft.notes,
         });
-      } else if (draft.learned && topicCanChange && !archived) {
+      } else if (draft.learned && topicCanChange && !activeTopic.schedule && !archived) {
         await workspace.enrollTopic({
           topicId: activeTopic.id,
           eventId: active.id + "-learned",
@@ -252,30 +268,23 @@ export function Focus() {
           session,
         });
       } else {
-        if (completePlacement) {
-          if (unfinishedPlan.assessment && !assessment) throw new Error("The linked assessment is unavailable.");
-          const baseline = assessment ?? unfinishedPlan;
-          const completed: Item = assessment
-            ? { ...assessment, correction: { ...assessment.correction, completedOn: dayKey(new Date(draft.ended)) } }
-            : { ...unfinishedPlan, completed: draft.ended };
-          await saveAcademic([session, completed], [baseline]);
-        } else {
-          await save(session, null);
+        if (!draft.commitBundle) {
+          if (sync !== "Synced")
+            throw new Error("Wait for records to finish syncing before freezing this save.");
+          const bundle = freezeOrdinaryFinish({
+            active,
+            draft,
+            goal: active.goal,
+            archived,
+            leafTopicIds: topics.leafIds,
+            allRecords: workspace.allRecords,
+          });
+          timer.updateFinish({ commitBundle: bundle, saveStarted: true });
+          draft.commitBundle = bundle;
+          if (bundle.blockedOptional)
+            throw new Error(bundle.blockedOptional + " Save measured time only to leave that optional choice unapplied.");
         }
-        try {
-          if (topicCanChange && !archived) {
-            if (
-              !draft.learned &&
-              draft.learning &&
-              learningOf(activeTopic) !== draft.learning
-            )
-              await workspace.saveTopicLearning(activeTopic, draft.learning);
-          }
-        } catch (failure) {
-          throw new Error(
-            "Focus saved. Retry the topic update. " + String(failure),
-          );
-        }
+        await saveAcademic(draft.commitBundle.changes, draft.commitBundle.baselines);
       }
       update({});
       timer.clear();
@@ -310,6 +319,101 @@ export function Focus() {
     }
   }
   const values = finish ?? details;
+  const legacySavedSession = Boolean(
+    finish?.saveStarted &&
+    !finish.commitBundle &&
+    sync === "Synced" &&
+    workspace.allRecords.some((item) => item.id === active?.id && item.kind === "session") &&
+    !revising,
+  );
+  const measuredOnlyDisposition = finish?.commitBundle
+    ? inspectFrozenFinish(finish.commitBundle, workspace.allRecords)
+    : undefined;
+  async function saveMeasuredOnly() {
+    const currentFinish = useTimer.getState().finish;
+    const bundle = currentFinish?.commitBundle;
+    if (!active || !bundle || busy || sync !== "Synced") return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = inspectFrozenFinish(bundle, workspace.allRecords);
+      if (result === "all-saved") {
+        update({});
+        timer.clear();
+        if (pilot)
+          timer.setConfig({
+            goal: "",
+            planId: undefined,
+            block: undefined,
+            task: undefined,
+            work: undefined,
+            revisionExpected: undefined,
+            reviewCycle: undefined,
+            purpose: "Learning",
+          });
+        setMessage("The measured session and selected updates are already saved.");
+        return;
+      }
+      if (result === "session-conflict")
+        throw new Error("A different session now uses this ID. No records were changed; reload the workspace to resolve it.");
+      if (result === "session-saved-optional-diff") {
+        update({});
+        timer.clear();
+        if (pilot)
+          timer.setConfig({
+            goal: "",
+            planId: undefined,
+            block: undefined,
+            task: undefined,
+            work: undefined,
+            revisionExpected: undefined,
+            reviewCycle: undefined,
+            purpose: "Learning",
+          });
+        setMessage("The measured session is already saved. Current topic or plan state differs from the frozen request; no optional record was changed by this action. Review those records before deciding what to do next.");
+        return;
+      }
+      await saveAcademic([bundle.session], []);
+      update({});
+      timer.clear();
+      if (pilot)
+        timer.setConfig({
+          goal: "",
+          planId: undefined,
+          block: undefined,
+          task: undefined,
+          work: undefined,
+          revisionExpected: undefined,
+          reviewCycle: undefined,
+          purpose: "Learning",
+        });
+      setMessage(bundle.blockedOptional
+        ? "Measured session saved. " + bundle.blockedOptional
+        : "Measured session saved. Optional topic or plan records were left untouched by this action; review their current state.");
+    } catch (failure) {
+      setError(String(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function applyLegacyTopicChoice() {
+    const currentFinish = useTimer.getState().finish;
+    const currentTopic = workspace.allRecords.find(
+      (item) => item.id === active?.topic && item.kind === "topic",
+    );
+    if (!currentFinish?.learning || currentFinish.learned || !currentTopic || currentTopic.kind !== "topic") return;
+    if (!window.confirm(`This topic is currently ${learningOf(currentTopic)}. Apply the selected status ${currentFinish.learning} as a separate change? The saved session will remain unchanged.`)) return;
+    setBusy(true);
+    setError("");
+    try {
+      await workspace.saveTopicLearning(currentTopic, currentFinish.learning);
+      setMessage("The selected topic learning status was saved separately. The existing session was left unchanged.");
+    } catch (failure) {
+      setError(String(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
   const patch = (v: Partial<FinishDraft>) =>
     finish ? timer.updateFinish(v) : update((prev) => ({ ...prev, ...v }));
   const detailFields = (
@@ -735,7 +839,22 @@ export function Focus() {
                 today, or is no longer active.
               </p>
             )}
+            {legacySavedSession && (
+              <p role="status">
+                The measured session is already saved. Its original evidence was left unchanged.
+                {finish?.learned && " Use the topic page if you want to make a separate enrollment decision."}
+                {finish?.learning && !finish.learned && topicCanChange && (
+                  <span>
+                    <small>Current topic status: {learningOf(activeTopic)}. Selected status: {finish.learning}.</small>
+                    <button className="secondary" disabled={busy} onClick={() => void applyLegacyTopicChoice()}>
+                      Review and apply selected topic status separately
+                    </button>
+                  </span>
+                )}
+              </p>
+            )}
             {revising &&
+              !finish.commitBundle &&
               !workspace.allRecords.some((item) => item.id === active?.id) && (
                 <button
                   className="secondary"
@@ -785,9 +904,10 @@ export function Focus() {
               <button
                 className="primary"
                 disabled={
+                  legacySavedSession ||
                   busy ||
-                  invalidApprovedDue ||
-                  (revising && !finish.outcome) ||
+                  (!finish.commitBundle && invalidApprovedDue) ||
+                  (!finish.commitBundle && revising && !finish.outcome) ||
                   sync === "Offline" ||
                   sync === "Cached"
                 }
@@ -796,6 +916,22 @@ export function Focus() {
                 {busy ? "Saving…" : finish.saveStarted ? "Retry save" :
                   enrolling ? "Save session and revision date" : "Save session"}
               </button>
+            )}
+            {finish.commitBundle && (finish.commitBundle.changes.length > 1 || finish.commitBundle.blockedOptional) && (
+              <div className="sf-stack">
+                {finish.commitBundle.blockedOptional && <p role="alert">{finish.commitBundle.blockedOptional}</p>}
+                {measuredOnlyDisposition === "session-saved-optional-diff" && (
+                  <p role="status">Session already saved; optional state differs. Review before making a separate change.</p>
+                )}
+                <small>
+                  This action leaves optional topic and plan records untouched. If the session is already saved, it will report that and leave current optional state for review.
+                </small>
+                <button className="secondary" disabled={busy || sync !== "Synced" || measuredOnlyDisposition === "session-conflict"} onClick={() => void saveMeasuredOnly()}>
+                  {measuredOnlyDisposition === "all-saved" ? "Acknowledge saved updates and close draft"
+                    : measuredOnlyDisposition === "session-saved-optional-diff" ? "Close saved session and review optional state"
+                      : "Save measured time only"}
+                </button>
+              </div>
             )}
           </div>
         )}
