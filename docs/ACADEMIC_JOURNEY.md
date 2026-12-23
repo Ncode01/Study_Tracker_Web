@@ -53,7 +53,7 @@ B03 adds 265 concepts over the 710-concept integration baseline: Physics 128, Ch
 
 The practical index contains 43 Physics entries covering numbered experiments 1–42, including both lens variants 21.1 and 21.2, and all 45 Chemistry handbook experiments. It adds high-level practical competency descriptions and exact handbook references; it does not include procedures or represent that a practical was completed. Chemistry handbook links use PDF page = printed page + 8; for example, experiment 1 is printed p. 10 / PDF p. 18, experiment 38 is printed p. 117 / PDF p. 125, and experiment 45 is printed p. 138 / PDF p. 146. Experiment 29 is the Unit 10.3 aniline identification practical (printed p. 88). Physics #3 spherometer and #4 travelling microscope are included in the practical index.
 
-The relationship file now contains 302 source-explained inferred edges: 259 required, 38 helpful and 5 related. Required edges pass the existing acyclic-graph check. These are pedagogical links inferred from syllabus content; they are not official prerequisite declarations. Every concept keeps unresolved prerequisite research by default, and no incoming edge is not treated as proof of readiness. Eight Sinhala gas-law labels remain verified as recorded above.
+At the B05 base, the relationship file contained 302 source-explained inferred edges: 255 required, 42 helpful and 5 related. Required edges pass the existing acyclic-graph check. These are pedagogical links inferred from syllabus content; they are not official prerequisite declarations. Every concept keeps unresolved prerequisite research by default, and no incoming edge is not treated as proof of readiness. Eight Sinhala gas-law labels remain verified as recorded above.
 
 ## B05 prerequisite evidence tranche
 
