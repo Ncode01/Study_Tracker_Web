@@ -55,6 +55,38 @@ describe("Academic Journey catalog", () => {
       defaultRelationships.length,
     );
     const graph = academicGraph(new TopicIndex([]));
+    const concepts = journeyCatalog.filter((node) => node.kind === "concept");
+    expect(concepts.every((node) => ["unresolved", "reviewed"].includes(node.researchStatus ?? "")))
+      .toBe(true);
+    expect(concepts.every((node) => ["unresolved", "reviewed"].includes(node.prerequisiteResearchStatus ?? "")))
+      .toBe(true);
+    expect(byId.get("physics/1.2/significant-figures")?.researchStatus).toBe("unresolved");
+    expect(byId.get("chemistry/1.4/neutral-ground-state-atomic-configurations-z-1-54")?.prerequisiteResearchStatus)
+      .toBe("unresolved");
+    expect(concepts.every((node) => node.reference && node.source)).toBe(true);
+    expect(byId.get("physics/1.4/spherometer")?.practicalCompetency).toMatch(/measure/i);
+    expect(byId.get("physics/2.7/hydrometer")?.source)
+      .toContain("eGr12TG%20Physics.pdf#page=31");
+    expect(byId.get("chemistry/2.2/electron-domain-and-molecular-geometry")?.source)
+      .toContain("Chemistry%20Practical%20Handbook.pdf#page=16");
+    expect(byId.get("chemistry/2.2/electron-domain-and-molecular-geometry")?.sourceReference)
+      .toContain("experiment 2, printed p. 15");
+    expect(byId.get("applied/1.1–1.4/scalar-product-and-perpendicular-condition")?.formula)
+      .toBe("a · b = |a||b| cos θ");
+    expect(byId.get("pure/9.1–9.4/exact-values-at-standard-angles")?.objective)
+      .toContain("all six trigonometric functions");
+    expect(defaultRelationships.find((edge) =>
+      edge.prerequisite === "physics/4.3/ideal-gas-equation" &&
+      edge.dependent === "physics/4.3/dalton-law-for-gas-mixtures",
+    )?.kind).toBe("helpful");
+    expect(byId.get("applied/2.12–2.17/centre-of-gravity-stability")?.term)
+      .toContain("Grade 13 · Term 2");
+    expect(byId.has("chemistry/4.2/ideal-gas-molar-volume-relationship")).toBe(false);
+    expect(byId.has("chemistry/4.3/dalton-law-for-gas-mixtures")).toBe(false);
+    expect(defaultRelationships.find((edge) =>
+      edge.prerequisite === "chemistry/2.2/orbital-hybridization" &&
+      edge.dependent === "chemistry/2.2/sigma-and-pi-overlap",
+    )?.kind).toBe("helpful");
     expect(
       [...graph.incoming.values()]
         .flat()
@@ -110,6 +142,30 @@ describe("Academic Journey catalog", () => {
       graph.walk(gas, "up", ["required"]).map((path) => path.id),
     ).not.toContain(mole);
     expect(draft(mole).id).toBe("journey-" + journeySlug(mole));
+  });
+
+  it("keeps the reviewed required curriculum edges duplicate-free and acyclic", () => {
+    const required = defaultRelationships.filter((edge) => edge.kind === "required");
+    const incoming = new Map<string, number>(
+      journeyCatalog.filter((node) => node.kind === "concept").map((node) => [node.id, 0]),
+    );
+    const outgoing = new Map<string, string[]>();
+    for (const edge of required) {
+      incoming.set(edge.dependent, (incoming.get(edge.dependent) ?? 0) + 1);
+      outgoing.set(edge.prerequisite, [...(outgoing.get(edge.prerequisite) ?? []), edge.dependent]);
+    }
+    const queue = [...incoming].filter(([, degree]) => degree === 0).map(([id]) => id);
+    let visited = 0;
+    for (let index = 0; index < queue.length; index++) {
+      const id = queue[index]!;
+      visited++;
+      for (const next of outgoing.get(id) ?? []) {
+        const degree = incoming.get(next)! - 1;
+        incoming.set(next, degree);
+        if (degree === 0) queue.push(next);
+      }
+    }
+    expect(visited).toBe(journeyCatalog.filter((node) => node.kind === "concept").length);
   });
 
   it("does not bind Journey Focus to a recovery task as ordinary learning", () => {

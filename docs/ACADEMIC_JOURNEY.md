@@ -8,17 +8,20 @@ The catalog uses the detailed National Institute of Education syllabi effective 
 
 | Route | Units or topic groups | Lessons | Subtopics | Concepts |
 | --- | ---: | ---: | ---: | ---: |
-| Physics | 11 | 63 | 63 | 209 |
-| Chemistry | 14 | 69 | 72 | 232 |
-| Pure Mathematics | 26 | 26 | 26 | 107 |
-| Applied Mathematics | 19 | 19 | 19 | 71 |
+| Physics | 11 | 63 | 63 | 240 |
+| Chemistry | 14 | 69 | 72 | 258 |
+| Pure Mathematics | 26 | 26 | 26 | 127 |
+| Applied Mathematics | 19 | 19 | 19 | 85 |
 
-Science unit and competency references follow the detailed syllabus tables. Combined Mathematics topic groups follow the suggested teaching order and cite ranges for their competencies. Subtopics and study concepts are application-level breakdowns. The catalog covers the top-level routes and includes selected practicals. An exhaustive audit of each practical, competency outcome, objective and formula remains open. Eight Sinhala labels are verified against the NIE Sinhala Chemistry resource book: the gaseous-state unit, gas laws, Boyle’s law, Charles’s law, molar volume, ideal gas equation, combined gas relationship and Dalton’s partial-pressure law. Other labels remain in English.
+Science unit and competency references follow the detailed syllabus tables. Combined Mathematics topic groups follow the suggested teaching order and cite ranges for their competencies. Subtopics and study concepts are application-level breakdowns. The catalog now contains 710 concepts across the four top-level routes and includes selected practicals. An exhaustive audit of each practical, competency outcome, objective and formula remains open. Eight Sinhala labels are verified against the NIE Sinhala Chemistry resource book: the gaseous-state unit, gas laws, Boyle’s law, Charles’s law, molar volume, ideal gas equation, combined gas relationship and Dalton’s partial-pressure law. Other labels remain in English.
 
 Sources
 
 - [NIE Physics syllabus](https://nie.lk/pdffiles/tg/AL_Syl%20Physics2017.pdf)
 - [NIE Chemistry syllabus](https://nie.lk/pdffiles/tg/eALSyl%20Chemistry.pdf)
+- [NIE Physics Grade 12 teacher guide](https://nie.lk/pdffiles/tg/eGr12TG%20Physics.pdf#page=31)
+- [NIE Physics practical handbook](https://nie.lk/pdffiles/other/eALOM%20PysicsPracBook.pdf#page=23)
+- [NIE Chemistry practical handbook](https://nie.lk/pdffiles/other/eALOM%20Chemistry%20Practical%20Handbook.pdf#page=16)
 - [NIE Combined Mathematics syllabus](https://nie.lk/pdffiles/tg/eALSyl%20ComMaths.pdf)
 - [NIE resource and practical handbook index](https://nie.lk/showom)
 - [NIE Sinhala Chemistry resource book, gaseous state](https://nie.lk/pdffiles/other/sGr12OM%20CheResoBookU45.pdf#page=8)
@@ -26,10 +29,20 @@ Sources
 
 ## Academic evidence
 
-- The catalog includes 143 required relationships, 14 helpful relationships and 3 related links. Nine cross subject boundaries. These are pedagogical inferences from the stated content. Each link records its explanation and source. Individual concept dependency coverage is incomplete.
+- B01 adds a bounded Grade 12 package: 91 concepts (Physics 31, Chemistry 26, Pure Mathematics 20, Applied Mathematics 14). It adds and corrects the relationship graph; the final counts are 187 required, 26 helpful and 5 related, with 11 cross-subject links. IDs are unique and required edges are checked for cycles. These are pedagogical inferences from the stated content. Each link records its explanation and source. Individual concept dependency coverage is incomplete.
 - Practicing and Confident meet the readiness threshold. Untracked prerequisites are unverified. Missing catalog research is shown separately from documented O/L foundations.
 - Impact shows a shortest explanation for each reachable destination. Near-term urgency uses dated, scoped occurrences and confirmed exam scopes. Unknown dates and unscoped commitments carry no topic-level urgency.
 - A position uses the most recent dated coverage for each subject and class series, retaining all topics on that date. Tuition entries without a linked series have an unspecified class. Attendance is historical. Ready personal understanding or existing catch-up evidence can resolve pending recovery.
 - Recovery orders the unresolved required prerequisites, exposes helpful study, and previews ordinary Planner tasks for selected concepts. Track an unlinked concept to start Focus or record its learning state and attendance through Studies. Existing review scheduling and Focus workflows retain responsibility for review outcomes and approved due dates.
 
 Journey planning joins the canonical Planner workload with the shared prerequisite graph. Mapped nodes that do not correspond to live topic leaves remain explorable catalog nodes; they do not create topic, task, or mastery records. Existing recording resources and revision cycle identities remain owned by the canonical academic workload and task model. Journey uses links into the existing class, revision and Planner workflows. The catalog remains explorable for users whose workspace does not expose Planner.
+
+
+## B01 metadata and limits
+
+Every concept now carries a competency reference and official syllabus source, editorial provenance, and explicit unresolved research and prerequisite status by default. An absent edge is not treated as evidence of readiness. Existing gas-law objective/formula details are retained, the existing molar-volume node now carries Vₘ = RT/P, and selected new objectives, formulas and practical competency mappings are documented. Other objectives, formulas and practical mappings remain unresolved. The bounded additions prioritize atomic structure/bonding, gas kinetics, measurement/mechanics/thermal physics, functions/trigonometry/limits, vectors/statics and kinematics. They do not claim full syllabus coverage or B completion.
+
+The bounded update does not add the later-priority theory/practical catalog items from the source packet. Explicit unresolved scope includes the Physics practical sequence beyond selected apparatus and the competency 2.7 English-syllabus/teacher-guide mismatch (including suggested term 7.6); Chemistry unit 14.8 and exhaustive practical objectives; Pure Mathematics non-integer-power convergence, the unit 23.7/24.4–24.5/25/27 extensions and term-table ambiguity; and Applied Mathematics after the detailed 5.5 endpoint versus term-table 5.9. Existing route keys were retained. The Pure and Applied Mathematics competency ranges use the detailed syllabus, with term labels treated as suggested where the detailed tables and term summary disagree.
+
+
+Source corrections from the B01 subject review: Chemistry electron-domain geometry uses practical experiment 2 (printed p. 15); neutralization uses experiment 7 (printed p. 31); ideal-gas molar volume points to competency 4.2 (printed p. 13, PDF p. 21). Physics measurement apparatus links use the practical handbook; fluid-statics competency 2.7 links to the Grade 12 teacher guide because it is absent from the English syllabus body. Cross-course force and inverse-function prerequisites are kept qualified as noted in the graph explanations.
