@@ -1,12 +1,21 @@
 import type { Item } from "./domain";
+import { equal } from "./equal";
 
 const preservedSessionFields = [
   "track",
+  "id",
+  "created",
+  "mode",
   "subject",
   "topic",
   "purpose",
   "classification",
   "started",
+  "ended",
+  "paused",
+  "recoveredTopicIds",
+  "topicIds",
+  "resolved",
   "reviewId",
   "revisionCycle",
   "work",
@@ -28,29 +37,19 @@ export function hasLinkedSessionHistory(session: Item<"session">) {
   );
 }
 
-function sameValue(left: unknown, right: unknown): boolean {
-  if (Object.is(left, right)) return true;
-  if (!left || !right || typeof left !== "object" || typeof right !== "object")
-    return false;
-  if (Array.isArray(left) || Array.isArray(right))
-    return Array.isArray(left) && Array.isArray(right) &&
-      left.length === right.length && left.every((value, index) => sameValue(value, right[index]));
-  const a = Object.keys(left).sort();
-  const b = Object.keys(right).sort();
-  return a.length === b.length && a.every((key, index) =>
-    key === b[index] && sameValue(
-      (left as Record<string, unknown>)[key],
-      (right as Record<string, unknown>)[key],
-    ));
-}
-
 export function assertSessionIdentityPreserved(
   original: Item<"session">,
   proposed: Item<"session">,
 ) {
   if (!hasLinkedSessionHistory(original)) return;
-  if (preservedSessionFields.some((key) => !sameValue(original[key], proposed[key])))
+  if (preservedSessionFields.some((key) => !equal(original[key], proposed[key])))
     throw new Error("Linked study history keeps its original topic, purpose, timing and academic links.");
+  if (
+    original.seconds === proposed.seconds
+      ? !equal(original.intervals, proposed.intervals)
+      : proposed.intervals !== undefined
+  )
+    throw new Error("Keep precise intervals unchanged, or remove them when correcting recorded duration.");
 }
 
 export function losesPreciseSessionIntervals(
@@ -58,6 +57,16 @@ export function losesPreciseSessionIntervals(
   nextSeconds: number,
 ) {
   return Boolean(original.intervals?.length && nextSeconds !== original.seconds);
+}
+
+export function assertLinkedSessionDurationFitsWindow(
+  original: Item<"session">,
+  nextSeconds: number,
+) {
+  const windowSeconds = (Date.parse(original.ended) - Date.parse(original.started)) / 1000;
+  const availableSeconds = Math.max(0, Math.floor(windowSeconds - original.paused));
+  if (nextSeconds > availableSeconds)
+    throw new Error(`Duration exceeds the original session window after pauses (maximum ${Math.floor(availableSeconds / 60)} minutes). Reduce the duration or use a separate time-window correction.`);
 }
 
 export function sessionReviewHistoryRoute(session: Item<"session">) {

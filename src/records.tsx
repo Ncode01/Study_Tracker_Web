@@ -626,7 +626,7 @@ export function Records({ kind }: { kind: CatalogKind }) {
                       className="secondary compact"
                       onClick={() => navigate(sessionReviewHistoryRoute(x) ?? "/syllabus")}
                     >
-                      Open review history
+                      Open topic review history
                     </button>
                   ) : (
                     <button

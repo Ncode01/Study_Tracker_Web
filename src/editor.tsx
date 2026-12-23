@@ -9,6 +9,7 @@ import { itemsOf, itemSchema, makeBase, type EditorKind } from "./domain";
 import { colomboTime, dayKey } from "./calculations";
 import { useWorkspace, type Draft } from "./workspace";
 import {
+  assertLinkedSessionDurationFitsWindow,
   assertSessionIdentityPreserved,
   hasLinkedSessionHistory,
   losesPreciseSessionIntervals,
@@ -323,17 +324,19 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
         ),
       );
       if (kind === "session") {
-        const unchanged =
-          savedSession &&
-          data.date === sessionDate &&
-          data.time === sessionTime &&
-          Math.round(Number(data.minutes) * 60) === savedSession.seconds;
+        const seconds = Math.round(Number(data.minutes) * 60);
+        const unchanged = savedSession && (
+          linkedSession
+            ? seconds === savedSession.seconds
+            : data.date === sessionDate && data.time === sessionTime && seconds === savedSession.seconds
+        );
         const started = linkedSession && savedSession
           ? savedSession.started
           : unchanged
-          ? savedSession.started
-          : colomboTime(String(data.date), String(data.time));
-        const seconds = Math.round(Number(data.minutes) * 60);
+            ? savedSession.started
+            : colomboTime(String(data.date), String(data.time));
+        if (linkedSession && savedSession)
+          assertLinkedSessionDurationFitsWindow(savedSession, seconds);
         if (
           linkedSession && savedSession &&
           losesPreciseSessionIntervals(savedSession, seconds) &&
@@ -342,9 +345,11 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
         Object.assign(data, {
           started,
           seconds,
-          paused: unchanged ? savedSession.paused : linkedSession && savedSession ? savedSession.paused : 0,
+          paused: linkedSession && savedSession ? savedSession.paused : unchanged ? savedSession.paused : 0,
           intervals: unchanged ? savedSession.intervals : undefined,
-          ended: unchanged
+          ended: linkedSession && savedSession
+            ? savedSession.ended
+            : unchanged
             ? savedSession.ended
             : new Date(Date.parse(started) + seconds * 1000).toISOString(),
           mode: savedSession?.mode ?? "Manual",

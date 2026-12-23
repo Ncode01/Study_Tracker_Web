@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { Item } from "../src/domain";
+import { itemSchema, type Item } from "../src/domain";
 import {
+  assertLinkedSessionDurationFitsWindow,
   assertSessionIdentityPreserved,
   hasLinkedSessionHistory,
   losesPreciseSessionIntervals,
@@ -67,12 +68,69 @@ describe("linked session editing", () => {
     expect(() => assertSessionIdentityPreserved(session, {
       ...session,
       seconds: 1800,
-      ended: "2026-06-10T12:30:00.000Z",
+      intervals: undefined,
     })).not.toThrow();
     expect(() => assertSessionIdentityPreserved(session, {
       ...session,
       started: "2026-06-10T12:01:00.000Z",
     })).toThrow();
+  });
+
+  it("corrects active duration inside a paused session's original window", () => {
+    const paused: Item<"session"> = {
+      ...session,
+      started: "2026-06-10T12:00:00.000Z",
+      ended: "2026-06-10T12:35:00.000Z",
+      seconds: 1800,
+      paused: 300,
+      intervals: [
+        { start: "2026-06-10T12:00:00.000Z", end: "2026-06-10T12:15:00.000Z" },
+        { start: "2026-06-10T12:20:00.000Z", end: "2026-06-10T12:35:00.000Z" },
+      ],
+    };
+    const corrected: Item<"session"> = {
+      ...paused,
+      seconds: 1500,
+      intervals: undefined,
+      notes: "Corrected measured active duration",
+    };
+    expect(itemSchema.safeParse(paused).success).toBe(true);
+    assertLinkedSessionDurationFitsWindow(paused, corrected.seconds);
+    assertSessionIdentityPreserved(paused, corrected);
+    expect(itemSchema.safeParse(corrected).success).toBe(true);
+    expect(corrected.started).toBe(paused.started);
+    expect(corrected.ended).toBe(paused.ended);
+    expect(corrected.paused).toBe(paused.paused);
+  });
+
+  it("rejects a linked duration beyond the original window after pauses", () => {
+    const paused = {
+      ...session,
+      started: "2026-06-10T12:00:00.000Z",
+      ended: "2026-06-10T12:35:00.000Z",
+      seconds: 1800,
+      paused: 300,
+    };
+    expect(() => assertLinkedSessionDurationFitsWindow(paused, 1860))
+      .toThrow(/maximum 30 minutes.*Reduce the duration/);
+    expect(itemSchema.safeParse({ ...paused, seconds: 1860, intervals: undefined }).success).toBe(false);
+  });
+
+  it("keeps persisted identifiers and derived evidence immutable", () => {
+    const evidence = {
+      ...session,
+      topicIds: ["mechanics"],
+      recoveredTopicIds: undefined,
+      resolved: true as const,
+    };
+    for (const changed of [
+      { ...evidence, id: "other-id" },
+      { ...evidence, created: "2026-06-11T12:00:00.000Z" },
+      { ...evidence, mode: "Manual" as const },
+      { ...evidence, topicIds: ["other-topic"] },
+      { ...evidence, resolved: undefined },
+    ])
+      expect(() => assertSessionIdentityPreserved(evidence, changed)).toThrow();
   });
 
   it("routes review-linked sessions to topic history instead of deletion", () => {
