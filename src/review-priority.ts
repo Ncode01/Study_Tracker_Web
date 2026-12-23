@@ -20,20 +20,18 @@ function eligibleExam(topic: Topic, exam: Exam, today: string) {
     topic.archived ||
     exam.archived ||
     !exam.date ||
+    (exam.dateStatus !== "confirmed" && exam.dateStatus !== "tentative") ||
+    (exam.scopeStatus !== "confirmed" && exam.scopeStatus !== "tentative") ||
     !exam.topicIds.includes(topic.id) ||
-    exam.scopeStatus === "unknown" ||
     !sameTopicContext(exam, topic)
   )
     return undefined;
   const days = dayDistance(today, exam.date);
-  if (days < 0 || days > HORIZON_DAYS) return undefined;
+  if (!Number.isFinite(days) || days < 0 || days > HORIZON_DAYS) return undefined;
 
   if (exam.dateStatus === "confirmed" && exam.scopeStatus === "confirmed")
     return { exam, days, tier: 0 as const };
-  if (
-    exam.dateStatus === "tentative" ||
-    exam.scopeStatus === "tentative"
-  )
+  if (exam.dateStatus === "tentative" || exam.scopeStatus === "tentative")
     return { exam, days, tier: 1 as const };
   // A present date without explicit date certainty is not treated as confirmed.
   return undefined;
