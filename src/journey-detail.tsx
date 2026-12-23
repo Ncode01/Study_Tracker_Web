@@ -17,7 +17,7 @@ import { useFocusLink, useToday } from "./study-ui";
 import { useWorkspace } from "./workspace";
 import { recoveryRemaining, taskCompleted } from "./planning";
 import { academicWorkLink, pendingAcademicWork, type AcademicWork } from "./academic-workload";
-import { directMissedLessonRows } from "./journey-direct-recovery";
+import { directMissedLessonRows, directRecoveryConflicts, examUrgencyLabel } from "./journey-direct-recovery";
 import {
   draftJourneyTasks,
   journeyPlanSourceBaselines,
@@ -74,6 +74,7 @@ export function JourneyDetail({
   const [planning, setPlanning] = useState<{
     nodes: string[];
     purpose: Purpose;
+    optionalNodes?: string[];
   }>();
   const [graphLimit, setGraphLimit] = useState(10);
 
@@ -112,17 +113,33 @@ export function JourneyDetail({
     ),
     [recovery, graph, workspace.allRecords, workspace.topics.leafIds, canonicalWork],
   );
-  const batchNodes = [...new Set([
-    ...recovery,
-    ...directMissedRows.flatMap((row) => row.targets.map((target) => target.nodeId)),
-  ])];
+  const directRecoveryConflictRows = useMemo(
+    () => directRecoveryConflicts(
+      targetsForNodes(targets, graph), workspace.allRecords, workspace.topics.leafIds, canonicalWork,
+    ),
+    [targets, graph, workspace.allRecords, workspace.topics.leafIds, canonicalWork],
+  );
+  const prerequisiteRecoveryConflictRows = useMemo(
+    () => directRecoveryConflicts(
+      targetsForNodes(recovery, graph), workspace.allRecords, workspace.topics.leafIds, canonicalWork,
+    ),
+    [recovery, graph, workspace.allRecords, workspace.topics.leafIds, canonicalWork],
+  );
   const optional = [
     ...new Set(
       targets.flatMap((id) =>
         graph.readiness(id).helpful.map((path) => path.id),
       ),
     ),
-  ].filter((id) => !recovery.includes(id));
+  ].filter((id) =>
+    !recovery.includes(id) &&
+    !directMissedRows.some((row) => row.targets.some((target) => target.nodeId === id)),
+  );
+  const batchNodes = [...new Set([
+    ...recovery,
+    ...directMissedRows.flatMap((row) => row.targets.map((target) => target.nodeId)),
+    ...optional,
+  ])];
   const paths = (way: "up" | "down") => {
     const required = graph.walk(node.id, way, ["required"], edges.direct);
     const seen = new Set(required.map((path) => path.id));
@@ -180,17 +197,8 @@ export function JourneyDetail({
       )
     )
       return "Immediate · next 7 days";
-    if (
-      evidence.exams.some(
-        (row) =>
-          row.scopeStatus === "confirmed" &&
-          row.date &&
-          row.date >= today &&
-          row.date <= shiftDay(today, 30) &&
-          row.topicIds.includes(destination.id),
-      )
-    )
-      return "Important · confirmed exam";
+    const examLabel = examUrgencyLabel(destination.id, today, evidence.exams);
+    if (examLabel) return examLabel;
     return "Later · curriculum";
   }
 
@@ -454,6 +462,7 @@ export function JourneyDetail({
           graph={graph}
           evidence={evidence}
           ids={planning.nodes}
+          optionalIds={planning.optionalNodes ?? []}
           initial={planning.purpose}
           close={() => setPlanning(undefined)}
         />
@@ -683,11 +692,26 @@ export function JourneyDetail({
             </section>
           )}
           {evidence.missedNodes.has(node.id) && topic &&
-            !directMissedRows.some((row) => row.targets.some((target) => target.topic.id === topic.id)) && (
+            !directMissedRows.some((row) => row.targets.some((target) => target.topic.id === topic.id)) &&
+            !directRecoveryConflictRows.some((row) => row.target.topic.id === topic.id) && (
             <p>
               Missed coverage remains open.{" "}
               <Link to={studyLink(topic)}>Review catch-up in Studies</Link>
             </p>
+          )}
+          {!!directRecoveryConflictRows.length && (
+            <section aria-label="Recovery tasks need review">
+              <h3>Recovery tasks need review</h3>
+              <ul className="journeyList">
+                {directRecoveryConflictRows.map(({ lesson, target }) => (
+                  <li key={`${lesson.id}:${target.topic.id}`}>
+                    {title(target.nodeId)} · {lesson.date} · conflicting canonical recovery records.{" "}
+                    <Link to={studyLink(target.topic)}>Review in Studies</Link>{" · "}
+                    <Link to="/planner">Review in Planner</Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
           <h3>Required study order</h3>
           {!recovery.length && (
@@ -701,11 +725,15 @@ export function JourneyDetail({
               <ol className="journeyList">
                 {recovery.map((id) => {
                   const row = evidence.detail(id);
+                  const missedTopicId = row?.topic?.id;
                   const missed = row?.topic
                     ? prerequisiteMissedRows.filter((lesson) =>
                         lesson.targets.some((target) => target.topic.id === row.topic?.id),
                       )
                     : [];
+                  const conflict = row?.topic && prerequisiteRecoveryConflictRows.some(
+                    (entry) => entry.target.topic.id === row.topic?.id,
+                  );
                   return (
                     <li key={id}>
                       {link(id)}
@@ -714,7 +742,7 @@ export function JourneyDetail({
                             <Link to={academicWorkLink(lesson.obligation, today)}>
                               Open recovery in Planner · {lesson.lesson.date}
                             </Link>{" "}
-                            {lesson.targets.map((target) => (
+                            {lesson.targets.filter((target) => target.topic.id === missedTopicId).map((target) => (
                               <button
                                 key={target.topic.id}
                                 className="journeyTextButton"
@@ -725,6 +753,11 @@ export function JourneyDetail({
                             ))}
                           </span>
                       ))}
+                      {conflict && (
+                        <p>
+                          Conflicting recovery records. <Link to="/planner">Review in Planner</Link>
+                        </p>
+                      )}
                       {!missed.length && (
                         <button
                           className="journeyTextButton"
@@ -738,12 +771,14 @@ export function JourneyDetail({
                       {row?.topic.schedule && (
                         <small>Review due {row.topic.schedule.due}</small>
                       )}
-                      <button
-                        className="journeyTextButton"
-                        onClick={() => start(id, "Learning")}
-                      >
-                        {row ? "Start learning" : "Open to track"}
-                      </button>
+                      {!conflict && (
+                        <button
+                          className="journeyTextButton"
+                          onClick={() => start(id, "Learning")}
+                        >
+                          {row ? "Start learning" : "Open to track"}
+                        </button>
+                      )}
                     </li>
                   );
                 })}
@@ -751,8 +786,12 @@ export function JourneyDetail({
             </>
           )}
           {!!batchNodes.length && (
-            <button className="primary" onClick={() => setPlanning({ nodes: batchNodes, purpose: "Learning" })}>
-              Review batch plan
+            <button className="primary" onClick={() => setPlanning({
+              nodes: batchNodes,
+              purpose: "Learning",
+              optionalNodes: optional,
+            })}>
+              {recovery.length || directMissedRows.length ? "Review batch plan" : "Review optional study plan"}
             </button>
           )}
           {!!optional.length && (
@@ -804,12 +843,14 @@ function JourneyPlan({
   graph,
   evidence,
   ids,
+  optionalIds,
   initial,
   close,
 }: {
   graph: AcademicGraph;
   evidence: JourneyEvidence;
   ids: string[];
+  optionalIds: string[];
   initial: Purpose;
   close: () => void;
 }) {
@@ -1299,6 +1340,7 @@ function JourneyPlan({
                         }
                       />{" "}
                       {row.node.title}
+                      {optionalIds.includes(row.id) ? " · helpful (optional)" : ""}
                       {!row.topic ? " · tracked topic will be added" : ""}
                     </label>
                     <label>

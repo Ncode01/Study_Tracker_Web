@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { defaultSubjects, type Item } from "../src/domain";
 import { pendingAcademicWork } from "../src/academic-workload";
-import { directMissedLessonRows } from "../src/journey-direct-recovery";
+import { directMissedLessonRows, directRecoveryConflicts, examUrgencyLabel } from "../src/journey-direct-recovery";
+import { readyForStudy } from "../src/academic-graph";
 
 const subject = defaultSubjects()[0];
 const otherSubject = defaultSubjects()[1];
@@ -22,7 +23,8 @@ const rowsFor = (selected: { nodeId: string; topic: Item<"topic"> }[], records: 
 
 describe("direct Journey missed-lesson recovery", () => {
   it("shows direct missed work for a ready selected topic without prerequisites", () => {
-    const target = topic("topic-a");
+    const target = topic("topic-a", { learning: "Confident" });
+    expect(readyForStudy(target)).toBe(true);
     const missed = lesson("lesson-a", [target.id]);
     const rows = rowsFor([{ nodeId: "journey-a", topic: target }], [subject, target, missed], [target.id]);
     expect(rows).toHaveLength(1);
@@ -89,5 +91,33 @@ describe("direct Journey missed-lesson recovery", () => {
     ], [subject, otherSubject, inSubject, other, missed], [inSubject.id, other.id]);
     expect(rows).toHaveLength(1);
     expect(rows[0]?.targets.map((target) => target.topic.id)).toEqual([inSubject.id]);
+  });
+
+  it("routes duplicate canonical recovery placements to review instead of a generic start", () => {
+    const target = topic("topic-a");
+    const missed = lesson("lesson-a", [target.id]);
+    const task: Item<"task"> = {
+      ...base, kind: "task", id: "recovery-a", title: "Recovery", subject: subject.id,
+      topic: target.id, purpose: "Learning", priority: "Normal",
+      work: { kind: "recovery", id: missed.id },
+    };
+    const records = [subject, target, missed, task, { ...task, id: "recovery-b" }];
+    const selected = [{ nodeId: "journey-a", topic: target }];
+    expect(rowsFor(selected, records, [target.id])).toEqual([]);
+    expect(directRecoveryConflicts(selected, records, new Set([target.id]), pendingAcademicWork(records, today)))
+      .toMatchObject([{ lesson: missed, target: { nodeId: "journey-a" } }]);
+  });
+
+  it("labels confirmed and explicit tentative exam urgency, never unknown certainty", () => {
+    const exam = (id: string, dateStatus: Item<"exam">["dateStatus"], scopeStatus: Item<"exam">["scopeStatus"]) =>
+      ({ ...base, kind: "exam" as const, id, title: id, track: "al-2028" as const,
+        subject: subject.id, date: "2026-06-20", durationMinutes: 60, dateStatus,
+        scopeStatus, topicIds: ["topic-a"] });
+    expect(examUrgencyLabel("topic-a", today, [exam("confirmed", "confirmed", "confirmed")]))
+      .toBe("Important · confirmed exam");
+    expect(examUrgencyLabel("topic-a", today, [exam("tentative", "tentative", "confirmed")]))
+      .toBe("Tentative · exam scope or date");
+    expect(examUrgencyLabel("topic-a", today, [exam("unknown-date", undefined, "confirmed")])).toBeUndefined();
+    expect(examUrgencyLabel("topic-a", today, [exam("unknown-scope", "confirmed", "unknown")])).toBeUndefined();
   });
 });
