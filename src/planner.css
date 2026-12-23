@@ -266,9 +266,10 @@
 .plannerWorkItem:last-of-type { border-bottom: 0; }
 .plannerWorkItem > strong { font: 600 18px/1.15 "Caveat Variable", cursive; }
 .plannerWorkItem small { display: block; margin: 3px 0 7px; color: var(--planner-muted); font-size: 11px; }
-.pendingMarks { --planner-paper: #fcf9f5; --planner-ink: #182655; --planner-line: #a8b0cd; --planner-note: #fff6df; color: var(--planner-ink); }
+.pendingMarks { min-width: 0; padding-block: 8px; border-top: 1px solid var(--planner-line, var(--border)); color: var(--planner-ink, var(--text)); }
+.pendingMarks .plannerWorkItem { border-bottom-color: color-mix(in srgb, var(--planner-line, var(--border)) 70%, transparent); }
+.pendingMarks .plannerWorkItem small { color: var(--planner-muted, var(--muted)); }
 .pendingMarksList { margin: 0; padding: 0; list-style: none; }
-:root[data-theme="dark"] .pendingMarks { --planner-paper: #1b2137; --planner-ink: #e8eaff; --planner-line: #6972a5; --planner-note: #342f38; }
 .plannerAvailability {
   grid-column: 1 / -1;
   padding: 10px 13px;

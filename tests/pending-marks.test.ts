@@ -121,4 +121,27 @@ describe("pending paper marks", () => {
       },
     ]);
   });
+
+  it("derives a linked assessment display group only from a valid Combined Mathematics paper series", () => {
+    const series = paperSeries("combined-assessment-series", {
+      subject: undefined,
+      subjectGroup: "combined-maths",
+    });
+    const occurrence = written("combined-assessment-occurrence", series.id);
+    const linked = assessment("combined-assessment", {
+      occurrence: occurrence.id,
+      subject: undefined,
+    });
+    expect(pendingMarks([...defaultSubjects(), series, occurrence, linked], today)).toMatchObject([
+      {
+        kind: "assessment",
+        id: "marks:combined-assessment",
+        subject: undefined,
+        subjectGroup: "combined-maths",
+      },
+    ]);
+
+    const unknown = assessment("unknown-group", { subject: undefined });
+    expect(pendingMarks([...defaultSubjects(), unknown], today)[0].subjectGroup).toBeUndefined();
+  });
 });

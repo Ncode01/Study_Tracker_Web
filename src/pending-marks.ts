@@ -24,6 +24,10 @@ export type PendingMark =
 /** Paper marks are a results queue only; this intentionally does not affect study workload. */
 export function pendingMarks(items: Item[], today: string): PendingMark[] {
   const assessments = itemsOf(items, "assessment");
+  const occurrences = itemsOf(items, "occurrence");
+  const seriesById = new Map(
+    itemsOf(items, "commitment").map((series) => [series.id, series]),
+  );
   const marks: PendingMark[] = assessments.flatMap((assessment) =>
     assessment.track === "al-2028" &&
     assessment.score === undefined &&
@@ -34,6 +38,20 @@ export function pendingMarks(items: Item[], today: string): PendingMark[] {
           date: assessment.date,
           title: assessment.title,
           subject: assessment.subject,
+          subjectGroup: assessment.occurrence
+            ? (() => {
+                const occurrence = occurrences.find(
+                  (item) => item.id === assessment.occurrence,
+                );
+                const series = occurrence && seriesById.get(occurrence.series);
+                return occurrence?.track === "al-2028" &&
+                  series?.track === "al-2028" &&
+                  series.activity === "paper" &&
+                  series.subjectGroup === "combined-maths"
+                  ? "combined-maths" as const
+                  : undefined;
+              })()
+            : undefined,
           assessment,
         }]
       : [],
@@ -43,7 +61,7 @@ export function pendingMarks(items: Item[], today: string): PendingMark[] {
       assessment.occurrence ? [assessment.occurrence] : [],
     ),
   );
-  for (const occurrence of itemsOf(items, "occurrence")) {
+  for (const occurrence of occurrences) {
     if (
       occurrence.track !== "al-2028" ||
       occurrence.cancelled ||
@@ -53,9 +71,7 @@ export function pendingMarks(items: Item[], today: string): PendingMark[] {
       linkedAssessmentIds.has(occurrence.id)
     )
       continue;
-    const series = itemsOf(items, "commitment").find(
-      (item) => item.id === occurrence.series,
-    );
+    const series = seriesById.get(occurrence.series);
     if (!series || series.track !== "al-2028" || series.activity !== "paper")
       continue;
     marks.push({

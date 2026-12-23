@@ -1450,7 +1450,7 @@ export function Agenda({
       {!compact && <aside id="planner-outstanding" className="plannerWork sf-stack">
         <h2>Outstanding work</h2>
         <PendingMarksPanel />
-        {!visibleWork.length && <p>No outstanding work.</p>}
+        {!visibleWork.length && <p>No outstanding study work.</p>}
         {visibleWork.slice(0, showAllWork ? undefined : 5).map((item) => (
           <article className="plannerWorkItem" key={item.id}>
             <strong>{item.title}</strong>

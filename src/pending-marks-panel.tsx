@@ -11,6 +11,7 @@ export function PendingMarksPanel() {
   if (!profileFor(username)?.planner) return null;
 
   const marks = pendingMarks(allRecords, today);
+  if (!marks.length) return null;
   const subjects = new Map(
     allRecords.flatMap((item) =>
       item.kind === "subject" ? [[item.id, item.title] as const] : [],
@@ -25,7 +26,7 @@ export function PendingMarksPanel() {
   const visible = showAll ? marks : marks.slice(0, 4);
 
   return (
-    <section className="plannerWork pendingMarks" aria-labelledby="pending-marks-heading">
+    <section className="pendingMarks sf-stack" aria-labelledby="pending-marks-heading">
       <header className="sf-row">
         <h3 id="pending-marks-heading">Pending paper marks</h3>
         <span aria-label={`${marks.length} pending marks`}>{marks.length}</span>
