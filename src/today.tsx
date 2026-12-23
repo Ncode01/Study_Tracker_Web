@@ -19,7 +19,7 @@ import {
   reviewEstimate,
   upcomingExams,
 } from "./al";
-import { formatDuration, independentSecondsForDay } from "./calculations";
+import { formatDuration, independentSecondsForDay, secondsForDay } from "./calculations";
 import { PageHeader } from "./dashboard";
 import { itemsOf, type Item } from "./domain";
 import { ExamSummary } from "./exams";
@@ -65,10 +65,9 @@ export function Today() {
   }, [items, topics, lessons, prefs, today]);
   const capacity = currentStudyCapacity(items, now);
   const blockMinutes = dayAvailability(items, today)?.blockMinutes;
-  const attention = useMemo(
-    () => pendingAcademicWork(items, today).filter((item) => item.date <= today && item.purpose !== "Revising"),
-    [items, today],
-  );
+  const pendingWork = useMemo(() => pendingAcademicWork(items, today, prefs), [items, today, prefs]);
+  const attention = pendingWork.filter((item) => item.date <= today && item.purpose !== "Revising");
+  const sessions = itemsOf(items, "session");
   const due = useMemo(() => {
     const relevant = new Set(exams.flatMap((exam) => exam.topicIds));
     return dueRevisions(topics, today).sort(
@@ -76,11 +75,20 @@ export function Today() {
     );
   }, [topics, today, exams]);
   const dueIds = new Set(due.map((topic) => topic.id));
+  const remainingByTopic = new Map(
+    pendingWork
+      .filter((item) => item.date <= today && item.purpose === "Revising" && item.topic)
+      .map((item) => [item.topic!, item.minutes]),
+  );
+  const actualReviewSeconds = secondsForDay(
+    sessions.filter((session) => session.purpose === "Revising"),
+    today,
+  );
   const needs = ranked.filter(
     ({ topic, tier }) =>
       !dismissed[today + "/" + topic.id] && (!dueIds.has(topic.id) || tier < 4),
   );
-  const budget = planReviewBudget(due, prefs);
+  const budget = planReviewBudget(due, prefs, actualReviewSeconds, remainingByTopic);
   const suggested = new Set(budget.suggested.map((topic) => topic.id));
   const upcoming = topics.leaves
     .filter((topic) => topic.schedule && topic.schedule.due > today)
@@ -107,7 +115,6 @@ export function Today() {
       </select>
     </label>
   );
-  const sessions = itemsOf(items, "session");
   const focusToday = independentSecondsForDay(items, today);
   const latest = [...sessions]
     .sort((a, b) => b.ended.localeCompare(a.ended))
@@ -381,18 +388,27 @@ export function Today() {
                 ? due.length +
                   " due · " +
                   due.reduce(
-                    (sum, topic) => sum + reviewEstimate(topic, prefs),
+                    (sum, topic) => sum + (remainingByTopic.get(topic.id) ?? reviewEstimate(topic, prefs)),
                     0,
                   ) +
                   " min estimated"
                 : "No reviews due"}
             </p>
             <small>
-              {prefs.reviewBudgetMinutes} min daily budget · {suggested.size}{" "}
-              suggested
-              {budget.overflow > 0 &&
-                " · First review exceeds budget by " + budget.overflow + " min"}
+              {budget.available} min remaining after recorded reviews · {suggested.size} suggested
             </small>
+            {budget.overflowTopic && (
+              <p>
+                {budget.overflowTopic.title} needs {budget.overflow} min more than the remaining budget.
+                <button className="secondary" onClick={() => focus({
+                  subject: budget.overflowTopic!.subject,
+                  topic: budget.overflowTopic!.id,
+                  purpose: "Revising",
+                })}>
+                  Start this review manually
+                </button>
+              </p>
+            )}
             {pilot ? (
               <details>
                 <summary>Filter review dates</summary>
@@ -430,7 +446,7 @@ export function Today() {
                     }
                   >
                     {pilot && topic.schedule!.due < today && "Overdue · "}
-                    {topic.schedule!.due} · {reviewEstimate(topic, prefs)} min
+                    {topic.schedule!.due} · {remainingByTopic.get(topic.id) ?? reviewEstimate(topic, prefs)} min remaining
                     {suggested.has(topic.id) && " · Suggested"}
                   </p>
                 </div>

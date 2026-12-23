@@ -160,7 +160,7 @@ export function currentStudyCapacity(items: Item[], now: Date) {
   const minute = minuteOfDayColombo(now);
   const day = dayAvailability(items, date);
   const routine = routineAvailability(items, date, date);
-  if (routine.dayType === "rest" || day?.focusBudgetMinutes === 0) return 0;
+  if ((!day && routine.dayType === "rest") || day?.focusBudgetMinutes === 0) return 0;
   const window = day
     ? { start: day.startMinute, end: day.endMinute }
     : routine.window;
@@ -233,7 +233,11 @@ export type AcademicWork = {
   resource?: string;
 };
 
-export function pendingAcademicWork(items: Item[], today: string): AcademicWork[] {
+export function pendingAcademicWork(
+  items: Item[],
+  today: string,
+  prefs: Preferences = defaultPreferences(items),
+): AcademicWork[] {
   const mistakes = itemsOf(items, "mistake");
   const tasks = itemsOf(items, "task");
   const sessions = itemsOf(items, "session");
@@ -265,7 +269,7 @@ export function pendingAcademicWork(items: Item[], today: string): AcademicWork[
       date: topic.schedule.due, title: topic.title, task, placed: linked(task),
       subject: topic.subject, topic: topic.id, purpose: "Revising",
       revisionCycle: revisionCycleOf(topic),
-      minutes: (task && remainingTaskMinutes(task, sessions)) ?? Math.max(0, Math.ceil(reviewEstimate(topic, defaultPreferences(items)) - reviewed / 60)),
+      minutes: (task && remainingTaskMinutes(task, sessions)) ?? Math.max(0, Math.ceil(reviewEstimate(topic, prefs) - reviewed / 60)),
       reason: topic.schedule.due < today ? "Revision overdue" : "Revision due",
     });
   }
