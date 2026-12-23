@@ -216,7 +216,7 @@ const conceptDetails: Record<
     practicalCompetency: "Measure temperature change and calculate molar neutralization enthalpy.",
   },
   "pure/9.1–9.4/exact-values-at-standard-angles": {
-    objective: "Evaluate sine and cosine at standard angles using the unit circle.",
+    objective: "Evaluate all six trigonometric functions at standard angles wherever each function is defined.",
     sourceReference: "Combined Mathematics syllabus, competency 9.1–9.4, PDF pp. 25–26",
   },
   "pure/13.1–13.8/sandwich-theorem": {

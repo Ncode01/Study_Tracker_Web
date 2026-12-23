@@ -73,6 +73,12 @@ describe("Academic Journey catalog", () => {
       .toContain("experiment 2, printed p. 15");
     expect(byId.get("applied/1.1–1.4/scalar-product-and-perpendicular-condition")?.formula)
       .toBe("a · b = |a||b| cos θ");
+    expect(byId.get("pure/9.1–9.4/exact-values-at-standard-angles")?.objective)
+      .toContain("all six trigonometric functions");
+    expect(defaultRelationships.find((edge) =>
+      edge.prerequisite === "physics/4.3/ideal-gas-equation" &&
+      edge.dependent === "physics/4.3/dalton-law-for-gas-mixtures",
+    )?.kind).toBe("helpful");
     expect(byId.get("applied/2.12–2.17/centre-of-gravity-stability")?.term)
       .toContain("Grade 13 · Term 2");
     expect(byId.has("chemistry/4.2/ideal-gas-molar-volume-relationship")).toBe(false);

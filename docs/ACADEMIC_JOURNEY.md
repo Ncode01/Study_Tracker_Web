@@ -29,7 +29,7 @@ Sources
 
 ## Academic evidence
 
-- B01 adds a bounded Grade 12 package: 91 concepts (Physics 31, Chemistry 26, Pure Mathematics 20, Applied Mathematics 14). It adds and corrects the relationship graph; the final counts are 188 required, 25 helpful and 5 related, with 11 cross-subject links. IDs are unique and required edges are checked for cycles. These are pedagogical inferences from the stated content. Each link records its explanation and source. Individual concept dependency coverage is incomplete.
+- B01 adds a bounded Grade 12 package: 91 concepts (Physics 31, Chemistry 26, Pure Mathematics 20, Applied Mathematics 14). It adds and corrects the relationship graph; the final counts are 187 required, 26 helpful and 5 related, with 11 cross-subject links. IDs are unique and required edges are checked for cycles. These are pedagogical inferences from the stated content. Each link records its explanation and source. Individual concept dependency coverage is incomplete.
 - Practicing and Confident meet the readiness threshold. Untracked prerequisites are unverified. Missing catalog research is shown separately from documented O/L foundations.
 - Impact shows a shortest explanation for each reachable destination. Near-term urgency uses dated, scoped occurrences and confirmed exam scopes. Unknown dates and unscoped commitments carry no topic-level urgency.
 - A position uses the most recent dated coverage for each subject and class series, retaining all topics on that date. Tuition entries without a linked series have an unspecified class. Attendance is historical. Ready personal understanding or existing catch-up evidence can resolve pending recovery.

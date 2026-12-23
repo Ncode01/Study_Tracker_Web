@@ -193,7 +193,7 @@ physics/2.6/torque-and-moment-of-inertia + physics/2.6/conservation-of-angular-m
 physics/2.7/archimedes-principle > physics/2.7/flotation | Buoyant force determines floating equilibrium.
 physics/4.1/temperature-scales > physics/4.3/pressure-temperature-relationship | Gas temperature ratios use absolute temperature.
 physics/4.1/temperature-scales > physics/4.4/mean-translational-kinetic-energy | Molecular mean translational kinetic energy is related to absolute temperature.
-physics/4.3/ideal-gas-equation > physics/4.3/dalton-law-for-gas-mixtures | The ideal gas model provides the basis for component partial pressures.
+physics/4.3/ideal-gas-equation + physics/4.3/dalton-law-for-gas-mixtures | The basic partial-pressure sum can be used without deriving the ideal-gas equation.
 pure/2.1–2.2/domain-and-range > pure/2.1–2.2/codomain-and-one-to-one-functions | One-to-one status depends on the domain and codomain mapping.
 pure/2.1–2.2/codomain-and-one-to-one-functions > pure/2.1–2.2/inverse-functions | A one-to-one function has an inverse on its image; an inverse defined on the full stated codomain also requires surjectivity.
 pure/2.1–2.2/composite-functions > pure/14.1–14.8/chain-rule | Differentiating a composite function uses the chain rule.
