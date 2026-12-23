@@ -3,9 +3,9 @@
 **Target:** 2026-12-24 04:00 Asia/Colombo (2026-12-23 22:30 UTC).  
 **Repository:** `Ncode01/Study_Tracker_Web`  
 **Integration branch:** `integration/academic-journey`  
-**Status:** B01, B02b, B04a, B03 and B04b are merged into the integration candidate. Combined-tree typecheck, lint, all 102 unit tests and build passed; integration push is pending. `main` remains unchanged; no production release or deployment has occurred.
+**Status:** B01, B02b, B04a, B03, B04b and C01 are merged into the integration candidate. Combined-tree typecheck, lint, all 107 unit tests and build passed; integration push is pending. `main` remains unchanged; no production release or deployment has occurred.
 
-**Execution window:** 2026-12-23 19:39–21:43 UTC (integration and verification).
+**Execution window:** 2026-12-23 19:39–21:46 UTC (integration and verification).
 
 ## Branch and evidence
 
@@ -113,3 +113,9 @@
 - B04b started from the verified B04a integration candidate and was pushed as `feature/journey-canonical-batch-ui` at reviewed feature head `f44b3a6ac485fd658cd9a5ac5a1aed8c6b82d5aa`. The non-fast-forward merge into the exact remote integration start `fd00f24bf6f3b98b34ce3a3617315445b4ed1767` is `ef38779b78d1b79c9016c1732766001f0c8a1aa2`. Its source diff from that start is limited to `src/journey-detail.tsx`, `src/journey-planning.ts` and `tests/journey-planning.test.ts`; B03 catalog and its supplementary teacher-guide link remain intact.
 - The Journey batch UI keeps recovery and current-cycle revision work linked to canonical workload identity, offers independent Learning/Practicing separately, preserves raw date-only assignment fields, and shows an actionable warning when selected canonical or generic work becomes stale. Active canonical tasks are preferred over completed historical cycle tasks. Regression coverage includes raw records without a date key, retained `locked: false`, mixed generic purposes and active-versus-completed revision tasks.
 - Final combined candidate checks: `npm run typecheck`, `npm run lint`, `npm test` (15 files, 102 tests), `npm run build`, and `git diff --check` all passed. An earlier standalone full run had one backup test time out; its targeted rerun passed (1 passed, 8 skipped), and the final combined full suite passed all tests. Build reports the existing large JavaScript chunk warning (~1.17 MB minified). No browser smoke was run: the local Firebase demo emulator cache was absent, and no environment setup churn was undertaken. Remote `main` was verified unchanged at `218c574bd2078c671bec02db748a744909d21ae7`.
+
+## C01 atomic Focus completion
+
+- C01 started from the verified integration SHA `68098f6622d46edd1c9541f9c251447a71b19422` and the exact reviewed feature head `7f9a031d2548ae606969648953bb9610e68e76fb`. Its non-fast-forward integration merge is `19ac9d804d4bb33e55afb6b27c7f67271cd70abb`. Source changes are limited to `src/focus-finish.ts`, `src/focus.tsx`, `src/timer.ts` and `tests/focus-finish.test.ts`.
+- Ordinary Focus completion freezes a canonical bundle of measured session plus eligible optional topic/plan changes and saves it atomically with expected baselines. Retries reuse the frozen bundle; they do not rebuild from current state. The measured-only recovery action saves the frozen session alone, recognizes already-saved/conflicting session identities and leaves optional records unchanged. Older already-saved legacy sessions remain unchanged; a topic learning-status update can be reviewed and applied separately.
+- Combined integration checks passed: `npm run typecheck`, `npm run lint`, `npm test` (16 files, 107 tests), `npm run build`, and `git diff --check`. The feature worker reported typecheck/lint, 103 tests and build passing. Build retains the large main JavaScript chunk warning (~1.18 MB minified). No browser smoke was run; browser behavior remains unverified. `main` was rechecked at `218c574bd2078c671bec02db748a744909d21ae7`.
