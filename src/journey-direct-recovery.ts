@@ -37,6 +37,18 @@ export type DirectRecoveryConflict = {
   target: DirectRecoveryTarget;
 };
 
+export function directRecoveryProjection(
+  selected: DirectRecoveryTarget[],
+  records: Item[],
+  leafIds: ReadonlySet<string>,
+  workload: AcademicWork[],
+) {
+  return {
+    rows: directMissedLessonRows(selected, records, leafIds, workload),
+    conflicts: directRecoveryConflicts(selected, records, leafIds, workload),
+  };
+}
+
 /** Identify unresolved selected lessons whose canonical recovery evidence conflicts. */
 export function directRecoveryConflicts(
   selected: DirectRecoveryTarget[],

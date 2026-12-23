@@ -17,7 +17,12 @@ import { useFocusLink, useToday } from "./study-ui";
 import { useWorkspace } from "./workspace";
 import { recoveryRemaining, taskCompleted } from "./planning";
 import { academicWorkLink, pendingAcademicWork, type AcademicWork } from "./academic-workload";
-import { directMissedLessonRows, directRecoveryConflicts, examUrgencyLabel } from "./journey-direct-recovery";
+import {
+  directMissedLessonRows,
+  directRecoveryConflicts,
+  directRecoveryProjection,
+  examUrgencyLabel,
+} from "./journey-direct-recovery";
 import {
   draftJourneyTasks,
   journeyPlanSourceBaselines,
@@ -125,8 +130,9 @@ export function JourneyDetail({
     ),
     [recovery, graph, workspace.allRecords, workspace.topics.leafIds, canonicalWork],
   );
-  const validDirectNodeIds = new Set(
-    directMissedRows.flatMap((row) => row.targets.map((target) => target.nodeId)),
+  const validRecoveryNodeIds = new Set(
+    [...directMissedRows, ...prerequisiteMissedRows]
+      .flatMap((row) => row.targets.map((target) => target.nodeId)),
   );
   const conflictNodeIds = new Set([
     ...directRecoveryConflictRows.map((row) => row.target.nodeId),
@@ -144,7 +150,7 @@ export function JourneyDetail({
     !conflictNodeIds.has(id),
   );
   const batchNodes = [...new Set([
-    ...recovery.filter((id) => !conflictNodeIds.has(id) || validDirectNodeIds.has(id)),
+    ...recovery.filter((id) => !conflictNodeIds.has(id) || validRecoveryNodeIds.has(id)),
     ...directMissedRows.flatMap((row) => row.targets.map((target) => target.nodeId)),
     ...optional,
   ])];
@@ -241,16 +247,18 @@ export function JourneyDetail({
       purpose,
       tracked,
     );
-    const lesson = recoveryLessonId
-      ? itemsOf(workspace.allRecords, "lesson").find(
-          (entry) =>
-            entry.id === recoveryLessonId &&
-            entry.subject === tracked.subject &&
-            recoveryRemaining(entry, workspace.allRecords).includes(tracked.id),
+    const currentRecovery = recoveryLessonId
+      ? directRecoveryProjection(
+          [{ nodeId: id, topic: tracked }],
+          workspace.allRecords,
+          workspace.topics.leafIds,
+          pendingAcademicWork(workspace.allRecords, today, workspace.prefs),
         )
       : undefined;
+    const recoveryRow = currentRecovery?.rows.find((row) => row.lesson.id === recoveryLessonId);
+    const lesson = recoveryRow?.lesson;
     if (recoveryLessonId && !lesson) {
-      setError("This catch-up has already been resolved or is no longer available. Refresh the Journey and choose an open recovery.");
+      setError("This catch-up is no longer a unique canonical recovery. Review conflicting lesson tasks in Planner.");
       return;
     }
     const work = lesson ? { kind: "recovery" as const, id: lesson.id } : undefined;
@@ -258,12 +266,8 @@ export function JourneyDetail({
       subject: tracked.subject,
       topic: tracked.id,
       purpose,
-      task: work ? itemsOf(workspace.allRecords, "task").find(
-        (entry) => entry.work?.kind === "recovery" && entry.work.id === work.id,
-      )?.id : task?.id,
-      planId: work ? itemsOf(workspace.allRecords, "task").find(
-        (entry) => entry.work?.kind === "recovery" && entry.work.id === work.id,
-      )?.id : task?.id,
+      task: work ? recoveryRow?.obligation.task?.id : task?.id,
+      planId: work ? recoveryRow?.obligation.task?.id : task?.id,
       work,
       reviewCycle: purpose === "Revising" ? revisionCycleOf(tracked) : undefined,
     });
@@ -462,7 +466,14 @@ export function JourneyDetail({
           </button>
         )}
       </div>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert">
+          {error}
+          {error.startsWith("This catch-up is no longer a unique canonical recovery") && (
+            <>{" "}<Link to="/planner">Review conflicting lesson tasks in Planner</Link></>
+          )}
+        </p>
+      )}
       {notice && !topic && <p role="status">{notice}</p>}
       {planning && (
         <JourneyPlan
@@ -884,6 +895,21 @@ function JourneyPlan({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const canonicalWork = pendingAcademicWork(workspace.allRecords, today);
+  const recoveryProjection = directRecoveryProjection(
+    ids.flatMap((id) => {
+      const topic = graph.topicByNode.get(id);
+      return topic ? [{ nodeId: id, topic }] : [];
+    }),
+    workspace.allRecords,
+    workspace.topics.leafIds,
+    canonicalWork,
+  );
+  const validRecoveryTopics = new Map(
+    recoveryProjection.rows.map((row) => [
+      row.lesson.id,
+      new Set(row.targets.map((target) => target.topic.id)),
+    ]),
+  );
   const rows = ids.flatMap((id) => {
     const node = graph.nodes.get(id);
     if (!node) return [];
@@ -939,6 +965,7 @@ function JourneyPlan({
       if (!topic || row.reason || !workspace.topics.leafIds.has(topic.id)) continue;
       for (const work of canonicalWork) {
         if (work.work?.kind !== "recovery") continue;
+        if (!validRecoveryTopics.get(work.work.id)?.has(topic.id)) continue;
         const lesson = itemsOf(workspace.allRecords, "lesson").find(
           (item) => item.id === work.work?.id,
         );
@@ -1238,6 +1265,14 @@ function JourneyPlan({
             />
           </div>
           <h4>Canonical work</h4>
+          {!!recoveryProjection.conflicts.length && (
+            <p role="status">
+              {recoveryProjection.conflicts.length} missed lesson recovery
+              {recoveryProjection.conflicts.length === 1 ? " has" : "s have"} conflicting
+              canonical records and were omitted from this plan.{" "}
+              <Link to="/planner">Review conflicting lesson tasks in Planner</Link>
+            </p>
+          )}
           <ol className="journeyList">
             {workRows.length === 0 && (
               <li>

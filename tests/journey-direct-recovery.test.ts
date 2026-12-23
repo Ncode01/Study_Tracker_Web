@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { defaultSubjects, type Item } from "../src/domain";
 import { pendingAcademicWork } from "../src/academic-workload";
-import { directMissedLessonRows, directRecoveryConflicts, examUrgencyLabel } from "../src/journey-direct-recovery";
+import {
+  directMissedLessonRows,
+  directRecoveryConflicts,
+  directRecoveryProjection,
+  examUrgencyLabel,
+} from "../src/journey-direct-recovery";
 import { readyForStudy } from "../src/academic-graph";
 
 const subject = defaultSubjects()[0];
@@ -120,10 +125,28 @@ describe("direct Journey missed-lesson recovery", () => {
     const records = [subject, target, conflicting, valid, task, { ...task, id: "recovery-b" }];
     const selected = [{ nodeId: "journey-a", topic: target }];
     const workload = pendingAcademicWork(records, today);
-    expect(directMissedLessonRows(selected, records, new Set([target.id]), workload)
+    const projection = directRecoveryProjection(selected, records, new Set([target.id]), workload);
+    expect(projection.rows
       .map((row) => row.lesson.id)).toEqual(["lesson-valid"]);
-    expect(directRecoveryConflicts(selected, records, new Set([target.id]), workload)
+    expect(projection.conflicts
       .map((row) => row.lesson.id)).toEqual(["lesson-conflict"]);
+  });
+
+  it("refuses a direct recovery start when a duplicate appears in the current records", () => {
+    const target = topic("topic-a");
+    const missed = lesson("lesson-a", [target.id]);
+    const task: Item<"task"> = {
+      ...base, kind: "task", id: "recovery-a", title: "Recovery", subject: subject.id,
+      topic: target.id, purpose: "Learning", priority: "Normal",
+      work: { kind: "recovery", id: missed.id },
+    };
+    const selected = [{ nodeId: "journey-a", topic: target }];
+    const records = [subject, target, missed, task];
+    expect(directRecoveryProjection(selected, records, new Set([target.id]), pendingAcademicWork(records, today))
+      .rows.map((row) => row.lesson.id)).toEqual(["lesson-a"]);
+    const current = [...records, { ...task, id: "recovery-b" }];
+    expect(directRecoveryProjection(selected, current, new Set([target.id]), pendingAcademicWork(current, today))
+      .rows).toEqual([]);
   });
 
   it("labels confirmed and explicit tentative exam urgency, never unknown certainty", () => {
