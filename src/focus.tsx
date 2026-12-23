@@ -409,7 +409,7 @@ export function Focus() {
         {resource && <a href={resource} target="_blank" rel="noreferrer">Open recording or lesson resource</a>}
         {recordingSeries && <p>{recordingSeries.title}</p>}
         {active?.work && (lesson?.topicIds ?? recording?.topicIds)?.length ? (
-          <small>{(lesson?.topicIds ?? recording?.topicIds)?.map((id) => topics.byId.get(id)?.title).filter(Boolean).join(" ? ")}</small>
+          <small>{(lesson?.topicIds ?? recording?.topicIds)?.map((id) => topics.byId.get(id)?.title).filter(Boolean).join(" · ")}</small>
         ) : null}
 
         {active && (

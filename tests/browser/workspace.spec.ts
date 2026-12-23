@@ -2988,6 +2988,7 @@ test("MVP missed tuition retains one recovery through scheduled and split Focus 
   await expect(page.getByLabel("Focus time")).not.toHaveText("00:00:00");
   await page.getByRole("button", { name: "Finish", exact: true }).click();
   await page.getByLabel("Recovered Factorisation").check();
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: info.outputPath("focus-recovery.png"), fullPage: true, animations: "disabled" });
   await page.getByRole("button", { name: "Save session" }).click();
   await expect(page.getByText(/Session saved/)).toBeVisible();
