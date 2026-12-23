@@ -146,6 +146,10 @@
 
 - `docs/design-system` feature head `f88db41f388b3eb0594823868e53f24781905567` was merged non-fast-forward into integration `38de86b6d02d80e07afe8e61768a330168c4bec8` as `f7545caa595951ee51902ef650b3a6faa294410e`. The guide documents existing shared theme tokens, route character, control/layout conventions, and design direction. It explicitly records that broad dark-mode, screen-reader, forced-colors, and mobile release validation is incomplete; its responsive and accessibility notes describe implementation rather than verified device coverage. Only `docs/DESIGN_SYSTEM.md` was added by the feature merge. No source or test changes were introduced and no checks were repeated for this docs-only change. The prior C02 targeted browser evidence and its teardown caveat above remain applicable. `main` remains `218c574bd2078c671bec02db748a744909d21ae7`.
 
+## Product and development guides
+
+- Feature `docs/product-development-guide` at `d2d0181d2aa2b5e028004c9aeba8880cf1f4d35d` was merged non-fast-forward into exact integration base `7069f2f42b46528f46e6eeb160cba457572e65ee` as `618da615896f3ed097248e08af7ea443feaea8e3`. The merge adds only [PRODUCT.md](PRODUCT.md) and [DEVELOPMENT.md](DEVELOPMENT.md), including product boundaries, Windows PowerShell candidate-review commands, and the recorded verification caveats. Application source and tests remain identical to `1999056022993107e94b2d49bcd5fa1bb0209908`; no tests were repeated for these docs-only changes. The recorded candidate evidence remains 117 unit tests and core checks passed, two focused browser tests passed with the overall Firebase CLI exiting 2 during teardown. `main` remains `218c574bd2078c671bec02db748a744909d21ae7`.
+
 ## 04:00 candidate scope and remaining risks
 
 - Candidate includes the integrated foundation, bounded Journey curriculum graph, canonical workload and Focus completion contracts, Today/Planner review capacity and pending-mark queue, and independent versus recorded Notebook time labels. Documentation now describes the implemented data and transaction boundaries.
