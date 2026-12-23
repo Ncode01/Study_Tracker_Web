@@ -3,9 +3,9 @@
 **Target:** 2026-12-24 04:00 Asia/Colombo (2026-12-23 22:30 UTC).  
 **Repository:** `Ncode01/Study_Tracker_Web`  
 **Integration branch:** `integration/academic-journey`  
-**Status:** B01, B02b, B04a, B03, B04b, C01, C03 and C02 are merged into the integration candidate. Combined-tree typecheck, lint, all 116 unit tests and build passed; integration push is pending. `main` remains unchanged; no production release or deployment has occurred.
+**Status:** B01, B02b, B04a, B03, B04b, C01, C03, C02 and C05 are merged into the integration candidate. Combined-tree typecheck, lint, all 117 unit tests and build passed; integration push is pending. `main` remains unchanged; no production release or deployment has occurred.
 
-**Execution window:** 2026-12-23 19:39–22:04 UTC (integration and verification).
+**Execution window:** 2026-12-23 19:39–22:06 UTC (integration and verification).
 
 ## Branch and evidence
 
@@ -132,3 +132,8 @@
 - C02 feature head `feature/pending-paper-marks` = `4295eaf3c261b8112149babb76f5886a3ac54cc1` was reviewed and merged non-fast-forward into the exact C03 integration tip `59d93c048757edd8227422952ea517a9a99ec097`. The C02 merge commit is `c8feec3c6e3a7d8d35ad871e4478e4ae97538168`; its tree is identical to the reviewed feature tree. The merge preserves the C03 integration commit as an ancestor.
 - C02 adds a shared pilot-gated PendingMarksPanel on the Planner and Today surfaces, plus a pure pending-marks selector. It keeps pending results separate from academic study workload and preserves existing edit actions for assessments and legacy written-paper occurrences. Today retains C03's review capacity behavior and ranking; attention rows gain an expandable view beyond five. The Journey browser test now follows explicit batch planning and retains the Open in Studies assertion.
 - Verification was run on the exact feature tree before merge: `npm run typecheck`, `npm run lint`, `npm test` (17 files, 116 tests), `npm run build` and `git diff --check` passed. No redundant full checks were repeated because the merged source tree is identical. The browser test was updated but not executed because the local demo emulator cache is absent. Build retains the large JavaScript chunk warning (~1.18 MB minified). `main` remains unchanged at `218c574bd2078c671bec02db748a744909d21ae7`.
+
+## C05 Notebook classification summary
+
+- C05 feature `feature/notebook-classification-summary` at `18afa0fb6931a3039dce79b567b7a2821b6429c4` was merged non-fast-forward into the verified integration tip `a602cf76372b8c983cd7b7cbf393035cb10f726b` as `fbdcea62ec8eb47b42930cd4c4802dfad1021d21`. The merge's source diff is limited to `src/notebook-data.ts`, `src/notebook.tsx` and `tests/notebook.test.ts`; C02 and C03 changes remain preserved.
+- The feature worker's focused Notebook tests passed (5/5). Combined integration checks passed: `npm run typecheck`, `npm run lint`, `npm test` (17 files, 117 tests), `npm run build`, and `git diff --check`. The build retains the large main JavaScript chunk warning (~1.18 MB minified). No broad browser suite was run. `main` was verified unchanged at `218c574bd2078c671bec02db748a744909d21ae7`.
