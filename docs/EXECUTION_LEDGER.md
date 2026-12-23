@@ -142,6 +142,10 @@
 
 - Docs branch `docs/academic-system-contracts` at `7dc863fb110eacec07017bb4a0a627e16612063f` was verified against remote integration `1999056022993107e94b2d49bcd5fa1bb0209908` and merged non-fast-forward here as `d621b1f2b0e6f6634e894b3effe3f6841550a58b`. Its source diff is documentation only: `docs/ACADEMIC_SYSTEM.md`, `docs/DATA_MODEL.md`, and this ledger. No code or tests changed; no tests were repeated. The C05 code candidate at `1999056` had already passed typecheck, lint, build and 117 unit tests as recorded above. A separate focused browser smoke on the identical code SHA was still running at this ledger update; no result is claimed here.
 
+## Design system guide
+
+- `docs/design-system` feature head `f88db41f388b3eb0594823868e53f24781905567` was merged non-fast-forward into integration `38de86b6d02d80e07afe8e61768a330168c4bec8` as `f7545caa595951ee51902ef650b3a6faa294410e`. The guide documents existing shared theme tokens, route character, control/layout conventions, and design direction. It explicitly records that broad dark-mode, screen-reader, forced-colors, and mobile release validation is incomplete; its responsive and accessibility notes describe implementation rather than verified device coverage. Only `docs/DESIGN_SYSTEM.md` was added by the feature merge. No source or test changes were introduced and no checks were repeated for this docs-only change. The prior C02 targeted browser evidence and its teardown caveat above remain applicable. `main` remains `218c574bd2078c671bec02db748a744909d21ae7`.
+
 ## 04:00 candidate scope and remaining risks
 
 - Candidate includes the integrated foundation, bounded Journey curriculum graph, canonical workload and Focus completion contracts, Today/Planner review capacity and pending-mark queue, and independent versus recorded Notebook time labels. Documentation now describes the implemented data and transaction boundaries.
