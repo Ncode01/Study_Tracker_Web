@@ -55,6 +55,17 @@ describe("Academic Journey catalog", () => {
       defaultRelationships.length,
     );
     const graph = academicGraph(new TopicIndex([]));
+    const concepts = journeyCatalog.filter((node) => node.kind === "concept");
+    expect(concepts.map((node) => node.researchStatus)).toEqual(
+      concepts.map(() => "unresolved"),
+    );
+    expect(concepts.map((node) => node.prerequisiteResearchStatus)).toEqual(
+      concepts.map(() => "unresolved"),
+    );
+    expect(concepts.every((node) => node.reference && node.source)).toBe(true);
+    expect(byId.get("physics/1.4/spherometer")?.practicalCompetency).toMatch(/measure/i);
+    expect(byId.get("applied/1.1–1.4/scalar-product-and-perpendicular-condition")?.formula)
+      .toBe("a · b = |a||b| cos θ");
     expect(
       [...graph.incoming.values()]
         .flat()
@@ -110,6 +121,30 @@ describe("Academic Journey catalog", () => {
       graph.walk(gas, "up", ["required"]).map((path) => path.id),
     ).not.toContain(mole);
     expect(draft(mole).id).toBe("journey-" + journeySlug(mole));
+  });
+
+  it("keeps the reviewed required curriculum edges duplicate-free and acyclic", () => {
+    const required = defaultRelationships.filter((edge) => edge.kind === "required");
+    const incoming = new Map<string, number>(
+      journeyCatalog.filter((node) => node.kind === "concept").map((node) => [node.id, 0]),
+    );
+    const outgoing = new Map<string, string[]>();
+    for (const edge of required) {
+      incoming.set(edge.dependent, (incoming.get(edge.dependent) ?? 0) + 1);
+      outgoing.set(edge.prerequisite, [...(outgoing.get(edge.prerequisite) ?? []), edge.dependent]);
+    }
+    const queue = [...incoming].filter(([, degree]) => degree === 0).map(([id]) => id);
+    let visited = 0;
+    for (let index = 0; index < queue.length; index++) {
+      const id = queue[index]!;
+      visited++;
+      for (const next of outgoing.get(id) ?? []) {
+        const degree = incoming.get(next)! - 1;
+        incoming.set(next, degree);
+        if (degree === 0) queue.push(next);
+      }
+    }
+    expect(visited).toBe(journeyCatalog.filter((node) => node.kind === "concept").length);
   });
 
   it("does not bind Journey Focus to a recovery task as ordinary learning", () => {

@@ -158,4 +158,57 @@ physics/4.1/temperature-scales + chemistry/4.2/absolute-temperature | The Physic
 applied/3.7/trajectory-equation ~ physics/2.1/projectiles | Both courses model projectile motion by splitting horizontal and vertical motion.
 applied/2.4–2.7/moment-of-a-force ~ physics/2.2/moments | Both subjects use moments to quantify the turning effect of a force.
 chemistry/1.2/hydrogen-line-spectrum + physics/11.4/continuous-and-characteristic-spectra | Discrete atomic energy levels provide context for characteristic spectral lines.
-
+chemistry/1.1/subatomic-particles > chemistry/1.1/atomic-number-and-mass-number | Proton and neutron counts define atomic number and mass number.
+chemistry/1.1/atomic-number-and-mass-number > chemistry/1.1/nuclide-notation | Nuclide notation records the atomic and mass numbers.
+chemistry/1.1/atomic-number-and-mass-number > chemistry/1.1/isotopes | Isotopes share atomic number and differ in neutron count.
+chemistry/1.2/electromagnetic-radiation > chemistry/1.2/hydrogen-line-spectrum | Discrete line spectra are interpreted from quantized energy changes.
+chemistry/1.2/hydrogen-line-spectrum > chemistry/1.2/bohr-quantization | Hydrogen spectral lines motivate quantized atomic energy levels.
+chemistry/1.2/atomic-orbitals > chemistry/1.2/shapes-of-s-and-p-orbitals | Orbital quantum descriptions determine the s and p shape families.
+chemistry/1.4/orbital-occupancy > chemistry/1.4/aufbau-exceptions | Subshell capacities and filling rules frame observed exceptions.
+chemistry/1.4/electron-configurations-of-ions > chemistry/2.1/ionic-bonding | Ionic bonding follows electron transfer and ion formation.
+chemistry/2.1/lewis-structures > chemistry/2.2/electron-domain-and-molecular-geometry | Lewis structures provide the electron-domain arrangement used in VSEPR.
+chemistry/2.2/electron-domain-and-molecular-geometry > chemistry/2.2/relative-bond-angles | Domain geometry constrains relative bond angles.
+chemistry/2.2/orbital-hybridization > chemistry/2.2/sigma-and-pi-overlap | Hybrid orbitals participate in sigma and pi overlap descriptions.
+chemistry/3.1/assigning-oxidation-numbers > chemistry/3.1/oxidation-number-balancing | Oxidation-number changes are tracked to balance redox equations.
+chemistry/4.2/ideal-gas-equation > chemistry/4.3/mean-square-speed-and-molar-mass | Gas state variables and molar mass are used in kinetic speed relations.
+chemistry/4.3/mean-square-speed-and-molar-mass > chemistry/4.3/maxwell-boltzmann-distribution-changes | Molecular speed scales help interpret distribution changes.
+chemistry/5.1/state-functions > chemistry/5.1/standard-states | Thermodynamic state functions are defined relative to specified states.
+chemistry/5.1/enthalpy > chemistry/5.2/enthalpy-of-neutralization | Neutralization enthalpy is a reaction enthalpy change.
+chemistry/5.2/standard-enthalpy-changes > chemistry/5.2/hess-law-calorimetry-practical | Hess cycles combine standard enthalpy changes measured or tabulated.
+physics/1.2/si-base-quantities > physics/1.2/significant-figures | Measured base quantities use significant figures to express precision.
+physics/1.2/derived-units > physics/1.3/deriving-expressions-by-dimensions | Derived units support dimensional construction of expressions.
+physics/1.4/least-count > physics/1.4/spherometer | Instrument least count sets the precision of a spherometer reading.
+physics/1.4/least-count > physics/1.4/travelling-microscope | Instrument least count sets the precision of a travelling microscope reading.
+physics/1.4/zero-error > physics/1.4/systematic-and-random-error | Zero error is one source of systematic measurement error.
+physics/1.4/systematic-and-random-error > physics/1.4/fractional-and-percentage-error | Error classification precedes reporting fractional or percentage error.
+physics/1.5/scalars-and-vectors > physics/1.5/vector-addition | Vector addition combines directed quantities.
+physics/1.5/vector-addition > physics/1.5/vector-subtraction | Subtraction is addition of the opposite vector.
+physics/2.3/free-body-diagrams > physics/2.3/newton-s-laws | Force diagrams represent interactions before applying Newton’s laws.
+physics/2.3/newton-s-laws > physics/2.6/centripetal-force | Newton’s second law relates net radial force to circular acceleration.
+physics/2.6/angular-kinematics > physics/2.6/centripetal-acceleration | Angular motion variables determine centripetal acceleration.
+physics/2.6/torque-and-moment-of-inertia > physics/2.6/conservation-of-angular-momentum | Torque and angular momentum describe rotational change and conservation.
+physics/2.7/archimedes-principle > physics/2.7/flotation | Buoyant force determines floating equilibrium.
+physics/4.1/temperature-scales > physics/4.3/pressure-temperature-relationship | Gas temperature ratios use absolute temperature.
+physics/4.1/temperature-scales > physics/4.4/mean-translational-kinetic-energy | Molecular mean translational kinetic energy is related to absolute temperature.
+physics/4.3/ideal-gas-equation > physics/4.3/dalton-law-for-gas-mixtures | The ideal gas model provides the basis for component partial pressures.
+pure/2.1–2.2/domain-and-range > pure/2.1–2.2/codomain-and-one-to-one-functions | One-to-one status depends on the domain and codomain mapping.
+pure/2.1–2.2/codomain-and-one-to-one-functions > pure/2.1–2.2/inverse-functions | A one-to-one mapping admits an inverse function.
+pure/2.1–2.2/composite-functions > pure/14.1–14.8/chain-rule | Differentiating a composite function uses the chain rule.
+pure/9.1–9.4/unit-circle-definitions > pure/9.1–9.4/exact-values-at-standard-angles | Standard-angle values follow from unit-circle coordinates.
+pure/9.1–9.4/unit-circle-definitions > pure/9.1–9.4/related-angle-identities | Related-angle identities follow from unit-circle symmetry.
+pure/10.1–10.4/compound-angle-identities > pure/10.1–10.4/linear-sine-cosine-equations | Compound-angle identities support rewriting linear sine-cosine forms.
+pure/13.1–13.8/one-sided-limits > pure/13.1–13.8/limit-existence | Two-sided limit existence requires compatible one-sided limits.
+pure/13.1–13.8/limit-existence > pure/13.1–13.8/continuity | Continuity requires a limit that agrees with the function value.
+pure/14.1–14.8/derivative-from-first-principles > pure/14.1–14.8/inverse-trigonometric-derivatives | Inverse-function differentiation extends the first-principles derivative idea.
+pure/14.1–14.8/chain-rule > pure/15.1–15.4/concavity-and-inflection | Second derivatives and composition support curve-shape analysis.
+pure/16.1–16.9/antiderivatives > pure/16.1–16.9/integration-rules-and-fundamental-theorem | Integration rules and the fundamental theorem connect antiderivatives and accumulation.
+applied/1.1–1.4/vector-addition-and-subtraction > applied/2.1–2.3/resultant-of-concurrent-forces | Resultant construction uses vector addition.
+applied/2.1–2.3/force-resolution > applied/2.1–2.3/nonorthogonal-force-resolution | Resolving a force into components supports nonorthogonal equilibrium calculations.
+applied/2.1–2.3/resultant-of-concurrent-forces > applied/2.1–2.3/equilibrium-of-two-forces | Equilibrium requires a resultant that balances the applied forces.
+applied/2.1–2.3/equilibrium-at-a-point > applied/2.4–2.7/equilibrium-of-rigid-bodies | Rigid-body equilibrium includes force equilibrium at a point.
+applied/2.8/triangle-of-forces > applied/2.8/lami-s-theorem | Lami’s theorem is a scalar relation for three concurrent equilibrant forces.
+applied/3.1–3.3/displacement-and-velocity > applied/3.1–3.3/relative-acceleration | Relative acceleration compares changes in velocity.
+applied/3.1–3.3/acceleration-and-motion-graphs > applied/3.1–3.3/signed-slope-and-area-on-motion-graphs | Graph slopes and signed areas interpret kinematic quantities.
+applied/3.7/horizontal-and-vertical-components > applied/3.7/complementary-and-optimum-launch-angles | Launch-angle results follow from horizontal and vertical components.
+applied/3.8/newton-s-three-laws ~ physics/2.3/newton-s-laws | Both syllabi treat Newton’s laws; the subject routes remain distinct.
+applied/2.9/limiting-friction ~ physics/2.3/friction | Both syllabi treat friction with different course scopes.

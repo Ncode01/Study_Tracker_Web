@@ -452,6 +452,12 @@ export function JourneyDetail({
               {readiness.helpful.length} helpful to review
             </p>
           )}
+          {concept && node.prerequisiteResearchStatus === "unresolved" && (
+            <p className="muted">
+              Required-prerequisite research is unresolved. An unrecorded edge does not establish readiness.
+              {node.reference && ` Source scope: NIE competency ${node.reference}.`}
+            </p>
+          )}
           {concept &&
             !node.foundation &&
             !(graph.incoming.get(node.id) ?? []).some(

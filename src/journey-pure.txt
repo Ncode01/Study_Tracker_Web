@@ -1,19 +1,19 @@
 ﻿@real Real numbers
 1.1–1.2 Number systems:Classifying real numbers|Recurring decimals|Surd simplification|Rationalizing denominators
 @functions Functions
-2.1–2.2 Functions and graphs:Domain and range|Function notation|Reading Cartesian graphs
+2.1–2.2 Functions and graphs:Domain and range|Function notation|Reading Cartesian graphs|Codomain and one-to-one functions|Inverse functions|Composite functions|Piecewise and modulus functions
 @angles Angular measurement
 8.1–8.2 Radians:Degree and radian conversion|Arc length and sector area
 @coordinates Cartesian coordinates and straight lines
 17.1–17.2 Coordinate basics:Distance between points|Section formula|Gradient and line equations
 @circular Circular functions
-9.1–9.4 Circular functions:Unit circle definitions|Signs by quadrant|Periodicity|Graphs of sine, cosine and tangent
+9.1–9.4 Circular functions:Unit circle definitions|Signs by quadrant|Periodicity|Graphs of sine, cosine and tangent|Exact values at standard angles|Related-angle identities|Combined circular-function graphs
 @triangles Sine and cosine rules
 11.1–11.2 Solving triangles:Sine rule|Cosine rule|Ambiguous case|Area from two sides and included angle
 @polynomials Polynomials
 4.1–4.3 Polynomial algebra:Polynomial division|Remainder theorem|Factor theorem|Polynomial roots and identities
 @identities Trigonometric identities
-10.1–10.4 Identities:Basic identities|Compound-angle identities|Double and triple angles|Half angles|Product and sum conversions
+10.1–10.4 Identities:Basic identities|Compound-angle identities|Double and triple angles|Half angles|Product and sum conversions|Linear sine-cosine equations
 @rational Rational functions
 5.1 Partial fractions:Proper and improper rational functions|Distinct linear factors|Repeated factors|Irreducible quadratic factors
 @indices Indices and logarithms
@@ -27,15 +27,15 @@
 @inverse Inverse trigonometric functions
 12.1–12.3 Principal branches:Restricted domains|Graphs of inverse trigonometric functions|Evaluating inverse compositions
 @limits Limits
-13.1–13.8 Limits and continuity:One-sided limits|Limit laws|Limits of rational functions|Standard trigonometric limits|Limits at infinity|Continuity
+13.1–13.8 Limits and continuity:One-sided limits|Limit laws|Limits of rational functions|Standard trigonometric limits|Limits at infinity|Continuity|Limit existence|Rational power difference quotient|Sandwich theorem|Infinite limits and vertical asymptotes|Horizontal asymptotes
 @derivatives Differentiation
-14.1–14.8 Derivative rules:Derivative from first principles|Sum, product and quotient rules|Chain rule|Trigonometric derivatives|Exponential and logarithmic derivatives|Implicit and parametric differentiation|Higher derivatives
+14.1–14.8 Derivative rules:Derivative from first principles|Sum, product and quotient rules|Chain rule|Trigonometric derivatives|Exponential and logarithmic derivatives|Implicit and parametric differentiation|Higher derivatives|Inverse-trigonometric derivatives|Natural exponential and logarithmic functions
 @applications Applications of derivatives
-15.1–15.4 Analysing change:Tangent and normal|Related rates|Stationary points and classification|Curve sketching and optimization
+15.1–15.4 Analysing change:Tangent and normal|Related rates|Stationary points and classification|Curve sketching and optimization|Increasing and decreasing functions|Concavity and inflection
 @lines Further straight lines
 18.1–18.5 Line geometry:Angles between lines|Parallel and perpendicular lines|Point-to-line distance|Families through intersections|Angle bisectors
 @integration Integration
-16.1–16.9 Integrals:Antiderivatives|Substitution|Integration by parts|Integration using partial fractions|Definite integrals|Area between curves
+16.1–16.9 Integrals:Antiderivatives|Substitution|Integration by parts|Integration using partial fractions|Definite integrals|Area between curves|Integration rules and fundamental theorem|Trigonometric integration|Volume of revolution
 @circles Circles
 26.1,27.1–27.5 Circle geometry:Standard and general circle equations|Parametric circle form|Line–circle intersection|Tangent and normal to a circle|Common chords
 @combinations Permutations and combinations

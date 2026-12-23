@@ -62,3 +62,13 @@
 
 - A03 begins at verified remote integration SHA `686e11950f32d1788ff1e1f86a476d06a84f9ea4`. A stale selected recovery lesson now returns an explicit error before Focus and cannot fall back to generic learning. Generic task lookup excludes retest tasks. Historical missed attendance is annotated per lesson using `recoveryRemaining`, preserving attendance while reflecting actual occurrence and session recovery evidence.
 - Older notebook Planner presentation remains pending; no Planner styling or page structure was changed in A03.
+
+## B01 academic-intelligence-catalog
+
+- **B01 branch start:** `feature/academic-intelligence-catalog` created from A03 `1e9da2cd6e2aa12187f3ad074820b7770c3f1e0e` (the A03 integration branch head).
+- **Single-owner files:** `src/journey-catalog.ts` owns the node metadata contract/resolver; four `src/journey-*.txt` files own subject catalog additions; `src/journey-dependencies.txt` owns proposed relationships; `src/journey-detail.tsx` exposes unresolved prerequisite research; `tests/academic-journey.test.ts` guards references, metadata defaults, duplicate IDs and the required DAG; this document records scope and gaps.
+- **Before → after concepts:** Physics 209 → 240 (+31), Chemistry 232 → 259 (+27), Pure Mathematics 107 → 127 (+20), Applied Mathematics 71 → 86 (+15); total 619 → 712 (+93). The B01 concepts append to existing route IDs and preserve all prior IDs.
+- **Before → after relationships:** 143 required / 14 helpful / 3 related → 195 required / 14 helpful / 5 related; B01 adds 52 required and 2 related, including the two cross-subject related links. All endpoints resolve, IDs remain unique, and the test checks the complete default required graph is acyclic.
+- **Metadata behavior:** every concept has an official source URL, competency reference, editorial-breakdown provenance, and explicit unresolved research and prerequisite status unless later reviewed. Selected objectives, formulas and practical competency notes are source-scoped. Unreviewed nodes and absent edges never imply readiness.
+- **Verification:** `npm run typecheck`, `npm run lint`, `npm test` (13 files, 80 tests), and `npm run build` passed on the complete B01 source and catalog tests. Build emits a large main chunk warning (~1.10 MB minified). No browser suite was run. No persisted user data was modified.
+- **Remaining B01 gaps:** the appended package is partial. The `ACADEMIC_JOURNEY.md` section “B01 metadata and limits” records remaining syllabus and term-table ambiguities, missing detailed practical/objective/formula coverage, and later-priority units not included. B01 is not a claim of full syllabus coverage. Review is pending; do not merge.

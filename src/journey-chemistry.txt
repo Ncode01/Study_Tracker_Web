@@ -1,26 +1,26 @@
 ﻿@1 Atomic structure
-1.1 Atomic evidence:Subatomic particles|Isotopes|Relative atomic mass|Cathode rays
-1.2 Wave models:Electromagnetic radiation|Hydrogen line spectrum|De Broglie wavelength|Atomic orbitals
+1.1 Atomic evidence:Subatomic particles|Isotopes|Relative atomic mass|Cathode rays|Atomic number and mass number|Nuclide notation
+1.2 Wave models:Electromagnetic radiation|Hydrogen line spectrum|De Broglie wavelength|Atomic orbitals|Bohr quantization|Atomic emission spectrum|Shapes of s and p orbitals
 1.3 Ionization:First ionization energy|Successive ionization energies|Evidence for shells and subshells
-1.4 Electron configuration:Quantum numbers|Orbital occupancy|Aufbau, Pauli and Hund rules|Electron configurations of ions
-1.5 Periodicity:Periodic table blocks|Atomic and ionic radii|Electronegativity|Periodic ionization trends
+1.4 Electron configuration:Quantum numbers|Orbital occupancy|Aufbau, Pauli and Hund rules|Electron configurations of ions|Aufbau exceptions|Configurations of ions with atomic numbers 1 to 54
+1.5 Periodicity:Periodic table blocks|Atomic and ionic radii|Electronegativity|Periodic ionization trends|Shielding and effective nuclear charge|Electron gain energy
 @2 Structure and bonding
-2.1 Primary bonds:Ionic bonding|Covalent and coordinate bonds|Metallic bonding|Lewis structures
-2.2 Molecular structure:Resonance structures|Formal charge|VSEPR geometry|Orbital hybridization|Bond polarity and molecular dipoles
+2.1 Primary bonds:Ionic bonding|Covalent and coordinate bonds|Metallic bonding|Lewis structures|Ionic lattice and lattice energy|Polarizing power and polarizability
+2.2 Molecular structure:Resonance structures|Formal charge|VSEPR geometry|Orbital hybridization|Bond polarity and molecular dipoles|Sigma and pi overlap|Electron-domain and molecular geometry|Relative bond angles|sp, sp2 and sp3 hybridization
 2.3 Intermolecular interactions:London dispersion|Dipole interactions|Hydrogen bonding|Intermolecular forces and physical properties
 @3 Chemical calculations
-3.1 Oxidation states:Assigning oxidation numbers|Oxidation and reduction
-3.2 Quantities and equations:Equation balancing|Mole and Avogadro constant|Molar mass|Empirical and molecular formulae|Concentration units
+3.1 Oxidation states:Assigning oxidation numbers|Oxidation and reduction|Half-equation balancing|Oxidation-number balancing
+3.2 Quantities and equations:Equation balancing|Mole and Avogadro constant|Molar mass|Empirical and molecular formulae|Concentration units|Nuclear equations|Chemical naming and formula writing
 3.3 Quantitative reactions:Mole ratios and limiting reactants|Percentage yield and purity|Acid–base and redox titration|Gravimetry|Standard solution practical|Dilution
 @4 Gaseous state
 4.1 States of matter:Particle models of solids, liquids and gases|Compressibility and density
-4.2 Ideal gas model;Gas variables:Pressure measurement and units|Absolute temperature;Gas laws:Boyle’s law|Charles’s law|Avogadro’s law|Pressure–temperature relationship|Combined gas relationship;Ideal gas calculations:Ideal gas equation|Gas density and molar mass|Molar volume|Gas stoichiometry;Gas measurements:Molar volume of oxygen practical|Relative atomic mass of magnesium practical
-4.3 Molecular kinetics:Assumptions of kinetic theory|Molecular speed distribution|Temperature and mean kinetic energy|Kinetic molecular equation|Mean and root mean square speed
+4.2 Ideal gas model;Gas variables:Pressure measurement and units|Absolute temperature;Gas laws:Boyle’s law|Charles’s law|Avogadro’s law|Pressure–temperature relationship|Combined gas relationship|Ideal gas molar volume relationship;Ideal gas calculations:Ideal gas equation|Gas density and molar mass|Molar volume|Gas stoichiometry;Gas measurements:Molar volume of oxygen practical|Relative atomic mass of magnesium practical
+4.3 Molecular kinetics:Assumptions of kinetic theory|Molecular speed distribution|Temperature and mean kinetic energy|Kinetic molecular equation|Mean and root mean square speed|Mean-square speed and molar mass|Maxwell-Boltzmann distribution changes
 4.4 Gas mixtures:Partial pressure|Mole fraction|Dalton’s law
 4.5 Real gases:Deviation from ideality|Effects of pressure and temperature|Intermolecular attraction and molecular volume|Compressibility factor|Qualitative van der Waals corrections|Critical temperature
 @5 Energetics
-5.1 Thermochemical systems:System and surroundings|State functions|Internal energy|Enthalpy
-5.2 Enthalpy changes:Standard enthalpy changes|Calorimetry|Hess cycles|Bond enthalpies
+5.1 Thermochemical systems:System and surroundings|State functions|Internal energy|Enthalpy|Standard states|Intensive and extensive properties|Enthalpy and heat distinction
+5.2 Enthalpy changes:Standard enthalpy changes|Calorimetry|Hess cycles|Bond enthalpies|Enthalpy of neutralization|Hess law calorimetry practical
 5.3 Ionic energetics:Born–Haber cycles|Lattice enthalpy|Hydration and solution
 5.4 Feasibility:Entropy changes|Gibbs energy|Temperature dependence of feasibility
 @6 Chemistry of s, p and d blocks
