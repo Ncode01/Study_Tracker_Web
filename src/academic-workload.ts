@@ -302,6 +302,14 @@ export function pendingAcademicWork(
   const last = shiftDay(today, 6);
   const relevant = itemsOf(items, "commitment").filter(({ activity }) =>
     activity === "paper" || activity.endsWith("-recording"));
+  const relevantSeriesIds = new Set(relevant.map(({ id }) => id));
+  const recordingSessions = new Map<string, Item<"session">[]>();
+  for (const session of sessions) {
+    if (session.work?.kind !== "recording") continue;
+    const linked = recordingSessions.get(session.work.id) ?? [];
+    linked.push(session);
+    recordingSessions.set(session.work.id, linked);
+  }
   for (const series of relevant) {
     for (const [index, rule] of series.rules.entries()) {
       const until = [rule.until ?? last, last,
@@ -315,12 +323,12 @@ export function pendingAcademicWork(
   for (const date of dates) {
     for (const item of commitmentOccurrences(items, date)) {
       const occurrence = item.occurrence;
-      if (!occurrence || !relevant.some(({ id }) => id === occurrence.series.id)) continue;
+      if (!occurrence || !relevantSeriesIds.has(occurrence.series.id)) continue;
       const change = occurrence.change;
       if (change?.cancelled || change?.outcome === "completed" || change?.outcome === "written" ||
           change?.outcome === "skipped" ||
           (item.activity === "optional-recording" && !change?.placement && change?.outcome !== "partial")) continue;
-      const viewing = sessions.filter(({ work }) => work?.kind === "recording" && work.id === item.id);
+      const viewing = recordingSessions.get(item.id) ?? [];
       if (viewing.some(({ resolved }) => resolved)) continue;
       const credited = creditedSessions(viewing);
       const timed = credited.reduce((sum, credit) => sum + credit.seconds, 0);
@@ -335,7 +343,11 @@ export function pendingAcademicWork(
         id: item.id, date: occurrence.originalDate, placed: item.fixed && item.startMinute !== undefined && item.durationMinutes ? item.date : undefined,
         title: item.title, subject: item.subject, occurrence: { ...item, occurrence },
         minutes: Math.max(0, Math.ceil((change?.placement?.durationMinutes ?? occurrence.rule.durationMinutes ?? 30) - recorded)),
-        reason: item.activity === "paper" ? "Paper pending" : item.activity === "required-recording" ? "Required recording" : "Recording",
+        reason: !change && date < today && item.activity === "paper"
+          ? "Outcome unrecorded · Paper"
+          : !change && date < today && item.activity === "required-recording"
+            ? "Outcome unrecorded · Required recording"
+            : item.activity === "paper" ? "Paper pending" : item.activity === "required-recording" ? "Required recording" : "Recording",
         purpose: "Learning", work: item.activity === "paper" ? undefined : { kind: "recording", id: item.id },
         resource: change?.resource,
       });

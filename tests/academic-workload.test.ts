@@ -235,6 +235,76 @@ it("preserves old recording requirements and separates partial viewing from reso
   expect(pendingAcademicWork([...items, { ...part, resolved: true }], later).some(({ id }) => id === occurrence.id)).toBe(false);
 });
 
+it("keeps historical explicit rule dates and labels virtual outcomes as unrecorded", () => {
+  const historical: Item<"commitment"> = {
+    ...tuition, id: "historical-required", activity: "required-recording",
+    rules: [{ from: "2026-04-02", weekday: 4, fixed: false, durationMinutes: 40 }],
+  };
+  const papers: Item<"commitment"> = {
+    ...tuition, id: "bounded-paper", activity: "paper",
+    rules: [
+      { from: "2026-04-02", until: "2026-04-15", weekday: 4, fixed: false, durationMinutes: 40 },
+      { from: "2026-05-20", weekday: 3, fixed: false, durationMinutes: 40 },
+    ],
+  };
+  const optional: Item<"commitment"> = {
+    ...tuition, id: "optional-recording", activity: "optional-recording",
+    rules: [{ from: "2026-04-02", weekday: 4, fixed: false, durationMinutes: 40 }],
+  };
+  const work = pendingAcademicWork([...defaultSubjects(), historical, papers, optional], today);
+  expect(work.find(({ id }) => id === "historical-required-2026-04-09")).toMatchObject({
+    reason: "Outcome unrecorded · Required recording",
+    work: { kind: "recording", id: "historical-required-2026-04-09" },
+  });
+  expect(work.find(({ id }) => id === "bounded-paper-2026-04-09")?.reason)
+    .toBe("Outcome unrecorded · Paper");
+  expect(work.some(({ id }) => id === "bounded-paper-2026-04-16")).toBe(false);
+  expect(work.some(({ id }) => id === "bounded-paper-2026-05-21")).toBe(false);
+  expect(work.some(({ id }) => id === "bounded-paper-2026-05-20")).toBe(true);
+  expect(work.some(({ id }) => id.startsWith("optional-recording-") && id !== "optional-recording-2026-04-09")).toBe(false);
+  expect(work.some(({ id }) => id === "optional-recording-2026-04-09")).toBe(false);
+});
+
+it("keeps moved occurrence identity and excludes terminal recurring outcomes", () => {
+  const series: Item<"commitment"> = {
+    ...tuition, id: "moved-paper", activity: "paper",
+    rules: [{ from: "2026-06-03", weekday: 3, fixed: false, durationMinutes: 40 }],
+  };
+  const recording: Item<"commitment"> = {
+    ...tuition, id: "completed-recording", activity: "required-recording",
+    rules: [{ from: "2026-06-17", weekday: 3, fixed: false, durationMinutes: 40 }],
+  };
+  const moved: Item<"occurrence"> = {
+    ...fixtureBase, kind: "occurrence", id: "moved-paper-2026-06-03", series: series.id,
+    originalDate: "2026-06-03", placement: { date: "2026-08-05" },
+  };
+  const terminalPaper = ([date, outcome]: [string, "written" | "skipped"]): Item<"occurrence"> => ({
+    ...fixtureBase, kind: "occurrence", id: `moved-paper-${date}`, series: series.id,
+    originalDate: date, outcome, outcomeOn: date,
+  });
+  const written = terminalPaper(["2026-06-10", "written"]);
+  const skipped = terminalPaper(["2026-06-24", "skipped"]);
+  const cancelled: Item<"occurrence"> = {
+    ...fixtureBase, kind: "occurrence", id: "moved-paper-2026-07-01", series: series.id,
+    originalDate: "2026-07-01", cancelled: true,
+  };
+  const completed: Item<"occurrence"> = {
+    ...fixtureBase, kind: "occurrence", id: "completed-recording-2026-06-17", series: recording.id,
+    originalDate: "2026-06-17", outcome: "completed", outcomeOn: "2026-06-17",
+  };
+  const items = [...defaultSubjects(), series, recording, moved, written, skipped, cancelled, completed];
+  for (const occurrence of [moved, written, skipped, cancelled, completed])
+    expect(itemSchema.safeParse(occurrence).success).toBe(true);
+  const work = pendingAcademicWork(items, today);
+  expect(work.filter(({ id }) => id === moved.id)).toHaveLength(1);
+  expect(work.find(({ id }) => id === moved.id)).toMatchObject({ date: moved.originalDate, reason: "Paper pending" });
+  expect(work.some(({ id }) => id === "moved-paper-2026-06-10")).toBe(false);
+  expect(work.some(({ id }) => id === "moved-paper-2026-06-17")).toBe(true);
+  expect(work.some(({ id }) => id === "moved-paper-2026-06-24")).toBe(false);
+  expect(work.some(({ id }) => id === "moved-paper-2026-07-01")).toBe(false);
+  expect(work.some(({ id }) => id === "completed-recording-2026-06-17")).toBe(false);
+});
+
 it("subtracts canonical partial and overlapping recording views from each execution date", () => {
   const recording: Item<"commitment"> = {
     ...tuition, id: "multi-day-recording", activity: "required-recording",
