@@ -1,5 +1,4 @@
 import { itemsOf, type Item } from "./domain";
-import { recoveryRemaining } from "./planning";
 
 export function rawLessonForEdit(
   lesson: Item<"lesson"> | undefined,
@@ -25,18 +24,22 @@ export function manualCatchUpForSave(
 }
 
 export function catchUpEvidence(
-  projected: Item<"lesson">,
   raw: Item<"lesson"> | undefined,
   records: Item[],
   topicId: string,
 ) {
   const manual = raw?.caughtUpTopicIds.includes(topicId) ?? false;
-  const withoutManual = raw
-    ? { ...raw, caughtUpTopicIds: raw.caughtUpTopicIds.filter((id) => id !== topicId) }
-    : undefined;
+  const missed = raw?.occurrence
+    ? itemsOf(records, "occurrence").some((occurrence) =>
+        occurrence.id === raw.occurrence && occurrence.outcome === "missed",
+      )
+    : raw?.attendance === "missed";
   const focus = Boolean(
-    projected.attendance === "missed" && withoutManual &&
-    !recoveryRemaining(withoutManual, records, true).includes(topicId),
+    raw && missed && raw.topicIds.includes(topicId) &&
+    itemsOf(records, "session").some((session) =>
+      session.work?.kind === "recovery" && session.work.id === raw.id &&
+      session.recoveredTopicIds?.includes(topicId),
+    ),
   );
   return { manual, focus };
 }

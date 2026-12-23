@@ -664,7 +664,7 @@ export function TopicDetail({
                 .map((lesson) => {
                   const raw = rawLessonForEdit(lesson, workspace.allRecords);
                   const evidence = catchUpEvidence(
-                    lesson, raw, workspace.allRecords, topic.id,
+                    raw, workspace.allRecords, topic.id,
                   );
                   return (
                     <p key={lesson.id}>
@@ -694,7 +694,7 @@ export function TopicDetail({
                                 )
                           }
                         >
-                          Clear manual catch-up
+                          Clear catch-up
                         </button>
                       )}
                     </p>

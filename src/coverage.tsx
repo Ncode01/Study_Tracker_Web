@@ -1,7 +1,7 @@
 import { InkSelect } from "./ink";
 import { useRef, useState, type FormEvent } from "react";
 import { sourceLabels, type Source } from "./al";
-import { makeBase, type Item } from "./domain";
+import { itemsOf, makeBase, type Item } from "./domain";
 import { StudyDialog, TopicPicker, useToday } from "./study-ui";
 import { useWorkspace } from "./workspace";
 import { manualCatchUpForSave, rawLessonForEdit } from "./coverage-evidence";
@@ -21,16 +21,17 @@ export function CoverageForm({
   initialTopic?: string;
   close: () => void;
 }) {
-  const { username, topics, prefs, items, allRecords, saveLesson, savePreferences } =
+  const { username, topics, prefs, allRecords, saveLesson, savePreferences } =
     useWorkspace();
   const today = useToday();
   const rawLesson = rawLessonForEdit(lesson, allRecords);
-  const linked =
-    occurrence ??
-    items.find(
-      (entry): entry is Item<"occurrence"> =>
-        entry.kind === "occurrence" && entry.id === lesson?.occurrence,
-    );
+  const linkedRecord = rawLesson?.occurrence
+    ? itemsOf(allRecords, "occurrence").find((entry) => entry.id === rawLesson.occurrence)
+    : undefined;
+  const linked = occurrence ?? linkedRecord;
+  const missingLinkedOccurrence = Boolean(
+    rawLesson?.occurrence && (!linkedRecord || linked?.id !== rawLesson.occurrence),
+  );
   const [attendance, setAttendance] = useState(
     lesson?.attendance ?? (username === "nadula" ? "unknown" : "attended"),
   );
@@ -42,6 +43,8 @@ export function CoverageForm({
     [error, setError] = useState(
       lesson && !rawLesson
         ? "This lesson record is unavailable. Close and refresh before editing."
+        : missingLinkedOccurrence
+          ? "The linked class occurrence is unavailable. Close and refresh before editing."
         : "",
     );
   const base = useRef(lesson ? rawLesson ?? null : makeBase());
@@ -56,6 +59,13 @@ export function CoverageForm({
     const baselineLesson = "kind" in baseline && baseline.kind === "lesson"
       ? baseline
       : undefined;
+    if (
+      baselineLesson?.occurrence &&
+      (!linkedRecord || linked?.id !== baselineLesson.occurrence)
+    ) {
+      setError("The linked class occurrence is unavailable. Close and refresh before editing.");
+      return;
+    }
     const data = new FormData(event.currentTarget);
     const attendance = (
       linked ? "unknown" : String(data.get("attendance"))

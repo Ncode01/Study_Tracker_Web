@@ -23,7 +23,7 @@ describe("coverage catch-up evidence", () => {
     expect(baseline).toBe(lesson);
     expect(baseline?.caughtUpTopicIds).toEqual([]);
     expect(manualCatchUpForSave(baseline, "school", "missed", undefined, [topicId])).toEqual([]);
-    expect(catchUpEvidence(projected, baseline, [lesson, recovery], topicId)).toEqual({
+    expect(catchUpEvidence(baseline, [lesson, recovery], topicId)).toEqual({
       manual: false,
       focus: true,
     });
@@ -31,13 +31,12 @@ describe("coverage catch-up evidence", () => {
 
   it("lets Focus recovery remain after clearing a manual catch-up marker", () => {
     const raw = { ...lesson, caughtUpTopicIds: [topicId] };
-    const projected = { ...raw };
     const records: Item[] = [raw, recovery];
     expect(manualCatchUpForSave(raw, "school", "missed", undefined, [topicId])).toEqual([topicId]);
-    expect(catchUpEvidence(projected, raw, records, topicId)).toEqual({ manual: true, focus: true });
+    expect(catchUpEvidence(raw, records, topicId)).toEqual({ manual: true, focus: true });
 
     const cleared = { ...raw, caughtUpTopicIds: [] };
-    expect(catchUpEvidence(projected, cleared, [cleared, recovery], topicId)).toEqual({
+    expect(catchUpEvidence(cleared, [cleared, recovery], topicId)).toEqual({
       manual: false,
       focus: true,
     });
@@ -45,6 +44,40 @@ describe("coverage catch-up evidence", () => {
 
   it("identifies a manual-only marker without inventing Focus evidence", () => {
     const raw = { ...lesson, caughtUpTopicIds: [topicId] };
-    expect(catchUpEvidence(raw, raw, [raw], topicId)).toEqual({ manual: true, focus: false });
+    expect(catchUpEvidence(raw, [raw], topicId)).toEqual({ manual: true, focus: false });
+  });
+
+  it("preserves linked manual markers and does not infer Focus recovery without session evidence", () => {
+    const raw: Item<"lesson"> = {
+      ...lesson, attendance: "unknown", occurrence: "occurrence-a",
+      caughtUpTopicIds: [topicId],
+    };
+    const projected: Item<"lesson"> = {
+      ...raw, attendance: "missed", caughtUpTopicIds: [topicId],
+    };
+    const occurrence: Item<"occurrence"> = {
+      id: "occurrence-a", kind: "occurrence", track: "al-2028",
+      created: "2026-06-10T00:00:00Z", series: "series-a", originalDate: "2026-06-10",
+      outcome: "missed", outcomeOn: "2026-06-10",
+    };
+
+    expect(rawLessonForEdit(projected, [raw, occurrence])).toBe(raw);
+    expect(rawLessonForEdit(projected, [occurrence])).toBeUndefined();
+    expect(manualCatchUpForSave(raw, "school", "unknown", occurrence.outcome, [topicId]))
+      .toEqual([topicId]);
+    expect(catchUpEvidence(raw, [raw, occurrence], topicId))
+      .toEqual({ manual: true, focus: false });
+
+    const linkedRecovery = { ...recovery, id: "linked-focus", work: { kind: "recovery" as const, id: raw.id } };
+    expect(catchUpEvidence(raw, [raw, occurrence, linkedRecovery], topicId))
+      .toEqual({ manual: true, focus: true });
+  });
+
+  it("does not infer Focus recovery from a stale projection when its occurrence is missing", () => {
+    const raw: Item<"lesson"> = { ...lesson, occurrence: "missing-occurrence" };
+    const projected = { ...raw, caughtUpTopicIds: [topicId] };
+
+    expect(rawLessonForEdit(projected, [raw])).toBe(raw);
+    expect(catchUpEvidence(raw, [raw, recovery], topicId)).toEqual({ manual: false, focus: false });
   });
 });
