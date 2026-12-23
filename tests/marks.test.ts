@@ -73,6 +73,35 @@ test("agenda writes are single-flight, project optimistically, and release befor
   }
   expect(queue.snapshot()).toHaveLength(0);
 });
+test("a listener-first snapshot waits for the accepted transaction before settling", async () => {
+  const { queue, sent, done } = setup();
+  queue.enqueue(learningChange([topics[0]], "Confident"));
+  await flush();
+
+  queue.update([...topics, ...sent[0].after], true);
+  expect(queue.snapshot()).toHaveLength(1);
+  expect(queue.snapshot()[0].state).toBe("writing");
+
+  done[0]();
+  await flush();
+  expect(queue.snapshot()).toHaveLength(0);
+  expect(queue.undoable?.topics).toEqual([topics[0]]);
+});
+test("an unconfirmed snapshot cannot settle an accepted write", async () => {
+  const { queue, sent, done } = setup();
+  queue.enqueue(learningChange([topics[0]], "Confident"));
+  await flush();
+  done[0]();
+  await flush();
+  expect(queue.snapshot()[0].state).toBe("reconciling");
+
+  queue.update([...topics, ...sent[0].after], true, false);
+  expect(queue.snapshot()).toHaveLength(1);
+  expect(queue.snapshot()[0].state).toBe("reconciling");
+
+  queue.update([...topics, ...sent[0].after], true, true);
+  expect(queue.snapshot()).toHaveLength(0);
+});
 test("same-exam changes serialize and compose, retaining metadata and the acknowledged baseline", async () => {
   const { queue, sent, done } = setup(),
     tree = new TopicIndex(topics);
