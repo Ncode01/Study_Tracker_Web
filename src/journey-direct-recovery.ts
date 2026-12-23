@@ -1,16 +1,16 @@
-import { itemsOf, type Item } from "./domain";
+import { itemsOf, sameTopicContext, type Item } from "./domain";
 import { recoveryRemaining } from "./planning";
 import { shiftDay } from "./calculations";
 import type { AcademicWork } from "./academic-workload";
 
 export function examUrgencyLabel(
-  topicId: string,
+  topic: Item<"topic">,
   today: string,
   exams: Item<"exam">[],
 ): string | undefined {
   const horizon = shiftDay(today, 30);
-  const relevant = exams.filter((exam) => exam.date && exam.date >= today &&
-    exam.date <= horizon && exam.topicIds.includes(topicId));
+  const relevant = exams.filter((exam) => !exam.archived && exam.date && exam.date >= today &&
+    exam.date <= horizon && exam.topicIds.includes(topic.id) && sameTopicContext(exam, topic));
   const confirmed = relevant.some((exam) =>
     exam.dateStatus === "confirmed" && exam.scopeStatus === "confirmed");
   if (confirmed) return "Important · confirmed exam";
@@ -60,32 +60,35 @@ export function directRecoveryConflicts(
     entries.push(work);
     obligationsByLesson.set(work.work.id, entries);
   }
-  const conflicts: DirectRecoveryConflict[] = [];
-  for (const target of selected) {
+  const validTargets = selected.filter((target) => {
     const current = topicRecords.get(target.topic.id);
-    if (topicCounts.get(target.topic.id) !== 1 || !leafIds.has(target.topic.id) || !current || current.archived ||
-      current.track !== target.topic.track || current.subject !== target.topic.subject) continue;
-    for (const lesson of itemsOf(records, "lesson")) {
-      if (lesson.subject !== current.subject || lesson.track !== current.track ||
-        !lesson.topicIds.includes(current.id) || !recoveryRemaining(lesson, records).includes(current.id)) continue;
-      const obligations = obligationsByLesson.get(lesson.id) ?? [];
-      const work = obligations[0];
-      const task = work?.task;
-      const mismapped = Boolean(work && (
-        work.subject !== lesson.subject ||
-        work.work?.id !== lesson.id ||
-        (work.topic !== undefined && !lesson.topicIds.includes(work.topic)) ||
-        (task !== undefined && (
-          task.subject !== lesson.subject ||
-          task.track !== lesson.track ||
-          task.work?.kind !== "recovery" ||
-          task.work.id !== lesson.id ||
-          (task.topic !== undefined && !lesson.topicIds.includes(task.topic))
-        ))
-      ));
-      if (obligations.length !== 1 || (placementCounts.get(lesson.id) ?? 0) > 1 || mismapped)
-        conflicts.push({ lesson, target });
-    }
+    return topicCounts.get(target.topic.id) === 1 && leafIds.has(target.topic.id) && current &&
+      !current.archived && current.track === target.topic.track && current.subject === target.topic.subject;
+  });
+  const conflicts: DirectRecoveryConflict[] = [];
+  for (const lesson of itemsOf(records, "lesson")) {
+    const remaining = new Set(recoveryRemaining(lesson, records));
+    const matchingTargets = validTargets.filter(({ topic }) =>
+      topic.track === lesson.track && topic.subject === lesson.subject &&
+      lesson.topicIds.includes(topic.id) && remaining.has(topic.id));
+    if (!matchingTargets.length) continue;
+    const obligations = obligationsByLesson.get(lesson.id) ?? [];
+    const work = obligations[0];
+    const task = work?.task;
+    const mismapped = Boolean(work && (
+      work.subject !== lesson.subject ||
+      work.work?.id !== lesson.id ||
+      (work.topic !== undefined && !lesson.topicIds.includes(work.topic)) ||
+      (task !== undefined && (
+        task.subject !== lesson.subject ||
+        task.track !== lesson.track ||
+        task.work?.kind !== "recovery" ||
+        task.work.id !== lesson.id ||
+        (task.topic !== undefined && !lesson.topicIds.includes(task.topic))
+      ))
+    ));
+    if (obligations.length !== 1 || (placementCounts.get(lesson.id) ?? 0) > 1 || mismapped)
+      conflicts.push(...matchingTargets.map((target) => ({ lesson, target })));
   }
   return conflicts.sort((a, b) => a.lesson.date.localeCompare(b.lesson.date) || a.lesson.id.localeCompare(b.lesson.id));
 }

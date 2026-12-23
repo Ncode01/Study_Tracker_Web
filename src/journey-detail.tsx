@@ -125,6 +125,13 @@ export function JourneyDetail({
     ),
     [recovery, graph, workspace.allRecords, workspace.topics.leafIds, canonicalWork],
   );
+  const validDirectNodeIds = new Set(
+    directMissedRows.flatMap((row) => row.targets.map((target) => target.nodeId)),
+  );
+  const conflictNodeIds = new Set([
+    ...directRecoveryConflictRows.map((row) => row.target.nodeId),
+    ...prerequisiteRecoveryConflictRows.map((row) => row.target.nodeId),
+  ]);
   const optional = [
     ...new Set(
       targets.flatMap((id) =>
@@ -133,10 +140,11 @@ export function JourneyDetail({
     ),
   ].filter((id) =>
     !recovery.includes(id) &&
-    !directMissedRows.some((row) => row.targets.some((target) => target.nodeId === id)),
+    !directMissedRows.some((row) => row.targets.some((target) => target.nodeId === id)) &&
+    !conflictNodeIds.has(id),
   );
   const batchNodes = [...new Set([
-    ...recovery,
+    ...recovery.filter((id) => !conflictNodeIds.has(id) || validDirectNodeIds.has(id)),
     ...directMissedRows.flatMap((row) => row.targets.map((target) => target.nodeId)),
     ...optional,
   ])];
@@ -197,7 +205,7 @@ export function JourneyDetail({
       )
     )
       return "Immediate · next 7 days";
-    const examLabel = examUrgencyLabel(destination.id, today, evidence.exams);
+    const examLabel = examUrgencyLabel(destination, today, evidence.exams);
     if (examLabel) return examLabel;
     return "Later · curriculum";
   }
@@ -758,7 +766,7 @@ export function JourneyDetail({
                           Conflicting recovery records. <Link to="/planner">Review in Planner</Link>
                         </p>
                       )}
-                      {!missed.length && (
+                      {!missed.length && !conflict && (
                         <button
                           className="journeyTextButton"
                           onClick={() =>

@@ -108,16 +108,41 @@ describe("direct Journey missed-lesson recovery", () => {
       .toMatchObject([{ lesson: missed, target: { nodeId: "journey-a" } }]);
   });
 
+  it("preserves a valid direct lesson beside a conflicting lesson for the same node", () => {
+    const target = topic("topic-a");
+    const conflicting = lesson("lesson-conflict", [target.id]);
+    const valid = lesson("lesson-valid", [target.id], { date: "2026-06-08" });
+    const task: Item<"task"> = {
+      ...base, kind: "task", id: "recovery-a", title: "Recovery", subject: subject.id,
+      topic: target.id, purpose: "Learning", priority: "Normal",
+      work: { kind: "recovery", id: conflicting.id },
+    };
+    const records = [subject, target, conflicting, valid, task, { ...task, id: "recovery-b" }];
+    const selected = [{ nodeId: "journey-a", topic: target }];
+    const workload = pendingAcademicWork(records, today);
+    expect(directMissedLessonRows(selected, records, new Set([target.id]), workload)
+      .map((row) => row.lesson.id)).toEqual(["lesson-valid"]);
+    expect(directRecoveryConflicts(selected, records, new Set([target.id]), workload)
+      .map((row) => row.lesson.id)).toEqual(["lesson-conflict"]);
+  });
+
   it("labels confirmed and explicit tentative exam urgency, never unknown certainty", () => {
+    const target = topic("topic-a");
     const exam = (id: string, dateStatus: Item<"exam">["dateStatus"], scopeStatus: Item<"exam">["scopeStatus"]) =>
       ({ ...base, kind: "exam" as const, id, title: id, track: "al-2028" as const,
         subject: subject.id, date: "2026-06-20", durationMinutes: 60, dateStatus,
         scopeStatus, topicIds: ["topic-a"] });
-    expect(examUrgencyLabel("topic-a", today, [exam("confirmed", "confirmed", "confirmed")]))
+    expect(examUrgencyLabel(target, today, [exam("confirmed", "confirmed", "confirmed")]))
       .toBe("Important · confirmed exam");
-    expect(examUrgencyLabel("topic-a", today, [exam("tentative", "tentative", "confirmed")]))
+    expect(examUrgencyLabel(target, today, [exam("tentative", "tentative", "confirmed")]))
       .toBe("Tentative · exam scope or date");
-    expect(examUrgencyLabel("topic-a", today, [exam("unknown-date", undefined, "confirmed")])).toBeUndefined();
-    expect(examUrgencyLabel("topic-a", today, [exam("unknown-scope", "confirmed", "unknown")])).toBeUndefined();
+    expect(examUrgencyLabel(target, today, [exam("unknown-date", undefined, "confirmed")])).toBeUndefined();
+    expect(examUrgencyLabel(target, today, [exam("unknown-scope", "confirmed", "unknown")])).toBeUndefined();
+    expect(examUrgencyLabel(target, today, [
+      { ...exam("other-subject", "confirmed", "confirmed"), subject: otherSubject.id },
+    ])).toBeUndefined();
+    expect(examUrgencyLabel(target, today, [
+      { ...exam("archived", "confirmed", "confirmed"), archived: true },
+    ])).toBeUndefined();
   });
 });
