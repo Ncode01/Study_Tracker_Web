@@ -1,0 +1,74 @@
+﻿@1 Measurement
+1.1 Scientific investigation:Scientific models|Experimental controls
+1.2 Quantities and units:SI base quantities|Derived units|Prefixes and conversions
+1.3 Dimensions:Dimensional formulae|Checking homogeneous equations
+1.4 Practical measurement:Least count|Vernier caliper|Micrometer screw gauge|Zero error|Reading uncertainty
+1.5 Vectors:Scalars and vectors|Vector addition|Vector resolution
+@2 Mechanics
+2.1 Kinematics:Displacement and velocity|Acceleration|Motion graphs|Constant acceleration equations|Projectiles|Relative velocity
+2.2 Force systems:Coplanar forces|Resultant forces|Moments|Couples
+2.3 Dynamics:Newton’s laws|Free-body diagrams|Linear momentum|Impulse and collisions|Friction
+2.4 Equilibrium:Translational equilibrium|Rotational equilibrium|Centre of gravity
+2.5 Energy:Work|Kinetic energy|Gravitational potential energy|Conservation of mechanical energy|Power
+2.6 Rotation:Angular kinematics|Torque and moment of inertia|Angular momentum|Centripetal acceleration|Banked motion
+2.7 Fluid statics:Pressure in fluids|Pascal’s principle|Archimedes’ principle|Flotation
+2.8 Fluid dynamics:Streamline flow|Continuity equation|Bernoulli’s equation
+@3 Oscillations and waves
+3.1 Oscillations:Simple harmonic motion|Phase and amplitude|Pendulum period practical|Mass-spring system|Damping and resonance
+3.2 Mechanical waves:Travelling waves|Wave speed|Transverse and longitudinal waves
+3.3 Wave behaviour:Reflection and refraction|Diffraction|Superposition and interference
+3.4 Strings:Stationary waves|String harmonics|Sonometer practical
+3.5 Gas columns:Open pipe harmonics|Closed pipe harmonics|Resonance tube practical|Beats
+3.6 Doppler effect:Moving source|Moving observer
+3.7 Sound:Intensity and decibels|Pitch and timbre|Hearing range
+3.8 Electromagnetic waves:Electromagnetic spectrum|Polarization
+3.9 Geometrical optics:Snell’s law|Total internal reflection|Prism deviation|Thin lenses|Lens focal length practical|Spherical mirrors
+3.10 Vision:Eye accommodation|Correction of vision defects
+3.11 Optical instruments:Simple microscope|Compound microscope|Astronomical telescope
+@4 Thermal physics
+4.1 Temperature:Thermal equilibrium|Temperature scales|Thermometric properties
+4.2 Expansion:Linear expansion|Area and volume expansion|Apparent expansion of liquids
+4.3 Gas laws:Pressure–volume relationship|Volume–temperature relationship|Ideal gas equation
+4.4 Kinetic theory:Molecular motion|Molecular pressure|Root mean square molecular speed
+4.5 Calorimetry:Specific heat capacity|Energy balance in mixtures|Electrical heating practical
+4.6 Phase change:Specific latent heat|Melting and boiling|Cooling curves
+4.7 Vapour and humidity:Saturated vapour pressure|Dew point|Relative humidity
+4.8 Thermodynamics:Internal energy|First law of thermodynamics|Pressure–volume work|Thermodynamic processes
+4.9 Heat transfer:Thermal conductivity|Convection|Thermal radiation
+@5 Gravitational field
+5.1 Gravity:Gravitational force|Field strength|Gravitational potential and energy
+5.2 Earth’s field:Variation of gravitational acceleration|Satellite orbits|Escape speed
+@6 Electric field
+6.1 Electrostatic force:Electric charge|Coulomb’s law|Electric field strength
+6.2 Flux:Electric flux|Gauss’s law
+6.3 Potential:Electric potential|Equipotentials|Energy of a charge
+6.4 Capacitance:Parallel-plate capacitor|Capacitor combinations|Energy stored in a capacitor|Dielectrics
+@7 Magnetic field
+7.1 Magnetic force:Magnetic flux density|Force on a current|Force on a moving charge
+7.2 Magnetic fields of currents:Field around a wire|Field inside a solenoid|Field of a circular coil
+7.3 Current loops:Torque on a coil|Moving-coil meter
+@8 Current electricity
+8.1 Current and resistance:Charge flow|Potential difference|Ohm’s law|Resistivity|Temperature dependence
+8.2 Electrical energy:Joule heating|Electric power
+8.3 Sources:Electromotive force|Internal resistance|Terminal voltage
+8.4 Circuit laws:Series and parallel resistances|Kirchhoff’s junction rule|Kirchhoff’s loop rule
+8.5 Meters:Ammeter shunt|Voltmeter multiplier|Meter loading
+8.6 Bridge circuits:Wheatstone bridge|Metre bridge practical
+8.7 Potentiometer:Potential gradient|Comparing electromotive forces|Measuring internal resistance
+8.8 Induction:Magnetic flux linkage|Faraday’s law|Lenz’s law|Generators|Transformers|Alternating current
+@9 Electronics
+9.1 Semiconductors:Intrinsic and doped semiconductors|PN junction|Diode characteristics|Rectification and smoothing|Zener regulation
+9.2 Transistors:Bipolar transistor currents|Transistor switching|Transistor amplification
+9.3 Operational amplifiers:Ideal amplifier assumptions|Inverting amplifier|Non-inverting amplifier|Comparator
+9.4 Digital electronics:Logic gates|Truth tables|Boolean expressions
+@10 Mechanical properties of matter
+10.1 Elasticity:Stress and strain|Young modulus|Elastic energy|Young modulus practical
+10.2 Viscosity:Viscous drag|Stokes’ law|Terminal speed
+10.3 Surface tension:Surface energy|Capillary rise|Pressure across curved surfaces
+@11 Matter and radiation
+11.1 Radiation quanta:Photon energy|Blackbody spectrum
+11.2 Photoelectric effect:Threshold frequency|Einstein’s photoelectric equation|Stopping potential
+11.3 Matter waves:De Broglie wavelength|Electron diffraction
+11.4 X-rays:X-ray production|Continuous and characteristic spectra|Uses of X-rays
+11.5 Radioactivity:Nuclear radiation|Decay constant|Half-life|Activity
+11.6 Nuclear energy:Mass defect|Binding energy|Fission and fusion

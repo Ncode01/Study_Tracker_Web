@@ -24,6 +24,7 @@ import {
   remainingTaskMinutes,
   routineAvailability,
 } from "./planning";
+import { academicGraph, readyForStudy } from "./academic-graph";
 import { occurrenceExecution } from "./study-time";
 
 type RankedRecommendations = ReturnType<typeof recommendations>;
@@ -43,8 +44,8 @@ export function rankAcademicWork(
   );
   const recent = shiftDay(date, -7);
   const upcoming = shiftDay(date, 7);
-  const ready = (topic: Item<"topic">) =>
-    learningOf(topic) === "Confident" || learningOf(topic) === "Practicing";
+  const ready = readyForStudy;
+  const graph = academicGraph(topics);
   const priorities = new Map(ranked.map((entry) => [entry.topic.id, entry]));
   for (const topic of topics.leaves) {
     if (
@@ -90,8 +91,12 @@ export function rankAcademicWork(
     parent: RankedRecommendations[number],
     topic: Item<"topic">,
   ) {
-    for (const id of topic.prerequisiteIds ?? []) {
-      const needed = topics.byId.get(id);
+    const target = graph.nodeByTopic.get(topic.id);
+    if (!target) return;
+    for (const key of graph.recovery([target])) {
+      const needed = graph.topicByNode.get(key);
+      if (!needed) continue;
+      const id = needed.id;
       if (
         !needed ||
         !topics.leafIds.has(id) ||
@@ -100,7 +105,6 @@ export function rankAcademicWork(
       )
         continue;
       introduced.add(id);
-      addPrerequisites(parent, needed);
       prioritized.push({
         ...parent,
         topic: needed,

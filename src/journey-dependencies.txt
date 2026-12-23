@@ -1,0 +1,161 @@
+﻿chemistry/1.1/subatomic-particles > chemistry/1.4/quantum-numbers | Quantum numbers describe the states of electrons in an atom.
+chemistry/1.4/quantum-numbers > chemistry/1.4/orbital-occupancy | Permitted electron states determine the capacity of orbitals and subshells.
+chemistry/1.4/orbital-occupancy > chemistry/1.4/aufbau-pauli-and-hund-rules | Filling rules use orbital capacity and electron spin.
+chemistry/1.4/aufbau-pauli-and-hund-rules > chemistry/1.4/electron-configurations-of-ions | Start with the neutral arrangement before adding or removing electrons.
+chemistry/1.4/orbital-occupancy > chemistry/1.5/periodic-table-blocks | A block is identified by the subshell being filled.
+chemistry/1.4/electron-configurations-of-ions > chemistry/1.5/atomic-and-ionic-radii | The occupied shells and nuclear attraction explain changes when ions form.
+chemistry/1.4/orbital-occupancy > chemistry/1.5/periodic-ionization-trends | Shell and subshell occupancy explain periodic patterns and exceptions.
+chemistry/1.4/orbital-occupancy > chemistry/2.1/lewis-structures | Lewis structures count valence electrons.
+chemistry/1.5/electronegativity > chemistry/2.2/bond-polarity-and-molecular-dipoles | Electronegativity differences establish the direction of a bond dipole.
+chemistry/2.1/lewis-structures > chemistry/2.2/formal-charge | Formal charge is calculated from the electrons assigned in a Lewis structure.
+chemistry/2.2/formal-charge > chemistry/2.2/resonance-structures | Relative formal charges help assess competing contributors.
+chemistry/2.1/lewis-structures > chemistry/2.2/vsepr-geometry | Count bonding and lone-pair domains to predict molecular shape.
+chemistry/2.2/vsepr-geometry > chemistry/2.2/bond-polarity-and-molecular-dipoles | Molecular polarity depends on how bond dipoles add in space.
+chemistry/2.2/bond-polarity-and-molecular-dipoles > chemistry/2.3/dipole-interactions | A permanent molecular dipole is the basis for dipole–dipole attraction.
+chemistry/2.3/hydrogen-bonding > chemistry/2.3/intermolecular-forces-and-physical-properties | Hydrogen bonding explains property trends among many comparable molecules.
+chemistry/1.1/relative-atomic-mass > chemistry/3.2/molar-mass | Relative atomic masses determine molecular or formula mass.
+chemistry/3.2/mole-and-avogadro-constant > chemistry/3.2/molar-mass | Molar mass is mass per mole.
+chemistry/3.2/molar-mass > chemistry/3.3/mole-ratios-and-limiting-reactants | Convert measured masses to amounts before using reaction ratios.
+chemistry/3.2/equation-balancing > chemistry/3.3/mole-ratios-and-limiting-reactants | Balanced coefficients give the mole ratios.
+chemistry/3.3/mole-ratios-and-limiting-reactants > chemistry/3.3/percentage-yield-and-purity | The limiting reactant determines the theoretical yield.
+chemistry/3.2/concentration-units > chemistry/3.3/dilution | Dilution preserves the amount of solute while changing volume.
+chemistry/3.2/concentration-units > chemistry/3.3/acid-base-and-redox-titration | Convert titrant concentration and volume to amount of substance.
+chemistry/3.1/assigning-oxidation-numbers > chemistry/3.1/oxidation-and-reduction | Changes in assigned oxidation state identify redox partners.
+chemistry/4.2/pressure-measurement-and-units > chemistry/4.2/boyle-s-law | Pressure must be matched with volume in consistent units.
+chemistry/4.2/absolute-temperature > chemistry/4.2/charles-s-law | The volume ratio uses absolute temperature.
+chemistry/4.2/absolute-temperature > chemistry/4.2/pressure-temperature-relationship | The pressure ratio uses absolute temperature.
+chemistry/4.2/boyle-s-law > chemistry/4.2/combined-gas-relationship | The isothermal pressure–volume relation is one limiting case.
+chemistry/4.2/charles-s-law > chemistry/4.2/combined-gas-relationship | The isobaric volume–temperature relation is one limiting case.
+chemistry/3.2/mole-and-avogadro-constant > chemistry/4.2/avogadro-s-law | The law compares volumes for different amounts of gas.
+chemistry/3.2/mole-and-avogadro-constant > chemistry/4.2/ideal-gas-equation | The variable n is the amount of gas in moles.
+chemistry/4.2/absolute-temperature > chemistry/4.2/ideal-gas-equation | The equation requires absolute temperature.
+chemistry/4.2/pressure-measurement-and-units > chemistry/4.2/ideal-gas-equation | The units of pressure and volume must agree with the gas constant.
+chemistry/4.2/combined-gas-relationship + chemistry/4.2/ideal-gas-equation | The fixed-amount relationship offers a way to check special cases of the equation.
+chemistry/4.2/avogadro-s-law + chemistry/4.2/ideal-gas-equation | The law explains the proportionality between amount and volume.
+chemistry/3.2/molar-mass > chemistry/4.2/gas-density-and-molar-mass | Replace n with mass divided by molar mass.
+chemistry/4.2/ideal-gas-equation > chemistry/4.2/gas-density-and-molar-mass | Rearranging the equation gives density as a function of pressure and temperature.
+chemistry/4.2/ideal-gas-equation > chemistry/4.2/molar-volume | Divide gas volume by the amount at stated pressure and temperature.
+chemistry/4.2/molar-volume > chemistry/4.2/molar-volume-of-oxygen-practical | Express the measured gas volume per mole after accounting for conditions.
+chemistry/4.2/molar-volume > chemistry/4.2/relative-atomic-mass-of-magnesium-practical | Use the formed gas volume to infer the reacted amount of magnesium.
+chemistry/4.2/ideal-gas-equation > chemistry/4.2/gas-stoichiometry | Convert between the gas volume and the amount used by a reaction equation.
+chemistry/3.3/mole-ratios-and-limiting-reactants > chemistry/4.2/gas-stoichiometry | Reaction coefficients and the limiting reactant constrain the volume produced.
+chemistry/4.3/assumptions-of-kinetic-theory > chemistry/4.3/kinetic-molecular-equation | Elastic collisions and random motion underpin the pressure model.
+chemistry/4.2/absolute-temperature > chemistry/4.3/temperature-and-mean-kinetic-energy | Mean translational energy is proportional to absolute temperature.
+chemistry/4.3/temperature-and-mean-kinetic-energy > chemistry/4.3/molecular-speed-distribution | Heating shifts and broadens the distribution.
+chemistry/4.4/partial-pressure > chemistry/4.4/dalton-s-law | The law adds the pressures individual gas components would exert.
+chemistry/4.4/mole-fraction > chemistry/4.4/dalton-s-law | In an ideal mixture, mole fraction determines each component’s share of total pressure.
+chemistry/4.2/ideal-gas-equation > chemistry/4.4/dalton-s-law | The ideal equation relates individual and total amounts at shared volume and temperature.
+chemistry/4.2/ideal-gas-equation > chemistry/4.5/compressibility-factor | Ideal behaviour provides the reference value Z = 1.
+chemistry/4.3/assumptions-of-kinetic-theory > chemistry/4.5/deviation-from-ideality | Real gases depart from the assumptions of point molecules without attraction.
+chemistry/4.5/intermolecular-attraction-and-molecular-volume > chemistry/4.5/qualitative-van-der-waals-corrections | The model adjusts pressure for attraction and volume for molecular size.
+chemistry/4.5/effects-of-pressure-and-temperature ~ chemistry/4.5/critical-temperature | Both matter when discussing how far real gases can depart from ideal behaviour.
+chemistry/3.3/mole-ratios-and-limiting-reactants > chemistry/5.2/standard-enthalpy-changes | Standard reaction enthalpies refer to a stated reaction amount.
+chemistry/5.1/state-functions > chemistry/5.2/hess-cycles | Enthalpy change depends only on initial and final states.
+chemistry/5.2/hess-cycles > chemistry/5.3/born-haber-cycles | Lattice enthalpy is inferred by an indirect enthalpy cycle.
+chemistry/5.4/entropy-changes > chemistry/5.4/gibbs-energy | Gibbs energy combines enthalpy and entropy contributions.
+chemistry/1.4/electron-configurations-of-ions + chemistry/6.4/variable-oxidation-states | Configurations help explain which electrons can be removed.
+chemistry/2.2/orbital-hybridization + chemistry/7.1/carbon-hybridization | Molecular geometry gives a useful physical context for carbon orbital models.
+chemistry/7.2/hydrocarbon-and-functional-group-classification > chemistry/7.3/functional-group-priority | First identify the groups before selecting their naming priority.
+chemistry/7.1/sigma-and-pi-bonding > chemistry/8.2/alkene-addition | The alkene pi bond participates in addition.
+chemistry/2.2/resonance-structures > chemistry/8.3/aromatic-delocalization | Resonance provides a representation for delocalized aromatic electrons.
+chemistry/8.3/aromatic-delocalization > chemistry/8.4/electrophilic-aromatic-substitution | Substitution restores aromaticity at the end of the reaction.
+chemistry/8.4/electrophilic-aromatic-substitution > chemistry/8.5/ortho-and-para-direction | Substituent effects are understood through the substitution intermediates.
+chemistry/2.2/resonance-structures > chemistry/9.2/phenoxide-stabilization | Delocalization stabilizes the conjugate base of phenol.
+chemistry/2.2/bond-polarity-and-molecular-dipoles > chemistry/9.4/nucleophilic-addition | A polarized carbonyl makes the carbon susceptible to nucleophilic attack.
+chemistry/9.5/carboxylic-acidity + chemistry/9.6/nucleophilic-acyl-substitution | Recognizing the acyl group helps relate reactions across carboxylic derivatives.
+chemistry/2.2/resonance-structures > chemistry/10.2/lone-pair-availability | Delocalization can reduce the availability of an amine lone pair.
+chemistry/3.2/concentration-units > chemistry/11.1/average-and-instantaneous-rate | Concentration change over time quantifies reaction rate.
+chemistry/11.1/rates-from-concentration-time-curves > chemistry/11.3/initial-rate-method | Initial slopes provide the rates used to compare trials.
+chemistry/11.2/activation-energy > chemistry/11.3/arrhenius-relationship | Activation energy determines how a rate constant varies with temperature.
+chemistry/3.2/equation-balancing > chemistry/12.1/equilibrium-constant-and-reaction-quotient | Balanced coefficients supply the exponents in the expression.
+chemistry/12.1/equilibrium-constant-and-reaction-quotient > chemistry/12.2/weak-acid-and-base-equilibria | Acid and base dissociation constants apply the equilibrium expression.
+chemistry/12.2/weak-acid-and-base-equilibria > chemistry/12.3/buffer-ph-calculations | A buffer calculation applies the equilibrium of a conjugate pair.
+chemistry/12.1/equilibrium-constant-and-reaction-quotient > chemistry/12.4/solubility-product | The solubility product is the equilibrium constant for dissolution.
+chemistry/12.4/solubility-product > chemistry/12.4/ionic-product-and-precipitation | Compare the ionic product with the equilibrium value to predict precipitation.
+chemistry/3.1/oxidation-and-reduction > chemistry/13.2/electrode-potentials | Electrode potentials compare reduction half-reactions.
+chemistry/13.2/electrode-potentials > chemistry/13.3/cell-potential | The difference between electrode potentials gives the standard cell voltage.
+chemistry/13.3/cell-potential > chemistry/13.3/predicting-redox-direction | The sign of the cell voltage establishes the favoured direction under the stated conditions.
+chemistry/3.2/mole-and-avogadro-constant > chemistry/13.4/faraday-s-laws | The charge passed determines the amount of electrons transferred.
+physics/1.2/derived-units > physics/1.3/dimensional-formulae | Rewrite derived quantities as powers of base dimensions.
+physics/1.3/dimensional-formulae > physics/1.3/checking-homogeneous-equations | All terms in a physical equation must have compatible dimensions.
+physics/1.5/scalars-and-vectors > physics/1.5/vector-resolution | Direction and magnitude determine the projected components.
+physics/1.5/vector-resolution > physics/2.1/projectiles | Horizontal and vertical components are solved independently.
+physics/2.1/displacement-and-velocity > physics/2.1/acceleration | Acceleration is the rate of change of velocity.
+physics/2.1/acceleration > physics/2.1/constant-acceleration-equations | A constant change in velocity per unit time leads to the kinematic equations.
+physics/2.1/constant-acceleration-equations > physics/2.1/projectiles | Gravity supplies the constant vertical acceleration.
+physics/1.5/vector-addition > physics/2.2/resultant-forces | Resultant forces sum as vectors.
+physics/2.2/resultant-forces > physics/2.4/translational-equilibrium | Translational equilibrium requires zero resultant force.
+physics/2.2/moments > physics/2.4/rotational-equilibrium | Rotational equilibrium requires zero net moment.
+physics/2.3/newton-s-laws > physics/2.3/friction | Force balance or acceleration constrains the friction force in a problem.
+physics/2.3/linear-momentum > physics/2.3/impulse-and-collisions | Impulse is the change in linear momentum.
+physics/2.5/work > physics/2.5/conservation-of-mechanical-energy | Work by non-conservative forces changes mechanical energy.
+physics/2.5/kinetic-energy > physics/2.5/conservation-of-mechanical-energy | Conservation balances changes in kinetic and potential energies.
+physics/2.5/gravitational-potential-energy > physics/2.5/conservation-of-mechanical-energy | Changes in height change the gravitational contribution to mechanical energy.
+physics/2.6/centripetal-acceleration > physics/2.6/banked-motion | Resolve forces to find the net inward force for a circular path.
+physics/2.7/pressure-in-fluids > physics/2.7/archimedes-principle | The increase in pressure with depth creates a resultant upward force.
+physics/2.8/continuity-equation > physics/2.8/bernoulli-s-equation | Continuity can supply speeds at two sections of a pipe.
+physics/3.1/simple-harmonic-motion + physics/3.2/travelling-waves | Oscillator displacement and phase help describe a point on a sinusoidal wave.
+physics/3.3/superposition-and-interference > physics/3.4/stationary-waves | Oppositely travelling waves superpose to make nodes and antinodes.
+physics/3.4/stationary-waves > physics/3.4/string-harmonics | End conditions select the allowed stationary-wave modes.
+physics/3.2/wave-speed > physics/3.6/moving-source | The wave speed constrains the spacing of successive wavefronts.
+physics/3.9/snell-s-law > physics/3.9/total-internal-reflection | The critical angle follows from refraction at a limiting angle of 90 degrees.
+physics/3.9/thin-lenses > physics/3.11/compound-microscope | Each lens stage uses the preceding object or image position.
+physics/4.1/temperature-scales > physics/4.3/ideal-gas-equation | Absolute temperature is required by the equation.
+physics/4.5/energy-balance-in-mixtures > physics/4.6/specific-latent-heat | Calorimetry problems must balance phase-change energy as well as sensible heat.
+physics/2.6/centripetal-acceleration > physics/5.2/satellite-orbits | Gravitational acceleration supplies the inward orbital acceleration.
+physics/5.1/gravitational-force > physics/5.2/satellite-orbits | Set gravitational force equal to the required centripetal force.
+physics/6.1/coulomb-s-law > physics/6.1/electric-field-strength | Field strength is force per unit positive test charge.
+physics/6.1/electric-field-strength > physics/6.2/electric-flux | Flux relates the field component normal to a surface to its area.
+physics/6.2/electric-flux > physics/6.2/gauss-s-law | The law relates net electric flux through a closed surface to enclosed charge.
+physics/6.3/electric-potential > physics/6.4/parallel-plate-capacitor | Capacitance relates stored charge to potential difference.
+physics/8.1/ohm-s-law > physics/8.4/series-and-parallel-resistances | Equivalent resistance follows from current, voltage and resistance relations.
+physics/8.4/kirchhoff-s-loop-rule > physics/8.6/wheatstone-bridge | The balance condition follows by comparing potentials at the bridge junctions.
+physics/7.1/magnetic-flux-density > physics/8.8/magnetic-flux-linkage | Flux is calculated from the field component through the coil.
+physics/8.8/magnetic-flux-linkage > physics/8.8/faraday-s-law | Induced electromotive force is proportional to the rate of change of flux linkage.
+physics/8.8/faraday-s-law > physics/8.8/transformers | Changing primary flux induces an electromotive force across the secondary.
+physics/9.1/pn-junction > physics/9.1/diode-characteristics | Bias changes charge-carrier flow across the junction.
+physics/9.1/diode-characteristics > physics/9.1/rectification-and-smoothing | Direction-dependent conduction rectifies alternating voltage.
+physics/8.4/series-and-parallel-resistances + physics/9.3/inverting-amplifier | Resistor currents and voltage drops help derive closed-loop gain.
+physics/11.1/photon-energy > physics/11.2/einstein-s-photoelectric-equation | Photon energy divides into work function and electron kinetic energy.
+physics/11.2/einstein-s-photoelectric-equation > physics/11.2/stopping-potential | Stopping potential determines maximum emitted electron kinetic energy.
+physics/11.5/decay-constant > physics/11.5/half-life | Half-life follows from the exponential decay constant.
+physics/11.6/mass-defect > physics/11.6/binding-energy | Nuclear binding corresponds to the difference in rest mass.
+pure/2.1–2.2/domain-and-range > pure/12.1–12.3/restricted-domains | Inverse trigonometric functions require a one-to-one restriction.
+pure/9.1–9.4/unit-circle-definitions > pure/10.1–10.4/basic-identities | Unit-circle coordinates yield the Pythagorean identity and derived relations.
+pure/10.1–10.4/basic-identities > pure/9.5/general-solutions | Identities can reduce a trigonometric equation to a simpler form.
+pure/13.1–13.8/limit-laws > pure/14.1–14.8/derivative-from-first-principles | The derivative is a limit of a difference quotient.
+pure/14.1–14.8/derivative-from-first-principles > pure/15.1–15.4/tangent-and-normal | The derivative determines the slope of the tangent.
+pure/14.1–14.8/higher-derivatives > pure/15.1–15.4/stationary-points-and-classification | The second derivative can classify a stationary point.
+pure/14.1–14.8/chain-rule > pure/16.1–16.9/substitution | Integration by substitution reverses the chain rule.
+pure/14.1–14.8/sum-product-and-quotient-rules > pure/16.1–16.9/integration-by-parts | Integration by parts follows by rearranging the product rule.
+pure/5.1/distinct-linear-factors > pure/16.1–16.9/integration-using-partial-fractions | Decomposition provides simpler terms to integrate.
+pure/16.1–16.9/definite-integrals > pure/16.1–16.9/area-between-curves | Integrate the vertical separation over the appropriate intervals.
+pure/17.1–17.2/distance-between-points > pure/26.1,27.1–27.5/standard-and-general-circle-equations | A circle is the set of points at a given distance from its centre.
+pure/24.1–24.5/combinations > pure/22.1–22.3/positive-integer-expansion | Binomial coefficients count ways to select one term from the factors.
+pure/23.1–23.6/modulus-and-argument > pure/23.1–23.6/polar-form-and-de-moivre-s-theorem | The modulus and argument specify the polar representation.
+pure/25.1–25.4/determinant > pure/25.1–25.4/inverse-of-a-two-by-two-matrix | The determinant decides invertibility and scales the inverse.
+applied/1.1–1.4/magnitude-and-direction > applied/1.1–1.4/vector-components | Components are projections of a vector with specified direction and magnitude.
+applied/1.1–1.4/vector-components > applied/2.1–2.3/force-resolution | Forces can be split into components along chosen axes.
+applied/2.1–2.3/force-resolution > applied/2.1–2.3/equilibrium-at-a-point | Components must balance independently.
+applied/2.4–2.7/moment-of-a-force > applied/2.4–2.7/equilibrium-of-rigid-bodies | The net moment must vanish as well as the net force.
+applied/2.4–2.7/equilibrium-of-rigid-bodies > applied/2.10/taking-moments-about-joints | Moment balance about a hinge can eliminate the unknown hinge reaction.
+applied/2.1–2.3/equilibrium-at-a-point > applied/2.11/method-of-joints | Each pin joint is treated as an equilibrium of concurrent forces.
+applied/3.1–3.3/constant-acceleration-problems > applied/3.7/time-of-flight | Solve the vertical constant-acceleration equation for the time.
+applied/3.7/time-of-flight > applied/3.7/range-and-maximum-height | Horizontal range follows from the flight time and horizontal velocity.
+applied/3.8/newton-s-three-laws > applied/3.8/connected-particles | Set equations for each particle using their coupled acceleration.
+applied/3.11–3.13/conservation-of-momentum > applied/3.11–3.13/direct-collisions | The isolated system’s momentum supplies one collision equation.
+applied/3.11–3.13/coefficient-of-restitution > applied/3.11–3.13/direct-collisions | Restitution relates relative speeds before and after impact.
+applied/3.9–3.10/work-energy-principle > applied/3.14–3.16/vertical-circles | An energy balance relates speed to height around the circle.
+applied/4.1–4.2/sample-spaces > applied/4.3–4.5/conditional-events | Conditioning restricts attention to outcomes in the conditioning event.
+applied/4.3–4.5/conditional-events > applied/4.3–4.5/bayes-theorem | Bayes’ theorem relates opposite conditionals via the event probabilities.
+applied/5.1–5.9/mean-median-and-mode > applied/5.1–5.9/variance-and-standard-deviation | The mean is the reference point for squared deviations.
+pure/9.1–9.4/unit-circle-definitions + physics/1.5/vector-resolution | Sine and cosine relate the direction angle to orthogonal components.
+pure/9.1–9.4/unit-circle-definitions + applied/1.1–1.4/vector-components | Trigonometric ratios determine each component from magnitude and angle.
+pure/14.1–14.8/derivative-from-first-principles + physics/2.1/acceleration | Differentiation formalizes the instantaneous slope of a velocity graph.
+pure/16.1–16.9/definite-integrals + physics/2.5/work | A definite integral accumulates work from a variable force over displacement.
+physics/2.7/pressure-in-fluids + chemistry/4.2/pressure-measurement-and-units | A fluid column provides a physical way to interpret a pressure reading.
+physics/4.1/temperature-scales + chemistry/4.2/absolute-temperature | The Physics temperature scale provides practice converting to Kelvin.
+applied/3.7/trajectory-equation ~ physics/2.1/projectiles | Both courses model projectile motion by splitting horizontal and vertical motion.
+applied/2.4–2.7/moment-of-a-force ~ physics/2.2/moments | Both subjects use moments to quantify the turning effect of a force.
+chemistry/1.2/hydrogen-line-spectrum + physics/11.4/continuous-and-characteristic-spectra | Discrete atomic energy levels provide context for characteristic spectral lines.
+
