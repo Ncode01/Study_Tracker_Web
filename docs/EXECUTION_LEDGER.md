@@ -3,9 +3,9 @@
 **Target:** 2026-12-24 04:00 Asia/Colombo (2026-12-23 22:30 UTC).  
 **Repository:** `Ncode01/Study_Tracker_Web`  
 **Integration branch:** `integration/academic-journey`  
-**Status:** B01, B02b, B04a, B03, B04b and C01 are merged into the integration candidate. Combined-tree typecheck, lint, all 107 unit tests and build passed; integration push is pending. `main` remains unchanged; no production release or deployment has occurred.
+**Status:** B01, B02b, B04a, B03, B04b, C01, C03 and C02 are merged into the integration candidate. Combined-tree typecheck, lint, all 116 unit tests and build passed; integration push is pending. `main` remains unchanged; no production release or deployment has occurred.
 
-**Execution window:** 2026-12-23 19:39–21:46 UTC (integration and verification).
+**Execution window:** 2026-12-23 19:39–22:04 UTC (integration and verification).
 
 ## Branch and evidence
 
@@ -126,3 +126,9 @@
 - Review-budget suggestions now continue scanning after the first oversized due review, preserve that first overflow for explicit manual start, and still suggest later due reviews that fit. Confirmed zero focus-budget days and unconfirmed routine rest days show zero suggestions with due reviews still available manually. Temporary current-time capacity limits do not suppress the daily budget. Manual starts use the same `useFocusLink`/`useStartFocus` cycle-aware path as ordinary due-review rows.
 - Targeted verification on the feature branch: `tests/al.test.ts` (13/13), typecheck and lint passed. Combined required checks on the merge candidate are recorded after execution below. No browser smoke or deployment was run.
 - Combined merged-candidate verification: `npm run typecheck`, `npm run lint`, `npm test` (16 files, 110 tests), and `npm run build` all passed; build retains a large JavaScript chunk warning (~1.18 MB minified). `git diff --check` passed. Main remains `218c574bd2078c671bec02db748a744909d21ae7`.
+
+## C02 pending paper marks
+
+- C02 feature head `feature/pending-paper-marks` = `4295eaf3c261b8112149babb76f5886a3ac54cc1` was reviewed and merged non-fast-forward into the exact C03 integration tip `59d93c048757edd8227422952ea517a9a99ec097`. The C02 merge commit is `c8feec3c6e3a7d8d35ad871e4478e4ae97538168`; its tree is identical to the reviewed feature tree. The merge preserves the C03 integration commit as an ancestor.
+- C02 adds a shared pilot-gated PendingMarksPanel on the Planner and Today surfaces, plus a pure pending-marks selector. It keeps pending results separate from academic study workload and preserves existing edit actions for assessments and legacy written-paper occurrences. Today retains C03's review capacity behavior and ranking; attention rows gain an expandable view beyond five. The Journey browser test now follows explicit batch planning and retains the Open in Studies assertion.
+- Verification was run on the exact feature tree before merge: `npm run typecheck`, `npm run lint`, `npm test` (17 files, 116 tests), `npm run build` and `git diff --check` passed. No redundant full checks were repeated because the merged source tree is identical. The browser test was updated but not executed because the local demo emulator cache is absent. Build retains the large JavaScript chunk warning (~1.18 MB minified). `main` remains unchanged at `218c574bd2078c671bec02db748a744909d21ae7`.
