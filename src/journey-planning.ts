@@ -17,6 +17,8 @@ export type JourneyTaskRequest =
   | { kind: "revision"; topicId: string; revisionCycle: number; date: string }
   | { kind: "generic"; topicId: string; date: string; minutes: number; generation?: string };
 
+export const shouldRevalidateJourneyFastPath = (changes: Item[]) => changes.length === 0;
+
 const hashId = async (value: string) => {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -36,11 +38,32 @@ export async function draftJourneyTasks(
   records: Item[],
   created = new Date().toISOString(),
 ) {
+  const normalized = new Map<string, JourneyTaskRequest>();
+  for (const request of requests) {
+    const key = request.kind === "recovery" ? `recovery:${request.lessonId}` :
+      request.kind === "revision" ? `revision:${request.topicId}:${request.revisionCycle}` : `generic:${request.topicId}`;
+    const previous = normalized.get(key);
+    if (!previous) {
+      normalized.set(key, request);
+      continue;
+    }
+    if (previous.date !== request.date)
+      throw Error("Conflicting dates were selected for the same Journey work.");
+    if (previous.kind === "recovery" && request.kind === "recovery") {
+      normalized.set(key, { ...previous, selectedTopicIds: [...new Set([...previous.selectedTopicIds, ...request.selectedTopicIds])] });
+      continue;
+    }
+    if (previous.kind !== request.kind || previous.kind === "recovery" || request.kind === "recovery" ||
+        previous.kind === "generic" && request.kind === "generic" &&
+          (previous.minutes !== request.minutes || previous.generation !== request.generation))
+      throw Error("Conflicting requests were selected for the same Journey work.");
+  }
   const changes: Item<"task">[] = [];
   const baselines: Item<"task">[] = [];
+  const separateExisting: Item<"task">[] = [];
   const receipts: { kind: JourneyTaskRequest["kind"]; id: string; status: "completed" | "placed" | "scheduled" | "date-assigned" }[] = [];
   const seen = new Set<string>();
-  for (const originalRequest of requests) {
+  for (const originalRequest of normalized.values()) {
     const request = originalRequest;
     let genericGeneration = request.kind === "generic" ? request.generation : undefined;
     const id = request.kind === "recovery" ? request.lessonId :
@@ -85,7 +108,12 @@ export async function draftJourneyTasks(
     } else {
       topic = itemsOf(records, "topic").find(({ id: topic }) => topic === request.topicId);
       if (!topic || topic.archived) throw Error("Selected Journey topic is unavailable.");
-      const genericTasks = itemsOf(records, "task").filter((task) => task.topic === topic!.id && !task.work && task.revisionCycle === undefined && !task.assessment && !task.retestOf);
+      separateExisting.push(...itemsOf(records, "task").filter((task) => task.topic === topic!.id &&
+        (task.work !== undefined || task.revisionCycle !== undefined || task.assessment !== undefined ||
+          task.retestOf !== undefined || (task.purpose ?? "Learning") !== "Learning")));
+      const genericTasks = itemsOf(records, "task").filter((task) => task.topic === topic!.id &&
+        !task.work && task.revisionCycle === undefined && !task.assessment && !task.retestOf &&
+        (task.purpose ?? "Learning") === "Learning");
       currentTask = genericTasks.find((task) => !task.completed);
       if (!currentTask) {
         const completed = genericTasks.filter((task) => task.completed).sort((a, b) =>
@@ -121,7 +149,7 @@ export async function draftJourneyTasks(
     });
     receipts.push({ kind: request.kind, id: taskId, status: "scheduled" });
   }
-  return { changes, baselines, receipts };
+  return { changes, baselines, receipts, separateExisting: [...new Map(separateExisting.map((task) => [task.id, task])).values()] };
 }
 
 export function journeyPlanSourceBaselines(

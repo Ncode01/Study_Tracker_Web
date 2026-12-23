@@ -43,7 +43,7 @@ import { relationshipBucket, topicCoordinator } from "./topic-writes";
 import { backupDependencies } from "./backup";
 import { validatePlanChanges } from "./planning";
 import { preparePopulation } from "./population";
-import { validateJourneyPlan, type JourneyWorkIntent } from "./journey-planning";
+import { shouldRevalidateJourneyFastPath, validateJourneyPlan, type JourneyWorkIntent } from "./journey-planning";
 export type Snapshot = {
   records: Item[];
   invalid: { id: string; data: unknown }[];
@@ -707,7 +707,7 @@ export const cloudRepository = (uid: string): Repository => {
             ),
           )
         ) {
-          if (journeyIntent)
+          if (journeyIntent && shouldRevalidateJourneyFastPath(changes))
             await coordinateAcademic(tx, [], baselines, [], false, journeyIntent);
           return;
         }

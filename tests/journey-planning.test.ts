@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultSubjects, type Item } from "../src/domain";
-import { draftJourneyTasks, journeyPlanSourceBaselines, journeyTaskId, validateJourneyPlan } from "../src/journey-planning";
+import { draftJourneyTasks, journeyPlanSourceBaselines, journeyTaskId, shouldRevalidateJourneyFastPath, validateJourneyPlan } from "../src/journey-planning";
 
 const today = "2026-06-10";
 const subject = defaultSubjects()[0];
@@ -21,6 +21,11 @@ const recoveryTask = (id: string, workId: string, topicId?: string): Item<"task"
 });
 
 describe("Journey plan validation", () => {
+  it("does not revalidate exact-result retries that still carry the committed changes", () => {
+    const task = recoveryTask("committed", "lesson-a");
+    expect(shouldRevalidateJourneyFastPath([task])).toBe(false);
+    expect(shouldRevalidateJourneyFastPath([])).toBe(true);
+  });
   it("deduplicates recovery identity for concepts sharing a missed lesson", async () => {
     expect(await journeyTaskId({ kind: "recovery", lessonId: "lesson-a", date: today, selectedTopicIds: ["a", "b"] }))
       .toBe(await journeyTaskId({ kind: "recovery", lessonId: "lesson-a", date: "2026-06-12", selectedTopicIds: ["b"] }));
@@ -34,7 +39,7 @@ describe("Journey plan validation", () => {
     const missed = lesson("lesson-a", [a.id, b.id]);
     const result = await draftJourneyTasks([
       { kind: "recovery", lessonId: missed.id, date: today, selectedTopicIds: [a.id] },
-      { kind: "recovery", lessonId: missed.id, date: "2026-06-12", selectedTopicIds: [b.id] },
+      { kind: "recovery", lessonId: missed.id, date: today, selectedTopicIds: [b.id] },
     ], [...defaultSubjects(), a, b, missed]);
     expect(result.changes).toHaveLength(1);
     expect(result.changes[0]).toMatchObject({ work: { kind: "recovery", id: missed.id }, topic: undefined });
@@ -44,6 +49,16 @@ describe("Journey plan validation", () => {
     ], [...defaultSubjects(), a, missed, placed]);
     expect(unchanged.changes).toEqual([]);
     expect(unchanged.receipts).toEqual([{ kind: "recovery", id: "placed", status: "placed" }]);
+    const conflicting = draftJourneyTasks([
+      { kind: "recovery", lessonId: missed.id, date: today, selectedTopicIds: [a.id] },
+      { kind: "recovery", lessonId: missed.id, date: "2026-06-12", selectedTopicIds: [b.id] },
+    ], [...defaultSubjects(), a, b, missed]);
+    await expect(conflicting).rejects.toThrow(/conflicting dates/i);
+    const merged = await draftJourneyTasks([
+      { kind: "recovery", lessonId: missed.id, date: today, selectedTopicIds: [a.id] },
+      { kind: "recovery", lessonId: missed.id, date: today, selectedTopicIds: [b.id] },
+    ], [...defaultSubjects(), a, b, missed]);
+    expect(merged.changes).toHaveLength(1);
   });
 
   it("rejects stale revision cycles and resolved recovery before writing", () => {
@@ -103,6 +118,22 @@ describe("Journey plan validation", () => {
     expect(first.changes[0].id).toBe(again.changes[0].id);
     expect(first.changes[0].id).not.toBe(await journeyTaskId(request));
     expect(first.receipts).toEqual([{ kind: "generic", id: first.changes[0].id, status: "scheduled" }]);
+  });
+
+  it("keeps an unrelated practice task separate from generic learning", async () => {
+    const leaf = topic("topic-modes");
+    const practice: Item<"task"> = {
+      ...base, kind: "task", id: "practice-existing", title: leaf.title, topic: leaf.id,
+      subject: subject.id, purpose: "Practicing", priority: "Normal", minutes: 40,
+    };
+    const result = await draftJourneyTasks([
+      { kind: "generic", topicId: leaf.id, date: today, minutes: 25 },
+    ], [...defaultSubjects(), leaf, practice]);
+    expect(result.changes).toHaveLength(1);
+    expect(result.changes[0]).toMatchObject({ purpose: "Learning", date: today });
+    expect(result.changes[0].id).not.toBe(practice.id);
+    expect(result.receipts[0]).toMatchObject({ id: result.changes[0].id, status: "scheduled" });
+    expect(result.separateExisting).toEqual([practice]);
   });
 
   it("validates every selected recovery scope and freezes source records", () => {
