@@ -1058,6 +1058,7 @@ export function Agenda({
     focus({
       subject, topic: item.topic, purpose: item.purpose,
       work: item.work, goal: item.title, task: item.task?.id, planId: item.task?.id,
+      reviewCycle: item.revisionCycle,
     });
   }
   function recordingSubjects(item: AcademicWork) {

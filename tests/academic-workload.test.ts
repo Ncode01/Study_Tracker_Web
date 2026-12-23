@@ -178,11 +178,11 @@ it("keeps one active review identity across dates and resolves the earlier place
     startMinute: 900, slotMinutes: 30,
   };
   const items = [...defaultSubjects(), leaf, plan];
-  expect(pendingAcademicWork(items, today)).toMatchObject([{ id: "revision-dynamics-1", placed: "2026-06-12" }]);
+  expect(pendingAcademicWork(items, today)).toMatchObject([{ id: "revision-dynamics-1", placed: "2026-06-12", revisionCycle: 1 }]);
   expect(agendaForDay(items, today, today).some(({ item }) => item.id === "revision-dynamics-1")).toBe(false);
   const advanced = { ...leaf, revisionSeq: 2, schedule: { ...leaf.schedule!, due: "2026-06-13" } };
   const corrected = { ...advanced, revisionSeq: 3, schedule: { ...advanced.schedule, cycle: 2 } };
-  expect(pendingAcademicWork([corrected], today)).toMatchObject([{ id: "revision-dynamics-2" }]);
+  expect(pendingAcademicWork([corrected], today)).toMatchObject([{ id: "revision-dynamics-2", revisionCycle: 2 }]);
   expect(taskCompleted(plan, [advanced, plan])).toBe(true);
   expect(pendingAcademicWork([advanced, plan], today)).toMatchObject([{ id: "revision-dynamics-2" }]);
   expect(academicRelationshipIssues([...items, { ...plan, id: "duplicate" }]).size).toBe(2);
@@ -203,6 +203,36 @@ it("preserves old recording requirements and separates partial viewing from reso
   expect(pendingAcademicWork([...items, part], later).find(({ id }) => id === occurrence.id)?.minutes).toBe(30);
   expect(academicRelationshipIssues([...items, part]).size).toBe(0);
   expect(pendingAcademicWork([...items, { ...part, resolved: true }], later).some(({ id }) => id === occurrence.id)).toBe(false);
+});
+
+it("subtracts canonical partial and overlapping recording views from each execution date", () => {
+  const recording: Item<"commitment"> = {
+    ...tuition, id: "multi-day-recording", activity: "required-recording",
+    rules: [{ from: "2026-06-01", weekday: 3, fixed: false, durationMinutes: 120 }],
+  };
+  const occurrence: Item<"occurrence"> = {
+    ...fixtureBase, kind: "occurrence", id: "multi-day-recording-" + today,
+    series: recording.id, originalDate: today, outcome: "partial", outcomeOn: today,
+    execution: [
+      { date: "2026-06-09", minutes: 30 },
+      { date: today, minutes: 60 },
+    ],
+  };
+  const previousStart = colomboTime("2026-06-09", "17:00");
+  const previous: Item<"session"> = {
+    ...fixtureSession, id: "partial-previous-day", work: { kind: "recording", id: occurrence.id },
+    started: previousStart, ended: colomboTime("2026-06-09", "17:30"), seconds: 900,
+    intervals: [{ start: previousStart, end: colomboTime("2026-06-09", "17:15") }],
+  };
+  const todayStart = colomboTime(today, "17:00");
+  const overlapping: Item<"session"> = {
+    ...fixtureSession, id: "overlap-one", work: { kind: "recording", id: occurrence.id },
+    started: todayStart, ended: colomboTime(today, "17:30"), seconds: 1800,
+  };
+  const items: Item[] = [...defaultSubjects(), recording, occurrence, previous, overlapping,
+    { ...overlapping, id: "overlap-two" }];
+
+  expect(pendingAcademicWork(items, today).find(({ id }) => id === occurrence.id)?.minutes).toBe(30);
 });
 
 it("keeps an unmarked written paper linked to one correction and out of independent study", () => {
