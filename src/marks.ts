@@ -378,12 +378,17 @@ export class MarkQueue {
   private pump() {
     if (!this.online) return;
     let active = this.ops.filter((o) => o.state === "writing").length;
+    let agendaActive = this.ops.filter(
+      (o) => o.state === "writing" && o.intent.kind !== "catchUp",
+    ).length;
     const held = new Set<string>();
     for (const op of this.ops) {
       const blocked = op.keys.some((k) => held.has(k));
       op.keys.forEach((k) => held.add(k));
       if (blocked || op.state !== "queued" || active >= 3) continue;
+      if (op.intent.kind !== "catchUp" && agendaActive >= 1) continue;
       active++;
+      if (op.intent.kind !== "catchUp") agendaActive++;
       op.state = "writing";
       void this.execute(op);
     }
