@@ -4,6 +4,7 @@ import { sourceLabels, type Source } from "./al";
 import { makeBase, type Item } from "./domain";
 import { StudyDialog, TopicPicker, useToday } from "./study-ui";
 import { useWorkspace } from "./workspace";
+import { manualCatchUpForSave, rawLessonForEdit } from "./coverage-evidence";
 
 export function CoverageForm({
   subject,
@@ -20,9 +21,10 @@ export function CoverageForm({
   initialTopic?: string;
   close: () => void;
 }) {
-  const { username, topics, prefs, items, saveLesson, savePreferences } =
+  const { username, topics, prefs, items, allRecords, saveLesson, savePreferences } =
     useWorkspace();
   const today = useToday();
+  const rawLesson = rawLessonForEdit(lesson, allRecords);
   const linked =
     occurrence ??
     items.find(
@@ -37,11 +39,23 @@ export function CoverageForm({
   );
   const [ids, setIds] = useState(lesson?.topicIds ?? (initialTopic ? [initialTopic] : []));
   const [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
-  const base = useRef(lesson ?? makeBase());
+    [error, setError] = useState(
+      lesson && !rawLesson
+        ? "This lesson record is unavailable. Close and refresh before editing."
+        : "",
+    );
+  const base = useRef(lesson ? rawLesson ?? null : makeBase());
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    const baseline = base.current;
+    if (!baseline || (lesson && !("kind" in baseline && baseline.kind === "lesson"))) {
+      setError("This lesson record is unavailable. Close and refresh before editing.");
+      return;
+    }
+    const baselineLesson = "kind" in baseline && baseline.kind === "lesson"
+      ? baseline
+      : undefined;
     const data = new FormData(event.currentTarget);
     const attendance = (
       linked ? "unknown" : String(data.get("attendance"))
@@ -71,7 +85,7 @@ export function CoverageForm({
         });
       await saveLesson(
         {
-          ...base.current,
+          ...baseline,
           id:
             !lesson && linked
               ? (grouped
@@ -79,28 +93,26 @@ export function CoverageForm({
                     ? "lp-"
                     : "la-"
                   : "lesson-") + linked.id
-              : base.current.id,
+              : baseline.id,
           quickCoverage: undefined,
           kind: "lesson",
           track: "al-2028",
           subject: subject.id,
           source,
-          date: linked ? (lesson?.date ?? linked.outcomeOn ?? linked.placement?.date ?? linked.originalDate) : String(data.get("date")),
+          date: linked ? (baselineLesson?.date ?? linked.outcomeOn ?? linked.placement?.date ?? linked.originalDate) : String(data.get("date")),
           occurrence: linked?.id,
           attendance,
           topicIds: ids,
           notes: String(data.get("notes") || "") || undefined,
           resource: String(data.get("resource") || "") || undefined,
           recoveryMinutes: Number(data.get("recoveryMinutes")) || undefined,
-          recoveryDismissedOn: data.has("reopenRecovery") ? undefined : lesson?.recoveryDismissedOn,
-          recoveryDismissalReason: data.has("reopenRecovery") ? undefined : lesson?.recoveryDismissalReason,
-          caughtUpTopicIds:
-            (attendance === "missed" || linked?.outcome === "missed") &&
-            lesson?.source === source
-              ? lesson.caughtUpTopicIds.filter((id) => ids.includes(id))
-              : [],
+          recoveryDismissedOn: data.has("reopenRecovery") ? undefined : baselineLesson?.recoveryDismissedOn,
+          recoveryDismissalReason: data.has("reopenRecovery") ? undefined : baselineLesson?.recoveryDismissalReason,
+          caughtUpTopicIds: manualCatchUpForSave(
+            baselineLesson, source, attendance, linked?.outcome, ids,
+          ),
         },
-        lesson,
+        baselineLesson,
       );
       close();
     } catch (failure) {
