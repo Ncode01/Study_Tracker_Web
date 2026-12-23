@@ -3,7 +3,7 @@
 **Target:** 2026-12-24 04:00 Asia/Colombo (2026-12-23 22:30 UTC).  
 **Repository:** `Ncode01/Study_Tracker_Web`  
 **Integration branch:** `integration/academic-journey`  
-**Status:** A03 corrections applied on `integration/academic-journey`; focused regression check pending. No release or deployment performed.
+**Status:** B01 subject-review corrections applied and core checks passed. Independent review pending; no merge, release or deployment performed.
 
 **Execution window:** 2026-12-23 19:39–19:44 UTC (checkout inspection through verification).
 
@@ -16,8 +16,8 @@
 | Shared base | `7a8000ddaf6d233fd1266b73d59eff25c938f6c2` | Verified |
 | Integration branch start | `integration/academic-journey` created from exact `origin/main` | Done |
 | Ported source commits | `d16fdfe`, `32710e3`, `06fd94c` | Cherry-picked in order; docs data-model conflict resolved in favor of canonical main documentation |
-| Current integration tip | `8de07660e1d425602e68f08899296f93b5f76909` before verification record | Verified local tip |
-| Remote integration ref | A02 exact head `686e11950f32d1788ff1e1f86a476d06a84f9ea4`, verified before A03 edits |
+| A01 integration tip | `8de07660e1d425602e68f08899296f93b5f76909` before verification record | Historical initial delivery tip |
+| Remote integration ref | A02 base `686e11950f32d1788ff1e1f86a476d06a84f9ea4`; A03 `1e9da2cd6e2aa12187f3ad074820b7770c3f1e0e`; current A04 integration head `4209c7d5344bf7f3a12fb3b174d2d9c87da85676` |
 
 ## Assessed contracts
 
@@ -73,7 +73,7 @@
 - **Verification:** `npm run typecheck`, `npm run lint`, `npm test` (13 files, 80 tests), and `npm run build` passed on the complete B01 source and catalog tests. Build emits a large main chunk warning (~1.10 MB minified). No browser suite was run. No persisted user data was modified.
 - **Remaining B01 gaps:** the appended package is partial. The `ACADEMIC_JOURNEY.md` section “B01 metadata and limits” records remaining syllabus and term-table ambiguities, missing detailed practical/objective/formula coverage, and later-priority units not included. B01 is not a claim of full syllabus coverage. Review is pending; do not merge.
 
-**Exact branch heads:** A03 `integration/academic-journey` = `1e9da2cd6e2aa12187f3ad074820b7770c3f1e0e`; B01 source commit = `4335f497ea96af2d3e534382d9d6e7843d14812c`. The B01 branch has not been merged. Remote publication verification is recorded in the task handoff.
+**B01 branch was initially created at:** A03 `1e9da2cd6e2aa12187f3ad074820b7770c3f1e0e`. The branch tip at source-review correction start was `e7497ac1921408146d7d2fb731849e8e796092f4`. The current integration branch has since advanced to A04 `4209c7d5344bf7f3a12fb3b174d2d9c87da85676`; that CSS-only commit is not included in this separate B01 feature branch. B01 remains unmerged.
 
 
 ## B01 source-review corrections
@@ -84,3 +84,7 @@
 - Pure Mathematics concavity now depends on higher derivatives; inverse-function wording separates one-to-one on image from surjectivity onto the stated codomain. Added the restricted-domain prerequisite for inverse-trigonometric derivatives. Non-integer-power convergence remains explicitly extension/unverified.
 - Applied Mathematics centre-of-gravity stability is under the existing competency 2.12–2.17 Grade 13 Term 2 route; removed the duplicate force-couple reduction concept and enriched the existing node. Projectile-angle objective now states equal levels, fixed speed and no drag.
 - Final counts after corrections: 710 concepts (Physics 240, Chemistry 258, Pure 127, Applied 85); 188 required, 25 helpful, 5 related edges. Tests verify unique IDs, resolved endpoints, explicit metadata enums/defaults and the required DAG.
+- After the subject corrections, `npm run typecheck`, `npm run lint`, `npm test` (13 files, 80 tests), and `npm run build` all passed. Build warning: main JavaScript chunk ~1.11 MB minified. `git diff --check` passed. No browser suite, merge or deployment was run.
+
+
+**B01 subject-review correction commit:** `2c45802382337ee572270cc8fe231598fb604ee6`; exact post-correction verification above ran on this code state. Final feature-branch SHA and remote verification follow in the task handoff.
