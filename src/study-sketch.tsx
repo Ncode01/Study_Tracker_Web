@@ -5,6 +5,24 @@ export function Spark() {
     </svg>
   );
 }
+export function PlannerBooks() {
+  return (
+    <svg
+      className="plannerBooks"
+      viewBox="0 0 132 74"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.45"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="m12 47 59 9 48-14-26-6m-81 11q-6 5-3 15l65 9 47-14-2-15m-48 14q-4 8 3 15M13 54l53 8m-53-4 55 8m14-8 34-10m-34 14 33-10" />
+      <path d="M19 45q-7-8 1-14l37-10 53 8q-4 6-2 13L64 55m-44-24 52 9 38-11m-38 11q-4 6 0 15m-50-20 45 8m-47-3 46 8m12-6 26-8" />
+      <path d="M35 26q-8-7-2-16L66 3l33 4q-4 6-2 14L67 31Zm-2-16 37 6 29-9m-29 9q-3 6-3 15m-28-12 25 4" />
+    </svg>
+  );
+}
 export function StudySketch() {
   return (
     <svg className="studySketch" viewBox="0 0 505 136" aria-hidden>
