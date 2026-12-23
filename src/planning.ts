@@ -406,7 +406,7 @@ export function sessionMatchesTask(
   task: Task,
   session: Item<"session">,
 ): boolean {
-  if (task.revisionCycle !== undefined && session.revisionCycle !== undefined)
+  if (task.revisionCycle !== undefined)
     return task.revisionCycle === session.revisionCycle && task.topic === session.topic &&
       session.purpose === "Revising" && task.track === session.track;
   if (task.work)

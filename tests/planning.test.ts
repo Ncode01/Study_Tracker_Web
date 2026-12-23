@@ -317,6 +317,27 @@ it("credits only linked sessions compatible with the task's recorded context", (
   expect(remainingTaskMinutes(legacyTask, [legacySession])).toBe(40);
   expect(remainingTaskMinutes(described, [{ ...legacySession, id: "unknown-topic-context" }])).toBe(120);
 });
+it("requires exact cycle evidence for explicit revision tasks while preserving legacy links", () => {
+  const review: Item<"task"> = {
+    ...task, id: "review-cycle-4", minutes: 30, topic: "planned-topic",
+    purpose: "Revising", revisionCycle: 4,
+  };
+  const linked: Item<"session"> = {
+    ...session, id: "linked-legacy-review", task: review.id, planId: review.id,
+    topic: review.topic, purpose: "Revising", seconds: 600,
+  };
+  const exact: Item<"session"> = {
+    ...linked, id: "exact-review-cycle", revisionCycle: 4, seconds: 600,
+  };
+  const legacyReview: Item<"task"> = { ...review, id: "legacy-review", revisionCycle: undefined };
+  const legacyLinked: Item<"session"> = {
+    ...linked, id: "legacy-review-session", task: legacyReview.id, planId: legacyReview.id,
+  };
+
+  expect(remainingTaskMinutes(review, [linked])).toBe(30);
+  expect(remainingTaskMinutes(review, [exact])).toBe(20);
+  expect(remainingTaskMinutes(legacyReview, [legacyLinked])).toBe(20);
+});
 it("keeps linked work once and never moves completed, active or locked tasks", () => {
   const fixed = { ...meal, category: undefined, task: "a" };
   const items = [

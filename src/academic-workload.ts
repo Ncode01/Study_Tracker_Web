@@ -28,7 +28,7 @@ import {
   recoveryRemaining,
 } from "./planning";
 import { academicGraph, readyForStudy } from "./academic-graph";
-import { creditedSessions, secondsWithin, occurrenceExecution } from "./study-time";
+import { creditedSessions, occurrenceExecution } from "./study-time";
 import { commitmentOccurrences, type ScheduledActivity } from "./schedule";
 
 type RankedRecommendations = ReturnType<typeof recommendations>;
@@ -226,6 +226,7 @@ export type AcademicWork = {
   topic?: string;
   purpose?: Item<"task">["purpose"];
   assessment?: string;
+  revisionCycle?: number;
   task?: Item<"task">;
   occurrence?: ScheduledActivity & { occurrence: NonNullable<ScheduledActivity["occurrence"]> };
   work?: Item<"task">["work"];
@@ -263,6 +264,7 @@ export function pendingAcademicWork(items: Item[], today: string): AcademicWork[
       id: "revision-" + topic.id + "-" + revisionCycleOf(topic),
       date: topic.schedule.due, title: topic.title, task, placed: linked(task),
       subject: topic.subject, topic: topic.id, purpose: "Revising",
+      revisionCycle: revisionCycleOf(topic),
       minutes: (task && remainingTaskMinutes(task, sessions)) ?? Math.max(0, Math.ceil(reviewEstimate(topic, defaultPreferences(items)) - reviewed / 60)),
       reason: topic.schedule.due < today ? "Revision overdue" : "Revision due",
     });
@@ -320,8 +322,8 @@ export function pendingAcademicWork(items: Item[], today: string): AcademicWork[
       const timed = credited.reduce((sum, credit) => sum + credit.seconds, 0);
       const historical = change ? occurrenceExecution(change).reduce((sum, entry) => {
         const start = Date.parse(colomboTime(entry.date));
-        const alreadyViewed = viewing.reduce((seconds, session) =>
-          seconds + secondsWithin(session, start, start + 86400000), 0);
+        const alreadyViewed = creditedSessions(viewing, start, start + 86400000)
+          .reduce((seconds, credit) => seconds + credit.seconds, 0);
         return sum + Math.max(0, entry.minutes * 60 - alreadyViewed);
       }, 0) : 0;
       const recorded = (timed + historical) / 60;
