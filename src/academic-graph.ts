@@ -1,7 +1,12 @@
 import type { TopicIndex } from "./al";
 import { learningOf } from "./al";
 import type { Item } from "./domain";
-import { curriculumVersion, journeyCatalog, journeySlug, type JourneyNode } from "./journey-catalog";
+import {
+  curriculumVersion,
+  journeyCatalog,
+  journeySlug,
+  type JourneyNode,
+} from "./journey-catalog";
 import relationships from "./journey-dependencies.txt?raw";
 
 export type Relationship = {
@@ -17,19 +22,27 @@ export type Relationship = {
 const byCatalogId = new Map(journeyCatalog.map((node) => [node.id, node]));
 const catalogChildren = new Map<string, JourneyNode[]>();
 for (const node of journeyCatalog) append(catalogChildren, node.parent, node);
-export const defaultRelationships: Relationship[] = relationships.trim().split(/\r?\n/).map((line) => {
-  const [pair, why] = line.split(" | ");
-  const [prerequisite, symbol, dependent] = pair.split(" ");
-  const a = byCatalogId.get(prerequisite);
-  const b = byCatalogId.get(dependent);
-  if (a?.kind !== "concept" || b?.kind !== "concept" || !why)
-    throw Error(`Invalid Journey relationship: ${pair}`);
-  return {
-    id: `${prerequisite}:${dependent}`, prerequisite, dependent, why,
-    kind: symbol === ">" ? "required" : symbol === "+" ? "helpful" : "related",
-    provenance: "inferred", source: b.source,
-  };
-});
+export const defaultRelationships: Relationship[] = relationships
+  .trim()
+  .split(/\r?\n/)
+  .map((line) => {
+    const [pair, why] = line.split(" | ");
+    const [prerequisite, symbol, dependent] = pair.split(" ");
+    const a = byCatalogId.get(prerequisite);
+    const b = byCatalogId.get(dependent);
+    if (a?.kind !== "concept" || b?.kind !== "concept" || !why)
+      throw Error(`Invalid Journey relationship: ${pair}`);
+    return {
+      id: `${prerequisite}:${dependent}`,
+      prerequisite,
+      dependent,
+      why,
+      kind:
+        symbol === ">" ? "required" : symbol === "+" ? "helpful" : "related",
+      provenance: "inferred",
+      source: b.source,
+    };
+  });
 
 function append<T>(index: Map<string, T[]>, key: string, value: T) {
   const existing = index.get(key);
@@ -62,9 +75,11 @@ const aliases: Record<string, string[]> = {
   "physics/1.4/vernier-caliper": ["Vernier calipers"],
   "pure/unit-derivatives": ["Derivatives"],
 };
-const labels = (node: JourneyNode) => [node.title, ...(aliases[node.id] ?? [])].map(journeySlug);
+const labels = (node: JourneyNode) =>
+  [node.title, ...(aliases[node.id] ?? [])].map(journeySlug);
 
-export const readyForStudy = (topic?: Item<"topic">) => !!topic &&
+export const readyForStudy = (topic?: Item<"topic">) =>
+  !!topic &&
   (learningOf(topic) === "Practicing" || learningOf(topic) === "Confident");
 
 export type GraphPath = { id: string; edges: Relationship[] };
@@ -80,7 +95,9 @@ export class AcademicGraph {
   private readonly descendants = new Map<string, JourneyNode[]>();
 
   constructor(topics: TopicIndex) {
-    const workspace = [...topics.byId.values()].filter((topic) => topic.track === "al-2028");
+    const workspace = [...topics.byId.values()].filter(
+      (topic) => topic.track === "al-2028",
+    );
     const keys = new Map<string, Item<"topic">[]>();
     const titles = new Map<string, Item<"topic">[]>();
     for (const topic of workspace) {
@@ -92,16 +109,28 @@ export class AcademicGraph {
       const unit = unitOf(node);
       const unitTopic = unit && this.topicByNode.get(unit.id);
       const names = labels(node);
-      const candidates = explicit.length ? explicit :
-        (node.kind === "unit" || (node.kind === "concept" && unitTopic))
-          ? names.flatMap((name) => titles.get(node.subject + "/" + name) ?? [])
-            .filter((topic) => !topic.curriculumKey?.startsWith(curriculumVersion + "/") &&
-              (node.kind === "unit"
-                ? !topics.breadcrumb(topic.id).slice(0, -1).some((parent) => !/grade|term/i.test(parent.title))
-                : topics.leafIds.has(topic.id) &&
-                  topics.breadcrumb(topic.id).some((parent) => parent.id === unitTopic?.id)))
+      const candidates = explicit.length
+        ? explicit
+        : node.kind === "unit" || (node.kind === "concept" && unitTopic)
+          ? names
+              .flatMap((name) => titles.get(node.subject + "/" + name) ?? [])
+              .filter(
+                (topic) =>
+                  !topic.curriculumKey?.startsWith(curriculumVersion + "/") &&
+                  (node.kind === "unit"
+                    ? !topics
+                        .breadcrumb(topic.id)
+                        .slice(0, -1)
+                        .some((parent) => !/grade|term/i.test(parent.title))
+                    : topics.leafIds.has(topic.id) &&
+                      topics
+                        .breadcrumb(topic.id)
+                        .some((parent) => parent.id === unitTopic?.id)),
+              )
           : [];
-      const matches = [...new Set(candidates)].filter((topic) => topic.subject === node.subject);
+      const matches = [...new Set(candidates)].filter(
+        (topic) => topic.subject === node.subject,
+      );
       const topic = matches[0];
       if (matches.length > 1 || (topic && this.nodeByTopic.has(topic.id))) {
         this.ambiguous.add(node.id);
@@ -109,13 +138,25 @@ export class AcademicGraph {
       }
       if (topic && !topic.archived) this.link(node.id, topic);
     }
-    const unmapped = workspace.filter((topic) => !topic.archived && topics.under(topic.id).length &&
-      !this.nodeByTopic.has(topic.id)).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+    const unmapped = workspace
+      .filter(
+        (topic) =>
+          !topic.archived &&
+          topics.under(topic.id).length &&
+          !this.nodeByTopic.has(topic.id),
+      )
+      .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
     for (const topic of unmapped) this.link("topic/" + topic.id, topic);
     for (const topic of unmapped) {
       const id = "topic/" + topic.id;
       const parent = this.nodeByTopic.get(topic.parent ?? "") ?? topic.subject;
-      const node: JourneyNode = { id, parent, subject: topic.subject, title: topic.title, kind: "workspace" };
+      const node: JourneyNode = {
+        id,
+        parent,
+        subject: topic.subject,
+        title: topic.title,
+        kind: "workspace",
+      };
       this.nodes.set(id, node);
       this.children.set(parent, [...(this.children.get(parent) ?? []), node]);
     }
@@ -124,10 +165,17 @@ export class AcademicGraph {
       if (!dependent) continue;
       for (const prerequisiteTopic of topic.prerequisiteIds ?? []) {
         const prerequisite = this.nodeByTopic.get(prerequisiteTopic);
-        if (prerequisite && this.topicByNode.get(prerequisite)?.track === topic.track)
+        if (
+          prerequisite &&
+          this.topicByNode.get(prerequisite)?.track === topic.track
+        )
           this.add({
-            id: `${prerequisite}:${dependent}`, prerequisite, dependent,
-            kind: "required", provenance: "workspace", why: "Saved prerequisite in Studies.",
+            id: `${prerequisite}:${dependent}`,
+            prerequisite,
+            dependent,
+            kind: "required",
+            provenance: "workspace",
+            why: "Saved prerequisite in Studies.",
           });
       }
     }
@@ -140,12 +188,25 @@ export class AcademicGraph {
   }
 
   private add(edge: Relationship) {
-    if (edge.dependent === edge.prerequisite ||
-      this.incoming.get(edge.dependent)?.some((entry) => entry.id === edge.id)) return;
-    const cycle = edge.kind === "required" && this.walk(edge.dependent, "down", ["required"])
-      .some((path) => path.id === edge.prerequisite);
-    const resolved = cycle ? { ...edge, kind: "related" as const,
-      why: edge.why + " Shown as related because a saved prerequisite conflicts with this direction." } : edge;
+    if (
+      edge.dependent === edge.prerequisite ||
+      this.incoming.get(edge.dependent)?.some((entry) => entry.id === edge.id)
+    )
+      return;
+    const cycle =
+      edge.kind === "required" &&
+      this.walk(edge.dependent, "down", ["required"]).some(
+        (path) => path.id === edge.prerequisite,
+      );
+    const resolved = cycle
+      ? {
+          ...edge,
+          kind: "related" as const,
+          why:
+            edge.why +
+            " Shown as related because a saved prerequisite conflicts with this direction.",
+        }
+      : edge;
     append(this.incoming, resolved.dependent, resolved);
     append(this.outgoing, resolved.prerequisite, resolved);
   }
@@ -169,7 +230,12 @@ export class AcademicGraph {
     return nodes;
   }
 
-  walk(id: string, direction: "up" | "down", kinds: Relationship["kind"][], direct = false): GraphPath[] {
+  walk(
+    id: string,
+    direction: "up" | "down",
+    kinds: Relationship["kind"][],
+    direct = false,
+  ): GraphPath[] {
     const visited = new Set([id]);
     const queue: GraphPath[] = [{ id, edges: [] }];
     const index = direction === "up" ? this.incoming : this.outgoing;
@@ -190,13 +256,17 @@ export class AcademicGraph {
     const required = this.walk(id, "up", ["required"], true);
     const helpful = this.walk(id, "up", ["helpful"], true);
     return {
-      ready: required.filter((path) => readyForStudy(this.topicByNode.get(path.id))),
+      ready: required.filter((path) =>
+        readyForStudy(this.topicByNode.get(path.id)),
+      ),
       missing: required.filter((path) => {
         const topic = this.topicByNode.get(path.id);
         return topic && !readyForStudy(topic);
       }),
       unverified: required.filter((path) => !this.topicByNode.has(path.id)),
-      helpful: helpful.filter((path) => !readyForStudy(this.topicByNode.get(path.id))),
+      helpful: helpful.filter(
+        (path) => !readyForStudy(this.topicByNode.get(path.id)),
+      ),
     };
   }
 
@@ -205,7 +275,8 @@ export class AcademicGraph {
     const visited = new Set(targets);
     function visit(graph: AcademicGraph, id: string) {
       for (const edge of graph.incoming.get(id) ?? []) {
-        if (edge.kind !== "required" || visited.has(edge.prerequisite)) continue;
+        if (edge.kind !== "required" || visited.has(edge.prerequisite))
+          continue;
         visited.add(edge.prerequisite);
         if (readyForStudy(graph.topicByNode.get(edge.prerequisite))) continue;
         visit(graph, edge.prerequisite);
