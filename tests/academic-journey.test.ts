@@ -1,0 +1,110 @@
+﻿import { describe, expect, it } from "vitest";
+import { TopicIndex } from "../src/al";
+import { academicGraph, defaultRelationships } from "../src/academic-graph";
+import { defaultSubjects, itemSchema, type Item } from "../src/domain";
+import {
+  journeyCatalog,
+  journeySlug,
+  journeySubjects,
+} from "../src/journey-catalog";
+import { topicDraft } from "../src/journey-evidence";
+
+const gas = "chemistry/4.2/ideal-gas-equation";
+const mole = "chemistry/3.2/mole-and-avogadro-constant";
+const density = "chemistry/4.2/gas-density-and-molar-mass";
+const byId = new Map(journeyCatalog.map((node) => [node.id, node]));
+const validDate = "2026-12-23T00:00:00.000Z";
+const draft = (id: string) => topicDraft(byId.get(id)!, validDate);
+const legacyTopic = (
+  id: string,
+  title: string,
+  parent?: string,
+): Item<"topic"> => ({
+  ...draft(gas),
+  id,
+  title,
+  parent,
+  curriculumKey: undefined,
+});
+
+describe("Academic Journey catalog", () => {
+  it("has four complete top-level routes with distinct keys and valid tracking records", () => {
+    expect(byId.size).toBe(journeyCatalog.length);
+    expect(
+      journeySubjects.map(
+        (subject) =>
+          journeyCatalog.filter(
+            (node) => node.subject === subject.id && node.kind === "unit",
+          ).length,
+      ),
+    ).toEqual([26, 19, 11, 14]);
+    const ids = new Set(defaultSubjects().map((subject) => subject.id));
+    for (const node of journeyCatalog) {
+      expect(byId.has(node.parent) || ids.has(node.parent)).toBe(true);
+      if (node.kind === "concept") {
+        const topic = itemSchema.parse(draft(node.id));
+        expect(ids.has(topic.id)).toBe(false);
+        ids.add(topic.id);
+      }
+    }
+    expect(new Set(defaultRelationships.map((edge) => edge.id)).size).toBe(
+      defaultRelationships.length,
+    );
+    const graph = academicGraph(new TopicIndex([]));
+    expect(
+      [...graph.incoming.values()]
+        .flat()
+        .filter((edge) => edge.kind === "required"),
+    ).toHaveLength(
+      defaultRelationships.filter((edge) => edge.kind === "required").length,
+    );
+  });
+
+  it("finds a shortest downstream path and places prerequisites before dependents", () => {
+    const graph = academicGraph(new TopicIndex([]));
+    const affected = graph
+      .walk(mole, "down", ["required"])
+      .find((path) => path.id === density);
+    expect(affected?.edges).toHaveLength(2);
+    expect(affected?.edges.at(-1)?.dependent).toBe(density);
+    const order = graph.recovery([density]);
+    expect(order).toContain(gas);
+    expect(order.indexOf(mole)).toBeLessThan(order.indexOf(gas));
+    expect(graph.readiness(gas).unverified.map((path) => path.id)).toContain(
+      mole,
+    );
+  });
+
+  it("keeps parent evidence on the original topic and reports ambiguous title matches", () => {
+    const unit = legacyTopic("legacy-unit", "Gaseous state");
+    const first = legacyTopic("first-gas", "Ideal gas equation", unit.id);
+    const second = legacyTopic("second-gas", "Ideal gas law", unit.id);
+    const topics = new TopicIndex([
+      { ...unit, learning: "Confident" },
+      first,
+      second,
+    ]);
+    const graph = academicGraph(topics);
+    expect(graph.nodeByTopic.get(unit.id)).toBe("chemistry/unit-4");
+    expect(graph.nodeByTopic.get(first.id)).toBe("topic/first-gas");
+    expect(graph.ambiguous.has(gas)).toBe(true);
+    expect(graph.topicByNode.has(gas)).toBe(false);
+    expect(graph.topicByNode.get("chemistry/unit-4")?.learning).toBe(
+      "Confident",
+    );
+  });
+
+  it("preserves a saved reverse edge and keeps the mandatory graph acyclic", () => {
+    const tracked = draft(gas);
+    const existing = { ...draft(mole), prerequisiteIds: [tracked.id] };
+    const graph = academicGraph(new TopicIndex([tracked, existing]));
+    expect(graph.incoming.get(mole)?.[0]?.provenance).toBe("workspace");
+    expect(
+      graph.incoming.get(gas)?.find((edge) => edge.prerequisite === mole)?.kind,
+    ).toBe("related");
+    expect(
+      graph.walk(gas, "up", ["required"]).map((path) => path.id),
+    ).not.toContain(mole);
+    expect(draft(mole).id).toBe("journey-" + journeySlug(mole));
+  });
+});
