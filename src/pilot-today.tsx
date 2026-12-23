@@ -135,6 +135,7 @@ export function TodayLead({
           timeZone: profile.zone,
         })}
       />
+      <Link className="todayJourneyLink" to="/syllabus/journey">Open Academic Journey</Link>
       <section
         className="nextSheet"
         style={

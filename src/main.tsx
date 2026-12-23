@@ -1,3 +1,4 @@
+import { AcademicJourney } from "./academic-journey";
 import { Results } from "./assessments";
 import { Planner } from "./planner";
 import { Notebook } from "./notebook";
@@ -295,6 +296,7 @@ function Shell() {
           )}
           <Routes>
             <Route path="/" element={<Today />} />
+            <Route path="/syllabus/journey" element={<AcademicJourney />} />
             <Route path="/syllabus/:subject?" element={<Academic />} />
             <Route path="/track/al-2028/:subject?" element={<OldSyllabus />} />
             <Route path="/timer" element={<Focus />} />

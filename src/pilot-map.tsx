@@ -72,6 +72,7 @@ import { LEARNING, type Item } from "./domain";
 import { subjectGroup } from "./notebook-data";
 import { palette } from "./pilot";
 import { StudyDialog, useToday } from "./study-ui";
+import { StudiesViews } from "./academic-journey";
 import { TopicDetail } from "./topic-detail";
 import { useWorkspace } from "./workspace";
 import { useLeaveGuard } from "./use-leave-guard";
@@ -929,6 +930,7 @@ export function PilotMap({
         </div>
         <StudySketch />
       </header>
+      <StudiesViews subject={subject.id} />
       <nav aria-label="Subjects" className="pencilTabs">
         {subjects.map((s) => (
           <Link

@@ -1,3 +1,4 @@
+import { StudiesViews } from "./academic-journey";
 import { recall } from "./pilot";
 import { PilotMap } from "./pilot-map";
 import { profileFor } from "./pilot";
@@ -86,7 +87,10 @@ export function Syllabus() {
       <p>Subjects will appear after the workspace syncs.</p>
     );
   }
-  if (selected) return <SubjectMap key={selected.id} subject={selected} />;
+  if (selected) return <>
+    <StudiesViews subject={selected.id} />
+    <SubjectMap key={selected.id} subject={selected} />
+  </>;
   const grouped = subjects.map((subject) => {
     const leaves = topics.under(subject.id);
     return {
@@ -111,6 +115,7 @@ export function Syllabus() {
   return (
     <>
       <PageHeader title="Syllabus" description="A/L 2028 Physical Science" />
+      <StudiesViews />
       <div className="sf-stack">
         {grouped.map(({ subject, leaves, confident, school, tuition, due }) => (
           <Link

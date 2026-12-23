@@ -393,6 +393,7 @@ export function TopicDetail({
   const detail = (
     <div className="sf-stack">
       {!notebook && <p className="muted">{breadcrumb(topic.id, topics)}</p>}
+      {!topic.archived && <Link to={"/syllabus/journey?topic=" + encodeURIComponent(topic.id)}>Open in Journey</Link>}
       {topic.archived && (
         <p>Archived topic. Study history and saved references are retained.</p>
       )}

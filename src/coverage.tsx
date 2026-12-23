@@ -10,12 +10,14 @@ export function CoverageForm({
   lesson,
   occurrence,
   grouped,
+  initialTopic,
   close,
 }: {
   subject: Item<"subject">;
   lesson?: Item<"lesson">;
   occurrence?: Item<"occurrence">;
   grouped?: boolean;
+  initialTopic?: string;
   close: () => void;
 }) {
   const { username, topics, prefs, items, saveLesson, savePreferences } =
@@ -33,7 +35,7 @@ export function CoverageForm({
   const [source, setSource] = useState<Source>(
     lesson?.source ?? (linked ? "tuition" : "school"),
   );
-  const [ids, setIds] = useState(lesson?.topicIds ?? []);
+  const [ids, setIds] = useState(lesson?.topicIds ?? (initialTopic ? [initialTopic] : []));
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const base = useRef(lesson ?? makeBase());
