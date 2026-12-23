@@ -53,7 +53,7 @@
 8.3 Sources;Sources:Electromotive force|Internal resistance|Terminal voltage|Cell combinations and effective emf|Maximum power transfer|Dry-cell emf and internal-resistance practical
 8.4 Circuit laws;Circuit laws:Series and parallel resistances|Kirchhoff’s junction rule|Kirchhoff’s loop rule
 8.5 Meters;Meters:Ammeter shunt|Voltmeter multiplier|Meter loading|Ohmmeter and multimeter use
-8.6 Bridge circuits;Bridge circuits:Wheatstone bridge|Metre bridge practical|Temperature coefficient of resistance practical
+8.6 Bridge circuits;Bridge circuits:Wheatstone bridge|Metre bridge practical
 8.7 Potentiometer;Potentiometer:Potential gradient|Comparing electromotive forces|Measuring internal resistance|Potentiometer calibration and comparison of resistances
 8.8 Induction;Induction:Magnetic flux linkage|Faraday’s law|Lenz’s law|Generators|Transformers|Alternating current|Motional emf in rods and discs|Rotating coil emf|Fleming right-hand rule|AC peak and RMS values|Average power in resistive AC|Eddy currents|Motor back emf|Transformer losses and power transmission
 @9 Electronics

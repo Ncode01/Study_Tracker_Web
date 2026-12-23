@@ -45,6 +45,7 @@ export type JourneyNode = {
   prerequisiteResearchStatus?: "unresolved" | "reviewed";
   provenance?: string;
   sourceReference?: string;
+  supplementarySource?: string;
   practicalCompetency?: string;
   scopeNote?: string;
 };
@@ -108,11 +109,12 @@ const gasDetails: Record<string, [string, string?]> = {
 const conceptDetails: Record<
   string,
   {
-    objective: string;
+    objective?: string;
     formula?: string;
-    sourceReference: string;
+    sourceReference?: string;
     practicalCompetency?: string;
     source?: string;
+    supplementarySource?: string;
     scopeNote?: string;
   }
 > = {
@@ -201,7 +203,7 @@ const conceptDetails: Record<
   "chemistry/2.2/electron-domain-and-molecular-geometry": {
     objective: "Predict electron-domain and molecular geometry for central atoms with two to six domains.",
     sourceReference: "Chemistry syllabus, competency 2.2; practical handbook, experiment 2, printed p. 15",
-    source: "https://nie.lk/pdffiles/other/eALOM%20Chemistry%20Practical%20Handbook.pdf#page=16",
+    source: "https://nie.lk/pdffiles/other/eALOM%20Chemistry%20Practical%20Handbook.pdf#page=23",
     practicalCompetency: "Use models to distinguish electron-domain geometry from molecular shape.",
   },
   "chemistry/4.2/molar-volume": {
@@ -212,7 +214,7 @@ const conceptDetails: Record<
   "chemistry/5.2/enthalpy-of-neutralization": {
     objective: "Determine the enthalpy change for an acid-base neutralization from calorimetry.",
     sourceReference: "Chemistry syllabus, competency 5.2; practical handbook, experiment 7, printed p. 31",
-    source: "https://nie.lk/pdffiles/other/eALOM%20Chemistry%20Practical%20Handbook.pdf#page=32",
+    source: "https://nie.lk/pdffiles/other/eALOM%20Chemistry%20Practical%20Handbook.pdf#page=39",
     practicalCompetency: "Measure temperature change and calculate molar neutralization enthalpy.",
   },
   "pure/9.1–9.4/exact-values-at-standard-angles": {
@@ -258,7 +260,7 @@ const conceptDetails: Record<
     sourceReference: "Combined Mathematics syllabus, competency 3.7, PDF pp. 65–66",
   },
   "physics/3.1/shm-characteristic-equation-and-graphs": {
-    objective: "Relate the displacement, velocity and acceleration of simple harmonic motion to its defining differential equation.",
+    objective: "Relate acceleration to displacement in simple harmonic motion and interpret characteristic motion graphs.",
     formula: "a = −ω²x",
     sourceReference: "Physics 2017, competency 3.1, printed pp. 11–12",
   },
@@ -285,10 +287,10 @@ const conceptDetails: Record<
     sourceReference: "Chemistry syllabus, competency 12.1, printed pp. 51–52",
   },
   "chemistry/12.3/henderson-relation-for-monoprotic-buffers": {
-    objective: "Estimate buffer pH for a monoprotic weak acid and its conjugate base.",
-    formula: "pH = pKₐ + log₁₀([A⁻]/[HA])",
+    objective: "Estimate buffer pH or pOH for a monoprotic weak-acid or weak-base conjugate pair.",
+    formula: "pH = pKₐ + log₁₀([A⁻]/[HA]); pOH = pKᵦ + log₁₀([BH⁺]/[B])",
     sourceReference: "Chemistry syllabus, competency 12.3, printed p. 54",
-    scopeNote: "Monoprotic weak-acid/conjugate-base systems only; do not infer polyprotic or quadratic buffer calculations.",
+    scopeNote: "Monoprotic weak-acid and weak-base conjugate pairs only; do not infer polyprotic or quadratic buffer calculations.",
   },
   "chemistry/13.4/aqueous-and-molten-electrode-product-prediction": {
     objective: "Predict cathode and anode products while accounting for aqueous or molten electrolyte and active or inert electrodes.",
@@ -319,22 +321,12 @@ const conceptDetails: Record<
     sourceReference: "Combined Mathematics syllabus, competency 23.1–23.6; exact scope unconfirmed",
     scopeNote: "Extension/unresolved: the detailed-syllabus source review did not confirm complex roots as a required competency.",
   },
-  "applied/5.1–5.9/z-score": {
-    objective: "Standardize a value relative to a mean and standard deviation when this extension is in the taught scope.",
-    sourceReference: "Combined Mathematics term table lists competency 5.1–5.9; detailed scope requires confirmation",
-    scopeNote: "Unresolved extension: detailed Applied Mathematics competencies stop at 5.5 while the term table lists through 5.9.",
-  },
-  "applied/5.1–5.9/pearson-measures-of-skewness": {
-    objective: "Interpret a Pearson measure of distribution skewness when this extension is in the taught scope.",
-    sourceReference: "Combined Mathematics term table lists competency 5.1–5.9; detailed scope requires confirmation",
-    scopeNote: "Unresolved extension: detailed Applied Mathematics competencies stop at 5.5 while the term table lists through 5.9.",
-  },
   "chemistry/11.3/first-order-half-life-graph": {
     objective: "Interpret half-life from a first-order concentration-time graph; no half-life formula is required by this competency.",
     sourceReference: "Chemistry syllabus, competency 11.3, printed pp. 48–49",
   },
   "applied/3.9–3.10/tractive-force-and-power": {
-    objective: "Relate tractive force, displacement and power when force acts parallel to motion.",
+    objective: "Use W = Fs cos θ for constant force and P = Fv when force is parallel to velocity.",
     formula: "P = Fv; W = Fs cos θ",
     sourceReference: "Combined Mathematics syllabus, competencies 3.9–3.10, PDF pp. 68–69",
   },
@@ -350,23 +342,41 @@ const conceptDetails: Record<
   },
   "pure/23.7/modulus-loci-and-regions": {
     objective: "Represent complex-number conditions on modulus as loci or regions in the Argand plane.",
-    sourceReference: "Combined Mathematics Grade 13 teacher guide, competency 23.7, PDF p. 83",
-    source: "https://nie.lk/pdffiles/tg/egr13tg%20commathamatic.pdf#page=83",
+    sourceReference: "Combined Mathematics final detailed syllabus, competency 23.7, PDF p. 44; supplementary Grade 13 teacher guide, PDF p. 83",
+    source: "https://nie.lk/pdffiles/tg/eALSyl%20ComMaths.pdf#page=44",
+    supplementarySource: "https://nie.lk/pdffiles/tg/egr13tg%20commathamatic.pdf#page=83",
   },
   "pure/23.7/argument-loci-and-regions": {
     objective: "Represent complex-number argument conditions as loci or regions in the Argand plane.",
-    sourceReference: "Combined Mathematics Grade 13 teacher guide, competency 23.7, PDF p. 83",
-    source: "https://nie.lk/pdffiles/tg/egr13tg%20commathamatic.pdf#page=83",
+    sourceReference: "Combined Mathematics final detailed syllabus, competency 23.7, PDF p. 44; supplementary Grade 13 teacher guide, PDF p. 83",
+    source: "https://nie.lk/pdffiles/tg/eALSyl%20ComMaths.pdf#page=44",
+    supplementarySource: "https://nie.lk/pdffiles/tg/egr13tg%20commathamatic.pdf#page=83",
   },
   "pure/23.7/equidistance-locus": {
     objective: "Identify an equidistance condition as a geometric locus in the complex plane.",
-    sourceReference: "Combined Mathematics Grade 13 teacher guide, competency 23.7, PDF p. 83",
-    source: "https://nie.lk/pdffiles/tg/egr13tg%20commathamatic.pdf#page=83",
+    sourceReference: "Combined Mathematics final detailed syllabus, competency 23.7, PDF p. 44; supplementary Grade 13 teacher guide, PDF p. 83",
+    source: "https://nie.lk/pdffiles/tg/eALSyl%20ComMaths.pdf#page=44",
+    supplementarySource: "https://nie.lk/pdffiles/tg/egr13tg%20commathamatic.pdf#page=83",
   },
   "pure/23.7/cartesian-equations-of-complex-loci": {
     objective: "Translate complex-locus conditions into Cartesian equations or inequalities.",
-    sourceReference: "Combined Mathematics Grade 13 teacher guide, competency 23.7, PDF p. 83",
-    source: "https://nie.lk/pdffiles/tg/egr13tg%20commathamatic.pdf#page=83",
+    sourceReference: "Combined Mathematics final detailed syllabus, competency 23.7, PDF p. 44; supplementary Grade 13 teacher guide, PDF p. 83",
+    source: "https://nie.lk/pdffiles/tg/eALSyl%20ComMaths.pdf#page=44",
+    supplementarySource: "https://nie.lk/pdffiles/tg/egr13tg%20commathamatic.pdf#page=83",
+  },
+  "applied/5.1–5.9/z-score": {
+    objective: "Standardize a value relative to its mean and standard deviation.",
+    sourceReference: "Combined Mathematics detailed syllabus, competency 5.4, PDF p. 77 (printed p. 65)",
+  },
+  "applied/5.1–5.9/pearson-measures-of-skewness": {
+    objective: "Interpret a Pearson measure of distribution skewness.",
+    sourceReference: "Combined Mathematics detailed syllabus, competency 5.5, PDF p. 77 (printed p. 65)",
+  },
+  "physics/3.9/spherical-mirrors": {
+    scopeNote: "Supplementary/unresolved: spherical mirrors were not verified in the reviewed detailed 2017 Physics scope; the pre-existing catalog key is preserved.",
+  },
+  "physics/4.5/electrical-heating-practical": {
+    scopeNote: "Supplementary/unresolved: this practical appears in the earlier catalog but is not listed in the reviewed 2017 Physics practical handbook.",
   },
 };
 type PracticalReference = {
@@ -378,6 +388,8 @@ type PracticalReference = {
 const practicalReferences: PracticalReference[] = [
   ["physics/1.4/vernier-caliper", "1", 1, "vernier caliper"],
   ["physics/1.4/micrometer-screw-gauge", "2", 6, "micrometer screw gauge"],
+  ["physics/1.4/spherometer", "3", 9, "spherometer"],
+  ["physics/1.4/travelling-microscope", "4", 11, "travelling microscope"],
   ["physics/2.2/force-parallelogram-practical", "5", 14, "parallelogram of forces"],
   ["physics/2.4/principle-of-moments-practical", "6", 16, "principle of moments"],
   ["physics/2.7/u-tube-density-practical", "7", 18, "density with a U tube"],
@@ -406,7 +418,7 @@ const practicalReferences: PracticalReference[] = [
   ["physics/4.7/relative-humidity-calorimeter-practical", "29", 68, "relative humidity by calorimetry"],
   ["physics/4.9/searle-thermal-conductivity-practical", "30", 70, "thermal conductivity with Searle apparatus"],
   ["physics/8.3/dry-cell-emf-and-internal-resistance-practical", "31", 73, "dry-cell emf and internal resistance"],
-  ["physics/8.6/metre-bridge-practical", "32", 75, "resistance temperature coefficient with a metre bridge"],
+  ["physics/8.6/metre-bridge-practical", "32", 75, "temperature coefficient of resistance with a metre bridge"],
   ["physics/8.7/comparing-electromotive-forces", "33", 77, "comparison of electromotive forces"],
   ["physics/8.7/measuring-internal-resistance", "34", 79, "measurement of internal resistance"],
   ["physics/9.1/diode-forward-i-v-practical", "35", 81, "diode forward current-voltage characteristics"],
@@ -579,7 +591,7 @@ for (const subject of journeySubjects) {
         const practicalSource = practical
           ? subject.code === "physics"
             ? `https://nie.lk/pdffiles/other/eALOM%20PysicsPracBook.pdf#page=${practical.printedPage + 14}`
-            : `https://nie.lk/pdffiles/other/eALOM%20Chemistry%20Practical%20Handbook.pdf#page=${practical.printedPage + 1}`
+            : `https://nie.lk/pdffiles/other/eALOM%20Chemistry%20Practical%20Handbook.pdf#page=${practical.printedPage + 8}`
           : undefined;
         const [gasObjective, gasFormula] =
           subject.code === "chemistry" && key.startsWith("4.")
@@ -606,6 +618,7 @@ for (const subject of journeySubjects) {
             (practical
               ? `${subject.color} practical handbook, experiment ${practical.experiment}, printed p. ${practical.printedPage}`
               : `NIE competency ${key}`),
+          supplementarySource: detail?.supplementarySource,
           practicalCompetency:
             detail?.practicalCompetency ??
             (practical

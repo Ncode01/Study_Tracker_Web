@@ -246,15 +246,15 @@ chemistry/6.6/ligands-and-coordination-number + chemistry/6.6/complex-ion-geomet
 chemistry/2.3/intermolecular-forces-and-physical-properties + chemistry/8.1/physical-property-trends | Intermolecular forces help explain hydrocarbon physical-property trends.
 chemistry/8.7/carbocation-stability > chemistry/8.2/regioselectivity | Carbocation stability supports the qualitative direction of some addition reactions.
 chemistry/8.1/alkanes-alkenes-and-alkynes > chemistry/8.2/alkyne-reactions | Hydrocarbon classification identifies the alkyne reaction family.
-chemistry/8.6/substitution-and-elimination > chemistry/8.7/one-step-substitution | Substitution mechanisms build on the broader substitution and elimination context.
-chemistry/8.7/carbocation-stability > chemistry/8.7/two-step-substitution | Carbocation stability is central to the two-step substitution model.
+chemistry/8.6/substitution-and-elimination + chemistry/8.7/one-step-substitution | Substitution mechanisms are related to the broader substitution and elimination context.
+chemistry/8.7/carbocation-stability + chemistry/8.7/two-step-substitution | Carbocation stability is useful in the two-step substitution model.
 chemistry/9.1/alcohol-classification > chemistry/9.1/oxidation-of-alcohols | Alcohol class determines the likely oxidation outcome.
 chemistry/9.2/phenoxide-stabilization > chemistry/9.2/acidity-of-phenol | Phenoxide stabilization explains the acidity comparison.
 chemistry/10.2/lone-pair-availability > chemistry/10.2/aliphatic-versus-aromatic-amines | Lone-pair availability explains the basicity comparison.
 chemistry/11.3/orders-of-reaction > chemistry/11.3/rate-constant-units | Rate-law order determines the units of the rate constant.
 chemistry/11.2/activation-energy > chemistry/11.4/catalysis | Catalysis is interpreted through its effect on the activation-energy pathway.
 chemistry/12.2/acid-base-models > chemistry/12.2/weak-acid-and-base-equilibria | Weak acid and base equilibria apply the acid-base models.
-chemistry/12.4/solubility-product > chemistry/12.4/common-ion-effect | The common-ion effect changes solubility relative to the solubility product.
+chemistry/12.4/solubility-product + chemistry/12.4/common-ion-effect | The common-ion effect is related to solubility-product equilibrium.
 chemistry/12.6/raoult-s-law > chemistry/12.6/vapour-liquid-composition | Raoult's law relates liquid composition and vapour pressure.
 chemistry/12.7/partition-coefficient + chemistry/12.7/solvent-extraction | Partitioning supports solvent extraction, but extraction also depends on practical choices.
 chemistry/3.1/oxidation-and-reduction > chemistry/13.4/electrode-product-prediction | Electrode products require identifying oxidation and reduction at the electrodes.
@@ -276,7 +276,7 @@ pure/23.1–23.6/argand-diagram > pure/23.1–23.6/geometric-sum-and-difference 
 pure/23.1–23.6/modulus-and-argument > pure/23.1–23.6/triangle-and-reverse-triangle-inequalities | The modulus is the geometric quantity bounded by these inequalities.
 pure/23.1–23.6/modulus-and-argument > pure/23.7/modulus-loci-and-regions | Modulus conditions define distance-based loci and regions.
 pure/23.1–23.6/principal-argument > pure/23.7/argument-loci-and-regions | Argument conditions define angular loci and regions.
-pure/25.1–25.4/inverse-of-a-two-by-two-matrix > pure/25.1–25.4/linear-systems-using-matrices | The two-by-two inverse method solves compatible linear systems.
+pure/25.1–25.4/inverse-of-a-two-by-two-matrix > pure/25.1–25.4/linear-systems-using-matrices | A nonsingular 2×2 system is solved using the inverse; singular systems need a separate consistency check.
 pure/26.1,27.1–27.5/standard-and-general-circle-equations > pure/26.1,27.1–27.5/relative-positions-of-two-circles | Circle equations support checking intersections and separation.
 pure/26.1,27.1–27.5/standard-and-general-circle-equations > pure/26.1,27.1–27.5/orthogonal-circles | Circle equations allow the radii and intersection geometry to be compared.
 pure/26.1,27.1–27.5/tangents-from-an-external-point > pure/26.1,27.1–27.5/tangent-length-and-chord-of-contact | The tangent construction gives equal tangent lengths and the chord of contact.
@@ -286,7 +286,7 @@ applied/3.11–3.13/impulse-and-momentum-change + applied/3.11–3.13/change-in-
 applied/3.11–3.13/coefficient-of-restitution > applied/3.11–3.13/direct-impact-against-a-fixed-plane | Fixed-plane impact uses the coefficient of restitution.
 applied/3.9–3.10/kinetic-and-potential-energy > applied/3.9–3.10/conservation-of-mechanical-energy | Mechanical-energy conservation combines kinetic and potential energy.
 applied/3.9–3.10/conservative-and-dissipative-forces > applied/3.9–3.10/conservation-of-mechanical-energy | Conservation conditions depend on whether forces are conservative or dissipative.
-applied/3.9–3.10/work-of-a-force > applied/3.9–3.10/tractive-force-and-power | Work and displacement support the parallel-force power relation.
+applied/3.9–3.10/work-of-a-force > applied/3.9–3.10/tractive-force-and-power | Work uses W = Fs cos θ for constant force; P = Fv applies when force is parallel to velocity.
 applied/3.14–3.16/angular-speed-and-radial-acceleration > applied/3.14–3.16/radial-force-balance-in-a-vertical-circle | Radial acceleration is required for vertical-circle force balance.
 applied/3.8/newton-s-three-laws > applied/3.14–3.16/radial-force-balance-in-a-vertical-circle | Newton's laws determine the radial force balance.
 applied/3.14–3.16/radial-force-balance-in-a-vertical-circle > applied/3.14–3.16/contact-and-tension-conditions-in-vertical-motion | Contact and tension limits are evaluated after the radial balance is established.
