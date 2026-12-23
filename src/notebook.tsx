@@ -186,28 +186,28 @@ export function Notebook() {
         <aside>
           <h2>Monthly summary</h2>
           {[
-            ["Total study time", timeText(data.total)],
             [
               "Independent study",
               timeText(data.classificationTotals["independent-study"]),
             ],
+            ["Recorded study total", timeText(data.recordedStudyTotal)],
             [
-              "Formal instruction",
+              "Formal instruction recorded",
               timeText(data.classificationTotals["formal-class"]),
             ],
             [
-              "Supervised papers",
+              "Supervised papers recorded",
               timeText(data.classificationTotals["supervised-paper"]),
             ],
-            ["Days studied", data.days + " / " + data.rows.length],
-            ["Per studied day", timeText(data.average)],
+            ["Independent study days", data.days + " / " + data.rows.length],
+            ["Independent study per studied day", timeText(data.average)],
           ].map(([k, v]) => (
             <p className="sf-row" key={k}>
               {k}
               <b>{v}</b>
             </p>
           ))}
-          <h2>Subject totals</h2>
+          <h2>Subject totals · independent study</h2>
           {groups.map((g) => (
             <p className="sf-row" key={g}>
               <span>

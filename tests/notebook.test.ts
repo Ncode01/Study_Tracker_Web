@@ -90,3 +90,26 @@ it("keeps historical sessions and reports explicit classes without counting logi
     result.total,
   );
 });
+it("separates recorded study total from independent study without counting logistics", () => {
+  const at = (id: string, hour: number, duration: number): Item<"session"> => ({
+    ...session,
+    id,
+    started: `2026-04-05T${String(hour).padStart(2, "0")}:00:00Z`,
+    ended: new Date(Date.parse(`2026-04-05T${String(hour).padStart(2, "0")}:00:00Z`) + duration * 1000).toISOString(),
+    seconds: duration,
+    paused: 0,
+  });
+  const result = monthStudyData(
+    [at("independent", 5, 3600), at("class", 7, 7200), at("paper", 10, 3600), at("logistics", 12, 3600)],
+    "2026-04",
+    {
+      class: "formal-class",
+      paper: "supervised-paper",
+      logistics: "logistics",
+    },
+  );
+  expect(result.recordedStudyTotal).toBe(4 * 3600);
+  expect(result.classificationTotals["independent-study"]).toBe(3600);
+  expect(result.total).toBe(3600);
+  expect(Object.values(result.totals).reduce((sum, seconds) => sum + seconds, 0)).toBe(3600);
+});
