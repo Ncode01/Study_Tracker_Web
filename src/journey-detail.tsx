@@ -17,6 +17,7 @@ import { useFocusLink, useToday } from "./study-ui";
 import { useWorkspace } from "./workspace";
 import { recoveryRemaining, taskCompleted } from "./planning";
 import { academicWorkLink, pendingAcademicWork, type AcademicWork } from "./academic-workload";
+import { directMissedLessonRows } from "./journey-direct-recovery";
 import {
   draftJourneyTasks,
   journeyPlanSourceBaselines,
@@ -31,6 +32,10 @@ const studyLink = (topic: Item<"topic">) =>
 const planLink = (task: Item<"task">) =>
   `/planner?task=${encodeURIComponent(task.id)}` +
   (task.date ? "&date=" + task.date : "");
+const targetsForNodes = (ids: string[], graph: AcademicGraph) => ids.flatMap((id) => {
+  const topic = graph.topicByNode.get(id);
+  return topic ? [{ nodeId: id, topic }] : [];
+});
 
 export function JourneyDetail({
   node,
@@ -91,6 +96,26 @@ export function JourneyDetail({
     [graph, node],
   );
   const recovery = useMemo(() => graph.recovery(targets), [graph, targets]);
+  const canonicalWork = useMemo(
+    () => pendingAcademicWork(workspace.allRecords, today, workspace.prefs),
+    [workspace.allRecords, today, workspace.prefs],
+  );
+  const directMissedRows = useMemo(
+    () => directMissedLessonRows(
+      targetsForNodes(targets, graph), workspace.allRecords, workspace.topics.leafIds, canonicalWork,
+    ),
+    [targets, graph, workspace.allRecords, workspace.topics.leafIds, canonicalWork],
+  );
+  const prerequisiteMissedRows = useMemo(
+    () => directMissedLessonRows(
+      targetsForNodes(recovery, graph), workspace.allRecords, workspace.topics.leafIds, canonicalWork,
+    ),
+    [recovery, graph, workspace.allRecords, workspace.topics.leafIds, canonicalWork],
+  );
+  const batchNodes = [...new Set([
+    ...recovery,
+    ...directMissedRows.flatMap((row) => row.targets.map((target) => target.nodeId)),
+  ])];
   const optional = [
     ...new Set(
       targets.flatMap((id) =>
@@ -628,13 +653,43 @@ export function JourneyDetail({
       )}
       {tab === "Recovery" && (
         <>
-          <h3>Required study order</h3>
-          {evidence.missedNodes.has(node.id) && topic && (
+          {!!directMissedRows.length && (
+            <section>
+              <h3>Missed lessons in this selection</h3>
+              <ul className="journeyList">
+                {directMissedRows.map((row) => (
+                  <li key={row.lesson.id}>
+                    <span>{evidence.className(row.lesson)} · {row.lesson.date}</span>
+                    <p>
+                      Remaining selected topics: {row.targets.map((target) => title(target.nodeId)).join(", ")}
+                    </p>
+                    <Link to={academicWorkLink(row.obligation, today)}>
+                      Open recovery in Planner · {row.lesson.date}
+                    </Link>
+                    <div className="actions">
+                      {row.targets.map((target) => (
+                        <button
+                          key={target.topic.id}
+                          className="journeyTextButton"
+                          onClick={() => start(target.nodeId, "Learning", row.lesson.id)}
+                        >
+                          Start catch-up: {title(target.nodeId)}
+                        </button>
+                      ))}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {evidence.missedNodes.has(node.id) && topic &&
+            !directMissedRows.some((row) => row.targets.some((target) => target.topic.id === topic.id)) && (
             <p>
               Missed coverage remains open.{" "}
               <Link to={studyLink(topic)}>Review catch-up in Studies</Link>
             </p>
           )}
+          <h3>Required study order</h3>
           {!recovery.length && (
             <p>
               No unresolved required relationships are recorded for this
@@ -647,28 +702,29 @@ export function JourneyDetail({
                 {recovery.map((id) => {
                   const row = evidence.detail(id);
                   const missed = row?.topic
-                    ? itemsOf(workspace.allRecords, "lesson").filter((lesson) =>
-                        lesson.subject === row.topic?.subject &&
-                        recoveryRemaining(lesson, workspace.allRecords).includes(row.topic!.id),
+                    ? prerequisiteMissedRows.filter((lesson) =>
+                        lesson.targets.some((target) => target.topic.id === row.topic?.id),
                       )
                     : [];
                   return (
                     <li key={id}>
                       {link(id)}
-                      {missed.map((lesson) => {
-                        const obligation = pendingAcademicWork(workspace.allRecords, today)
-                          .find((item) => item.work?.kind === "recovery" && item.work.id === lesson.id);
-                        return obligation ? (
-                          <span key={lesson.id}>
-                            <Link to={academicWorkLink(obligation, today)}>
-                              Open recovery in Planner · {lesson.date}
+                      {missed.map((lesson) => (
+                          <span key={lesson.lesson.id}>
+                            <Link to={academicWorkLink(lesson.obligation, today)}>
+                              Open recovery in Planner · {lesson.lesson.date}
                             </Link>{" "}
-                            <button className="journeyTextButton" onClick={() => start(id, "Learning", lesson.id)}>
-                              Start this catch-up
-                            </button>
+                            {lesson.targets.map((target) => (
+                              <button
+                                key={target.topic.id}
+                                className="journeyTextButton"
+                                onClick={() => start(target.nodeId, "Learning", lesson.lesson.id)}
+                              >
+                                Start catch-up: {title(target.nodeId)}
+                              </button>
+                            ))}
                           </span>
-                        ) : null;
-                      })}
+                      ))}
                       {!missed.length && (
                         <button
                           className="journeyTextButton"
@@ -692,18 +748,12 @@ export function JourneyDetail({
                   );
                 })}
               </ol>
-              <button
-                className="primary"
-                onClick={() =>
-                  setPlanning({
-                    nodes: [...recovery, ...optional],
-                    purpose: "Learning",
-                  })
-                }
-              >
-                Review batch plan
-              </button>
             </>
+          )}
+          {!!batchNodes.length && (
+            <button className="primary" onClick={() => setPlanning({ nodes: batchNodes, purpose: "Learning" })}>
+              Review batch plan
+            </button>
           )}
           {!!optional.length && (
             <section>
