@@ -295,6 +295,30 @@ describe("Academic Journey catalog", () => {
       edge.prerequisite === "pure/9.5/general-solutions" &&
       edge.dependent === "pure/9.5/solutions-on-a-restricted-interval",
     )?.kind).toBe("helpful");
+    expect(defaultRelationships).toHaveLength(455);
+    expect(required).toHaveLength(319);
+    expect(defaultRelationships.filter((edge) => edge.kind === "helpful")).toHaveLength(131);
+    expect(defaultRelationships.filter((edge) => edge.kind === "related")).toHaveLength(5);
+    expect(defaultRelationships.find((edge) =>
+      edge.prerequisite === "applied/3.7/time-of-flight" &&
+      edge.dependent === "applied/3.7/range-and-maximum-height",
+    )?.kind).toBe("helpful");
+    expect(defaultRelationships.find((edge) =>
+      edge.prerequisite === "pure/4.1–4.3/polynomial-division" &&
+      edge.dependent === "pure/4.1–4.3/remainder-theorem",
+    )?.kind).toBe("helpful");
+    expect(defaultRelationships.find((edge) =>
+      edge.prerequisite === "chemistry/3.2/mole-and-avogadro-constant" &&
+      edge.dependent === "chemistry/3.2/concentration-units",
+    )?.kind).toBe("helpful");
+    expect(defaultRelationships.find((edge) =>
+      edge.prerequisite === "physics/8.1/ohm-s-law" &&
+      edge.dependent === "physics/8.3/terminal-voltage",
+    )?.kind).toBe("helpful");
+    expect(defaultRelationships.find((edge) =>
+      edge.prerequisite === "applied/2.1–2.3/equilibrium-at-a-point" &&
+      edge.dependent === "applied/2.8/triangle-of-forces",
+    )?.source).toContain("eALSyl%20ComMaths.pdf");
     expect(byId.get("physics/2.6/centripetal-acceleration")?.prerequisiteResearchStatus)
       .toBe("unresolved");
     expect(byId.get("chemistry/4.2/combined-gas-relationship")?.prerequisiteResearchStatus)
