@@ -107,6 +107,10 @@ export function monthStudyData(
     totals,
     classificationTotals,
     total,
+    recordedStudyTotal:
+      classificationTotals["independent-study"] +
+      classificationTotals["formal-class"] +
+      classificationTotals["supervised-paper"],
     days,
     average: days ? total / days : 0,
     max: Math.max(36000, ...rows.map((r) => r.total)),
