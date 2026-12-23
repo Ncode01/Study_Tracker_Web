@@ -26,6 +26,7 @@ import { ExamSummary } from "./exams";
 import { useFocusLink, useToday } from "./study-ui";
 import { useWorkspace } from "./workspace";
 import { dayAvailability, routineAvailability, taskCompleted } from "./planning";
+import { PendingMarksPanel } from "./pending-marks-panel";
 
 export function Today() {
   const { items, topics, lessons, prefs, user, useTimer, username } =
@@ -39,7 +40,8 @@ export function Today() {
       document.getElementById(hash.slice(1))?.scrollIntoView();
   }, [hash]);
   const running = useTimer((state) => !!state.active);
-  const [allNeeds, setAllNeeds] = useState(false),
+  const [allAttention, setAllAttention] = useState(false),
+    [allNeeds, setAllNeeds] = useState(false),
     [allDue, setAllDue] = useState(false);
   const [queueView, setQueueView] = useState("due");
   const [now, setNow] = useState(() => new Date());
@@ -354,7 +356,7 @@ export function Today() {
           {attention.length > 0 && (
             <section className="panel inset sf-stack">
               <h2>Academic follow-up</h2>
-              {attention.slice(0, 5).map((item) => (
+              {attention.slice(0, allAttention ? undefined : 5).map((item) => (
                 <div className="sf-row" key={item.id}>
                   <div>
                     <strong>{item.title}</strong>
@@ -374,8 +376,14 @@ export function Today() {
                   </div>
                 </div>
               ))}
+              {attention.length > 5 && (
+                <button className="secondary" onClick={() => setAllAttention((value) => !value)}>
+                  {allAttention ? "Show fewer" : `Show all ${attention.length}`}
+                </button>
+              )}
             </section>
           )}
+          <PendingMarksPanel />
           {pilot ? (
             <details hidden={!needs.length} className="priorities">
               <summary>Needs attention · {needs.length}</summary>

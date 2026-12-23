@@ -56,6 +56,9 @@ test("Academic Journey opens from Studies and plans a concept once", async ({
     details.getByRole("heading", { name: "Added to Planner" }),
   ).toBeVisible();
   await expect(
+    details.getByRole("link", { name: "Open in Studies" }),
+  ).toBeVisible();
+  await expect(
     details.getByRole("link", { name: "Ideal gas equation", exact: true }),
   ).toBeVisible();
   await details
