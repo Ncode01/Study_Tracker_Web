@@ -1,8 +1,27 @@
 import { learningOf, learningStatus } from "./al";
 import { dayKey } from "./calculations";
-import type { Item } from "./domain";
+import { itemSchema, type Item } from "./domain";
 import { taskCompleted } from "./planning";
 import type { Active, FinishCommitBundle, FinishDraft } from "./timer";
+import { equal } from "./equal";
+
+export function canonicalItem(item: Item): Item {
+  return JSON.parse(JSON.stringify(itemSchema.parse(item))) as Item;
+}
+
+export function samePersistedItem(first: Item | undefined, second: Item): boolean {
+  return first !== undefined && equal(canonicalItem(first), canonicalItem(second));
+}
+
+export function inspectFrozenFinish(bundle: FinishCommitBundle, records: Item[]) {
+  const current = new Map(records.map((item) => [item.id, item]));
+  const savedSession = current.get(bundle.session.id);
+  if (savedSession && !samePersistedItem(savedSession, bundle.session)) return "session-conflict" as const;
+  if (!bundle.blockedOptional && bundle.changes.every((item) => samePersistedItem(current.get(item.id), item)))
+    return "all-saved" as const;
+  if (savedSession) return "session-saved-optional-diff" as const;
+  return "session-not-saved" as const;
+}
 
 export function freezeOrdinaryFinish(input: {
   active: Active;
@@ -15,6 +34,9 @@ export function freezeOrdinaryFinish(input: {
   const { active, draft, goal, archived, leafTopicIds, allRecords } = input;
   const records = new Map(allRecords.map((record) => [record.id, record]));
   const topicRecord = records.get(active.topic ?? "");
+  const sessionTopic = topicRecord?.kind === "topic" && topicRecord.track === active.track && topicRecord.subject === active.subject
+    ? topicRecord
+    : undefined;
   const topic = topicRecord?.kind === "topic" && leafTopicIds.has(topicRecord.id)
     ? topicRecord
     : undefined;
@@ -31,9 +53,8 @@ export function freezeOrdinaryFinish(input: {
     ? recordingSeriesRecord
     : undefined;
   const planRecord = records.get(active.planId ?? active.task ?? "");
-  const plan = planRecord?.kind === "task" && !taskCompleted(planRecord, allRecords)
-    ? planRecord
-    : undefined;
+  const plan = planRecord?.kind === "task" ? planRecord : undefined;
+  const unfinishedPlan = plan && !taskCompleted(plan, allRecords) ? plan : undefined;
   const assessmentRecord = plan?.assessment ? records.get(plan.assessment) : undefined;
   const assessment = assessmentRecord?.kind === "assessment" ? assessmentRecord : undefined;
   const started = new Date(active.started).toISOString();
@@ -61,7 +82,7 @@ export function freezeOrdinaryFinish(input: {
       : undefined,
     track: active.track,
     subject: active.subject,
-    topic: archived || topic ? active.topic : undefined,
+    topic: archived || sessionTopic ? active.topic : undefined,
     task: active.task,
     block: active.block,
     planId: active.planId,
@@ -80,24 +101,38 @@ export function freezeOrdinaryFinish(input: {
   };
   const changes: Item[] = [session];
   const baselines: Item[] = [];
+  let blockedOptional: string | undefined;
+  const blockOptional = (reason: string) => {
+    blockedOptional = blockedOptional ? blockedOptional + " " + reason : reason;
+  };
   const completePlacement = Boolean(
-    draft.completePlan && plan && !active.work && active.purpose !== "Revising",
+    draft.completePlan && unfinishedPlan && !active.work && active.purpose !== "Revising",
   );
-  if (completePlacement && plan) {
-    if (plan.assessment) {
-      if (!assessment) throw new Error("The linked assessment is unavailable.");
-      changes.push({
-        ...assessment,
-        correction: {
-          ...assessment.correction,
-          completedOn: dayKey(new Date(draft.ended)),
-        },
-      });
-      baselines.push(assessment);
+  if (draft.completePlan && !active.work && active.purpose !== "Revising" && !unfinishedPlan)
+    blockOptional("The selected plan entry is no longer available or is already complete.");
+  if (completePlacement && unfinishedPlan) {
+    if (unfinishedPlan.assessment) {
+      if (!assessment) {
+        blockOptional("The linked assessment is no longer available.");
+      } else {
+        changes.push({
+          ...assessment,
+          correction: {
+            ...assessment.correction,
+            completedOn: dayKey(new Date(draft.ended)),
+          },
+        });
+        baselines.push(unfinishedPlan, assessment);
+      }
     } else {
-      changes.push({ ...plan, completed: draft.ended });
-      baselines.push(plan);
+      changes.push({ ...unfinishedPlan, completed: draft.ended });
+      baselines.push(unfinishedPlan);
     }
+  }
+  if (draft.learned && (!topic || archived || topic.schedule)) {
+    blockOptional("The selected topic is no longer eligible for the requested enrollment.");
+  } else if (!draft.learned && draft.learning && !topic && !archived) {
+    blockOptional("The selected topic is no longer an active leaf, so its requested learning status was not applied.");
   }
   if (!draft.learned && draft.learning && topic && !archived && learningOf(topic) !== draft.learning) {
     changes.push({
@@ -107,5 +142,13 @@ export function freezeOrdinaryFinish(input: {
     });
     baselines.push(topic);
   }
-  return { session, changes, baselines };
+  const canonicalSession = canonicalItem(session) as Item<"session">;
+  const canonicalChanges = changes.map(canonicalItem);
+  const canonicalBaselines = baselines.map(canonicalItem);
+  return {
+    session: canonicalSession,
+    changes: canonicalChanges,
+    baselines: canonicalBaselines,
+    blockedOptional,
+  };
 }

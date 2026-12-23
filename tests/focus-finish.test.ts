@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Item } from "../src/domain";
-import { freezeOrdinaryFinish } from "../src/focus-finish";
+import { freezeOrdinaryFinish, inspectFrozenFinish, samePersistedItem } from "../src/focus-finish";
 import type { Active, FinishDraft } from "../src/timer";
 
 const topic: Item<"topic"> = {
@@ -48,7 +48,7 @@ describe("atomic Focus finish payload", () => {
       { ...assessment, correction: { minutes: 30, completedOn: "2026-12-23" } },
       { ...topic, learning: "Confident", status: "Completed" },
     ]);
-    expect(bundle.baselines).toEqual([assessment, topic]);
+    expect(bundle.baselines).toEqual([task, assessment, topic]);
     expect(JSON.parse(JSON.stringify({ ...finish, commitBundle: bundle })).commitBundle).toEqual(bundle);
   });
 
@@ -62,6 +62,59 @@ describe("atomic Focus finish payload", () => {
     expect(currentTopic).not.toEqual(bundle.baselines.find((item) => item.id === topic.id));
     expect([bundle.session]).toEqual([bundle.changes[0]]);
     expect(bundle.session.id).toBe(active.id);
+  });
+
+  it("canonicalizes undefined fields and recognizes the same persisted record", () => {
+    const bundle = freezeOrdinaryFinish({
+      active, draft: finish, goal: active.goal, archived: false,
+      leafTopicIds: new Set([topic.id]), allRecords: [topic, task, assessment],
+    });
+    const persisted = bundle.changes.map((item) => JSON.parse(JSON.stringify(item)) as Item);
+    expect(samePersistedItem(persisted[0], bundle.session)).toBe(true);
+    expect(samePersistedItem(persisted[0], {
+      ...bundle.session,
+      block: undefined,
+      recoveredTopicIds: undefined,
+      topicIds: undefined,
+    })).toBe(true);
+    expect(inspectFrozenFinish(bundle, persisted)).toBe("all-saved");
+    const optionalEdited = persisted.map((item) => item.id === topic.id
+      ? { ...item, learning: "Practicing", status: "Practicing" }
+      : item);
+    expect(inspectFrozenFinish(bundle, [persisted[0], ...optionalEdited.slice(1)])).toBe("session-saved-optional-diff");
+    expect(inspectFrozenFinish(bundle, [{ ...persisted[0], notes: "different" }, ...persisted.slice(1)])).toBe("session-conflict");
+  });
+
+  it("retains paper links from completed tasks and historical topic context", () => {
+    const completedAssessment = { ...assessment, correction: { completedOn: "2026-12-22" } };
+    const historicalTopic = { ...topic, archived: true };
+    const bundle = freezeOrdinaryFinish({
+      active,
+      draft: { ...finish, completePlan: true, learning: "Confident" },
+      goal: active.goal,
+      archived: false,
+      leafTopicIds: new Set<string>(),
+      allRecords: [historicalTopic, task, completedAssessment],
+    });
+    expect(bundle.session.topic).toBe(topic.id);
+    expect(bundle.session.paperStudy).toEqual({ assessment: assessment.id, activity: "correction" });
+    expect(bundle.changes).toEqual([bundle.session]);
+    expect(bundle.blockedOptional).toContain("plan entry");
+  });
+
+  it("does not silently drop a selected learning update for a now unavailable topic", () => {
+    const historicalTopic = { ...topic, archived: true };
+    const bundle = freezeOrdinaryFinish({
+      active,
+      draft: { ...finish, completePlan: false, learning: "Confident" },
+      goal: active.goal,
+      archived: false,
+      leafTopicIds: new Set<string>(),
+      allRecords: [historicalTopic, task, assessment],
+    });
+    expect(bundle.session.topic).toBe(topic.id);
+    expect(bundle.changes).toEqual([bundle.session]);
+    expect(bundle.blockedOptional).toContain("requested learning status was not applied");
   });
 
 });

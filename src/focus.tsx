@@ -2,13 +2,14 @@ import { useLeaveGuard } from "./use-leave-guard";
 import { useStartFocus } from "./study-ui";
 import { useLocation } from "react-router-dom";
 import type { FinishDraft } from "./timer";
-import { freezeOrdinaryFinish } from "./focus-finish";
+import { freezeOrdinaryFinish, inspectFrozenFinish } from "./focus-finish";
 import { SingleTopic } from "./topic-picker";
 import { profileFor } from "./pilot";
 import { useEffect, useState } from "react";
 import { PageHeader } from "./dashboard";
 import {
   breadcrumb,
+  learningOf,
   nextTopicSchedule,
   reviewEstimate,
 } from "./al";
@@ -25,7 +26,6 @@ import {
 import { cap, elapsed } from "./timer";
 import { useWorkspace } from "./workspace";
 import { recoveryRemaining, taskCompleted } from "./planning";
-import { equal } from "./equal";
 
 const approvedDueError =
   "Choose a next revision date within 365 days after the review.";
@@ -173,6 +173,7 @@ export function Focus() {
       return;
     const reviewDate = finish.reviewDate ?? dayKey(new Date(finish.ended));
     if (
+      !finish.commitBundle &&
       (revising || enrolling) &&
       !finish.practice &&
       finish.approvedDue !== undefined &&
@@ -238,7 +239,11 @@ export function Focus() {
         notes:
           [active.goal, draft.notes].filter(Boolean).join("\n") || undefined,
       };
-      if (revising && !draft.practice) {
+      if (draft.commitBundle) {
+        if (draft.commitBundle.blockedOptional)
+          throw new Error(draft.commitBundle.blockedOptional + " Save measured time only to leave that optional choice unapplied.");
+        await saveAcademic(draft.commitBundle.changes, draft.commitBundle.baselines);
+      } else if (revising && !draft.practice) {
         if (!draft.outcome || !active.topic)
           throw new Error("Choose a review outcome or save as practice.");
         await workspace.submitTopicReview({
@@ -252,7 +257,7 @@ export function Focus() {
           session,
           note: draft.notes,
         });
-      } else if (draft.learned && topicCanChange && !archived) {
+      } else if (draft.learned && topicCanChange && !activeTopic.schedule && !archived) {
         await workspace.enrollTopic({
           topicId: activeTopic.id,
           eventId: active.id + "-learned",
@@ -276,6 +281,8 @@ export function Focus() {
           });
           timer.updateFinish({ commitBundle: bundle, saveStarted: true });
           draft.commitBundle = bundle;
+          if (bundle.blockedOptional)
+            throw new Error(bundle.blockedOptional + " Save measured time only to leave that optional choice unapplied.");
         }
         await saveAcademic(draft.commitBundle.changes, draft.commitBundle.baselines);
       }
@@ -319,6 +326,9 @@ export function Focus() {
     workspace.allRecords.some((item) => item.id === active?.id && item.kind === "session") &&
     !revising,
   );
+  const measuredOnlyDisposition = finish?.commitBundle
+    ? inspectFrozenFinish(finish.commitBundle, workspace.allRecords)
+    : undefined;
   async function saveMeasuredOnly() {
     const currentFinish = useTimer.getState().finish;
     const bundle = currentFinish?.commitBundle;
@@ -326,8 +336,8 @@ export function Focus() {
     setBusy(true);
     setError("");
     try {
-      const currentById = new Map(workspace.allRecords.map((item) => [item.id, item]));
-      if (bundle.changes.every((item) => equal(currentById.get(item.id), item))) {
+      const result = inspectFrozenFinish(bundle, workspace.allRecords);
+      if (result === "all-saved") {
         update({});
         timer.clear();
         if (pilot)
@@ -344,9 +354,25 @@ export function Focus() {
         setMessage("The measured session and selected updates are already saved.");
         return;
       }
-      const currentSession = currentById.get(bundle.session.id);
-      if (currentSession && !equal(currentSession, bundle.session))
+      if (result === "session-conflict")
         throw new Error("A different session now uses this ID. No records were changed; reload the workspace to resolve it.");
+      if (result === "session-saved-optional-diff") {
+        update({});
+        timer.clear();
+        if (pilot)
+          timer.setConfig({
+            goal: "",
+            planId: undefined,
+            block: undefined,
+            task: undefined,
+            work: undefined,
+            revisionExpected: undefined,
+            reviewCycle: undefined,
+            purpose: "Learning",
+          });
+        setMessage("The measured session is already saved. Current topic or plan state differs from the frozen request; no optional record was changed by this action. Review those records before deciding what to do next.");
+        return;
+      }
       await saveAcademic([bundle.session], []);
       update({});
       timer.clear();
@@ -361,7 +387,9 @@ export function Focus() {
           reviewCycle: undefined,
           purpose: "Learning",
         });
-      setMessage("Measured session saved. The selected topic or plan update was not applied.");
+      setMessage(bundle.blockedOptional
+        ? "Measured session saved. " + bundle.blockedOptional
+        : "Measured session saved. Optional topic or plan records were left untouched by this action; review their current state.");
     } catch (failure) {
       setError(String(failure));
     } finally {
@@ -374,6 +402,7 @@ export function Focus() {
       (item) => item.id === active?.topic && item.kind === "topic",
     );
     if (!currentFinish?.learning || currentFinish.learned || !currentTopic || currentTopic.kind !== "topic") return;
+    if (!window.confirm(`This topic is currently ${learningOf(currentTopic)}. Apply the selected status ${currentFinish.learning} as a separate change? The saved session will remain unchanged.`)) return;
     setBusy(true);
     setError("");
     try {
@@ -815,13 +844,17 @@ export function Focus() {
                 The measured session is already saved. Its original evidence was left unchanged.
                 {finish?.learned && " Use the topic page if you want to make a separate enrollment decision."}
                 {finish?.learning && !finish.learned && topicCanChange && (
-                  <button className="secondary" disabled={busy} onClick={() => void applyLegacyTopicChoice()}>
-                    Apply selected topic status separately
-                  </button>
+                  <span>
+                    <small>Current topic status: {learningOf(activeTopic)}. Selected status: {finish.learning}.</small>
+                    <button className="secondary" disabled={busy} onClick={() => void applyLegacyTopicChoice()}>
+                      Review and apply selected topic status separately
+                    </button>
+                  </span>
                 )}
               </p>
             )}
             {revising &&
+              !finish.commitBundle &&
               !workspace.allRecords.some((item) => item.id === active?.id) && (
                 <button
                   className="secondary"
@@ -873,8 +906,8 @@ export function Focus() {
                 disabled={
                   legacySavedSession ||
                   busy ||
-                  invalidApprovedDue ||
-                  (revising && !finish.outcome) ||
+                  (!finish.commitBundle && invalidApprovedDue) ||
+                  (!finish.commitBundle && revising && !finish.outcome) ||
                   sync === "Offline" ||
                   sync === "Cached"
                 }
@@ -884,13 +917,19 @@ export function Focus() {
                   enrolling ? "Save session and revision date" : "Save session"}
               </button>
             )}
-            {finish.commitBundle && finish.commitBundle.changes.length > 1 && (
+            {finish.commitBundle && (finish.commitBundle.changes.length > 1 || finish.commitBundle.blockedOptional) && (
               <div className="sf-stack">
+                {finish.commitBundle.blockedOptional && <p role="alert">{finish.commitBundle.blockedOptional}</p>}
+                {measuredOnlyDisposition === "session-saved-optional-diff" && (
+                  <p role="status">Session already saved; optional state differs. Review before making a separate change.</p>
+                )}
                 <small>
-                  If the selected topic or plan update is stale, you can save only the measured time. Those optional changes will be left unapplied.
+                  This action leaves optional topic and plan records untouched. If the session is already saved, it will report that and leave current optional state for review.
                 </small>
-                <button className="secondary" disabled={busy || sync !== "Synced"} onClick={() => void saveMeasuredOnly()}>
-                  Save measured time only
+                <button className="secondary" disabled={busy || sync !== "Synced" || measuredOnlyDisposition === "session-conflict"} onClick={() => void saveMeasuredOnly()}>
+                  {measuredOnlyDisposition === "all-saved" ? "Acknowledge saved updates and close draft"
+                    : measuredOnlyDisposition === "session-saved-optional-diff" ? "Close saved session and review optional state"
+                      : "Save measured time only"}
                 </button>
               </div>
             )}

@@ -113,6 +113,7 @@ export type FinishCommitBundle = {
   session: Item<"session">;
   changes: Item[];
   baselines: Item[];
+  blockedOptional?: string;
 };
 export function freezeSession(
   active: Active,
