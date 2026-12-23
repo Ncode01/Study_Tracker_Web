@@ -25,6 +25,10 @@ export function canonicalPlannerTaskIdentity(task?: Task): PlannerTaskIdentity |
   };
 }
 
+export function plannerIdentityLocked(task?: Task, hasExplicitDraftIdentity = false): boolean {
+  return Boolean(canonicalPlannerTaskIdentity(task) || hasExplicitDraftIdentity);
+}
+
 /** Resolves a new revision placement only while its explicitly selected cycle is current. */
 export function currentPlannerRevisionCycle(topic: Topic | undefined, selected?: number, leaf = true): number {
   if (!topic || topic.archived || !topic.schedule || !leaf)
@@ -39,5 +43,10 @@ export function currentPlannerRevisionCycle(topic: Topic | undefined, selected?:
 export function samePlannerTaskIdentity(a: Task, b: Task): boolean {
   const left = canonicalPlannerTaskIdentity(a);
   const right = canonicalPlannerTaskIdentity(b);
-  return JSON.stringify(left) === JSON.stringify(right);
+  if (!left || !right) return left === right;
+  const leftIdentity = { ...left };
+  const rightIdentity = { ...right };
+  delete leftIdentity.completed;
+  delete rightIdentity.completed;
+  return JSON.stringify(leftIdentity) === JSON.stringify(rightIdentity);
 }

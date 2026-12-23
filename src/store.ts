@@ -289,9 +289,15 @@ export const cloudRepository = (uid: string): Repository => {
           const old = before.find((candidate) => candidate.id === item.id);
           if (old?.kind === "task" && canonicalPlannerTaskIdentity(old) &&
               !samePlannerTaskIdentity(old, item))
-            throw Error("This revision placement's identity cannot be changed. Reopen it and edit only its placement details.");
-          if (!old && item.revisionCycle !== undefined) {
+            throw Error("This academic placement's identity cannot be changed. Reopen it and edit only its placement details.");
+          if (item.revisionCycle !== undefined &&
+              (!old || (old.kind === "task" && old.revisionCycle === undefined))) {
             const topic = topicsNow.find((candidate) => candidate.id === item.topic);
+            if (!topic) throw Error("The revision topic changed. Reopen the current revision work.");
+            const topicSnapshot = await tx.get(ref(topic.id));
+            if (!topicSnapshot.exists() ||
+                !equal(clean(itemSchema.parse(topicSnapshot.data())), clean(topic)))
+              throw Error("The revision topic changed. Reopen the current revision work.");
             currentPlannerRevisionCycle(topic, item.revisionCycle, Boolean(topic && !topicParents.has(topic.id)));
             if (current.some((candidate) => candidate.kind === "task" && candidate.id !== item.id &&
                 candidate.topic === item.topic && candidate.revisionCycle === item.revisionCycle && !candidate.completed))
@@ -299,7 +305,26 @@ export const cloudRepository = (uid: string): Repository => {
           }
           if (!old && item.work?.kind === "recovery") {
             const lesson = itemsOf(current, "lesson").find((candidate) => candidate.id === item.work!.id);
-            const remaining = lesson ? recoveryRemaining(lesson, current) : [];
+            if (!lesson) throw Error("This lesson no longer has recovery work. Reopen the current recovery work.");
+            const lessonSnapshot = await tx.get(ref(lesson.id));
+            if (!lessonSnapshot.exists() ||
+                !equal(clean(itemSchema.parse(lessonSnapshot.data())), clean(lesson)))
+              throw Error("This lesson changed. Reopen the current recovery work.");
+            const rawLesson = itemSchema.parse(lessonSnapshot.data());
+            let recoveryRecords = current.map((candidate) => candidate.id === rawLesson.id ? rawLesson : candidate);
+            if (rawLesson.kind === "lesson" && rawLesson.occurrence) {
+              const occurrence = current.find((candidate) => candidate.id === rawLesson.occurrence);
+              if (occurrence?.kind !== "occurrence")
+                throw Error("The missed class changed. Reopen the current recovery work.");
+              const occurrenceSnapshot = await tx.get(ref(occurrence.id));
+              if (!occurrenceSnapshot.exists() ||
+                  !equal(clean(itemSchema.parse(occurrenceSnapshot.data())), clean(occurrence)))
+                throw Error("The missed class changed. Reopen the current recovery work.");
+              const rawOccurrence = itemSchema.parse(occurrenceSnapshot.data());
+              recoveryRecords = recoveryRecords.map((candidate) =>
+                candidate.id === rawOccurrence.id ? rawOccurrence : candidate);
+            }
+            const remaining = rawLesson.kind === "lesson" ? recoveryRemaining(rawLesson, recoveryRecords) : [];
             if (!lesson || !remaining.length || (item.topic &&
                 (!remaining.includes(item.topic) || topicParents.has(item.topic))))
               throw Error("This lesson no longer has recovery work for the selected topic. Reopen the current recovery work.");
