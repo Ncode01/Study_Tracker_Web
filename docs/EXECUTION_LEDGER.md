@@ -55,3 +55,5 @@
 - Journey missed overlays derive from `recoveryRemaining`, including missed occurrence outcomes and actual recovered topic IDs, while historical attendance stays unchanged. Batch planning routes current revision and missed-recovery obligations to canonical Planner work instead of creating competing standalone tasks.
 - Topic assessment history displays “Marks pending” when score/maximum are absent. Eight Sinhala gas-term labels were restored from the cited NIE resource and verified as UTF-8 bytes.
 - Focused unit coverage was added. Browser entry-point coverage remains unrun due to no authenticated workspace; no browser suite or deployment was run.
+
+**Reviewed code commit:** `769897cf1acaea0b114e35da88b3fe5b8c4fc745`. This exact commit passed the recorded post-review typecheck, lint, 79 tests, and build before this ledger-only pointer update. `src/journey-catalog.ts` was additionally byte-checked for all eight full UTF-8 terms and absence of the previous question-mark placeholders.
