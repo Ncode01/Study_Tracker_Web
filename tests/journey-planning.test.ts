@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultSubjects, type Item } from "../src/domain";
-import { draftJourneyTasks, journeyTaskId, validateJourneyPlan } from "../src/journey-planning";
+import { draftJourneyTasks, journeyPlanSourceBaselines, journeyTaskId, validateJourneyPlan } from "../src/journey-planning";
 
 const today = "2026-06-10";
 const subject = defaultSubjects()[0];
@@ -42,7 +42,8 @@ describe("Journey plan validation", () => {
     const unchanged = await draftJourneyTasks([
       { kind: "recovery", lessonId: missed.id, date: "2026-06-14", selectedTopicIds: [a.id] },
     ], [...defaultSubjects(), a, missed, placed]);
-    expect(unchanged).toEqual({ changes: [], baselines: [] });
+    expect(unchanged.changes).toEqual([]);
+    expect(unchanged.receipts).toEqual([{ kind: "recovery", id: "placed", status: "placed" }]);
   });
 
   it("rejects stale revision cycles and resolved recovery before writing", () => {
@@ -52,13 +53,13 @@ describe("Journey plan validation", () => {
       purpose: "Revising", revisionCycle: 1, priority: "Normal", date: today,
     };
     expect(() => validateJourneyPlan([revision], [], [...defaultSubjects(), leaf], {
-      selectedTopicIds: [leaf.id], activeWork: { kind: "revision", topicId: leaf.id, revisionCycle: 1 },
+      selectedTopicIds: [leaf.id], activeWork: [{ kind: "revision", topicId: leaf.id, revisionCycle: 1 }],
     }, today)).toThrow(/cycle changed/i);
     const missed = lesson("lesson-a", [leaf.id]);
     const resolved = { ...missed, caughtUpTopicIds: [leaf.id] };
     expect(() => validateJourneyPlan([recoveryTask("recover", missed.id)], [],
       [...defaultSubjects(), leaf, resolved], {
-        selectedTopicIds: [leaf.id], activeWork: { kind: "recovery", lessonIds: [missed.id] },
+        selectedTopicIds: [leaf.id], activeWork: [{ kind: "recovery", lessonId: missed.id, selectedTopicIds: [leaf.id] }],
       }, today)).toThrow(/no longer has recovery/i);
   });
 
@@ -70,7 +71,7 @@ describe("Journey plan validation", () => {
     };
     const changed = { ...placed, date: "2026-06-12" };
     expect(() => validateJourneyPlan([changed], [placed], [...defaultSubjects(), leaf, placed], {
-      selectedTopicIds: [leaf.id], activeWork: { kind: "revision", topicId: leaf.id, revisionCycle: 0 },
+      selectedTopicIds: [leaf.id], activeWork: [{ kind: "revision", topicId: leaf.id, revisionCycle: 0 }],
     }, today)).toThrow(/cannot be rescheduled/i);
     const generic = { ...placed, id: "generic", purpose: "Learning" as const, revisionCycle: undefined, startMinute: undefined, slotMinutes: undefined };
     const existingGeneric = { ...generic, id: "generic-existing" };
@@ -88,5 +89,52 @@ describe("Journey plan validation", () => {
     expect(() => validateJourneyPlan([leaf, generic], [], defaultSubjects(), {
       selectedTopicIds: [leaf.id], independentGeneric: true,
     }, today)).not.toThrow();
+  });
+
+  it("gives new generic work a stable generation after prior completion", async () => {
+    const leaf = topic("topic-repeat");
+    const completed: Item<"task"> = {
+      ...base, kind: "task", id: "journey-generic-old", title: leaf.title, topic: leaf.id,
+      subject: subject.id, purpose: "Learning", priority: "Normal", completed: "2026-06-08T00:00:00.000Z",
+    };
+    const request = { kind: "generic", topicId: leaf.id, date: today, minutes: 25 } as const;
+    const first = await draftJourneyTasks([request], [...defaultSubjects(), leaf, completed]);
+    const again = await draftJourneyTasks([request], [...defaultSubjects(), leaf, completed]);
+    expect(first.changes[0].id).toBe(again.changes[0].id);
+    expect(first.changes[0].id).not.toBe(await journeyTaskId(request));
+    expect(first.receipts).toEqual([{ kind: "generic", id: first.changes[0].id, status: "scheduled" }]);
+  });
+
+  it("validates every selected recovery scope and freezes source records", () => {
+    const a = topic("scope-a");
+    const b = topic("scope-b");
+    const missed = lesson("lesson-scope", [a.id, b.id]);
+    const occurrence: Item<"occurrence"> = {
+      ...base, kind: "occurrence", id: "occurrence-scope", series: "series-scope", originalDate: missed.date,
+      outcome: "missed", outcomeOn: missed.date,
+    };
+    const linked = { ...missed, source: "tuition" as const, occurrence: occurrence.id, attendance: "unknown" as const };
+    const existing = recoveryTask("existing-recovery", linked.id);
+    const records = [...defaultSubjects(), a, b, linked, occurrence, existing];
+    const intent = { selectedTopicIds: [a.id], activeWork: [{ kind: "recovery" as const, lessonId: linked.id, selectedTopicIds: [a.id] }] };
+    const frozen = journeyPlanSourceBaselines(records, intent);
+    expect(frozen.map(({ id }) => id).sort()).toEqual([linked.id, occurrence.id].sort());
+    expect(() => validateJourneyPlan([], frozen, records, intent, today)).not.toThrow();
+    const recovered = { ...linked, caughtUpTopicIds: [a.id] };
+    expect(() => validateJourneyPlan([], frozen, [...defaultSubjects(), a, b, recovered, occurrence, existing], intent, today))
+      .toThrow(/selected missed lesson changed/i);
+  });
+
+  it("preserves a valid historical recovery topic when assigning only a date", () => {
+    const a = topic("old-topic");
+    const b = topic("remaining-topic");
+    const missed = lesson("lesson-history", [a.id, b.id]);
+    const task = { ...recoveryTask("legacy-recovery", missed.id, a.id), date: undefined };
+    const changed = { ...task, date: today };
+    const records = [...defaultSubjects(), a, b, { ...missed, caughtUpTopicIds: [a.id] }, task];
+    const intent = { selectedTopicIds: [b.id], activeWork: [{ kind: "recovery" as const, lessonId: missed.id, selectedTopicIds: [b.id] }] };
+    const baselines = journeyPlanSourceBaselines(records, intent, [task]);
+    expect(() => validateJourneyPlan([changed], baselines, records, intent, today)).not.toThrow();
+    expect(changed.topic).toBe(a.id);
   });
 });

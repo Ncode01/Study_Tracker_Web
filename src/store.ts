@@ -285,10 +285,11 @@ export const cloudRepository = (uid: string): Repository => {
       if (revalidatePlan) {
         validatePlanChanges(alItems(current), itemsOf(changes, "task"), before, new Date());
       }
-      if (dependencyChange) {
+      if (dependencyChange || journeyIntent) {
         const next = new Map(current.map((item) => [item.id, item]));
         for (const id of deleted) next.delete(id);
         for (const item of changes) next.set(item.id, item);
+        if (journeyIntent) validateGraph([...next.values()], changes, current);
         const known = academicRelationshipIssues(current);
         for (const [id, issue] of academicRelationshipIssues([...next.values()]))
           if (known.get(id) !== issue) throw Error(issue + ".");
@@ -705,8 +706,11 @@ export const cloudRepository = (uid: string): Repository => {
                 : (next.get(id) ?? expected.get(id)),
             ),
           )
-        )
+        ) {
+          if (journeyIntent)
+            await coordinateAcademic(tx, [], baselines, [], false, journeyIntent);
           return;
+        }
         if (!ids.every((id, i) => equal(current[i], expected.get(id))))
           throw Error(stale);
         const detached = new Map<string, Item<"mistake">>();
