@@ -41,9 +41,10 @@ import { alItems, learningStatus, nextTopicSchedule, reviewChange } from "./al";
 import { applied, matchesMark, type MarkWrite } from "./marks";
 import { relationshipBucket, topicCoordinator } from "./topic-writes";
 import { backupDependencies } from "./backup";
-import { validatePlanChanges } from "./planning";
+import { recoveryRemaining, validatePlanChanges } from "./planning";
 import { preparePopulation } from "./population";
 import { shouldRevalidateJourneyFastPath, validateJourneyPlan, type JourneyWorkIntent } from "./journey-planning";
+import { canonicalPlannerTaskIdentity, currentPlannerRevisionCycle, samePlannerTaskIdentity } from "./planner-work-identity";
 export type Snapshot = {
   records: Item[];
   invalid: { id: string; data: unknown }[];
@@ -258,6 +259,7 @@ export const cloudRepository = (uid: string): Repository => {
     deleted: string[] = [],
     revalidatePlan = false,
     journeyIntent?: JourneyWorkIntent,
+    guardPlannerPlacement = false,
   ) {
     const affected = [...changes, ...before];
     const removingTarget = before.some((item) =>
@@ -280,6 +282,55 @@ export const cloudRepository = (uid: string): Repository => {
       const current = new SnapshotCache().apply(
         currentDocs.docs.map((snapshot) => ({ type: "added", doc: snapshot })),
       ).records;
+      if (guardPlannerPlacement) {
+        const topicsNow = itemsOf(current, "topic");
+        const topicParents = new Set(topicsNow.map((topic) => topic.parent).filter(Boolean));
+        for (const item of itemsOf(changes, "task")) {
+          const old = before.find((candidate) => candidate.id === item.id);
+          if (old?.kind === "task" && canonicalPlannerTaskIdentity(old) &&
+              !samePlannerTaskIdentity(old, item))
+            throw Error("This academic placement's identity cannot be changed. Reopen it and edit only its placement details.");
+          if (item.revisionCycle !== undefined &&
+              (!old || (old.kind === "task" && old.revisionCycle === undefined))) {
+            const topic = topicsNow.find((candidate) => candidate.id === item.topic);
+            if (!topic) throw Error("The revision topic changed. Reopen the current revision work.");
+            const topicSnapshot = await tx.get(ref(topic.id));
+            if (!topicSnapshot.exists() ||
+                !equal(clean(itemSchema.parse(topicSnapshot.data())), clean(topic)))
+              throw Error("The revision topic changed. Reopen the current revision work.");
+            currentPlannerRevisionCycle(topic, item.revisionCycle, Boolean(topic && !topicParents.has(topic.id)));
+            if (current.some((candidate) => candidate.kind === "task" && candidate.id !== item.id &&
+                candidate.topic === item.topic && candidate.revisionCycle === item.revisionCycle && !candidate.completed))
+              throw Error("This revision cycle already has a placement. Reopen the current revision work.");
+          }
+          if (!old && item.work?.kind === "recovery") {
+            const lesson = itemsOf(current, "lesson").find((candidate) => candidate.id === item.work!.id);
+            if (!lesson) throw Error("This lesson no longer has recovery work. Reopen the current recovery work.");
+            const lessonSnapshot = await tx.get(ref(lesson.id));
+            if (!lessonSnapshot.exists() ||
+                !equal(clean(itemSchema.parse(lessonSnapshot.data())), clean(lesson)))
+              throw Error("This lesson changed. Reopen the current recovery work.");
+            const rawLesson = itemSchema.parse(lessonSnapshot.data());
+            let recoveryRecords = current.map((candidate) => candidate.id === rawLesson.id ? rawLesson : candidate);
+            if (rawLesson.kind === "lesson" && rawLesson.occurrence) {
+              const occurrence = current.find((candidate) => candidate.id === rawLesson.occurrence);
+              if (occurrence?.kind !== "occurrence")
+                throw Error("The missed class changed. Reopen the current recovery work.");
+              const occurrenceSnapshot = await tx.get(ref(occurrence.id));
+              if (!occurrenceSnapshot.exists() ||
+                  !equal(clean(itemSchema.parse(occurrenceSnapshot.data())), clean(occurrence)))
+                throw Error("The missed class changed. Reopen the current recovery work.");
+              const rawOccurrence = itemSchema.parse(occurrenceSnapshot.data());
+              recoveryRecords = recoveryRecords.map((candidate) =>
+                candidate.id === rawOccurrence.id ? rawOccurrence : candidate);
+            }
+            const remaining = rawLesson.kind === "lesson" ? recoveryRemaining(rawLesson, recoveryRecords) : [];
+            if (!lesson || !remaining.length || (item.topic &&
+                (!remaining.includes(item.topic) || topicParents.has(item.topic))))
+              throw Error("This lesson no longer has recovery work for the selected topic. Reopen the current recovery work.");
+          }
+        }
+      }
       if (journeyIntent)
         validateJourneyPlan(changes, before, current, journeyIntent);
       if (revalidatePlan) {
@@ -571,7 +622,7 @@ export const cloudRepository = (uid: string): Repository => {
           if (baseline) throw new Error(stale);
           validateOrdinaryHistoryChange(item);
           const assessmentKey = await validateAssessmentEdit(transaction, item);
-          const agenda = await coordinateAcademic(transaction, [item], []);
+          const agenda = await coordinateAcademic(transaction, [item], [], [], false, undefined, true);
           await coordinateTopics(transaction, [item], []);
           touchAgenda(transaction, agenda);
           touchAssessments(transaction, [assessmentKey]);
@@ -616,7 +667,7 @@ export const cloudRepository = (uid: string): Repository => {
             else delete actual[key];
           }
           const merged = itemSchema.parse(actual);
-          const agenda = await coordinateAcademic(transaction, [merged], [original]);
+          const agenda = await coordinateAcademic(transaction, [merged], [original], [], false, undefined, true);
           await coordinateTopics(transaction, [merged], [original]);
           touchAgenda(transaction, agenda);
           transaction.set(target, clean(merged));
@@ -627,7 +678,7 @@ export const cloudRepository = (uid: string): Repository => {
         if (item.kind === "commitment" && original.kind === "commitment")
           validateCommitmentEdit(item, original, dayKey());
         const assessmentKey = await validateAssessmentEdit(transaction, item, original);
-        const agenda = await coordinateAcademic(transaction, [item], [original]);
+        const agenda = await coordinateAcademic(transaction, [item], [original], [], false, undefined, true);
         await coordinateTopics(transaction, [item], [original]);
         touchAgenda(transaction, agenda);
         touchAssessments(transaction, [assessmentKey]);

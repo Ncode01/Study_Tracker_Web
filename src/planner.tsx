@@ -14,12 +14,16 @@ import {
   itemSchema,
   itemsOf,
   makeBase,
-  revisionCycleOf,
   categories,
   PURPOSES,
   type Item,
   type DayType,
 } from "./domain";
+import {
+  canonicalPlannerTaskIdentity,
+  currentPlannerRevisionCycle,
+  plannerIdentityLocked,
+} from "./planner-work-identity";
 import { defaultPreferences, movePlan, upcomingExams } from "./al";
 import {
   weekStart,
@@ -78,6 +82,8 @@ type Draft = {
   assessment?: Item<"assessment">;
   retestOf?: Item<"assessment">;
   work?: Item<"task">["work"];
+  revisionCycle?: number;
+  topic?: string;
   startMinute?: number;
   subject?: string;
   title?: string;
@@ -135,7 +141,12 @@ export function EntryForm({
   const goal = entry?.kind === "milestone" ? entry : undefined;
   const block = entry?.kind === "block" ? entry : undefined;
   const correctionId = task?.assessment ?? assessment?.id;
-  const [topic, setTopic] = useState(draft.context?.id ?? task?.topic ?? "");
+  const canonicalIdentity = canonicalPlannerTaskIdentity(task);
+  const explicitDraftIdentity = Boolean(
+    draft.work || draft.revisionCycle !== undefined ||
+    (!task && (draft.assessment || draft.retestOf)),
+  );
+  const [topic, setTopic] = useState(draft.topic ?? draft.context?.id ?? task?.topic ?? "");
   const [studyTitle, setTitle] = useState(
     draft.title ?? draft.context?.title ??
       task?.title ??
@@ -152,7 +163,8 @@ export function EntryForm({
   );
   const [subject, setSubject] = useState(
     day?.prioritySubject ??
-      task?.subject ??
+      canonicalIdentity?.subject ??
+      (explicitDraftIdentity ? draft.subject ?? draft.context?.subject : task?.subject) ??
       goal?.subject ??
       draft.context?.subject ??
       draft.subject ?? seed?.subject ??
@@ -178,6 +190,11 @@ export function EntryForm({
   const moved = task && chosen !== (task.date ?? "");
   const linked =
     task && itemsOf(items, "block").some((b) => b.task === task.id);
+  const lockedIdentity = plannerIdentityLocked(task, explicitDraftIdentity);
+  const explicitWorkSource = draft.work
+    ? items.find((row) => row.id === draft.work?.id)
+    : undefined;
+  const explicitTopic = draft.topic ? topics.byId.get(draft.topic) : draft.context;
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;
@@ -254,6 +271,35 @@ export function EntryForm({
           throw Error("Set a time before locking a task.");
         if (Boolean(start) !== Boolean(str("slot")))
           throw Error("Enter both start and slot minutes or leave both blank.");
+        const selectedTopicId = draft.revisionCycle !== undefined
+          ? draft.topic ?? draft.context?.id ?? ""
+          : topic;
+        const topicRecord = topics.byId.get(selectedTopicId);
+        const revisionCycle = canonicalIdentity?.revisionCycle !== undefined
+          ? canonicalIdentity.revisionCycle
+          : draft.revisionCycle !== undefined
+            ? currentPlannerRevisionCycle(
+                topicRecord,
+                draft.revisionCycle,
+                Boolean(topicRecord && topics.leafIds.has(topicRecord.id)),
+              )
+            : str("purpose") === "Revising" && topicRecord?.schedule
+              ? currentPlannerRevisionCycle(
+                  topicRecord,
+                  undefined,
+                  topics.leafIds.has(topicRecord.id),
+                )
+              : undefined;
+        const explicitWorkIdentity = !task && (draft.work || draft.revisionCycle !== undefined)
+          ? {
+              track: "al-2028" as const,
+              purpose: draft.revisionCycle !== undefined ? "Revising" as const : (draft.purpose ?? "Learning" as const),
+              subject: draft.subject ?? draft.context?.subject,
+              topic: draft.topic ?? draft.context?.id,
+              work: draft.work,
+              revisionCycle: draft.revisionCycle,
+            }
+          : undefined;
         item = {
           ...common,
           ...(task && moved ? movePlan(task, chosen) : task),
@@ -266,6 +312,8 @@ export function EntryForm({
           minutes: num("estimate") || undefined,
           purpose: correctionId || retestOf || task?.retestOf
             ? "Practicing"
+            : draft.revisionCycle !== undefined
+              ? "Revising"
             : (str("purpose") as Item<"task">["purpose"]),
           startMinute: start ? minute(start) : undefined,
           slotMinutes: num("slot") || undefined,
@@ -273,9 +321,9 @@ export function EntryForm({
           assessment: correctionId,
           work: task?.work ?? draft.work,
           retestOf: task?.retestOf ?? retestOf?.id,
-          revisionCycle: str("purpose") === "Revising" && topic && topics.byId.get(topic)?.schedule
-            ? (task?.topic === topic ? task.revisionCycle : undefined) ?? revisionCycleOf(topics.byId.get(topic)!)
-            : undefined,
+          revisionCycle,
+          ...(explicitWorkIdentity ?? {}),
+          ...(canonicalIdentity ?? {}),
         };
       }
       await save(item, entry ?? null);
@@ -423,7 +471,7 @@ export function EntryForm({
               {kind === "plannerDay" ? "Priority subject" : "Subject"}
               <select
                 value={subject}
-                disabled={!!correctionId}
+                disabled={!!correctionId || lockedIdentity}
                 onChange={(e) => {
                   setSubject(e.target.value);
                   setSelected([]);
@@ -486,7 +534,7 @@ export function EntryForm({
           )}
           {kind === "task" && (
             <>
-              {subject && !correctionId && (
+              {subject && !correctionId && !lockedIdentity && (
                 <SingleTopic
                   key={subject}
                   subject={subject}
@@ -526,8 +574,24 @@ export function EntryForm({
                   />
                 </label>
               </div>
-              <details open={!!task || !!assessment || !!retestOf || !!draft.purpose || undefined}>
+              <details open={explicitDraftIdentity || !!task || !!assessment || !!retestOf || !!draft.purpose || undefined}>
                 <summary>Advanced · purpose, priority, date & time</summary>{" "}
+                {explicitDraftIdentity && (
+                  <p>
+                    {draft.revisionCycle !== undefined
+                      ? `Revision cycle ${draft.revisionCycle}`
+                      : draft.work?.kind === "recovery"
+                        ? `Lesson recovery · ${explicitWorkSource?.kind === "lesson" ? `${explicitWorkSource.source} lesson ${explicitWorkSource.date}` : "source lesson"}`
+                        : draft.assessment
+                          ? `Paper correction · ${draft.assessment.title}`
+                          : draft.retestOf
+                            ? `Paper retest · ${draft.retestOf.title}`
+                            : "Linked academic work"}
+                    {explicitTopic ? ` · ${explicitTopic.title}` : ""}
+                    {draft.subject ? ` · ${itemsOf(items, "subject").find((row) => row.id === draft.subject)?.title ?? "subject"}` : ""}
+                    {" · identity fixed; edit placement details only"}
+                  </p>
+                )}
                 <label>
                   Date (optional)
                   <input
@@ -548,6 +612,7 @@ export function EntryForm({
                       Purpose
                       <select
                         name="purpose"
+                        disabled={lockedIdentity}
                         defaultValue={
                           task?.purpose ?? draft.purpose ??
                           (assessment ? "Practicing" : undefined)
@@ -1041,7 +1106,8 @@ export function Agenda({
     edit({
       kind: "task", entry: item.task, assessment, work: item.work, title: item.task?.title ?? item.title,
       estimate: item.minutes || 15, purpose: item.purpose, subject: item.subject,
-      context: item.topic ? topics.byId.get(item.topic) : undefined,
+      context: item.topic ? topics.byId.get(item.topic) : undefined, topic: item.topic,
+      revisionCycle: item.revisionCycle,
       startMinute: freeSlots.find((slot) => slot.end - slot.start >= item.minutes)?.start,
     });
   }
