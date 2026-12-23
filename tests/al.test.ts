@@ -429,6 +429,25 @@ describe("Topic reviews", () => {
     });
   });
 
+  it("continues past an oversized review and respects an explicit zero day budget", () => {
+    const oversized = topic("review-oversized", 0, { reviewMinutes: 8 });
+    const fitting = topic("review-fitting", 1, { reviewMinutes: 3 });
+    const result = planReviewBudget(
+      [oversized, fitting],
+      { ...prefs, reviewBudgetMinutes: 5 },
+    );
+    expect(result).toMatchObject({
+      suggested: [fitting],
+      overflow: 3,
+      overflowTopic: oversized,
+      available: 5,
+      remaining: 2,
+    });
+    expect(
+      planReviewBudget([fitting], { ...prefs, reviewBudgetMinutes: 5 }, 0, undefined, false),
+    ).toMatchObject({ suggested: [], available: 0, remaining: 0, overflow: 0 });
+  });
+
   it("imports an entire linked review or rejects an orphan", () => {
     const change = reviewChange(b, today, "Learned", "enroll", prefs.intervals);
     const saved = {

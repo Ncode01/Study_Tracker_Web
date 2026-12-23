@@ -25,7 +25,7 @@ import { itemsOf, type Item } from "./domain";
 import { ExamSummary } from "./exams";
 import { useFocusLink, useToday } from "./study-ui";
 import { useWorkspace } from "./workspace";
-import { dayAvailability, taskCompleted } from "./planning";
+import { dayAvailability, routineAvailability, taskCompleted } from "./planning";
 
 export function Today() {
   const { items, topics, lessons, prefs, user, useTimer, username } =
@@ -64,7 +64,12 @@ export function Today() {
     return rankAcademicWork(items, topics, lessons, prefs, today);
   }, [items, topics, lessons, prefs, today]);
   const capacity = currentStudyCapacity(items, now);
-  const blockMinutes = dayAvailability(items, today)?.blockMinutes;
+  const confirmedAvailability = dayAvailability(items, today);
+  const routine = routineAvailability(items, today, today);
+  const blockMinutes = confirmedAvailability?.blockMinutes;
+  const reviewSuggestionsDisabled = confirmedAvailability
+    ? confirmedAvailability.focusBudgetMinutes === 0
+    : routine.dayType === "rest";
   const pendingWork = useMemo(() => pendingAcademicWork(items, today, prefs), [items, today, prefs]);
   const attention = pendingWork.filter((item) => item.date <= today && item.purpose !== "Revising");
   const sessions = itemsOf(items, "session");
@@ -88,7 +93,13 @@ export function Today() {
     ({ topic, tier }) =>
       !dismissed[today + "/" + topic.id] && (!dueIds.has(topic.id) || tier < 4),
   );
-  const budget = planReviewBudget(due, prefs, actualReviewSeconds, remainingByTopic);
+  const budget = planReviewBudget(
+    due,
+    prefs,
+    actualReviewSeconds,
+    remainingByTopic,
+    !reviewSuggestionsDisabled,
+  );
   const suggested = new Set(budget.suggested.map((topic) => topic.id));
   const upcoming = topics.leaves
     .filter((topic) => topic.schedule && topic.schedule.due > today)
@@ -397,6 +408,13 @@ export function Today() {
             <small>
               {budget.available} min remaining after recorded reviews · {suggested.size} suggested
             </small>
+            {reviewSuggestionsDisabled && (
+              <p>
+                {confirmedAvailability
+                  ? "Review suggestions are paused because today's confirmed focus budget is 0 minutes. Due reviews remain available manually."
+                  : "Review suggestions are paused on an unconfirmed rest day. Due reviews remain available manually."}
+              </p>
+            )}
             {budget.overflowTopic && (
               <p>
                 {budget.overflowTopic.title} needs {budget.overflow} min more than the remaining budget.

@@ -342,6 +342,7 @@ export function planReviewBudget(
   prefs: Preferences,
   spentReviewSeconds = 0,
   currentCycleMinutes?: ReadonlyMap<string, number>,
+  allowSuggestions = true,
 ) {
   const available = Math.max(
     0,
@@ -349,6 +350,11 @@ export function planReviewBudget(
   );
   let remaining = available;
   const suggested: Topic[] = [];
+  let overflow = 0;
+  let overflowTopic: Topic | undefined;
+  if (!allowSuggestions) {
+    return { suggested, overflow, overflowTopic, available: 0, remaining: 0 };
+  }
   for (const topic of topics) {
     const estimate = Math.max(
       0,
@@ -358,17 +364,12 @@ export function planReviewBudget(
     if (estimate <= remaining) {
       suggested.push(topic);
       remaining -= estimate;
-    } else {
-      return {
-        suggested,
-        overflow: estimate - remaining,
-        overflowTopic: topic,
-        available,
-        remaining,
-      };
+    } else if (!overflowTopic) {
+      overflow = estimate - remaining;
+      overflowTopic = topic;
     }
   }
-  return { suggested, overflow: 0, overflowTopic: undefined, available, remaining };
+  return { suggested, overflow, overflowTopic, available, remaining };
 }
 
 export const gapLabels = {
