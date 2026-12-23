@@ -32,6 +32,7 @@ import {
 import { AssessmentChart, Empty, PageHeader } from "./dashboard";
 import { labels } from "./editor";
 import { useWorkspace } from "./workspace";
+import { sessionDeleteWarning, sessionReviewHistoryRoute } from "./session-editor";
 
 export const catalog = {
   task: ["Tasks", "Capture what needs your attention."],
@@ -190,6 +191,10 @@ export function Records({ kind }: { kind: CatalogKind }) {
     </button>
   );
   const deleteRecord = (item: Item<CatalogKind>) => {
+    if (item.kind === "session" && item.reviewId) {
+      setError("Review-linked sessions must be changed through their topic review history.");
+      return;
+    }
     const links: Partial<Record<Kind, string>> = {
       problem: "problem",
       mistake: "mistake",
@@ -213,14 +218,11 @@ export function Records({ kind }: { kind: CatalogKind }) {
         .filter((r) => cards.has(r.card))
         .map((x) => x.id),
     ];
-    if (
-      confirm(
-        "Delete this " +
-          labels[item.kind] +
-          (ids.length > 1 ? " and its linked history" : "") +
-          "?",
-      )
-    )
+    const message = item.kind === "session"
+      ? sessionDeleteWarning(item)
+      : "Delete this " + labels[item.kind] +
+        (ids.length > 1 ? " and its linked history" : "") + "?";
+    if (message && confirm(message))
       execute(remove(ids));
   };
   const scopes =
@@ -619,13 +621,22 @@ export function Records({ kind }: { kind: CatalogKind }) {
                   >
                     <Pencil size={16} />
                   </button>
-                  <button
-                    className="icon-button"
-                    aria-label={"Delete " + labels[x.kind]}
-                    onClick={() => deleteRecord(x)}
-                  >
-                    <Trash2 size={16} />
-                  </button>
+                  {x.kind === "session" && x.reviewId ? (
+                    <button
+                      className="secondary compact"
+                      onClick={() => navigate(sessionReviewHistoryRoute(x) ?? "/syllabus")}
+                    >
+                      Open topic review history
+                    </button>
+                  ) : (
+                    <button
+                      className="icon-button"
+                      aria-label={"Delete " + labels[x.kind]}
+                      onClick={() => deleteRecord(x)}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  )}
                 </div>
               </div>
               {x.kind === "note" && x.content && (
