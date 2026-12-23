@@ -257,7 +257,7 @@ describe("Academic Journey catalog", () => {
     expect(defaultRelationships.find((edge) =>
       edge.prerequisite === "physics/2.6/tangential-and-angular-kinematics" &&
       edge.dependent === "physics/2.6/centripetal-acceleration",
-    )?.kind).toBe("required");
+    )?.kind).toBe("helpful");
     expect(defaultRelationships.find((edge) =>
       edge.prerequisite === "applied/2.1–2.3/resultant-of-concurrent-forces" &&
       edge.dependent === "applied/2.1–2.3/graphical-resultant",
@@ -266,6 +266,10 @@ describe("Academic Journey catalog", () => {
       edge.prerequisite === "pure/9.1–9.4/periodicity" &&
       edge.dependent === "pure/9.5/general-solutions",
     )?.source).toContain("eALSyl%20ComMaths.pdf");
+    expect(defaultRelationships.find((edge) =>
+      edge.prerequisite === "pure/9.5/general-solutions" &&
+      edge.dependent === "pure/9.5/solutions-on-a-restricted-interval",
+    )?.kind).toBe("helpful");
     expect(byId.get("physics/2.6/centripetal-acceleration")?.prerequisiteResearchStatus)
       .toBe("unresolved");
     expect(byId.get("chemistry/4.2/combined-gas-relationship")?.prerequisiteResearchStatus)
