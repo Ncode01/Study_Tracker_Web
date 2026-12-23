@@ -337,20 +337,39 @@ export const dueRevisions = (topics: Topics, today: string) =>
     .sort((a, b) => a.schedule!.due.localeCompare(b.schedule!.due));
 export const reviewEstimate = (topic: Topic, prefs: Preferences) =>
   topic.reviewMinutes ?? prefs.reviewEstimateMinutes;
-export function planReviewBudget(topics: Topic[], prefs: Preferences) {
-  let remaining = prefs.reviewBudgetMinutes;
+export function planReviewBudget(
+  topics: Topic[],
+  prefs: Preferences,
+  spentReviewSeconds = 0,
+  currentCycleMinutes?: ReadonlyMap<string, number>,
+  allowSuggestions = true,
+) {
+  const available = Math.max(
+    0,
+    prefs.reviewBudgetMinutes - Math.ceil(Math.max(0, spentReviewSeconds) / 60),
+  );
+  let remaining = available;
   const suggested: Topic[] = [];
+  let overflow = 0;
+  let overflowTopic: Topic | undefined;
+  if (!allowSuggestions) {
+    return { suggested, overflow, overflowTopic, available: 0, remaining: 0 };
+  }
   for (const topic of topics) {
-    const estimate = reviewEstimate(topic, prefs);
-    if (
-      prefs.reviewBudgetMinutes > 0 &&
-      (estimate <= remaining || !suggested.length)
-    ) {
+    const estimate = Math.max(
+      0,
+      currentCycleMinutes?.get(topic.id) ?? reviewEstimate(topic, prefs),
+    );
+    if (!estimate) continue;
+    if (estimate <= remaining) {
       suggested.push(topic);
       remaining -= estimate;
+    } else if (!overflowTopic) {
+      overflow = estimate - remaining;
+      overflowTopic = topic;
     }
   }
-  return { suggested, overflow: Math.max(0, -remaining) };
+  return { suggested, overflow, overflowTopic, available, remaining };
 }
 
 export const gapLabels = {

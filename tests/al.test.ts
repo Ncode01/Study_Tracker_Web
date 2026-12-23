@@ -15,7 +15,7 @@ import {
   reviewChange,
   scopeSelection,
 } from "../src/al";
-import { combinedMath, dayKey, shiftDay, totalSeconds } from "../src/calculations";
+import { combinedMath, colomboTime, dayKey, secondsForDay, shiftDay, totalSeconds } from "../src/calculations";
 import {
   defaultSubjects,
   itemsOf,
@@ -365,7 +365,7 @@ describe("Topic reviews", () => {
     expect(ranked.map(({ topic }) => topic.id)).toEqual(["B", "D", "C"]);
     expect(
       planReviewBudget([due, b], { ...prefs, reviewBudgetMinutes: 5 }),
-    ).toEqual({ suggested: [due], overflow: 5 });
+    ).toEqual({ suggested: [], overflow: 5, overflowTopic: due, available: 5, remaining: 5 });
     const task: Item<"task"> = {
       kind: "task",
       id: "plan",
@@ -380,6 +380,72 @@ describe("Topic reviews", () => {
       completed: created,
       carriedFrom: today,
     });
+  });
+
+  it("subtracts measured Colombo review time and fits only remaining cycle estimates", () => {
+    const first = topic("review-first", 0, { reviewMinutes: 8 });
+    const second = topic("review-second", 1, { reviewMinutes: 6 });
+    const session: Item<"session"> = {
+      kind: "session", id: "review-span", created, track, subject,
+      started: colomboTime(today, "23:55"),
+      ended: colomboTime(shiftDay(today, 1), "00:05"),
+      seconds: 600, paused: 0, mode: "Manual", purpose: "Revising",
+      classification: "independent-study",
+    };
+    const duplicate = { ...session };
+    const formal = {
+      ...session,
+      id: "formal-review-span",
+      started: colomboTime(today, "12:00"),
+      ended: colomboTime(today, "12:10"),
+      classification: "formal-class" as const,
+    };
+    const actualSeconds = secondsForDay([session, duplicate, formal], today);
+    expect(actualSeconds).toBe(300);
+    const result = planReviewBudget(
+      [first, second],
+      { ...prefs, reviewBudgetMinutes: 20 },
+      actualSeconds,
+      new Map([[first.id, 7], [second.id, 6]]),
+    );
+    expect(result).toMatchObject({
+      suggested: [first, second],
+      available: 15,
+      remaining: 2,
+      overflow: 0,
+    });
+    const tooSmall = planReviewBudget(
+      [first, second],
+      { ...prefs, reviewBudgetMinutes: 6 },
+      actualSeconds,
+      new Map([[first.id, 7], [second.id, 6]]),
+    );
+    expect(tooSmall).toMatchObject({
+      suggested: [],
+      available: 1,
+      overflow: 6,
+      overflowTopic: first,
+      remaining: 1,
+    });
+  });
+
+  it("continues past an oversized review and respects an explicit zero day budget", () => {
+    const oversized = topic("review-oversized", 0, { reviewMinutes: 8 });
+    const fitting = topic("review-fitting", 1, { reviewMinutes: 3 });
+    const result = planReviewBudget(
+      [oversized, fitting],
+      { ...prefs, reviewBudgetMinutes: 5 },
+    );
+    expect(result).toMatchObject({
+      suggested: [fitting],
+      overflow: 3,
+      overflowTopic: oversized,
+      available: 5,
+      remaining: 2,
+    });
+    expect(
+      planReviewBudget([fitting], { ...prefs, reviewBudgetMinutes: 5 }, 0, undefined, false),
+    ).toMatchObject({ suggested: [], available: 0, remaining: 0, overflow: 0 });
   });
 
   it("imports an entire linked review or rejects an orphan", () => {
