@@ -889,11 +889,13 @@ function JourneyPlan({
           ))
       ),
   );
+  const staleSelection = canonicalSelected.length !== selectedCanonical.length ||
+    genericSelected.length !== selectedGeneric.length;
   const canPlan = profileFor(workspace.username)?.planner;
   async function preview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (canonicalSelected.length !== selectedCanonical.length) {
-      setError("Selected canonical work changed or is no longer eligible. Refresh the Journey plan before continuing.");
+    if (staleSelection) {
+      setError("Some selected Journey work changed or is no longer eligible. Clear the selections and refresh the plan.");
       return;
     }
     if (
@@ -1319,6 +1321,16 @@ function JourneyPlan({
             </section>
           ) : null}
           {!canPlan && <p>Planner is unavailable for this workspace.</p>}
+          {staleSelection && !prepared && (
+            <div role="alert">
+              <p>Some selected Journey work changed or is no longer eligible. Clear the stale selection before continuing.</p>
+              <button type="button" className="secondary" disabled={busy} onClick={() => {
+                setGenericSelected([]);
+                setCanonicalSelected([]);
+                setError("");
+              }}>Clear stale selections</button>
+            </div>
+          )}
           {error && <p role="alert">{error}</p>}
           {error && prepared && (
             <button
