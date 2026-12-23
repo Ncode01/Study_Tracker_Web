@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { learningOf } from "./al";
 import { readyForStudy, type AcademicGraph } from "./academic-graph";
-import { itemsOf, makeBase, revisionCycleOf, type Item } from "./domain";
+import { itemsOf, revisionCycleOf, type Item } from "./domain";
 import { CoverageForm } from "./coverage";
 import { formatDuration, dayKey, shiftDay } from "./calculations";
 import { type JourneyNode } from "./journey-catalog";
@@ -15,11 +15,17 @@ import { InkSelect, options } from "./ink";
 import { profileFor } from "./pilot";
 import { useFocusLink, useToday } from "./study-ui";
 import { useWorkspace } from "./workspace";
-import { recoveryRemaining } from "./planning";
-import { academicWorkLink, pendingAcademicWork } from "./academic-workload";
+import { recoveryRemaining, taskCompleted } from "./planning";
+import { academicWorkLink, pendingAcademicWork, type AcademicWork } from "./academic-workload";
+import {
+  draftJourneyTasks,
+  journeyPlanSourceBaselines,
+  type JourneyTaskRequest,
+  type JourneyWorkIntent,
+} from "./journey-planning";
 
 type Purpose = "Learning" | "Practicing" | "Revising";
-const purposes: Purpose[] = ["Learning", "Practicing", "Revising"];
+const independentPurposes = ["Learning", "Practicing"] as const;
 const studyLink = (topic: Item<"topic">) =>
   `/syllabus/${topic.subject}?topic=${encodeURIComponent(topic.id)}`;
 const planLink = (task: Item<"task">) =>
@@ -743,11 +749,23 @@ function JourneyPlan({
 }) {
   const workspace = useWorkspace();
   const today = useToday();
-  const [purpose, setPurpose] = useState(initial);
+  const [purpose, setPurpose] = useState<"Learning" | "Practicing">(
+    initial === "Practicing" ? "Practicing" : "Learning",
+  );
   const [date, setDate] = useState(today);
   const [minutes, setMinutes] = useState<Record<string, number>>({});
-  const [excluded, setExcluded] = useState<string[]>([]);
-  const [created, setCreated] = useState<Item<"task">[]>();
+  const [genericSelected, setGenericSelected] = useState<string[]>([]);
+  const [canonicalSelected, setCanonicalSelected] = useState<string[]>([]);
+  const [prepared, setPrepared] = useState<{
+    requests: JourneyTaskRequest[];
+    changes: Item[];
+    baselines: Item[];
+    intent: JourneyWorkIntent;
+    date: string;
+    receipts: Awaited<ReturnType<typeof draftJourneyTasks>>["receipts"];
+    separateExisting: Item<"task">[];
+  }>();
+  const [created, setCreated] = useState<typeof prepared>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const canonicalWork = pendingAcademicWork(workspace.allRecords, today);
@@ -755,118 +773,274 @@ function JourneyPlan({
     const node = graph.nodes.get(id);
     if (!node) return [];
     const topic = graph.topicByNode.get(id);
+    const draft =
+      topic ?? (node.kind === "concept" ? topicDraft(node) : undefined);
+    const reason = graph.ambiguous.has(id)
+      ? "Review the ambiguous Studies mapping"
+      : topic && !workspace.topics.leafIds.has(topic.id)
+        ? "Choose a study concept below this group"
+        : !topic && node.kind !== "concept"
+          ? "Choose a study concept below this group"
+          : undefined;
     const duplicate =
       topic &&
       evidence.tasks
         .get(topic.id)
         ?.find(
           (task) =>
-            !task.assessment && !task.work &&
-            (purpose === "Revising"
-              ? task.purpose === "Revising" && task.revisionCycle === revisionCycleOf(topic)
-              : task.purpose !== "Revising" && task.revisionCycle === undefined),
+            !task.assessment &&
+            !task.work &&
+            task.revisionCycle === undefined &&
+            !task.retestOf &&
+            (task.purpose ?? "Learning") === purpose &&
+            !taskCompleted(task, workspace.allRecords),
         );
-    const canonical = topic
-      ? canonicalWork.filter((item) =>
-          purpose === "Revising"
-            ? item.purpose === "Revising" && item.topic === topic.id
-            : item.work?.kind === "recovery" &&
-              itemsOf(workspace.allRecords, "lesson").some((lesson) =>
-                lesson.id === item.work?.id &&
-                lesson.subject === topic.subject &&
-                recoveryRemaining(lesson, workspace.allRecords).includes(topic.id),
-              ),
-        )
-      : [];
-    const reason = graph.ambiguous.has(id)
-      ? "Review the ambiguous Studies mapping"
-      : topic && !workspace.topics.leafIds.has(topic.id)
-        ? "Choose a study concept below this group"
-        : purpose === "Revising" &&
-            (!topic?.schedule ||
-              today <= (topic.schedule.lastReviewed ?? topic.schedule.enrolled))
-          ? "Review is unavailable today"
-          : !topic && node.kind !== "concept"
-            ? "Choose a study concept below this group"
-            : undefined;
-    return [{ id, node, topic, duplicate, canonical, reason }];
+    const taskLinkOnly =
+      duplicate &&
+      (duplicate.date ||
+        duplicate.startMinute !== undefined ||
+        duplicate.slotMinutes !== undefined ||
+        duplicate.locked ||
+        itemsOf(workspace.allRecords, "block").some(
+          (block) => block.task === duplicate.id,
+        ));
+    return [{ id, node, topic, draft, duplicate, taskLinkOnly, reason }];
   });
-  const selected = rows.filter(
-    (row) => !row.duplicate && !row.canonical.length && !row.reason && !excluded.includes(row.id),
+  const workRows = (() => {
+    const byTopic = new Map(
+      rows.flatMap((row) => (row.topic ? [[row.topic.id, row] as const] : [])),
+    );
+    const grouped = new Map<
+      string,
+      {
+        key: string;
+        kind: "recovery" | "revision";
+        work: AcademicWork;
+        scope: Item<"topic">[];
+      }
+    >();
+    for (const row of rows) {
+      const topic = row.topic;
+      if (!topic || row.reason || !workspace.topics.leafIds.has(topic.id)) continue;
+      for (const work of canonicalWork) {
+        if (work.work?.kind !== "recovery") continue;
+        const lesson = itemsOf(workspace.allRecords, "lesson").find(
+          (item) => item.id === work.work?.id,
+        );
+        if (
+          !lesson ||
+          lesson.subject !== topic.subject ||
+          !recoveryRemaining(lesson, workspace.allRecords).includes(topic.id)
+        )
+          continue;
+        const key = `recovery:${lesson.id}`;
+        const group = grouped.get(key) ?? {
+          key,
+          kind: "recovery" as const,
+          work,
+          scope: [],
+        };
+        if (!group.scope.some((entry) => entry.id === topic.id))
+          group.scope.push(topic);
+        grouped.set(key, group);
+      }
+      for (const work of canonicalWork) {
+        if (
+          work.purpose !== "Revising" ||
+          work.topic !== topic.id ||
+          work.revisionCycle !== revisionCycleOf(topic)
+        )
+          continue;
+        const key = `revision:${topic.id}:${work.revisionCycle}`;
+        grouped.set(key, { key, kind: "revision", work, scope: [topic] });
+      }
+    }
+    return [...grouped.values()].map((row) => {
+      const matchingTasks = itemsOf(workspace.allRecords, "task").filter((task) =>
+          row.kind === "recovery"
+            ? task.work?.kind === "recovery" && task.work.id === row.work.id
+            : task.topic === row.work.topic &&
+              task.revisionCycle === row.work.revisionCycle,
+        );
+      const associatedTask =
+        matchingTasks.find((task) => !taskCompleted(task, workspace.allRecords)) ??
+        row.work.task ??
+        matchingTasks[0];
+      return {
+        ...row,
+        work: { ...row.work, task: associatedTask },
+        scope: row.scope.filter((topic) => byTopic.has(topic.id)),
+      };
+    });
+  })();
+  const genericRows = rows.filter((row) => !row.reason && row.draft);
+  const selectedGeneric = genericRows.filter(
+    (row) =>
+      genericSelected.includes(row.id) && (!row.duplicate || !row.taskLinkOnly),
   );
+  const selectedCanonical = workRows.filter(
+    (row) =>
+      canonicalSelected.includes(row.key) &&
+      !(
+        row.kind === "revision" &&
+        row.scope[0]?.schedule &&
+        date <=
+          (row.scope[0].schedule.lastReviewed ?? row.scope[0].schedule.enrolled)
+      ) &&
+      !(
+        row.work.task &&
+        (row.work.task.date ||
+          row.work.task.startMinute !== undefined ||
+          row.work.task.slotMinutes !== undefined ||
+          row.work.task.locked ||
+          taskCompleted(row.work.task, workspace.allRecords) ||
+          itemsOf(workspace.allRecords, "block").some(
+            (block) => block.task === row.work.task?.id,
+          ))
+      ),
+  );
+  const staleSelection = canonicalSelected.length !== selectedCanonical.length ||
+    genericSelected.length !== selectedGeneric.length;
   const canPlan = profileFor(workspace.username)?.planner;
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  async function preview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !canPlan || !selected.length || selected.length > 100) return;
+    if (staleSelection) {
+      setError("Some selected Journey work changed or is no longer eligible. Clear the selections and refresh the plan.");
+      return;
+    }
+    if (
+      busy ||
+      !canPlan ||
+      prepared ||
+      (!selectedGeneric.length && !selectedCanonical.length)
+    )
+      return;
     setBusy(true);
     setError("");
     try {
-      const additions: Item<"topic">[] = [];
-      const baselines: Item<"topic">[] = [];
-      const tasks = await Promise.all(
-        selected.map(async (row, index): Promise<Item<"task">> => {
-          const topic = row.topic ?? topicDraft(row.node);
-          if (row.topic) baselines.push(row.topic);
-          else {
-            if (workspace.allRecords.some((entry) => entry.id === topic.id))
-              throw Error(
-                "A matching topic already exists. Review Studies and try again.",
-              );
-            additions.push(topic);
-          }
-          const prefix = "journey-plan-";
-          const identity = purpose === "Revising" ? "review" : "study";
-          const history = itemsOf(workspace.allRecords, "task").filter(
-            (task) =>
-              task.id.startsWith(prefix) &&
-              task.topic === topic.id &&
-              (task.purpose === "Revising") === (purpose === "Revising"),
-          );
-          const generation = history
-            .map((task) => task.id)
-            .sort()
-            .join(",");
-          const digest = await crypto.subtle.digest(
-            "SHA-256",
-            new TextEncoder().encode(`${topic.id}/${identity}/${generation}`),
-          );
-          const id =
-            prefix +
-            Array.from(new Uint8Array(digest), (byte) =>
-              byte.toString(16).padStart(2, "0"),
-            ).join("");
-          return {
-            ...makeBase(),
-            id,
-            kind: "task",
-            track: "al-2028",
-            subject: topic.subject,
-            topic: topic.id,
-            title: topic.title,
-            date,
-            minutes:
-              minutes[row.id] ??
-              (purpose === "Revising"
-                ? (topic.reviewMinutes ?? workspace.prefs.reviewEstimateMinutes)
-                : (topic.minutes ?? 30)),
-            purpose,
-            priority: "Normal",
-            order: itemsOf(workspace.items, "task").length + index,
-          };
-        }),
+      const additions = selectedGeneric
+        .filter((row) => !row.topic)
+        .map((row) => row.draft!);
+      if (
+        additions.some((topic) =>
+          workspace.allRecords.some((item) => item.id === topic.id),
+        )
+      )
+        throw Error(
+          "A matching record already exists. Refresh the Journey and review Studies before planning.",
+        );
+      const requests: JourneyTaskRequest[] = [
+        ...selectedGeneric.map((row): JourneyTaskRequest => ({
+          kind: "generic",
+          topicId: row.draft!.id,
+          date,
+          minutes: minutes[`${row.id}:${purpose}`] ?? row.draft!.minutes ?? 30,
+          purpose,
+        })),
+        ...selectedCanonical.map((row): JourneyTaskRequest =>
+          row.kind === "recovery"
+            ? {
+                kind: "recovery",
+                lessonId: row.work.work!.id,
+                date,
+                selectedTopicIds: row.scope.map((topic) => topic.id),
+              }
+            : {
+                kind: "revision",
+                topicId: row.work.topic!,
+                revisionCycle: row.work.revisionCycle!,
+                date,
+              },
+        ),
+      ];
+      const activeWork: NonNullable<JourneyWorkIntent["activeWork"]> =
+        selectedCanonical.map((row) =>
+          row.kind === "recovery"
+            ? {
+                kind: "recovery",
+                lessonId: row.work.work!.id,
+                selectedTopicIds: row.scope.map((topic) => topic.id),
+                date,
+              }
+            : {
+                kind: "revision",
+                topicId: row.work.topic!,
+                revisionCycle: row.work.revisionCycle!,
+                date,
+              },
+        );
+      const selectedTopicIds = [
+        ...new Set([
+          ...selectedGeneric.map((row) => row.draft!.id),
+          ...selectedCanonical.flatMap((row) =>
+            row.scope.map((topic) => topic.id),
+          ),
+        ]),
+      ];
+      const intent: JourneyWorkIntent = {
+        selectedTopicIds,
+        independentPurposes: selectedGeneric.length ? [purpose] : [],
+        activeWork,
+      };
+      const withAdditions = [...workspace.allRecords, ...additions];
+      const drafted = await draftJourneyTasks(requests, withAdditions);
+      const changes = [...additions, ...drafted.changes];
+      if (changes.length > 100)
+        throw Error("Plan at most 100 Journey items per batch.");
+      const baselines = journeyPlanSourceBaselines(
+        workspace.allRecords,
+        intent,
+        drafted.baselines,
       );
-      await workspace.saveMarks([...additions, ...tasks], baselines);
-      setCreated(tasks);
+      setPrepared({
+        requests,
+        changes,
+        baselines,
+        intent,
+        date,
+        receipts: drafted.receipts,
+        separateExisting: drafted.separateExisting,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
   }
+  async function confirm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !prepared || !canPlan) return;
+    setBusy(true);
+    setError("");
+    try {
+      await workspace.saveJourneyPlan(
+        prepared.changes,
+        prepared.baselines,
+        prepared.intent,
+      );
+      setCreated(prepared);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const displayedRows = selectedGeneric.length + selectedCanonical.length;
+  const canonicalLink = (work: AcademicWork, linkDate: string) =>
+    work.task ? planLink(work.task) : academicWorkLink(work, linkDate);
   return (
-    <form className="journeyPlan" onSubmit={(event) => void submit(event)}>
+    <form
+      className="journeyPlan"
+      onSubmit={(event) => void (prepared ? confirm(event) : preview(event))}
+    >
       <header>
-        <h3>{created ? "Added to Planner" : "Review plan"}</h3>
+        <h3>
+          {created
+            ? "Added to Planner"
+            : prepared
+              ? "Review batch"
+              : "Plan Journey work"}
+        </h3>
         <button
           type="button"
           className="secondary"
@@ -877,13 +1051,53 @@ function JourneyPlan({
         </button>
       </header>
       {created ? (
-        <ol className="journeyList">
-          {created.map((task) => (
-            <li key={task.id}>
-              <Link to={planLink(task)}>{task.title}</Link> · {task.minutes} min
-            </li>
-          ))}
-        </ol>
+        <>
+          <p>
+            Planner tasks were added. Existing placements and study history were
+            preserved.
+          </p>
+          <ol className="journeyList">
+            {created.receipts.map((receipt, index) => {
+              const task = [...created.changes, ...workspace.allRecords].find(
+                (item) => item.kind === "task" && item.id === receipt.id,
+              );
+              const request = created.requests[index];
+              const row = request?.kind === "recovery"
+                ? canonicalWork.find((work) => work.work?.kind === "recovery" && work.work.id === request.lessonId)
+                : request?.kind === "revision"
+                  ? canonicalWork.find((work) => work.topic === request.topicId && work.revisionCycle === request.revisionCycle)
+                  : undefined;
+              return (
+                <li key={`${receipt.kind}:${receipt.id}`}>
+                  {task?.kind === "task" ? (
+                    <>
+                      <Link to={planLink(task)}>{task.title}</Link>
+                      {row && <> · <Link to={academicWorkLink(row, created.date)}>academic work</Link></>}
+                    </>
+                  ) : row ? (
+                    <Link to={canonicalLink(row, created.date)}>
+                      {row.title}
+                    </Link>
+                  ) : (
+                    receipt.id
+                  )}
+                  {` · ${receipt.status}`}
+                </li>
+              );
+            })}
+          </ol>
+          {created.separateExisting.length > 0 && (
+            <p>
+              Other work stayed separate:{" "}
+              {created.separateExisting.map((task, index) => (
+                <span key={task.id}>
+                  {index > 0 ? "; " : ""}
+                  <Link to={planLink(task)}>{task.title}</Link>
+                </span>
+              ))}
+            </p>
+          )}
+        </>
       ) : (
         <>
           <div className="journeyActions">
@@ -894,88 +1108,267 @@ function JourneyPlan({
                 value={date}
                 required
                 min={today}
+                disabled={Boolean(prepared)}
                 onChange={(event) => setDate(event.target.value)}
               />
             </label>
             <InkSelect
-              label="Study purpose"
+              label="Independent purpose"
               value={purpose}
-              items={options(purposes)}
-              onValue={(value) => setPurpose(value as Purpose)}
+              items={options([...independentPurposes])}
+              disabled={Boolean(prepared)}
+              onValue={(value) =>
+                setPurpose(value as "Learning" | "Practicing")
+              }
             />
           </div>
+          <h4>Canonical work</h4>
+          <ol className="journeyList">
+            {workRows.length === 0 && (
+              <li>
+                No pending recovery or current-cycle revision work for these
+                concepts.
+              </li>
+            )}
+            {workRows.map((row) => {
+              const task = row.work.task;
+              const linkOnly = Boolean(
+                task &&
+                (task.date ||
+                  task.startMinute !== undefined ||
+                  task.slotMinutes !== undefined ||
+                  task.locked ||
+                  taskCompleted(task, workspace.allRecords) ||
+                  itemsOf(workspace.allRecords, "block").some(
+                    (block) => block.task === task.id,
+                  )),
+              );
+              const revisionTopic =
+                row.kind === "revision" ? row.scope[0] : undefined;
+              const revisionTooEarly =
+                revisionTopic?.schedule &&
+                date <=
+                  (revisionTopic.schedule.lastReviewed ??
+                    revisionTopic.schedule.enrolled);
+              const selected = canonicalSelected.includes(row.key);
+              const lesson =
+                row.kind === "recovery"
+                  ? itemsOf(workspace.allRecords, "lesson").find(
+                      (item) => item.id === row.work.work?.id,
+                    )
+                  : undefined;
+              const label =
+                row.kind === "recovery"
+                  ? `${lesson?.date ?? row.work.date} · ${lesson?.source ?? "lesson"} · ${row.scope.map((topic) => topic.title).join(", ")}`
+                  : `${row.work.date} · ${row.work.title} · revision cycle ${row.work.revisionCycle}`;
+              return (
+                <li key={row.key}>
+                  {linkOnly ? (
+                    <p>
+                      <Link to={canonicalLink(row.work, date)}>
+                        {label} · already placed or completed
+                      </Link>
+                    </p>
+                  ) : revisionTooEarly ? (
+                    <p>
+                      {label} · choose a date after the last review or
+                      enrollment
+                    </p>
+                  ) : (
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={selected}
+                        disabled={Boolean(prepared)}
+                        onChange={(event) =>
+                          setCanonicalSelected((previous) =>
+                            event.target.checked
+                              ? [...previous, row.key]
+                              : previous.filter((key) => key !== row.key),
+                          )
+                        }
+                      />{" "}
+                      {label}
+                    </label>
+                  )}
+                  {!linkOnly && !revisionTooEarly && (
+                    <p>
+                      {row.work.reason} · {row.work.minutes} min remaining ·{" "}
+                      {row.scope.length} selected topic
+                      {row.scope.length === 1 ? "" : "s"}
+                    </p>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+          <h4>Independent work</h4>
           <ol className="journeyList">
             {rows.map((row) => (
               <li key={row.id}>
-                {row.duplicate ? (
-                  <Link to={planLink(row.duplicate)}>
-                    {row.node.title} · already planned
-                  </Link>
-                ) : row.canonical.length ? (
-                  <p>
-                    {row.node.title} · existing canonical work: {row.canonical.map((item) => (
-                      <Link key={item.id} to={academicWorkLink(item, today)}>{item.reason} in Planner</Link>
-                    ))}
-                  </p>
-                ) : row.reason ? (
+                {row.reason ? (
                   <p>
                     {row.node.title} · {row.reason}
+                  </p>
+                ) : row.duplicate && row.taskLinkOnly ? (
+                  <p>
+                    <Link to={planLink(row.duplicate)}>
+                      {row.node.title} · existing {purpose.toLowerCase()} task
+                      unchanged
+                    </Link>
                   </p>
                 ) : (
                   <>
                     <label>
                       <input
                         type="checkbox"
-                        checked={!excluded.includes(row.id)}
+                        checked={genericSelected.includes(row.id)}
+                        disabled={Boolean(prepared)}
                         onChange={(event) =>
-                          setExcluded((previous) =>
+                          setGenericSelected((previous) =>
                             event.target.checked
-                              ? previous.filter((id) => id !== row.id)
-                              : [...previous, row.id],
+                              ? [...previous, row.id]
+                              : previous.filter((id) => id !== row.id),
                           )
                         }
                       />{" "}
                       {row.node.title}
+                      {!row.topic ? " · tracked topic will be added" : ""}
                     </label>
                     <label>
-                      Minutes{" "}
+                      {row.duplicate ? "Existing total minutes " : "Minutes "}
                       <input
                         type="number"
                         min={1}
                         max={1440}
                         required
-                        disabled={excluded.includes(row.id)}
+                        disabled={
+                          Boolean(prepared) || !genericSelected.includes(row.id) || Boolean(row.duplicate)
+                        }
                         value={
-                          minutes[row.id] ??
-                          (purpose === "Revising"
-                            ? (row.topic?.reviewMinutes ??
-                              workspace.prefs.reviewEstimateMinutes)
-                            : (row.topic?.minutes ?? 30))
+                          row.duplicate?.minutes ?? minutes[`${row.id}:${purpose}`] ??
+                          row.draft?.minutes ??
+                          30
                         }
                         onChange={(event) =>
                           setMinutes((previous) => ({
                             ...previous,
-                            [row.id]: event.target.valueAsNumber,
+                            [`${row.id}:${purpose}`]:
+                              event.target.valueAsNumber,
                           }))
                         }
                       />
                     </label>
+                    {row.duplicate && (
+                      <p>
+                        Existing undated task will keep its ID and details; only
+                        its date can be assigned.
+                      </p>
+                    )}
                   </>
                 )}
               </li>
             ))}
           </ol>
+          {prepared ? (
+            <section aria-label="Batch preview">
+              <h4>Preview · {prepared.changes.length} record changes</h4>
+              <p>
+                Date {prepared.date}. {prepared.requests.length} selected work
+                items; total estimates remain unchanged for existing tasks.
+              </p>
+              <ul className="journeyList">
+                {prepared.receipts.map((receipt, index) => {
+                  const task = [
+                    ...prepared.changes,
+                    ...workspace.allRecords,
+                  ].find(
+                    (item) => item.kind === "task" && item.id === receipt.id,
+                  );
+                  const request = prepared.requests[index];
+                  const canonicalRow = request?.kind === "recovery"
+                    ? workRows.find((row) => row.kind === "recovery" && row.work.work?.id === request.lessonId)
+                    : request?.kind === "revision"
+                      ? workRows.find((row) => row.kind === "revision" && row.work.topic === request.topicId && row.work.revisionCycle === request.revisionCycle)
+                      : undefined;
+                  return (
+                    <li key={`${receipt.kind}:${receipt.id}`}>
+                      {task?.kind === "task" ? (
+                        <>
+                          <Link to={planLink(task)}>{task.title}</Link>
+                          {canonicalRow && <> · <Link to={academicWorkLink(canonicalRow.work, prepared.date)}>academic work</Link></>}
+                        </>
+                      ) : (
+                        canonicalRow ? <Link to={academicWorkLink(canonicalRow.work, prepared.date)}>academic work · {receipt.kind}</Link> : receipt.id
+                      )}
+                      {` · ${receipt.status}`}
+                      {task?.kind === "task" && task.minutes !== undefined
+                        ? ` · ${task.minutes} min total estimate`
+                        : ""}
+                    </li>
+                  );
+                })}
+              </ul>
+              {prepared.separateExisting.map((task) => (
+                <p key={task.id}>
+                  Kept separate:{" "}
+                  <Link to={planLink(task)}>
+                    {task.title} · {task.purpose ?? "Learning"}
+                  </Link>
+                </p>
+              ))}
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={() => {
+                  setPrepared(undefined);
+                  setError("");
+                }}
+              >
+                Edit selection
+              </button>
+            </section>
+          ) : null}
           {!canPlan && <p>Planner is unavailable for this workspace.</p>}
-          {selected.length > 100 && <p>Select up to 100 studies per batch.</p>}
-          {!selected.length && <p>No new studies selected.</p>}
+          {staleSelection && !prepared && (
+            <div role="alert">
+              <p>Some selected Journey work changed or is no longer eligible. Clear the stale selection before continuing.</p>
+              <button type="button" className="secondary" disabled={busy} onClick={() => {
+                setGenericSelected([]);
+                setCanonicalSelected([]);
+                setError("");
+              }}>Clear stale selections</button>
+            </div>
+          )}
           {error && <p role="alert">{error}</p>}
+          {error && prepared && (
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy}
+              onClick={() => {
+                setPrepared(undefined);
+                setError("");
+              }}
+            >
+              Refresh plan from current records
+            </button>
+          )}
           <button
             className="primary"
             disabled={
-              busy || !canPlan || !selected.length || selected.length > 100
+              busy ||
+              !canPlan ||
+              (!prepared && !displayedRows) ||
+              Boolean(prepared && created)
             }
           >
-            {busy ? "Saving…" : `Add ${selected.length} to Planner`}
+            {busy
+              ? "Saving…"
+              : prepared
+                ? "Confirm and add batch"
+                : `Preview ${displayedRows} selected item${displayedRows === 1 ? "" : "s"}`}
           </button>
         </>
       )}
