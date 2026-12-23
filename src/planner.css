@@ -1,33 +1,61 @@
+/* A quiet paper-and-ink treatment, contained to the planner route. */
 .plannerExperience {
+  --planner-paper: #fcf9f5;
+  --planner-ink: #182655;
+  --planner-blue: #304b91;
+  --planner-action: #263f78;
+  --planner-line: #a8b0cd;
+  --planner-muted: #596587;
+  --planner-lavender: #e9eafa;
+  --planner-note: #fff6df;
+  --planner-grid-line: #58689b12;
+  --planner-grid: linear-gradient(90deg, var(--planner-grid-line) 1px, transparent 1px),
+    linear-gradient(var(--planner-grid-line) 1px, transparent 1px);
+  --planner-hatch: repeating-linear-gradient(135deg, transparent 0 4px, currentColor 4.5px 5px, transparent 5.5px 9px);
   display: grid;
-  gap: 13px;
+  gap: 16px;
   min-width: 0;
-  color: var(--text);
+  padding: 16px clamp(12px, 1.5vw, 24px) 28px;
+  color: var(--planner-ink);
+  background-color: var(--planner-paper);
+  background-image: url("./grain.svg"), var(--planner-grid);
+  background-size: 165px 165px, 18px 18px;
+  font-family: "DM Sans Variable", sans-serif;
 }
-.plannerExperience .mast {
-  min-height: 120px;
-  padding: 2px 8px 7px;
-  align-items: center;
+
+:root[data-theme="dark"] .plannerExperience {
+  --planner-paper: #1b2137;
+  --planner-ink: #e8eaff;
+  --planner-blue: #455fa8;
+  --planner-action: #a6b8ff;
+  --planner-line: #6972a5;
+  --planner-muted: #c0c7e8;
+  --planner-lavender: #303653;
+  --planner-note: #342f38;
+  --planner-grid-line: #acb5ff13;
 }
-.plannerExperience .mast h1 {
-  font:
-    600 52px/0.95 "Caveat Variable",
-    cursive;
-  color: var(--accent);
+
+.plannerExperience button:not(.primary),
+.plannerExperience :is(summary, select, input) {
+  color: var(--planner-ink);
+}
+.plannerExperience :is(select, input:not([type="checkbox"]):not([type="radio"])) {
+  border-color: var(--planner-line);
+  background-color: var(--planner-paper);
+}
+.plannerExperience :focus-visible {
+  outline: 2px solid var(--planner-action);
+  outline-offset: 3px;
+}
+.plannerHeading {
+  width: fit-content;
+  margin: 0;
+  color: var(--planner-ink);
+  font: 600 clamp(38px, 4vw, 54px)/1 "Caveat Variable", cursive;
   text-decoration: underline;
   text-decoration-color: #e8d34f;
   text-decoration-thickness: 5px;
   text-underline-offset: 7px;
-}
-.plannerExperience .mast em {
-  font:
-    14px "DM Sans Variable",
-    sans-serif;
-}
-.plannerExperience .mast svg {
-  width: 230px;
-  max-height: 112px;
-  color: var(--accent);
 }
 .plannerToolbar {
   display: flex;
@@ -35,16 +63,31 @@
   justify-content: space-between;
   gap: 12px;
   min-width: 0;
-  padding: 8px 0;
-  border-block: var(--rule);
+  padding: 8px 2px;
+  border-block: 1px solid var(--planner-line);
 }
 .plannerToolbar .switcher {
-  margin: 0;
+  display: flex;
   flex: 0 0 auto;
+  gap: 3px;
+  margin: 0;
+  padding: 3px;
+  border: 1px solid var(--planner-muted);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--planner-paper) 80%, transparent);
 }
 .plannerToolbar .switcher button {
-  min-height: 36px;
-  padding: 5px 12px;
+  min-height: 38px;
+  padding: 5px 13px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  background: transparent;
+  text-transform: capitalize;
+}
+.plannerToolbar .switcher button[aria-pressed="true"] {
+  border-color: #283876;
+  background: var(--planner-blue);
+  color: #fff;
 }
 .plannerDateNav {
   display: flex;
@@ -55,516 +98,272 @@
 }
 .plannerDateNav > b {
   text-align: center;
-  font:
-    600 18px "Caveat Variable",
-    cursive;
+  font: 600 20px/1.15 "Caveat Variable", cursive;
 }
 .plannerDateNav button {
-  min-height: 34px;
+  min-width: 36px;
+  min-height: 36px;
   padding: 5px 9px;
+  border-color: var(--planner-line);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--planner-paper) 80%, transparent);
 }
 .plannerDatePicker {
   display: grid;
   gap: 2px;
-  color: var(--muted);
+  color: var(--planner-muted);
   font-size: 10px;
 }
 .plannerDatePicker input {
-  width: 34px;
-  height: 31px;
+  width: 38px;
+  height: 32px;
   padding: 2px;
-  color: transparent;
+  border: 1px solid var(--planner-line);
+  border-radius: 7px;
+  background: var(--planner-paper);
 }
-.plannerDatePicker input::-webkit-calendar-picker-indicator {
-  cursor: pointer;
+.plannerDatePicker input::-webkit-calendar-picker-indicator { cursor: pointer; }
+
+.plannerDayLayout {
+  display: grid;
+  grid-template-columns: minmax(170px, 0.78fr) minmax(0, 3.4fr);
+  gap: 16px;
+  align-items: start;
 }
-.plannerAddMenu {
-  position: relative;
-  width: max-content;
+.plannerOverview { display: grid; gap: 12px; min-width: 0; }
+.plannerPaper,
+.plannerAttention,
+.plannerWeekView > article {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--planner-line);
+  border-radius: 13px 15px 12px 15px;
+  background-color: var(--planner-paper);
+  background-image: var(--planner-grid);
+  background-size: 18px 18px;
+  box-shadow: 1px 3px 8px #16264b12;
 }
-.plannerAddMenu > summary {
-  display: inline-flex;
-  min-height: 36px;
+.plannerPaper h2,
+.plannerAttention h2 {
+  margin: 0 0 8px;
+  color: var(--planner-ink);
+  font: 600 23px/1.05 "Caveat Variable", cursive;
+}
+.plannerWeekList { display: grid; gap: 4px; }
+.plannerWeekList > button {
+  display: grid;
+  grid-template-columns: 36px 25px minmax(24px, 1fr);
   align-items: center;
   gap: 7px;
-  padding: 5px 11px;
-  border: var(--rule);
-  border-radius: 7px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+}
+.plannerWeekList > button[aria-pressed="true"] {
+  border-color: var(--planner-line);
+  background: var(--planner-lavender);
+}
+.plannerWeekList > button > span { font-size: 11px; text-transform: uppercase; }
+.plannerWeekList > button strong { font: 600 18px "Caveat Variable", cursive; }
+.plannerWeekList > button > i {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--planner-muted) 20%, transparent);
+}
+.plannerWeekList > button > i > i { display: block; height: 100%; background: var(--planner-blue); }
+.plannerWeekList > button small {
+  grid-column: 1 / -1;
+  margin-top: -3px;
+  color: var(--planner-muted);
+  font-size: 10px;
+}
+.plannerMain { min-width: 0; }
+.plannerMain .planColumns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(210px, 1fr);
+  gap: 16px;
+}
+.plannerMain .planColumns > .sf-stack { min-width: 0; }
+.plannerMain .planColumns > .sf-stack > .sf-row h2 {
+  margin: 0;
+  color: var(--planner-ink);
+  font: 600 27px/1.1 "Caveat Variable", cursive;
+}
+.plannerMain .planColumns .agendaLine {
+  grid-template-columns: 77px minmax(0, 1fr);
+  gap: 11px;
+}
+.plannerMain .planColumns .agendaLine::before { left: 80px; }
+.plannerMain .planColumns .agendaLine::after { left: 75px; }
+.plannerMain .planColumns .budget {
+  padding: 12px 0 0 14px;
+  border-left-color: var(--planner-line);
+}
+.plannerSummary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  grid-column: 1 / -1;
+  padding: 8px 11px;
+  border: 1px dashed var(--planner-line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--planner-lavender) 45%, var(--planner-paper));
+  color: var(--planner-muted);
+  font-size: 12px;
+}
+.plannerSummary b { margin-inline-end: 3px; color: var(--planner-ink); }
+.plannerMain .actions { flex-wrap: wrap; gap: 6px; }
+.plannerMain .actions a { color: var(--planner-action); }
+
+.plannerTimeline { display: grid; gap: 8px; }
+.plannerTimeRail { padding: 5px 9px 8px 86px; }
+.plannerTimeTicks { display: flex; justify-content: space-between; color: var(--planner-muted); font-size: 11px; }
+.plannerTimeTrack {
+  position: relative;
+  height: 23px;
+  border-block: 1px solid color-mix(in srgb, var(--planner-line) 75%, transparent);
+  background: repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), color-mix(in srgb, var(--planner-line) 35%, transparent) calc(25% - 1px) 25%);
+}
+.plannerTimeTrack i { position: absolute; top: 3px; height: 6px; min-width: 2px; border-radius: 4px; }
+.plannerTimeTrack .commitment { background: color-mix(in srgb, var(--planner-muted) 50%, transparent); }
+.plannerTimeTrack .planned {
+  border: 1px solid var(--marker, var(--planner-blue));
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--marker, var(--planner-blue)) 28%, var(--planner-paper)) 0 3px, transparent 3px 6px);
+}
+.plannerTimeTrack :is(.actual, .estimated) { top: 12px; background: var(--marker, var(--planner-blue)); }
+.plannerTimeTrack .estimated { opacity: 0.55; }
+.plannerExperience .agendaLine { min-width: 0; }
+.plannerExperience .agendaLine > span { color: var(--planner-muted); font-size: 12px; }
+.plannerExperience .highlight {
+  position: relative;
+  min-width: 0;
+  border: 1px solid color-mix(in srgb, var(--marker, var(--planner-line)) 60%, var(--planner-line));
+  border-inline-start: 4px solid var(--marker, var(--planner-blue));
+  border-radius: 12px 14px 11px 14px;
+  background: color-mix(in srgb, var(--marker, var(--planner-lavender)) 12%, var(--planner-paper));
+  box-shadow: 1px 2px 5px #16264b10;
+}
+.plannerExperience .highlight p { margin-block: 2px; font: 400 20px/1.12 "Caveat Variable", cursive; }
+.plannerExperience .highlight strong { color: var(--planner-ink); }
+.plannerExperience .highlight small { display: block; margin-top: 3px; color: var(--planner-muted); }
+.plannerExperience .highlight a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.plannerExperience .highlight button { min-width: 34px; min-height: 36px; border-radius: 8px; }
+.plannerExperience .plannerActual .highlight {
+  background-color: color-mix(in srgb, var(--marker, var(--planner-blue)) 38%, var(--planner-paper));
+  border-style: solid;
+}
+.plannerExperience .plannerPlanned .highlight { background-color: color-mix(in srgb, var(--planner-paper) 75%, transparent); }
+.plannerExperience .plannerLive .highlight { border: 2px dashed var(--planner-blue); background: var(--planner-lavender); }
+.plannerExperience .plannerResolved .highlight { opacity: 0.72; border-style: dashed; }
+.plannerWork { min-width: 0; padding: 12px; border: 1px solid var(--planner-line); border-radius: 12px; background: color-mix(in srgb, var(--planner-paper) 85%, var(--planner-note)); }
+.plannerWork > h2 { margin: 0 0 8px; font: 600 24px "Caveat Variable", cursive; }
+.plannerWorkItem { min-width: 0; padding: 7px 0 10px; border-bottom: 1px dashed color-mix(in srgb, var(--planner-line) 70%, transparent); }
+.plannerWorkItem:last-of-type { border-bottom: 0; }
+.plannerWorkItem > strong { font: 600 18px/1.15 "Caveat Variable", cursive; }
+.plannerWorkItem small { display: block; margin: 3px 0 7px; color: var(--planner-muted); font-size: 11px; }
+.plannerAvailability {
+  grid-column: 1 / -1;
+  padding: 10px 13px;
+  border: 1px dashed var(--planner-muted);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--planner-lavender) 35%, var(--planner-paper));
+}
+.plannerAvailability > summary { min-height: 28px; cursor: pointer; font: 600 21px "Caveat Variable", cursive; }
+.plannerAvailability .sf-stack { padding-top: 10px; }
+.plannerAvailability h2 { color: var(--planner-ink); font: 600 22px "Caveat Variable", cursive; }
+.plannerAvailability .panel { border-color: var(--planner-line); background: var(--planner-paper); }
+.plannerAddMenu { position: relative; width: max-content; max-width: 100%; }
+.plannerAddMenu > summary {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 13px;
+  border: 1px solid var(--planner-muted);
+  border-radius: 22px;
+  background: var(--planner-paper);
   cursor: pointer;
   list-style: none;
 }
-.plannerAddMenu > summary::-webkit-details-marker {
-  display: none;
-}
+.plannerAddMenu > summary::-webkit-details-marker { display: none; }
 .plannerAddMenu > div {
   position: absolute;
   z-index: 5;
   top: calc(100% + 5px);
   right: 0;
   display: grid;
-  width: 220px;
-  padding: 5px;
-  border: var(--rule);
-  border-radius: 7px;
-  background: var(--panel);
-  box-shadow: 0 6px 18px #0002;
+  width: min(230px, calc(100vw - 28px));
+  padding: 6px;
+  border: 1px solid var(--planner-line);
+  border-radius: 10px;
+  background: var(--planner-paper);
+  box-shadow: 0 6px 18px #0003;
 }
-.plannerAddMenu > div button {
-  min-height: 38px;
-  padding: 7px 9px;
-  text-align: left;
-}
-.plannerSecondaryView {
-  display: flex;
-  align-items: center;
-  padding-inline: 8px;
-  font-size: 12px;
-}
-.plannerSecondaryView select {
-  width: auto;
-  min-height: 34px;
-  padding: 4px 20px 4px 5px;
-}
-.plannerDayLayout {
-  display: grid;
-  grid-template-columns: minmax(160px, 0.8fr) minmax(0, 3.75fr);
-  gap: 14px;
-  align-items: start;
-}
-.plannerOverview {
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-}
-.plannerPaper,
-.plannerAttention {
-  min-width: 0;
-  padding: 12px;
-  border: var(--rule);
-  border-radius: 9px;
-  background-color: var(--panel);
-  background-image: var(--grid);
-  background-size: 19px 19px;
-}
-.plannerPaper h2,
-.plannerAttention h2 {
-  margin: 0 0 8px;
-  font:
-    600 21px "Caveat Variable",
-    cursive;
-}
-.plannerWeekList {
-  display: grid;
-  gap: 4px;
-}
-.plannerWeekList > button {
-  display: grid;
-  grid-template-columns: 35px 22px minmax(24px, 1fr);
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  min-height: 36px;
-  padding: 4px 6px;
-  text-align: left;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-}
-.plannerWeekList > button[aria-pressed="true"] {
-  border-color: var(--border);
-  background: var(--accent-soft);
-}
-.plannerWeekList > button > span {
-  font-size: 11px;
-  text-transform: uppercase;
-}
-.plannerWeekList > button strong {
-  font:
-    600 17px "Caveat Variable",
-    cursive;
-}
-.plannerWeekList > button > i {
-  height: 5px;
-  overflow: hidden;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--muted) 18%, transparent);
-}
-.plannerWeekList > button > i > i {
-  display: block;
-  height: 100%;
-  background: var(--accent);
-}
-.plannerWeekList > button small {
-  grid-column: 1 / -1;
-  margin-top: -3px;
-  color: var(--muted);
-  font-size: 10px;
-}
-.plannerAttention {
-  background-color: color-mix(in srgb, #e8d34f 14%, var(--panel));
-}
-.plannerAttention h2 span {
-  float: right;
-  color: #b99c30;
-}
-.plannerAttention > button {
-  display: block;
-  width: 100%;
-  padding: 6px 0;
-  text-align: left;
-  border-bottom: 1px dashed color-mix(in srgb, var(--border) 65%, transparent);
-  font-size: 12px;
-}
-.plannerAttention > button:last-child {
-  border: 0;
-}
-.plannerAttention p {
-  margin: 2px 0;
-  font-size: 12px;
-}
-.plannerAttention .plannerShowAll {
-  color: var(--accent);
-  font-weight: 650;
-}
-.plannerMain {
-  min-width: 0;
-}
-.plannerMain .planColumns {
-  display: grid;
-  grid-template-columns: minmax(0, 1.8fr) minmax(210px, 1fr);
-  gap: 15px;
-}
-.plannerMain .planColumns > .sf-stack {
-  min-width: 0;
-}
-.plannerMain .planColumns > .sf-stack > .sf-row h2 {
-  font:
-    600 24px "Caveat Variable",
-    cursive;
-}
-.plannerMain .planColumns .agendaLine {
-  grid-template-columns: 77px minmax(0, 1fr);
-  gap: 11px;
-}
-.plannerMain .planColumns .agendaLine:before {
-  left: 80px;
-}
-.plannerMain .planColumns .agendaLine:after {
-  left: 75px;
-}
-.plannerMain .planColumns .budget {
-  padding-left: 14px;
-}
-.plannerWeekView {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 8px;
-  min-width: 0;
-}
-.plannerWeekView > article {
-  min-width: 0;
-  min-height: 220px;
-  padding: 8px;
-  border: var(--rule);
-  border-radius: 8px;
-  background: var(--panel);
-}
-.plannerWeekView > article.is-selected {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-.plannerWeekHeading {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  width: 100%;
-  padding: 3px;
-  font:
-    600 18px "Caveat Variable",
-    cursive;
-}
-.plannerWeekHeading span {
-  font-size: 23px;
-}
-.plannerCapacity {
-  min-height: 28px;
-  color: var(--muted);
-  font-size: 10px;
-}
-.plannerWeekItems {
-  display: grid;
-  gap: 4px;
-}
-.plannerWeekItems button {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 1px;
-  width: 100%;
-  min-width: 0;
-  padding: 5px;
-  border-left: 3px solid var(--accent);
-  border-radius: 3px;
-  background: var(--accent-soft);
-  text-align: left;
-}
-.plannerWeekItems small {
-  color: var(--muted);
-  font-size: 10px;
-}
-.plannerWeekItems span {
-  overflow: hidden;
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.plannerRibbon {
-  position: relative;
-  height: 82px;
-  margin-top: 12px;
-  overflow: hidden;
-  border-radius: 5px;
-  background: repeating-linear-gradient(
-    to bottom,
-    transparent 0 19px,
-    color-mix(in srgb, var(--border) 45%, transparent) 20px
-  );
-}
-.plannerRibbon::before {
-  position: absolute;
-  inset: 0;
-  content: "";
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--muted) 10%, transparent),
-    transparent
-  );
-}
-.plannerRibbon button {
-  position: absolute;
-  top: 15px;
-  z-index: 1;
-  height: 22px;
-  overflow: hidden;
-  padding: 1px 3px;
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--accent) 35%, var(--panel));
-  font-size: 9px;
-  text-align: left;
-  white-space: nowrap;
-}
-.plannerRibbon button.planned {
-  top: 47px;
-  background: color-mix(in srgb, #91ab91 65%, var(--panel));
-}
-.plannerRemaining {
-  position: absolute;
-  top: 7px;
-  bottom: 7px;
-  border: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent);
-  border-radius: 5px;
-}
-.plannerUnknown {
-  position: absolute;
-  inset: 28px 2px auto;
-  color: var(--muted);
-  font-size: 9px;
-  text-align: center;
-}
-.plannerMilestones {
-  margin-top: 5px;
-}
-.plannerMilestones > summary {
-  cursor: pointer;
-  color: var(--accent);
-  font-weight: 650;
-}
-.plannerMilestones > section {
-  margin-top: 12px;
-}
+.plannerAddMenu > div button { min-height: 40px; padding: 7px 9px; text-align: left; }
+
+.plannerWeekView { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 9px; min-width: 0; }
+.plannerWeekView > article { min-height: 220px; padding: 9px; }
+.plannerWeekView > article.is-selected { outline: 2px solid var(--planner-blue); outline-offset: 1px; }
+.plannerWeekHeading { display: flex; align-items: baseline; justify-content: space-between; width: 100%; padding: 3px; color: var(--planner-ink); font: 600 18px "Caveat Variable", cursive; }
+.plannerWeekHeading span { font-size: 23px; }
+.plannerCapacity { min-height: 28px; color: var(--planner-muted); font-size: 11px; }
+.plannerWeekItems { display: grid; gap: 4px; }
+.plannerWeekItems button { display: grid; grid-template-columns: 1fr; gap: 1px; width: 100%; min-width: 0; padding: 6px; border-left: 3px solid var(--planner-blue); border-radius: 4px; background: var(--planner-lavender); text-align: left; }
+.plannerWeekItems small { color: var(--planner-muted); font-size: 10px; }
+.plannerWeekItems span { overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.plannerRibbon { position: relative; height: 82px; margin-top: 12px; overflow: hidden; border-radius: 7px; background: repeating-linear-gradient(to bottom, transparent 0 19px, color-mix(in srgb, var(--planner-line) 45%, transparent) 20px); }
+.plannerRibbon::before { position: absolute; inset: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--planner-muted) 10%, transparent), transparent); content: ""; }
+.plannerRibbon button { position: absolute; top: 15px; z-index: 1; height: 22px; overflow: hidden; padding: 1px 4px; border: 1px solid color-mix(in srgb, var(--planner-blue) 40%, transparent); border-radius: 4px; background: color-mix(in srgb, var(--planner-blue) 26%, var(--planner-paper)); font-size: 9px; text-align: left; white-space: nowrap; }
+.plannerRibbon button.planned { top: 47px; background: color-mix(in srgb, #91ab91 45%, var(--planner-paper)); }
+.plannerRemaining { position: absolute; top: 7px; bottom: 7px; border: 1px dashed color-mix(in srgb, var(--planner-muted) 60%, transparent); border-radius: 5px; }
+.plannerUnknown { position: absolute; inset: 28px 2px auto; color: var(--planner-muted); font-size: 9px; text-align: center; }
+.plannerMilestones { margin-top: 5px; }
+.plannerMilestones > summary { cursor: pointer; color: var(--planner-action); font-weight: 650; }
+.plannerMilestones > section { margin-top: 12px; }
+
 @media (max-width: 1080px) {
-  .plannerDayLayout {
-    grid-template-columns: 1fr;
-  }
-  .plannerOverview {
-    grid-template-columns: minmax(0, 1.6fr) minmax(180px, 1fr);
-  }
-  .plannerWeekList {
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-  }
-  .plannerWeekList > button {
-    grid-template-columns: 1fr 1fr;
-    text-align: center;
-  }
-  .plannerWeekList > button > i {
-    grid-column: 1 / -1;
-  }
-  .plannerWeekList > button small {
-    display: none;
-  }
+  .plannerDayLayout { grid-template-columns: 1fr; }
+  .plannerOverview { grid-template-columns: 1fr; }
+  .plannerWeekList { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .plannerWeekList > button { grid-template-columns: 1fr 1fr; text-align: center; }
+  .plannerWeekList > button > i { grid-column: 1 / -1; }
+  .plannerWeekList > button small { display: none; }
 }
 @media (max-width: 760px) {
-  .plannerExperience {
-    gap: 9px;
-  }
-  .plannerExperience .mast {
-    min-height: 90px;
-  }
-  .plannerExperience .mast h1 {
-    font-size: 43px;
-  }
-  .plannerExperience .mast svg {
-    width: 28%;
-    max-height: 75px;
-  }
-  .plannerExperience .mast em {
-    max-width: 260px;
-    font-size: 12px;
-  }
-  .plannerToolbar {
-    flex-wrap: wrap;
-  }
-  .plannerToolbar .switcher {
-    flex: 1 1 100%;
-  }
-  .plannerToolbar .switcher button {
-    flex: 1;
-  }
-  .plannerDateNav {
-    width: 100%;
-  }
-  .plannerDateNav > b {
-    flex: 1;
-    font-size: 17px;
-  }
-  .plannerOverview {
-    grid-template-columns: 1fr;
-  }
-  .plannerWeekList {
-    display: flex;
-    overflow-x: auto;
-  }
-  .plannerWeekList > button {
-    flex: 0 0 46px;
-    display: grid;
-    gap: 2px;
-    padding: 5px 2px;
-  }
-  .plannerWeekList > button small {
-    display: none;
-  }
-  .plannerMain .planColumns {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .plannerMain .planColumns .budget {
-    padding: 12px 0 0;
-    border-top: var(--rule);
-    border-left: 0;
-  }
-  .plannerWeekView {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .plannerWeekView > article {
-    min-height: auto;
-  }
-  .plannerWeekItems {
-    max-height: 260px;
-    overflow: auto;
-  }
-  .plannerWeekView.ribbon > article {
-    display: grid;
-    grid-template-columns: 80px minmax(0, 1fr);
-    column-gap: 8px;
-  }
-  .plannerWeekView.ribbon .plannerCapacity {
-    grid-column: 1;
-  }
-  .plannerWeekView.ribbon .plannerRibbon {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    margin: 0;
-  }
-}
-
-.plannerHeading { margin: 0 0 .5rem; font-size: 1.8rem; }
-.plannerTimeline { display: grid; gap: .4rem; }
-.plannerTimeline .plannerActual .highlight {
-  background: color-mix(in srgb, var(--marker) 62%, var(--paper, #fbf5e5));
-  color: #242334;
-  border-inline-start: 4px solid var(--marker);
-}
-.plannerActual small { display: block; }
-.plannerTimeline .plannerPlanned .highlight {
-  background: transparent;
-  border: 1px solid var(--marker);
-  border-inline-start-width: 4px;
-}
-.plannerTimeline .plannerLive .highlight { border: 2px dashed currentColor; }
-
-.plannerDayLayout {
-  display: block;
-}
-.plannerOverview {
-  margin-bottom: 1rem;
-}
-.plannerOverview .plannerPaper {
-  padding: .5rem;
-}
-.plannerOverview h2, .plannerWeekList > button > i, .plannerWeekList > button small {
-  display: none;
-}
-.plannerWeekList {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-}
-.plannerWeekList > button {
-  display: grid;
-  justify-items: center;
-  gap: .15rem;
-  min-width: 0;
-  padding: .45rem .15rem;
-}
-.plannerSummary {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: .35rem 1.1rem;
-  padding: .55rem 0;
-  font-size: .85rem;
-}
-.plannerSummary b { margin-inline-end: .2rem; }
-.plannerWorkItem {
-  padding: 0 0 .6rem;
-  border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent);
-}
-.plannerWorkItem small { display: block; margin: .25rem 0 .4rem; }
-.plannerAvailability {
-  grid-column: 1 / -1;
-}
-.plannerAvailability summary { cursor: pointer; }
-.plannerActual .highlight a { color: inherit; }
-@media (max-width: 700px) {
+  .plannerExperience { gap: 10px; padding: 12px 8px 20px; }
+  .plannerToolbar { flex-wrap: wrap; }
+  .plannerToolbar .switcher { flex: 1 1 100%; }
+  .plannerToolbar .switcher button { flex: 1; }
+  .plannerDateNav { width: 100%; justify-content: space-between; gap: 5px; }
+  .plannerDateNav > b { flex: 1; font-size: 17px; }
+  .plannerOverview { grid-template-columns: 1fr; }
   .plannerMain .planColumns { grid-template-columns: minmax(0, 1fr); }
+  .plannerMain .planColumns .budget { padding: 12px 0 0; border-top: 1px solid var(--planner-line); border-left: 0; }
+  .plannerMain .planColumns .agendaLine { grid-template-columns: minmax(58px, 68px) minmax(0, 1fr); gap: 7px; }
+  .plannerMain .planColumns .agendaLine::before { left: 69px; }
+  .plannerMain .planColumns .agendaLine::after { left: 64px; }
+  .plannerTimeRail { padding-left: 68px; }
+  .plannerWeekView { grid-template-columns: minmax(0, 1fr); }
+  .plannerWeekView > article { min-height: auto; }
+  .plannerWeekItems { max-height: 260px; overflow: auto; }
+  .plannerWeekView.ribbon > article { display: grid; grid-template-columns: 80px minmax(0, 1fr); column-gap: 8px; }
+  .plannerWeekView.ribbon .plannerCapacity { grid-column: 1; }
+  .plannerWeekView.ribbon .plannerRibbon { grid-column: 2; grid-row: 1 / span 2; margin: 0; }
 }
-
-.plannerTimeline .plannerResolved .highlight { opacity: .72; border-style: dashed; }
-
-.plannerTimeRail { padding: .25rem .35rem .5rem; }
-.plannerTimeTicks { display: flex; justify-content: space-between; font-size: .75rem; }
-.plannerTimeTrack { position: relative; height: 1.35rem; border-block: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
-.plannerTimeTrack i { position: absolute; top: 2px; height: .42rem; border-radius: 2px; min-width: 2px; }
-.plannerTimeTrack .commitment { background: color-mix(in srgb, currentColor 45%, transparent); }
-.plannerTimeTrack .planned { border: 1px solid var(--marker); }
-.plannerTimeTrack .actual, .plannerTimeTrack .estimated { top: .67rem; background: var(--marker); }
-.plannerTimeTrack .estimated { opacity: .55; }
-
-.plannerWeekList > button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
-
-@media (max-width: 700px) {
-  .plannerWeekList > button {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto;
-    gap: 0;
-  }
-  .plannerWeekList > button span { white-space: nowrap; }
+@media (max-width: 390px) {
+  .plannerDateNav { flex-wrap: wrap; }
+  .plannerDateNav > b { flex: 1 1 calc(100% - 88px); }
+  .plannerDatePicker { margin-left: auto; }
+  .plannerMain .planColumns .agendaLine { grid-template-columns: minmax(52px, 58px) minmax(0, 1fr); gap: 5px; }
+  .plannerTimeRail { padding-left: 58px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plannerExperience *,
+  .plannerExperience *::before,
+  .plannerExperience *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
