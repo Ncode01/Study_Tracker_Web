@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { enrichConfirmedExamRecommendations, pendingAcademicWork } from "../src/academic-workload";
+import { currentStudyCapacity, enrichConfirmedExamRecommendations, pendingAcademicWork } from "../src/academic-workload";
 import {
   defaultPreferences,
   LessonIndex,
@@ -185,7 +185,37 @@ it("keeps one active review identity across dates and resolves the earlier place
   expect(pendingAcademicWork([corrected], today)).toMatchObject([{ id: "revision-dynamics-2", revisionCycle: 2 }]);
   expect(taskCompleted(plan, [advanced, plan])).toBe(true);
   expect(pendingAcademicWork([advanced, plan], today)).toMatchObject([{ id: "revision-dynamics-2" }]);
+  const partial: Item<"session"> = {
+    ...fixtureSession, id: "partial-review", topic: leaf.id, purpose: "Revising",
+    revisionCycle: 1, seconds: 7 * 60,
+  };
+  expect(pendingAcademicWork([...items, partial], today).find(({ id }) => id === "revision-dynamics-1")?.minutes).toBe(3);
+  expect(pendingAcademicWork([...items, partial], today, {
+    ...defaultPreferences([]), reviewEstimateMinutes: 14,
+  }).find(({ id }) => id === "revision-dynamics-1")?.minutes).toBe(7);
   expect(academicRelationshipIssues([...items, { ...plan, id: "duplicate" }]).size).toBe(2);
+});
+
+it("uses confirmed study availability over a rest-day routine and respects confirmed zero", () => {
+  const preferences = {
+    ...defaultPreferences([]),
+    dayOverrides: { [today]: "rest" as const },
+  };
+  const now = new Date(colomboTime(today, "07:00"));
+  const confirmed: Item<"plannerDay"> = {
+    ...fixtureBase,
+    id: "confirmed-rest-day",
+    kind: "plannerDay",
+    date: today,
+    startMinute: 360,
+    endMinute: 600,
+    focusBudgetMinutes: 30,
+    blockMinutes: 25,
+    breakMinutes: 5,
+  };
+  expect(currentStudyCapacity([preferences], now)).toBe(0);
+  expect(currentStudyCapacity([preferences, confirmed], now)).toBe(30);
+  expect(currentStudyCapacity([preferences, { ...confirmed, focusBudgetMinutes: 0 }], now)).toBe(0);
 });
 
 it("preserves old recording requirements and separates partial viewing from resolution", () => {
