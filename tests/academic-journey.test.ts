@@ -4,6 +4,7 @@ import { academicGraph, defaultRelationships } from "../src/academic-graph";
 import { defaultSubjects, itemSchema, type Item } from "../src/domain";
 import {
   journeyCatalog,
+  journeyPracticalReferences,
   journeySlug,
   journeySubjects,
 } from "../src/journey-catalog";
@@ -109,6 +110,30 @@ describe("Academic Journey catalog", () => {
     expect(graph.readiness(gas).unverified.map((path) => path.id)).toContain(
       mole,
     );
+  });
+
+  it("keeps later-syllabus additions, practical source pages and unresolved scope explicit", () => {
+    const concepts = journeyCatalog.filter((node) => node.kind === "concept");
+    expect(concepts).toHaveLength(976);
+    expect(journeyPracticalReferences).toHaveLength(86);
+    expect(journeyPracticalReferences.every((entry) =>
+      byId.get(entry.id)?.practicalCompetency &&
+      byId.get(entry.id)?.sourceReference?.includes(`experiment ${entry.experiment}`),
+    )).toBe(true);
+    expect(byId.get("physics/3.9/concave-lens-focal-length-practical")?.source)
+      .toContain("eALOM%20PysicsPracBook.pdf#page=65");
+    expect(byId.get("chemistry/12.7/partition-coefficient-measurement-practical")?.sourceReference)
+      .toContain("experiment 38, printed p. 117");
+    expect(byId.get("chemistry/10.3/aniline-identification-practical")?.source)
+      .toContain("Chemistry%20Practical%20Handbook.pdf#page=89");
+    expect(byId.get("pure/23.7/modulus-loci-and-regions")?.source)
+      .toContain("egr13tg%20commathamatic.pdf#page=83");
+    expect(byId.get("pure/23.1–23.6/complex-roots")?.scopeNote)
+      .toMatch(/Extension\/unresolved/i);
+    expect(byId.get("applied/5.1–5.9/z-score")?.prerequisiteResearchStatus)
+      .toBe("unresolved");
+    expect(byId.get("chemistry/13.1/specific-and-molar-conductivity")?.scopeNote)
+      .toMatch(/Extension\/unresolved/i);
   });
 
   it("keeps parent evidence on the original topic and reports ambiguous title matches", () => {
