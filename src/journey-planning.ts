@@ -70,7 +70,9 @@ export async function draftJourneyTasks(
     let genericGeneration = request.kind === "generic" ? request.generation : undefined;
     const id = request.kind === "recovery" ? request.lessonId :
       request.kind === "revision" ? `${request.topicId}:${request.revisionCycle}` : request.topicId;
-    const identity = `${request.kind}:${id}`;
+    const identity = request.kind === "generic"
+      ? `generic:${id}:${request.purpose ?? "Learning"}`
+      : `${request.kind}:${id}`;
     if (seen.has(identity)) continue;
     seen.add(identity);
     let topic: Item<"topic"> | undefined;
@@ -91,7 +93,8 @@ export async function draftJourneyTasks(
         throw Error("Selected recovery topics have changed.");
       topicId = outstanding.length === 1 ? outstanding[0] : undefined;
       topic = topicId ? itemsOf(records, "topic").find(({ id: topic }) => topic === topicId) : undefined;
-      currentTask = itemsOf(records, "task").find((task) => task.work?.kind === "recovery" && task.work.id === lesson!.id);
+      const matchingTasks = itemsOf(records, "task").filter((task) => task.work?.kind === "recovery" && task.work.id === lesson!.id);
+      currentTask = matchingTasks.find((task) => !taskCompleted(task, records)) ?? matchingTasks[0];
       title = topic?.title ?? "Missed lesson recovery";
       subjectId = lesson.subject;
       work = { kind: "recovery", id: lesson.id };
@@ -100,7 +103,8 @@ export async function draftJourneyTasks(
       topic = itemsOf(records, "topic").find(({ id: topic }) => topic === request.topicId);
       if (!topic || topic.archived || !topic.schedule || revisionCycleOf(topic) !== request.revisionCycle)
         throw Error("Revision cycle changed; reload the Journey plan.");
-      currentTask = itemsOf(records, "task").find((task) => task.topic === topic!.id && task.revisionCycle === request.revisionCycle);
+      const matchingTasks = itemsOf(records, "task").filter((task) => task.topic === topic!.id && task.revisionCycle === request.revisionCycle);
+      currentTask = matchingTasks.find((task) => !taskCompleted(task, records)) ?? matchingTasks[0];
       title = topic.title;
       subjectId = topic.subject;
       topicId = topic.id;
@@ -247,12 +251,19 @@ export function validateJourneyPlan(
     if (baseline && baseline.kind !== "task") throw Error("Journey task baseline has changed.");
     const old = baseline?.kind === "task" ? baseline : undefined;
     if (!task.date) throw Error("Choose a date for every Journey task.");
+    const sameExceptDate = (left: Item<"task">, right: Item<"task">) => {
+      const leftFields = { ...left };
+      const rightFields = { ...right };
+      delete leftFields.date;
+      delete rightFields.date;
+      return equal(leftFields, rightFields);
+    };
     if (old && (!equal({ ...task, date: old.date }, old) &&
-        !(old.date === undefined && task.date !== undefined && equal({ ...task, date: undefined }, old))))
+        !(old.date === undefined && task.date !== undefined && sameExceptDate(task, old))))
       throw Error("Existing Journey tasks may receive a date only.");
     if (old && equal(task, old)) continue;
     if (old && !old.date && task.date) {
-      if (!equal({ ...task, date: undefined }, old))
+      if (!sameExceptDate(task, old))
         throw Error("Journey may assign a date only to an unchanged undated task.");
     }
     if (task.date) dueDate(task.date);
@@ -292,7 +303,7 @@ export function validateJourneyPlan(
       }
       if (tasks.some((other) => other.id !== task.id && other.work?.kind === "recovery" && other.work.id === lesson.id && !taskCompleted(other, records)))
         throw Error("Recovery work already has a task.");
-      if (task.date && (task.startMinute !== undefined || task.slotMinutes !== undefined || task.locked !== undefined))
+      if (!old && task.date && (task.startMinute !== undefined || task.slotMinutes !== undefined || task.locked !== undefined))
         throw Error("Journey plans assign dates only.");
     } else if (task.revisionCycle !== undefined) {
       const topic = topics.find(({ id }) => id === task.topic);
@@ -310,7 +321,7 @@ export function validateJourneyPlan(
         throw Error("Revision task date changed; refresh the Journey plan.");
       if (tasks.some((other) => other.id !== task.id && other.topic === topic.id && other.revisionCycle === task.revisionCycle && !taskCompleted(other, records)))
         throw Error("This revision cycle already has a task.");
-      if (task.startMinute !== undefined || task.slotMinutes !== undefined || task.locked !== undefined)
+      if (!old && (task.startMinute !== undefined || task.slotMinutes !== undefined || task.locked !== undefined))
         throw Error("Journey plans assign dates only.");
     } else if (task.work) {
       throw Error("Unsupported Journey work type.");

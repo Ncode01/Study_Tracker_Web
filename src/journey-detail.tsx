@@ -811,7 +811,7 @@ function JourneyPlan({
     >();
     for (const row of rows) {
       const topic = row.topic;
-      if (!topic) continue;
+      if (!topic || row.reason || !workspace.topics.leafIds.has(topic.id)) continue;
       for (const work of canonicalWork) {
         if (work.work?.kind !== "recovery") continue;
         const lesson = itemsOf(workspace.allRecords, "lesson").find(
@@ -892,6 +892,10 @@ function JourneyPlan({
   const canPlan = profileFor(workspace.username)?.planner;
   async function preview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (canonicalSelected.length !== selectedCanonical.length) {
+      setError("Selected canonical work changed or is no longer eligible. Refresh the Journey plan before continuing.");
+      return;
+    }
     if (
       busy ||
       !canPlan ||
@@ -1041,18 +1045,23 @@ function JourneyPlan({
             preserved.
           </p>
           <ol className="journeyList">
-            {created.receipts.map((receipt) => {
+            {created.receipts.map((receipt, index) => {
               const task = [...created.changes, ...workspace.allRecords].find(
                 (item) => item.kind === "task" && item.id === receipt.id,
               );
-              const row = canonicalWork.find(
-                (work) =>
-                  work.task?.id === receipt.id || work.id === receipt.id,
-              );
+              const request = created.requests[index];
+              const row = request?.kind === "recovery"
+                ? canonicalWork.find((work) => work.work?.kind === "recovery" && work.work.id === request.lessonId)
+                : request?.kind === "revision"
+                  ? canonicalWork.find((work) => work.topic === request.topicId && work.revisionCycle === request.revisionCycle)
+                  : undefined;
               return (
                 <li key={`${receipt.kind}:${receipt.id}`}>
                   {task?.kind === "task" ? (
-                    <Link to={planLink(task)}>{task.title}</Link>
+                    <>
+                      <Link to={planLink(task)}>{task.title}</Link>
+                      {row && <> · <Link to={academicWorkLink(row, created.date)}>academic work</Link></>}
+                    </>
                   ) : row ? (
                     <Link to={canonicalLink(row, created.date)}>
                       {row.title}
@@ -1215,17 +1224,17 @@ function JourneyPlan({
                       {!row.topic ? " · tracked topic will be added" : ""}
                     </label>
                     <label>
-                      Minutes{" "}
+                      {row.duplicate ? "Existing total minutes " : "Minutes "}
                       <input
                         type="number"
                         min={1}
                         max={1440}
                         required
                         disabled={
-                          Boolean(prepared) || !genericSelected.includes(row.id)
+                          Boolean(prepared) || !genericSelected.includes(row.id) || Boolean(row.duplicate)
                         }
                         value={
-                          minutes[`${row.id}:${purpose}`] ??
+                          row.duplicate?.minutes ?? minutes[`${row.id}:${purpose}`] ??
                           row.draft?.minutes ??
                           30
                         }
@@ -1257,19 +1266,28 @@ function JourneyPlan({
                 items; total estimates remain unchanged for existing tasks.
               </p>
               <ul className="journeyList">
-                {prepared.receipts.map((receipt) => {
+                {prepared.receipts.map((receipt, index) => {
                   const task = [
                     ...prepared.changes,
                     ...workspace.allRecords,
                   ].find(
                     (item) => item.kind === "task" && item.id === receipt.id,
                   );
+                  const request = prepared.requests[index];
+                  const canonicalRow = request?.kind === "recovery"
+                    ? workRows.find((row) => row.kind === "recovery" && row.work.work?.id === request.lessonId)
+                    : request?.kind === "revision"
+                      ? workRows.find((row) => row.kind === "revision" && row.work.topic === request.topicId && row.work.revisionCycle === request.revisionCycle)
+                      : undefined;
                   return (
                     <li key={`${receipt.kind}:${receipt.id}`}>
                       {task?.kind === "task" ? (
-                        <Link to={planLink(task)}>{task.title}</Link>
+                        <>
+                          <Link to={planLink(task)}>{task.title}</Link>
+                          {canonicalRow && <> · <Link to={academicWorkLink(canonicalRow.work, prepared.date)}>academic work</Link></>}
+                        </>
                       ) : (
-                        receipt.id
+                        canonicalRow ? <Link to={academicWorkLink(canonicalRow.work, prepared.date)}>academic work · {receipt.kind}</Link> : receipt.id
                       )}
                       {` · ${receipt.status}`}
                       {task?.kind === "task" && task.minutes !== undefined
