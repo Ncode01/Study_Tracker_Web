@@ -3,7 +3,9 @@
 **Target:** 2026-12-24 04:00 Asia/Colombo (2026-12-23 22:30 UTC).  
 **Repository:** `Ncode01/Study_Tracker_Web`  
 **Integration branch:** `integration/academic-journey`  
-**Status:** Integration ported; verification and independent review pending. No release or deployment performed.
+**Status:** Integration ported and core checks passed; independent review pending. No release or deployment performed.
+
+**Execution window:** 2026-12-23 19:39–19:44 UTC (checkout inspection through verification).
 
 ## Branch and evidence
 
@@ -14,8 +16,8 @@
 | Shared base | `7a8000ddaf6d233fd1266b73d59eff25c938f6c2` | Verified |
 | Integration branch start | `integration/academic-journey` created from exact `origin/main` | Done |
 | Ported source commits | `d16fdfe`, `32710e3`, `06fd94c` | Cherry-picked in order; docs data-model conflict resolved in favor of canonical main documentation |
-| Current integration tip | Fill with `git rev-parse HEAD` at completion | Pending final commit |
-| Remote integration ref | `git ls-remote --heads origin integration/academic-journey` | Pending push and exact SHA verification |
+| Current integration tip | `8de07660e1d425602e68f08899296f93b5f76909` before verification record | Verified local tip |
+| Remote integration ref | Pending push and exact SHA verification |
 
 ## Assessed contracts
 
@@ -39,8 +41,8 @@
 
 ## Verification and remaining issues
 
-- Required `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build`: pending.
-- Browser entry-point verification: pending; a configured authenticated workspace may not be available in this environment.
+- `npm run typecheck`: passed. `npm run lint`: passed. `npm test`: 13 files and 77 tests passed. `npm run build`: passed; Vite reports the existing large chunk warning (main JS bundle ~1.09 MB minified).
+- Browser entry-point verification: not run. No configured authenticated workspace is available in this environment; the entry-point route is wired at `/syllabus/journey`.
 - Mobile validation (F) and Hesara validation (G): deferred by scope.
 - Curriculum catalog coverage is intentionally incomplete for every practical, competency outcome, objective, formula, and Sinhala label; see `ACADEMIC_JOURNEY.md`.
 - R16 sync risk remains unresolved: local and remote synchronization can still conflict across stale edits; no sync protocol change is included in A01.
