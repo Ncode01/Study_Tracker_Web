@@ -7,6 +7,7 @@ import type { ScheduledActivity } from "./schedule";
 import { StudyDialog, TopicPicker, useToday } from "./study-ui";
 import { useWorkspace } from "./workspace";
 import { CoverageForm } from "./coverage";
+import { replaceSubjectTopicIds } from "./recording-topic-selection";
 
 type Series = Item<"commitment">;
 type Rule = Series["rules"][number];
@@ -395,6 +396,10 @@ export function OccurrenceEditor({
       (series.subjectGroup === "combined-maths" &&
         /^(Pure|Applied) Mathematics$/i.test(subject.title)),
   );
+  const retainedOutOfGroupTopics = topicIds.filter((id) => {
+    const topicSubject = topics.byId.get(id)?.subject;
+    return !topicSubject || !options.some((subject) => subject.id === topicSubject);
+  });
   if (coverage)
     return (
       <CoverageForm
@@ -438,6 +443,19 @@ export function OccurrenceEditor({
       setError(failure instanceof Error ? failure.message : String(failure));
     } finally {
       setBusy(false);
+    }
+  }
+  function updateSubjectTopics(subjectId: string, ids: string[]) {
+    try {
+      setTopicIds(replaceSubjectTopicIds(
+        topicIds,
+        subjectId,
+        ids,
+        (id) => topics.byId.get(id)?.subject,
+      ));
+      setError("");
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
     }
   }
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -613,15 +631,27 @@ export function OccurrenceEditor({
             </button>
           </form>
         )}
-        {recording && series.subject && !change?.cancelled && (
+        {recording && options.length > 0 && !change?.cancelled && (
           <details>
             <summary>Recording topics</summary>
-            <TopicPicker
-              subject={series.subject}
-              topics={topics}
-              selected={topicIds}
-              setSelected={setTopicIds}
-            />
+            {retainedOutOfGroupTopics.length > 0 && (
+              <p role="status">
+                Existing topics outside these eligible subjects are preserved: {retainedOutOfGroupTopics
+                  .map((id) => topics.byId.get(id)?.title ?? id)
+                  .join(", ")}. Normal scope validation still applies when saving.
+              </p>
+            )}
+            {options.map((subject) => (
+              <section key={subject.id} aria-label={subject.title}>
+                <h3>{subject.title}</h3>
+                <TopicPicker
+                  subject={subject.id}
+                  topics={topics}
+                  selected={topicIds.filter((id) => topics.byId.get(id)?.subject === subject.id)}
+                  setSelected={(ids) => updateSubjectTopics(subject.id, ids)}
+                />
+              </section>
+            ))}
             <button
               className="secondary"
               disabled={busy}
