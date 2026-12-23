@@ -150,6 +150,10 @@
 
 - Feature `docs/product-development-guide` at `d2d0181d2aa2b5e028004c9aeba8880cf1f4d35d` was merged non-fast-forward into exact integration base `7069f2f42b46528f46e6eeb160cba457572e65ee` as `618da615896f3ed097248e08af7ea443feaea8e3`. The merge adds only [PRODUCT.md](PRODUCT.md) and [DEVELOPMENT.md](DEVELOPMENT.md), including product boundaries, Windows PowerShell candidate-review commands, and the recorded verification caveats. Application source and tests remain identical to `1999056022993107e94b2d49bcd5fa1bb0209908`; no tests were repeated for these docs-only changes. The recorded candidate evidence remains 117 unit tests and core checks passed, two focused browser tests passed with the overall Firebase CLI exiting 2 during teardown. `main` remains `218c574bd2078c671bec02db748a744909d21ae7`.
 
+## Recurring workload projection clarification
+
+- Source review at integration `eeeb460a829826ddbf19d80ee6009c7b03019937` confirmed recurring pending work enumerates each relevant explicit rule date from `rule.from` through the earliest of `rule.until`, the day before the next rule starts, and today plus six days; persisted effective occurrence dates are also included. The prior “bounded near-term horizon” description incorrectly implied historical virtual occurrences might disappear solely because they were old. The actual concern is potentially long historical expansion and the fact that edits to a series rule can alter derived virtual history. Unknown attendance and outcomes remain unknown; no evidence is fabricated. `ACADEMIC_SYSTEM.md` and `DATA_MODEL.md` were corrected. Documentation only; no source or test changes and no checks were repeated. `main` remains `218c574bd2078c671bec02db748a744909d21ae7`.
+
 ## 04:00 candidate scope and remaining risks
 
 - Candidate includes the integrated foundation, bounded Journey curriculum graph, canonical workload and Focus completion contracts, Today/Planner review capacity and pending-mark queue, and independent versus recorded Notebook time labels. Documentation now describes the implemented data and transaction boundaries.

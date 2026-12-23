@@ -47,6 +47,6 @@ Pending paper marks are a separate derived results queue. It lists due, unscored
 ## Limits and further reading
 
 - Curriculum coverage and inferred prerequisite edges remain incomplete; see [ACADEMIC_JOURNEY.md](ACADEMIC_JOURNEY.md). An absent edge is not proof that a prerequisite is satisfied.
-- Recurring paper and recording workload is generated over a bounded near-term rule horizon and combined with persisted occurrence records. Historical weekly occurrences that were never materialized as records are not guaranteed to remain visible indefinitely.
+- Recurring paper and recording workload enumerates relevant explicit rule dates from each rule's `from` date through the earliest of its `until` date, the day before the next rule starts, and today plus six days. Persisted occurrences are also included at their effective dates. This can expand long historical rule ranges; editing a series rule can therefore change derived virtual history. Unknown attendance and results remain unknown: virtual occurrences do not fabricate outcomes.
 - Local stale-write checks do not establish a distributed sync protocol. The Studies synchronization risk recorded as R16 in [EXECUTION_LEDGER.md](EXECUTION_LEDGER.md) remains unresolved.
 - This document does not certify broad browser, mobile, authentication, or production release behavior. Existing environment and verification notes remain in [DATA_MODEL.md](DATA_MODEL.md) and [EXECUTION_LEDGER.md](EXECUTION_LEDGER.md).
