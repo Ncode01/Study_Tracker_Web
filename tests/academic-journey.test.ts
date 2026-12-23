@@ -245,6 +245,35 @@ describe("Academic Journey catalog", () => {
       }
     }
     expect(visited).toBe(journeyCatalog.filter((node) => node.kind === "concept").length);
+    const pairs = new Set<string>();
+    const allPairs = new Set(defaultRelationships.map((edge) => `${edge.prerequisite}\0${edge.dependent}`));
+    for (const edge of defaultRelationships) {
+      const pair = `${edge.prerequisite}\0${edge.dependent}`;
+      expect(edge.prerequisite).not.toBe(edge.dependent);
+      expect(pairs.has(pair)).toBe(false);
+      expect(allPairs.has(`${edge.dependent}\0${edge.prerequisite}`)).toBe(false);
+      pairs.add(pair);
+    }
+    expect(defaultRelationships.find((edge) =>
+      edge.prerequisite === "physics/2.6/tangential-and-angular-kinematics" &&
+      edge.dependent === "physics/2.6/centripetal-acceleration",
+    )?.kind).toBe("helpful");
+    expect(defaultRelationships.find((edge) =>
+      edge.prerequisite === "applied/2.1–2.3/resultant-of-concurrent-forces" &&
+      edge.dependent === "applied/2.1–2.3/graphical-resultant",
+    )?.kind).toBe("helpful");
+    expect(defaultRelationships.find((edge) =>
+      edge.prerequisite === "pure/9.1–9.4/periodicity" &&
+      edge.dependent === "pure/9.5/general-solutions",
+    )?.source).toContain("eALSyl%20ComMaths.pdf");
+    expect(defaultRelationships.find((edge) =>
+      edge.prerequisite === "pure/9.5/general-solutions" &&
+      edge.dependent === "pure/9.5/solutions-on-a-restricted-interval",
+    )?.kind).toBe("helpful");
+    expect(byId.get("physics/2.6/centripetal-acceleration")?.prerequisiteResearchStatus)
+      .toBe("unresolved");
+    expect(byId.get("chemistry/4.2/combined-gas-relationship")?.prerequisiteResearchStatus)
+      .toBe("unresolved");
   });
 
   it("does not bind Journey Focus to a recovery task as ordinary learning", () => {
