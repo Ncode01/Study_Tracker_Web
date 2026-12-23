@@ -11,7 +11,7 @@
 2.4 Equilibrium:Translational equilibrium|Rotational equilibrium|Centre of gravity|Stability of equilibrium
 2.5 Energy:Work|Kinetic energy|Gravitational potential energy|Conservation of mechanical energy|Power
 2.6 Rotation:Angular kinematics|Torque and moment of inertia|Angular momentum|Centripetal acceleration|Banked motion|Tangential and angular kinematics|Rotational work and energy|Conservation of angular momentum|Centripetal force
-2.7 Fluid statics:Pressure in fluids|Pascal’s principle|Archimedes’ principle|Flotation|Density and relative density|Hydrometers and manometers
+2.7 Fluid statics:Pressure in fluids|Pascal’s principle|Archimedes’ principle|Flotation|Density and relative density|Hydrometer
 2.8 Fluid dynamics:Streamline flow|Continuity equation|Bernoulli’s equation
 @3 Oscillations and waves
 3.1 Oscillations:Simple harmonic motion|Phase and amplitude|Pendulum period practical|Mass-spring system|Damping and resonance

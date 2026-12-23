@@ -323,6 +323,12 @@ export function JourneyDetail({
       )}
       {node.objective && <p>{node.objective}</p>}
       {node.formula && <p className="journeyFormula">{node.formula}</p>}
+      {node.practicalCompetency && (
+        <p><strong>Practical competency:</strong> {node.practicalCompetency}</p>
+      )}
+      {node.sourceReference && (
+        <small className="muted">Curriculum reference: {node.sourceReference}</small>
+      )}
       <p>
         {record
           ? record.learning
@@ -458,6 +464,7 @@ export function JourneyDetail({
               {node.reference && ` Source scope: NIE competency ${node.reference}.`}
             </p>
           )}
+          {node.scopeNote && <p className="muted">{node.scopeNote}</p>}
           {concept &&
             !node.foundation &&
             !(graph.incoming.get(node.id) ?? []).some(
