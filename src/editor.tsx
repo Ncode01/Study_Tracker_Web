@@ -8,6 +8,11 @@ import { X } from "lucide-react";
 import { itemsOf, itemSchema, makeBase, type EditorKind } from "./domain";
 import { colomboTime, dayKey } from "./calculations";
 import { useWorkspace, type Draft } from "./workspace";
+import {
+  assertSessionIdentityPreserved,
+  hasLinkedSessionHistory,
+  losesPreciseSessionIntervals,
+} from "./session-editor";
 
 type Field = [string, string, string?, string[]?];
 const text = (id: string, label: string): Field => [id, label];
@@ -205,6 +210,7 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
   const [draftStatus, setDraftStatus] = useState("");
   const [error, setError] = useState("");
   const savedSession = record?.kind === "session" ? record : undefined;
+  const linkedSession = Boolean(savedSession && hasLinkedSessionHistory(savedSession));
   const sessionDate = savedSession
     ? dayKey(new Date(savedSession.started))
     : dayKey();
@@ -293,13 +299,13 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
     ...(!["session", "attempt", "retest", "card"].includes(kind)
       ? [text("title", "Title")]
       : []),
-    ...(!["subject", "retest", "card"].includes(kind)
+    ...(!["subject", "retest", "card"].includes(kind) && !linkedSession
       ? [["subject", "Subject or category", "reference"] as Field]
       : []),
-    ...(!["subject", "topic", "retest", "card"].includes(kind)
+    ...(!["subject", "topic", "retest", "card"].includes(kind) && !linkedSession
       ? [["topic", "Topic", "reference"] as Field]
       : []),
-    ...forms[kind],
+    ...forms[kind].filter(([id]) => !linkedSession || !["date", "time"].includes(id)),
   ];
   const submit = handleSubmit(async (values) => {
     setError("");
@@ -322,14 +328,21 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
           data.date === sessionDate &&
           data.time === sessionTime &&
           Math.round(Number(data.minutes) * 60) === savedSession.seconds;
-        const started = unchanged
+        const started = linkedSession && savedSession
+          ? savedSession.started
+          : unchanged
           ? savedSession.started
           : colomboTime(String(data.date), String(data.time));
         const seconds = Math.round(Number(data.minutes) * 60);
+        if (
+          linkedSession && savedSession &&
+          losesPreciseSessionIntervals(savedSession, seconds) &&
+          !window.confirm("Changing the recorded duration removes precise active interval detail from this session. Continue?")
+        ) return;
         Object.assign(data, {
           started,
           seconds,
-          paused: unchanged ? savedSession.paused : 0,
+          paused: unchanged ? savedSession.paused : linkedSession && savedSession ? savedSession.paused : 0,
           intervals: unchanged ? savedSession.intervals : undefined,
           ended: unchanged
             ? savedSession.ended
@@ -351,6 +364,8 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
             .map((x) => x.path.join(" ") + " · " + x.message)
             .join("\n"),
         );
+      if (savedSession && result.data.kind === "session")
+        assertSessionIdentityPreserved(savedSession, result.data);
       await save(result.data, record ?? null);
       if (noteDraftKey) {
         try {
@@ -546,6 +561,12 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
             {references.mistake.find((m) => m.id === defaults?.mistake)?.title}
           </p>
         )}
+        {kind === "session" && linkedSession && (
+          <p className="attemptPrompt">
+            This session is linked to academic history. Its topic, subject, date, purpose, classification, and links are locked. Notes and recorded duration remain editable.
+            {savedSession?.intervals?.length ? " Changing duration removes precise active interval detail and requires confirmation." : ""}
+          </p>
+        )}
         <fieldset disabled={formState.isSubmitting} className="form-grid">
           {contextual && kind === "mistake" ? (
             <>
@@ -617,7 +638,10 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
               )}
             </details>
           )}
-          {kind === "session" && (
+          {kind === "session" && linkedSession && (
+            <p>Study time classification · {savedSession?.classification ?? "Unspecified"} (locked)</p>
+          )}
+          {kind === "session" && !linkedSession && (
             <label>
               Study time classification
               <select
