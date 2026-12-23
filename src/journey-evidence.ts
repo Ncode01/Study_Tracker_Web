@@ -41,7 +41,7 @@ export function journeyTaskForStart(
   topic: Item<"topic">,
 ) {
   return tasks.find((task) => {
-    if (task.assessment || task.work) return false;
+    if (task.assessment || task.work || task.retestOf) return false;
     if (purpose === "Revising")
       return task.purpose === "Revising" &&
         task.revisionCycle === revisionCycleOf(topic) && task.topic === topic.id;

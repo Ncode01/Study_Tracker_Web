@@ -127,7 +127,12 @@ describe("Academic Journey catalog", () => {
       work: undefined,
       purpose: "Learning",
     };
-    expect(journeyTaskForStart([recovery, ordinary], "Learning", tracked)?.id)
+    const retest: Item<"task"> = {
+      ...ordinary,
+      id: "retest-task",
+      retestOf: "assessment-1",
+    };
+    expect(journeyTaskForStart([recovery, retest, ordinary], "Learning", tracked)?.id)
       .toBe("ordinary-task");
     expect(journeyTaskForStart([recovery], "Learning", tracked)).toBeUndefined();
   });

@@ -202,6 +202,10 @@ export function JourneyDetail({
             recoveryRemaining(entry, workspace.allRecords).includes(tracked.id),
         )
       : undefined;
+    if (recoveryLessonId && !lesson) {
+      setError("This catch-up has already been resolved or is no longer available. Refresh the Journey and choose an open recovery.");
+      return;
+    }
     const work = lesson ? { kind: "recovery" as const, id: lesson.id } : undefined;
     focus({
       subject: tracked.subject,
@@ -499,8 +503,7 @@ export function JourneyDetail({
                 <span>
                   {evidence.className(row)} · {row.date} · {row.attendance}
                   {row.attendance === "missed" &&
-                    (row.caughtUpTopicIds.includes(record.topic.id) ||
-                      !evidence.missedNodes.has(node.id)) &&
+                    !recoveryRemaining(row, workspace.allRecords).includes(record.topic.id) &&
                     " · resolved"}
                 </span>
                 {row.occurrence && (

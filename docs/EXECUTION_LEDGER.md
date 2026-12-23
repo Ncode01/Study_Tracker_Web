@@ -3,7 +3,7 @@
 **Target:** 2026-12-24 04:00 Asia/Colombo (2026-12-23 22:30 UTC).  
 **Repository:** `Ncode01/Study_Tracker_Web`  
 **Integration branch:** `integration/academic-journey`  
-**Status:** A01 review findings fixed on the integration branch; core checks passed. No release or deployment performed.
+**Status:** A03 corrections applied on `integration/academic-journey`; focused regression check pending. No release or deployment performed.
 
 **Execution window:** 2026-12-23 19:39–19:44 UTC (checkout inspection through verification).
 
@@ -17,7 +17,7 @@
 | Integration branch start | `integration/academic-journey` created from exact `origin/main` | Done |
 | Ported source commits | `d16fdfe`, `32710e3`, `06fd94c` | Cherry-picked in order; docs data-model conflict resolved in favor of canonical main documentation |
 | Current integration tip | `8de07660e1d425602e68f08899296f93b5f76909` before verification record | Verified local tip |
-| Remote integration ref | `0953da5defef45efa535154d9b8f241dc7c2ee3c` (`refs/heads/integration/academic-journey`), verified with `git ls-remote` |
+| Remote integration ref | A02 exact head `686e11950f32d1788ff1e1f86a476d06a84f9ea4`, verified before A03 edits |
 
 ## Assessed contracts
 
@@ -57,3 +57,8 @@
 - Focused unit coverage was added. Browser entry-point coverage remains unrun due to no authenticated workspace; no browser suite or deployment was run.
 
 **Reviewed code commit:** `769897cf1acaea0b114e35da88b3fe5b8c4fc745`. This exact commit passed the recorded post-review typecheck, lint, 79 tests, and build before this ledger-only pointer update. `src/journey-catalog.ts` was additionally byte-checked for all eight full UTF-8 terms and absence of the previous question-mark placeholders.
+
+## A03 corrections
+
+- A03 begins at verified remote integration SHA `686e11950f32d1788ff1e1f86a476d06a84f9ea4`. A stale selected recovery lesson now returns an explicit error before Focus and cannot fall back to generic learning. Generic task lookup excludes retest tasks. Historical missed attendance is annotated per lesson using `recoveryRemaining`, preserving attendance while reflecting actual occurrence and session recovery evidence.
+- Older notebook Planner presentation remains pending; no Planner styling or page structure was changed in A03.
