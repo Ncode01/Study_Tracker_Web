@@ -296,8 +296,8 @@ describe("Academic Journey catalog", () => {
       edge.dependent === "pure/9.5/solutions-on-a-restricted-interval",
     )?.kind).toBe("helpful");
     expect(defaultRelationships).toHaveLength(455);
-    expect(required).toHaveLength(319);
-    expect(defaultRelationships.filter((edge) => edge.kind === "helpful")).toHaveLength(131);
+    expect(required).toHaveLength(317);
+    expect(defaultRelationships.filter((edge) => edge.kind === "helpful")).toHaveLength(133);
     expect(defaultRelationships.filter((edge) => edge.kind === "related")).toHaveLength(5);
     expect(defaultRelationships.find((edge) =>
       edge.prerequisite === "applied/3.7/time-of-flight" &&
@@ -306,6 +306,14 @@ describe("Academic Journey catalog", () => {
     expect(defaultRelationships.find((edge) =>
       edge.prerequisite === "pure/4.1–4.3/polynomial-division" &&
       edge.dependent === "pure/4.1–4.3/remainder-theorem",
+    )?.kind).toBe("helpful");
+    expect(defaultRelationships.find((edge) =>
+      edge.prerequisite === "pure/4.1–4.3/polynomial-division" &&
+      edge.dependent === "pure/5.1/proper-and-improper-rational-functions",
+    )?.kind).toBe("helpful");
+    expect(defaultRelationships.find((edge) =>
+      edge.prerequisite === "pure/2.1–2.2/domain-and-range" &&
+      edge.dependent === "pure/13.1–13.8/one-sided-limits",
     )?.kind).toBe("helpful");
     expect(defaultRelationships.find((edge) =>
       edge.prerequisite === "chemistry/3.2/mole-and-avogadro-constant" &&
