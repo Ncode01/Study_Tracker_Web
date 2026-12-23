@@ -1,0 +1,570 @@
+.plannerExperience {
+  display: grid;
+  gap: 13px;
+  min-width: 0;
+  color: var(--text);
+}
+.plannerExperience .mast {
+  min-height: 120px;
+  padding: 2px 8px 7px;
+  align-items: center;
+}
+.plannerExperience .mast h1 {
+  font:
+    600 52px/0.95 "Caveat Variable",
+    cursive;
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: #e8d34f;
+  text-decoration-thickness: 5px;
+  text-underline-offset: 7px;
+}
+.plannerExperience .mast em {
+  font:
+    14px "DM Sans Variable",
+    sans-serif;
+}
+.plannerExperience .mast svg {
+  width: 230px;
+  max-height: 112px;
+  color: var(--accent);
+}
+.plannerToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 8px 0;
+  border-block: var(--rule);
+}
+.plannerToolbar .switcher {
+  margin: 0;
+  flex: 0 0 auto;
+}
+.plannerToolbar .switcher button {
+  min-height: 36px;
+  padding: 5px 12px;
+}
+.plannerDateNav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+}
+.plannerDateNav > b {
+  text-align: center;
+  font:
+    600 18px "Caveat Variable",
+    cursive;
+}
+.plannerDateNav button {
+  min-height: 34px;
+  padding: 5px 9px;
+}
+.plannerDatePicker {
+  display: grid;
+  gap: 2px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.plannerDatePicker input {
+  width: 34px;
+  height: 31px;
+  padding: 2px;
+  color: transparent;
+}
+.plannerDatePicker input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+}
+.plannerAddMenu {
+  position: relative;
+  width: max-content;
+}
+.plannerAddMenu > summary {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border: var(--rule);
+  border-radius: 7px;
+  cursor: pointer;
+  list-style: none;
+}
+.plannerAddMenu > summary::-webkit-details-marker {
+  display: none;
+}
+.plannerAddMenu > div {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 5px);
+  right: 0;
+  display: grid;
+  width: 220px;
+  padding: 5px;
+  border: var(--rule);
+  border-radius: 7px;
+  background: var(--panel);
+  box-shadow: 0 6px 18px #0002;
+}
+.plannerAddMenu > div button {
+  min-height: 38px;
+  padding: 7px 9px;
+  text-align: left;
+}
+.plannerSecondaryView {
+  display: flex;
+  align-items: center;
+  padding-inline: 8px;
+  font-size: 12px;
+}
+.plannerSecondaryView select {
+  width: auto;
+  min-height: 34px;
+  padding: 4px 20px 4px 5px;
+}
+.plannerDayLayout {
+  display: grid;
+  grid-template-columns: minmax(160px, 0.8fr) minmax(0, 3.75fr);
+  gap: 14px;
+  align-items: start;
+}
+.plannerOverview {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.plannerPaper,
+.plannerAttention {
+  min-width: 0;
+  padding: 12px;
+  border: var(--rule);
+  border-radius: 9px;
+  background-color: var(--panel);
+  background-image: var(--grid);
+  background-size: 19px 19px;
+}
+.plannerPaper h2,
+.plannerAttention h2 {
+  margin: 0 0 8px;
+  font:
+    600 21px "Caveat Variable",
+    cursive;
+}
+.plannerWeekList {
+  display: grid;
+  gap: 4px;
+}
+.plannerWeekList > button {
+  display: grid;
+  grid-template-columns: 35px 22px minmax(24px, 1fr);
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px 6px;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+}
+.plannerWeekList > button[aria-pressed="true"] {
+  border-color: var(--border);
+  background: var(--accent-soft);
+}
+.plannerWeekList > button > span {
+  font-size: 11px;
+  text-transform: uppercase;
+}
+.plannerWeekList > button strong {
+  font:
+    600 17px "Caveat Variable",
+    cursive;
+}
+.plannerWeekList > button > i {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--muted) 18%, transparent);
+}
+.plannerWeekList > button > i > i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.plannerWeekList > button small {
+  grid-column: 1 / -1;
+  margin-top: -3px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.plannerAttention {
+  background-color: color-mix(in srgb, #e8d34f 14%, var(--panel));
+}
+.plannerAttention h2 span {
+  float: right;
+  color: #b99c30;
+}
+.plannerAttention > button {
+  display: block;
+  width: 100%;
+  padding: 6px 0;
+  text-align: left;
+  border-bottom: 1px dashed color-mix(in srgb, var(--border) 65%, transparent);
+  font-size: 12px;
+}
+.plannerAttention > button:last-child {
+  border: 0;
+}
+.plannerAttention p {
+  margin: 2px 0;
+  font-size: 12px;
+}
+.plannerAttention .plannerShowAll {
+  color: var(--accent);
+  font-weight: 650;
+}
+.plannerMain {
+  min-width: 0;
+}
+.plannerMain .planColumns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(210px, 1fr);
+  gap: 15px;
+}
+.plannerMain .planColumns > .sf-stack {
+  min-width: 0;
+}
+.plannerMain .planColumns > .sf-stack > .sf-row h2 {
+  font:
+    600 24px "Caveat Variable",
+    cursive;
+}
+.plannerMain .planColumns .agendaLine {
+  grid-template-columns: 77px minmax(0, 1fr);
+  gap: 11px;
+}
+.plannerMain .planColumns .agendaLine:before {
+  left: 80px;
+}
+.plannerMain .planColumns .agendaLine:after {
+  left: 75px;
+}
+.plannerMain .planColumns .budget {
+  padding-left: 14px;
+}
+.plannerWeekView {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+}
+.plannerWeekView > article {
+  min-width: 0;
+  min-height: 220px;
+  padding: 8px;
+  border: var(--rule);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.plannerWeekView > article.is-selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.plannerWeekHeading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  width: 100%;
+  padding: 3px;
+  font:
+    600 18px "Caveat Variable",
+    cursive;
+}
+.plannerWeekHeading span {
+  font-size: 23px;
+}
+.plannerCapacity {
+  min-height: 28px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.plannerWeekItems {
+  display: grid;
+  gap: 4px;
+}
+.plannerWeekItems button {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px;
+  border-left: 3px solid var(--accent);
+  border-radius: 3px;
+  background: var(--accent-soft);
+  text-align: left;
+}
+.plannerWeekItems small {
+  color: var(--muted);
+  font-size: 10px;
+}
+.plannerWeekItems span {
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plannerRibbon {
+  position: relative;
+  height: 82px;
+  margin-top: 12px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 19px,
+    color-mix(in srgb, var(--border) 45%, transparent) 20px
+  );
+}
+.plannerRibbon::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--muted) 10%, transparent),
+    transparent
+  );
+}
+.plannerRibbon button {
+  position: absolute;
+  top: 15px;
+  z-index: 1;
+  height: 22px;
+  overflow: hidden;
+  padding: 1px 3px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 35%, var(--panel));
+  font-size: 9px;
+  text-align: left;
+  white-space: nowrap;
+}
+.plannerRibbon button.planned {
+  top: 47px;
+  background: color-mix(in srgb, #91ab91 65%, var(--panel));
+}
+.plannerRemaining {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  border: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent);
+  border-radius: 5px;
+}
+.plannerUnknown {
+  position: absolute;
+  inset: 28px 2px auto;
+  color: var(--muted);
+  font-size: 9px;
+  text-align: center;
+}
+.plannerMilestones {
+  margin-top: 5px;
+}
+.plannerMilestones > summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 650;
+}
+.plannerMilestones > section {
+  margin-top: 12px;
+}
+@media (max-width: 1080px) {
+  .plannerDayLayout {
+    grid-template-columns: 1fr;
+  }
+  .plannerOverview {
+    grid-template-columns: minmax(0, 1.6fr) minmax(180px, 1fr);
+  }
+  .plannerWeekList {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .plannerWeekList > button {
+    grid-template-columns: 1fr 1fr;
+    text-align: center;
+  }
+  .plannerWeekList > button > i {
+    grid-column: 1 / -1;
+  }
+  .plannerWeekList > button small {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .plannerExperience {
+    gap: 9px;
+  }
+  .plannerExperience .mast {
+    min-height: 90px;
+  }
+  .plannerExperience .mast h1 {
+    font-size: 43px;
+  }
+  .plannerExperience .mast svg {
+    width: 28%;
+    max-height: 75px;
+  }
+  .plannerExperience .mast em {
+    max-width: 260px;
+    font-size: 12px;
+  }
+  .plannerToolbar {
+    flex-wrap: wrap;
+  }
+  .plannerToolbar .switcher {
+    flex: 1 1 100%;
+  }
+  .plannerToolbar .switcher button {
+    flex: 1;
+  }
+  .plannerDateNav {
+    width: 100%;
+  }
+  .plannerDateNav > b {
+    flex: 1;
+    font-size: 17px;
+  }
+  .plannerOverview {
+    grid-template-columns: 1fr;
+  }
+  .plannerWeekList {
+    display: flex;
+    overflow-x: auto;
+  }
+  .plannerWeekList > button {
+    flex: 0 0 46px;
+    display: grid;
+    gap: 2px;
+    padding: 5px 2px;
+  }
+  .plannerWeekList > button small {
+    display: none;
+  }
+  .plannerMain .planColumns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .plannerMain .planColumns .budget {
+    padding: 12px 0 0;
+    border-top: var(--rule);
+    border-left: 0;
+  }
+  .plannerWeekView {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .plannerWeekView > article {
+    min-height: auto;
+  }
+  .plannerWeekItems {
+    max-height: 260px;
+    overflow: auto;
+  }
+  .plannerWeekView.ribbon > article {
+    display: grid;
+    grid-template-columns: 80px minmax(0, 1fr);
+    column-gap: 8px;
+  }
+  .plannerWeekView.ribbon .plannerCapacity {
+    grid-column: 1;
+  }
+  .plannerWeekView.ribbon .plannerRibbon {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    margin: 0;
+  }
+}
+
+.plannerHeading { margin: 0 0 .5rem; font-size: 1.8rem; }
+.plannerTimeline { display: grid; gap: .4rem; }
+.plannerTimeline .plannerActual .highlight {
+  background: color-mix(in srgb, var(--marker) 62%, var(--paper, #fbf5e5));
+  color: #242334;
+  border-inline-start: 4px solid var(--marker);
+}
+.plannerActual small { display: block; }
+.plannerTimeline .plannerPlanned .highlight {
+  background: transparent;
+  border: 1px solid var(--marker);
+  border-inline-start-width: 4px;
+}
+.plannerTimeline .plannerLive .highlight { border: 2px dashed currentColor; }
+
+.plannerDayLayout {
+  display: block;
+}
+.plannerOverview {
+  margin-bottom: 1rem;
+}
+.plannerOverview .plannerPaper {
+  padding: .5rem;
+}
+.plannerOverview h2, .plannerWeekList > button > i, .plannerWeekList > button small {
+  display: none;
+}
+.plannerWeekList {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.plannerWeekList > button {
+  display: grid;
+  justify-items: center;
+  gap: .15rem;
+  min-width: 0;
+  padding: .45rem .15rem;
+}
+.plannerSummary {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem 1.1rem;
+  padding: .55rem 0;
+  font-size: .85rem;
+}
+.plannerSummary b { margin-inline-end: .2rem; }
+.plannerWorkItem {
+  padding: 0 0 .6rem;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+}
+.plannerWorkItem small { display: block; margin: .25rem 0 .4rem; }
+.plannerAvailability {
+  grid-column: 1 / -1;
+}
+.plannerAvailability summary { cursor: pointer; }
+.plannerActual .highlight a { color: inherit; }
+@media (max-width: 700px) {
+  .plannerMain .planColumns { grid-template-columns: minmax(0, 1fr); }
+}
+
+.plannerTimeline .plannerResolved .highlight { opacity: .72; border-style: dashed; }
+
+.plannerTimeRail { padding: .25rem .35rem .5rem; }
+.plannerTimeTicks { display: flex; justify-content: space-between; font-size: .75rem; }
+.plannerTimeTrack { position: relative; height: 1.35rem; border-block: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
+.plannerTimeTrack i { position: absolute; top: 2px; height: .42rem; border-radius: 2px; min-width: 2px; }
+.plannerTimeTrack .commitment { background: color-mix(in srgb, currentColor 45%, transparent); }
+.plannerTimeTrack .planned { border: 1px solid var(--marker); }
+.plannerTimeTrack .actual, .plannerTimeTrack .estimated { top: .67rem; background: var(--marker); }
+.plannerTimeTrack .estimated { opacity: .55; }
+
+.plannerWeekList > button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+
+@media (max-width: 700px) {
+  .plannerWeekList > button {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    gap: 0;
+  }
+  .plannerWeekList > button span { white-space: nowrap; }
+}

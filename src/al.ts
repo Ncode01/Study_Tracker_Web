@@ -3,6 +3,7 @@ import {
   defaultSubjects,
   itemsOf,
   sameTopicContext,
+  validApprovedReviewDue,
   type Item,
 } from "./domain";
 import { shiftDay } from "./calculations";
@@ -201,14 +202,11 @@ export function coverageForTopic(
     const observations = index.forTopic(topic).filter(
       (lesson) => lesson.source === source,
     );
-    const attended = observations.find(
-      (lesson) => lesson.attendance === "attended",
-    );
     const missed = observations.filter(
       (lesson) =>
         lesson.attendance === "missed" &&
-        !lesson.caughtUpTopicIds.includes(topic.id) &&
-        (!attended || attended.date < lesson.date),
+        !lesson.recoveryDismissedOn &&
+        !lesson.caughtUpTopicIds.includes(topic.id),
     );
     const status =
       source === "tuition" && prefs.tuitionEnabled[topic.subject] === false
@@ -287,6 +285,7 @@ export function reviewChange(
   outcome: Item<"topicReview">["outcome"],
   id: string,
   intervals: Preferences["intervals"],
+  approvedDue?: string,
 ) {
   const before = topic.schedule;
   if (outcome === "Learned" ? before : !before)
@@ -301,13 +300,20 @@ export function reviewChange(
       (before.lastReviewed && date <= before.lastReviewed))
   )
     throw new Error("This topic has already been enrolled or reviewed today.");
+  if (
+    approvedDue !== undefined &&
+    !validApprovedReviewDue(date, approvedDue)
+  )
+    throw new Error(
+      "Choose a next revision date within 365 days after the review.",
+    );
   const next =
     outcome === "Learned"
       ? { stage: 0, due: shiftDay(date, 1), intervalDays: 1 }
       : nextTopicSchedule(before!.stage, outcome, date, intervals);
   const after = {
     stage: next.stage,
-    due: next.due,
+    due: approvedDue ?? next.due,
     enrolled: before?.enrolled ?? date,
     lastEventId: id,
     ...(outcome === "Learned" ? {} : { lastReviewed: date }),
@@ -348,6 +354,8 @@ export function planReviewBudget(topics: Topic[], prefs: Preferences) {
 }
 
 export const gapLabels = {
+  "prerequisite": "Required for a current lesson or exam topic",
+  "current-lesson": "Needed for your current or next lesson",
   "exam-unready": "Exam scope needs study",
   "exam-review": "Exam scope review due",
   "school-backlog": "School coverage needs study",
@@ -411,7 +419,7 @@ export function recommendations(
       const examDays = exam?.date ? dayDistance(today, exam.date) : Infinity;
       const urgent = examDays <= 21;
       const tiers: [number, Gap[]][] = [
-        ...(exam?.scopeStatus === "confirmed"
+        ...(exam?.scopeStatus === "confirmed" && exam.dateStatus !== "tentative"
           ? urgent
             ? ([
                 [0, ["exam-unready"]],

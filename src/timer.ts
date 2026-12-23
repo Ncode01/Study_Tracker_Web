@@ -13,6 +13,8 @@ export type TimerConfig = {
   purpose?: Item<"session">["purpose"];
   planId?: string;
   revisionExpected?: number;
+  reviewCycle?: number;
+  work?: Item<"session">["work"];
   mode: Mode;
   focus: number;
   rest: number;
@@ -29,6 +31,7 @@ type Active = TimerConfig & {
   runWall: number | null;
   runMono: number | null;
   pauseWall: number | null;
+  spans?: [number, number][];
 };
 export const initialTimer: TimerConfig = {
   track: "al-2028",
@@ -47,6 +50,18 @@ export const cap = (active: Active, ms: number) =>
     : active.mode === "Stopwatch"
       ? ms
       : Math.min(ms, active.roundStart + active.focus * 60000);
+export function focusSpans(active: Active, additionalMs: number) {
+  const spans = active.spans;
+  if (!spans || active.runWall === null || active.phase !== "focus") return spans;
+  const end = Math.round(active.runWall + cap(active, active.accumulated + additionalMs) - active.accumulated);
+  if (end <= active.runWall) return spans;
+  const previous = spans.at(-1);
+  const start = Math.max(previous?.[1] ?? active.started, active.runWall);
+  if (end <= start) return undefined;
+  return previous && previous[1] === start
+    ? [...spans.slice(0, -1), [previous[0], end] as [number, number]]
+    : [...spans, [start, end] as [number, number]];
+}
 export const recover = (
   active: Active,
   wall: number,
@@ -55,6 +70,7 @@ export const recover = (
   const gap = active.runWall === null ? 0 : Math.max(0, wall - active.runWall);
   return {
     ...active,
+    spans: focusSpans(active, accept ? gap : 0),
     accumulated: cap(
       active,
       active.accumulated + (accept && active.phase === "focus" ? gap : 0),
@@ -65,7 +81,7 @@ export const recover = (
     paused:
       active.paused +
       (active.pauseWall === null ? 0 : Math.max(0, wall - active.pauseWall)) +
-      (active.phase === "break" && accept ? gap : 0),
+      (accept && active.phase === "focus" ? 0 : gap),
     roundStart: active.roundStart,
     ...(active.phase === "break"
       ? { phase: "focus", roundStart: active.accumulated }
@@ -83,10 +99,14 @@ export type FinishDraft = {
   learned?: boolean;
   learning?: Item<"topic">["learning"];
   completePlan?: boolean;
+  partialReview?: boolean;
+  recoveredTopicIds?: string[];
   practice?: boolean;
   saveStarted?: boolean;
   reviewDate?: string;
+  approvedDue?: string;
   intervals?: Item<"preferences">["intervals"];
+  studyIntervals?: Item<"session">["intervals"];
 };
 export function freezeSession(
   active: Active,
@@ -108,12 +128,19 @@ export function freezeSession(
         : 0)) /
       1000,
   );
+  const spans = focusSpans(active, active.runMono === null ? 0 : Math.max(0, mono - active.runMono));
+  const intervals = spans?.map(([start, end]) => ({
+    start: new Date(start).toISOString(),
+    end: new Date(end).toISOString(),
+  }));
+  const represented = intervals?.reduce((sum, span) => sum + Date.parse(span.end) - Date.parse(span.start), 0);
   return {
+    studyIntervals: represented !== undefined && Math.floor(represented / 1000) === seconds ? intervals : undefined,
     sessionId: active.id,
     seconds,
     paused,
     ended: new Date(
-      Math.max(wall, active.started + (seconds + paused) * 1000),
+      Math.max(wall, spans?.at(-1)?.[1] ?? 0, active.started + (seconds + paused) * 1000),
     ).toISOString(),
   };
 }
@@ -166,6 +193,7 @@ export const createTimer = (workspace: string) =>
               workspace,
               started: now,
               accumulated: 0,
+              spans: [],
               paused: 0,
               phase: "focus",
               roundStart: 0,
@@ -178,12 +206,14 @@ export const createTimer = (workspace: string) =>
         pause: () => {
           const a = get().active;
           if (!a || a.runMono === null) return;
+          const mono = performance.now();
           set({
             active: {
               ...a,
+              spans: focusSpans(a, Math.max(0, mono - a.runMono)),
               accumulated:
                 a.phase === "focus"
-                  ? cap(a, elapsed(a, performance.now()))
+                  ? cap(a, elapsed(a, mono))
                   : a.accumulated,
               paused:
                 a.paused +
@@ -232,6 +262,7 @@ export const createTimer = (workspace: string) =>
             set({
               active: {
                 ...a,
+                spans: focusSpans(a, Math.max(0, mono - a.runMono)),
                 accumulated: cap(a, elapsed(a, mono)),
                 runMono: mono,
                 runWall: wall,
@@ -260,6 +291,7 @@ export const createTimer = (workspace: string) =>
             set({
               active: {
                 ...a,
+                spans: focusSpans(a, Math.max(0, mono - a.runMono)),
                 accumulated: a.roundStart + a.focus * 60000,
                 phase: "break",
                 runWall: now,

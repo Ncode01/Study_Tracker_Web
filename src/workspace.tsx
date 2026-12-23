@@ -2,7 +2,7 @@ import { memoryOnly, unsavedNotes } from "./note-drafts";
 import { MarkQueue } from "./marks";
 import { dayKey } from "./calculations";
 import { prepareImport, writeImport, type ImportMode, type ImportPlan } from "./backup";
-import { validatePlanChanges, checkCollision } from "./planning";
+import { validatePlanChanges, checkCollision, recoveryRemaining } from "./planning";
 import {
   createContext,
   useContext,
@@ -64,6 +64,7 @@ type Workspace = {
   lessons: LessonIndex;
   prefs: Item<"preferences">;
   save: (item: Item, baseline?: Item | null) => Promise<void>;
+  saveAcademic: (items: Item[], baselines: Item[]) => Promise<void>;
   saveLesson: (
     lesson: Item<"lesson">,
     baseline?: Item<"lesson">,
@@ -82,6 +83,7 @@ type Workspace = {
   submitTopicReview: (input: ReviewInput) => Promise<void>;
   correctTopicReview: (input: Correction) => Promise<void>;
   undoEnrollment: (topic: Item<"topic">) => Promise<void>;
+  changeReviewDate: (topic: Item<"topic">, date: string) => Promise<void>;
   archiveTopics: (ids: string[]) => Promise<void>;
   saveMarks: (
     changes: Item<"lesson" | "topic" | "task">[],
@@ -97,6 +99,7 @@ type Workspace = {
     saved: number;
     plan: ImportPlan;
   }>;
+  populate: (input: unknown, approved: Item[]) => Promise<number>;
   edit: (
     kind: EditorKind,
     defaults?: Record<string, unknown>,
@@ -304,12 +307,28 @@ function SignedInWorkspace({
   );
   const topicRecords = useRecords(items, "topic");
   const lessonRecords = useRecords(items, "lesson");
+  const occurrences = useRecords(items, "occurrence");
   const preferences = useRecords(items, "preferences");
   const goals = useRecords(items, "goal");
   const topics = useMemo(() => new TopicIndex(topicRecords), [topicRecords]);
   const lessons = useMemo(
-    () => new LessonIndex(lessonRecords),
-    [lessonRecords],
+    () => {
+      const outcomes = new Map(occurrences.map((entry) => [entry.id, entry.outcome]));
+      return new LessonIndex(lessonRecords.map((lesson) => {
+        const remaining = recoveryRemaining(lesson, items, true);
+        const caughtUpTopicIds = remaining.length || lesson.attendance === "missed" ||
+          (lesson.occurrence && outcomes.get(lesson.occurrence) === "missed")
+          ? lesson.topicIds.filter((id) => !remaining.includes(id)) : lesson.caughtUpTopicIds;
+        if (!lesson.occurrence) return { ...lesson, caughtUpTopicIds };
+        const outcome = outcomes.get(lesson.occurrence);
+        return {
+          ...lesson,
+          caughtUpTopicIds,
+          attendance: outcome === "attended" || outcome === "missed" ? outcome : "unknown",
+        };
+      }));
+    },
+    [lessonRecords, occurrences, items],
   );
   const prefs = useMemo(
     () => preferences[0] ?? defaultPreferences(goals),
@@ -474,6 +493,13 @@ function SignedInWorkspace({
     username,
     useTimer,
     save,
+    saveAcademic: async (changes, baselines) => {
+      ensureWritable();
+      const byId = new Map(allRecords.map((item) => [item.id, item]));
+      for (const item of changes) byId.set(item.id, item);
+      validateGraph([...byId.values()], changes, allRecords);
+      await repo.commitChanges(changes, baselines);
+    },
     edit: (kind, defaults, record) => setDraft({ kind, defaults, record }),
     logout: async () => {
       if (planning)
@@ -518,6 +544,10 @@ function SignedInWorkspace({
     correctTopicReview: async (input) => {
       ensureWritable();
       await repo.correctReview(input);
+    },
+    changeReviewDate: async (topic, date) => {
+      ensureWritable();
+      await repo.changeReviewDate(topic, date);
     },
     undoEnrollment: async (topic) => {
       ensureWritable();
@@ -618,6 +648,10 @@ function SignedInWorkspace({
         repo.batch(group, preflight),
       );
       return { plan, saved };
+    },
+    populate: async (input, approved) => {
+      ensureWritable();
+      return repo.populate(input, username, approved);
     },
   };
   return (

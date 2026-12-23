@@ -1,4 +1,5 @@
 import {
+  academicRelationshipIssues,
   assessmentLinkProblem,
   backupSchema,
   defaultSubjects,
@@ -20,7 +21,7 @@ export type BackupIssue = { id: string; problem: string };
 function parseBackup(input: unknown) {
   if (typeof input !== "object" || input === null || !("version" in input))
     throw Error("Choose a StudyForge backup with a version and records.");
-  if (input.version !== 1 && input.version !== 2)
+  if (input.version !== 1 && input.version !== 2 && input.version !== 3)
     throw Error("This backup version is unsupported.");
   if (!("records" in input) || !Array.isArray(input.records))
     throw Error("The backup must contain an array of records.");
@@ -66,12 +67,27 @@ export function backupDependencies(item: Item): [string, Kind][] {
   switch (item.kind) {
     case "topic":
       if (item.parent) links.push([item.parent, "topic"]);
+      for (const id of item.prerequisiteIds ?? []) links.push([id, "topic"]);
       if (item.schedule) links.push([item.schedule.lastEventId, "topicReview"]);
+      break;
+    case "occurrence":
+      links.push([item.series, "commitment"]);
+      break;
+    case "assessment":
+    case "lesson":
+      if (item.occurrence) links.push([item.occurrence, "occurrence"]);
+      break;
+    case "task":
+      if (item.work) links.push([item.work.id, item.work.kind === "recovery" ? "lesson" : "occurrence"]);
+      if (item.assessment) links.push([item.assessment, "assessment"]);
+      if (item.retestOf) links.push([item.retestOf, "assessment"]);
       break;
     case "topicReview":
       if (item.sessionId) links.push([item.sessionId, "session"]);
       break;
     case "session":
+      if (item.paperStudy) links.push([item.paperStudy.assessment, "assessment"]);
+      if (item.work) links.push([item.work.id, item.work.kind === "recovery" ? "lesson" : "occurrence"]);
       if (item.reviewId) links.push([item.reviewId, "topicReview"]);
       break;
     case "plannerDay":
@@ -180,6 +196,8 @@ export function prepareImport(
   );
   const tracked = new Set(existing.flatMap(topicReferences));
   const reviewGroups = new Map<string, Item[]>();
+  for (const [id, problem] of academicRelationshipIssues(merged))
+    if (incoming.has(id)) flag(id, problem);
   for (const item of candidates) {
     for (const [id, expected] of backupDependencies(item)) {
       const target = byId.get(id);
@@ -275,20 +293,37 @@ export function prepareImport(
     Array.from({ length: Math.ceil(items.length / groupLimit) }, (_, index) =>
       items.slice(index * groupLimit, (index + 1) * groupLimit),
     );
-  const depth = (topic: Item<"topic">) => {
-    let level = 0;
-    let parent = byId.get(topic.parent ?? "");
-    while (parent?.kind === "topic" && level < 12) {
-      level++;
-      parent = byId.get(parent.parent ?? "");
+  const topics = itemsOf(independent, "topic");
+  const independentTopics = new Set(topics.map((topic) => topic.id));
+  const orderedTopics: Item<"topic">[] = [];
+  const waiting = new Map<string, number>();
+  const followers = new Map<string, Item<"topic">[]>();
+  for (const topic of topics) {
+    const dependencies = new Set([topic.parent, ...(topic.prerequisiteIds ?? [])]);
+    for (const id of dependencies) {
+      if (!id || !independentTopics.has(id)) continue;
+      waiting.set(topic.id, (waiting.get(topic.id) ?? 0) + 1);
+      const children = followers.get(id) ?? [];
+      children.push(topic);
+      followers.set(id, children);
     }
-    return level;
-  };
+    if (!waiting.has(topic.id)) orderedTopics.push(topic);
+  }
+  for (const topic of orderedTopics)
+    for (const child of followers.get(topic.id) ?? []) {
+      const left = waiting.get(child.id)! - 1;
+      waiting.set(child.id, left);
+      if (!left) orderedTopics.push(child);
+    }
+  if (orderedTopics.length !== topics.length)
+    throw Error("Topic parents and prerequisites cannot depend on each other in a cycle.");
   const curriculum = [
     ...itemsOf(independent, "subject"),
-    ...itemsOf(independent, "topic").sort((a, b) => depth(a) - depth(b)),
+    ...orderedTopics,
   ];
   const order: Kind[] = [
+    "commitment",
+    "occurrence",
     "assessment",
     "mistake",
     "retest",
@@ -338,14 +373,31 @@ export async function writeImport(
 }
 
 export function exportBackup(records: Item[], unreadable = false) {
-  const contents = JSON.stringify({ version: 2, records });
+  const version = records.some(
+    (record) =>
+      (record.kind === "preferences" &&
+        (record.personalRoutine !== undefined ||
+          record.dayOverrides !== undefined)) ||
+      (record.kind === "topicReview" && record.approvedDue !== undefined) ||
+      (record.kind === "topic" && record.prerequisiteIds !== undefined) ||
+      record.kind === "commitment" ||
+      record.kind === "occurrence" ||
+      (record.kind === "session" && record.classification !== undefined) ||
+      (record.kind === "task" && record.assessment !== undefined) ||
+      (record.kind === "lesson" && record.occurrence !== undefined) ||
+      ((record.kind === "event" || record.kind === "exam") && record.durationMinutes !== undefined) ||
+      (record.kind === "assessment" && (record.correction !== undefined || record.occurrence !== undefined)),
+  )
+    ? 3
+    : 2;
+  const contents = JSON.stringify({ version, records });
   const size = new TextEncoder().encode(contents).byteLength;
   const raw = (problem: string) => ({ contents, problem });
   if (size > backupByteLimit)
     return raw("This export exceeds the 30 MB restore limit.");
   try {
     const { warnings, unresolved } = prepareImport(
-      { version: 2, records },
+      { version, records },
       [],
       "restore",
     );

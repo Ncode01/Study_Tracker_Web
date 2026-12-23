@@ -22,6 +22,7 @@ export function ExamSummary({
       <p>
         {exam.series && exam.series + " · "}
         {exam.date ?? "Date unknown"}
+        {exam.dateStatus === "tentative" && " · Tentative date"}
         {exam.time && " · " + exam.time}
         {metrics.days !== undefined &&
           metrics.days >= 0 &&
@@ -94,6 +95,7 @@ export function ExamForm({
     const data = new FormData(event.currentTarget);
     const value = (name: string) =>
       String(data.get(name) ?? "").trim() || undefined;
+    const duration = value("durationMinutes");
     if (scopeStatus !== "unknown" && !ids.length) {
       setError("Select at least one topic for this scope.");
       return;
@@ -110,7 +112,10 @@ export function ExamForm({
           title: value("title") ?? "",
           series: value("series"),
           date: value("date"),
+          dateStatus: value("date") ? value("dateStatus") as Item<"exam">["dateStatus"] : undefined,
           time: value("time"),
+          durationMinutes:
+            duration === undefined ? undefined : Number(duration),
           scopeStatus,
           topicIds: scopeStatus === "unknown" ? [] : ids,
           notes: value("notes"),
@@ -157,9 +162,27 @@ export function ExamForm({
             Date
             <input type="date" name="date" defaultValue={exam?.date} />
           </label>
+          <label>Date confidence
+            <select name="dateStatus" defaultValue={exam?.dateStatus ?? ""}>
+              <option value="">Unspecified</option>
+              <option value="tentative">Tentative</option>
+              <option value="confirmed">Confirmed</option>
+            </select>
+          </label>
+
           <label>
             Time
             <input type="time" name="time" defaultValue={exam?.time} />
+          </label>
+          <label>
+            Duration in minutes (optional)
+            <input
+              type="number"
+              name="durationMinutes"
+              min={1}
+              max={1440}
+              defaultValue={exam?.durationMinutes}
+            />
           </label>
           <label>
             Scope certainty

@@ -110,7 +110,7 @@ export function Masthead({
   title: string;
   note: string;
   kicker?: string;
-  art?: "books" | "cake" | "laptop" | "pen";
+  art?: "books" | "cake" | "laptop" | "pen" | "study-together";
 }) {
   return (
     <header className="mast">
@@ -128,9 +128,22 @@ export function Masthead({
         strokeLinejoin="round"
         fill="none"
       >
-        <path d="M28 101 Q34 29 56 21 C76 12 102 16 102 28 C103 42 51 47 51 35 M87 38 Q91 71 97 101 M48 61 Q48 80 55 88 M21 24 l-10 -5 M30 15 l-5 -10 M13 36 l-9 -1" />
-        <path d="M72 31h.2 M91 27h.2 M55 88h.2" strokeWidth="3.4" />
-        {art === "cake" ? (
+        {art !== "study-together" && (
+          <>
+            <path d="M28 101 Q34 29 56 21 C76 12 102 16 102 28 C103 42 51 47 51 35 M87 38 Q91 71 97 101 M48 61 Q48 80 55 88 M21 24 l-10 -5 M30 15 l-5 -10 M13 36 l-9 -1" />
+            <path d="M72 31h.2 M91 27h.2 M55 88h.2" strokeWidth="3.4" />
+          </>
+        )}
+        {art === "study-together" ? (
+          <g strokeWidth="1.45">
+            <path d="M46 91h180M67 90v11m140-11v11M80 75h111v8H80zM88 74l5-19h36l5 19m21 0 5-19h30l5 19" />
+            <path d="M100 54q-7-8 0-13q8-4 12 3q3 8-4 12m-9 0q-13 4-13 19m23-18q10 4 13 14m-24 0v17m14-17 8 17m-35-15 13-7" />
+            <path d="M171 54q-7-8 0-13q8-4 12 3q3 8-4 12m-9 0q-13 4-13 19m23-18q10 4 13 14m-24-15-5 18m16-17 9 17m-20-1-10 17m24-17 10 17" />
+            <path d="M92 71l-19 5 18 7m51-12 18 5-17 8M133 72l18 7-18 8m-1-15-18 7 18 8" />
+            <path d="M137 17q-8-8-13 0q-2 6 13 16q15-10 13-16q-5-8-13 0zM214 39l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" />
+            <path d="M105 50h.2m70 0h.2" strokeWidth="3" />
+          </g>
+        ) : art === "cake" ? (
           <path d="M92 61 q14 22 25 -5 M104 56h42 M108 54v-14q15 -4 34 -1v15 M109 44q4 -4 9 1t9 0t9 0l6 -2 M123 37v-8h4v8 M124 28q-4 -3 1 -10q6 11 -1 10 M176 101q2 -44 9 -60 C156 40 162 16 194 18 Q234 15 239 101 M186 41q20 3 24 -5 M180 31h.2 M199 32h.2 M182 67q-15 17 -25 -9 M214 57q-9 31 -19 19l-6 -12 M233 22q-13 -10 -7 -13q4 -3 7 3q7 -12 10 -4q1 5 -10 14" />
         ) : (
           <>

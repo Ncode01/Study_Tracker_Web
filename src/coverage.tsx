@@ -8,19 +8,31 @@ import { useWorkspace } from "./workspace";
 export function CoverageForm({
   subject,
   lesson,
+  occurrence,
+  grouped,
   close,
 }: {
   subject: Item<"subject">;
   lesson?: Item<"lesson">;
+  occurrence?: Item<"occurrence">;
+  grouped?: boolean;
   close: () => void;
 }) {
-  const { username, topics, prefs, saveLesson, savePreferences } =
+  const { username, topics, prefs, items, saveLesson, savePreferences } =
     useWorkspace();
   const today = useToday();
+  const linked =
+    occurrence ??
+    items.find(
+      (entry): entry is Item<"occurrence"> =>
+        entry.kind === "occurrence" && entry.id === lesson?.occurrence,
+    );
   const [attendance, setAttendance] = useState(
     lesson?.attendance ?? (username === "nadula" ? "unknown" : "attended"),
   );
-  const [source, setSource] = useState<Source>(lesson?.source ?? "school");
+  const [source, setSource] = useState<Source>(
+    lesson?.source ?? (linked ? "tuition" : "school"),
+  );
   const [ids, setIds] = useState(lesson?.topicIds ?? []);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -29,8 +41,8 @@ export function CoverageForm({
     event.preventDefault();
     if (busy) return;
     const data = new FormData(event.currentTarget);
-    const attendance = String(
-      data.get("attendance"),
+    const attendance = (
+      linked ? "unknown" : String(data.get("attendance"))
     ) as Item<"lesson">["attendance"];
     if (!ids.length) {
       setError("Select at least one topic.");
@@ -58,17 +70,31 @@ export function CoverageForm({
       await saveLesson(
         {
           ...base.current,
+          id:
+            !lesson && linked
+              ? (grouped
+                  ? subject.title.toLowerCase().startsWith("pure")
+                    ? "lp-"
+                    : "la-"
+                  : "lesson-") + linked.id
+              : base.current.id,
           quickCoverage: undefined,
           kind: "lesson",
           track: "al-2028",
           subject: subject.id,
           source,
-          date: String(data.get("date")),
+          date: linked ? (lesson?.date ?? linked.outcomeOn ?? linked.placement?.date ?? linked.originalDate) : String(data.get("date")),
+          occurrence: linked?.id,
           attendance,
           topicIds: ids,
           notes: String(data.get("notes") || "") || undefined,
+          resource: String(data.get("resource") || "") || undefined,
+          recoveryMinutes: Number(data.get("recoveryMinutes")) || undefined,
+          recoveryDismissedOn: data.has("reopenRecovery") ? undefined : lesson?.recoveryDismissedOn,
+          recoveryDismissalReason: data.has("reopenRecovery") ? undefined : lesson?.recoveryDismissalReason,
           caughtUpTopicIds:
-            attendance === "missed" && lesson?.source === source
+            (attendance === "missed" || linked?.outcome === "missed") &&
+            lesson?.source === source
               ? lesson.caughtUpTopicIds.filter((id) => ids.includes(id))
               : [],
         },
@@ -88,74 +114,92 @@ export function CoverageForm({
       busy={busy}
     >
       <form className="sf-form" onSubmit={submit}>
-        <div className="sf-fields">
-          <label>
-            Source
-            {username === "nadula" ? (
-              <InkSelect
-                label="Source"
-                items={Object.entries(sourceLabels).map(([value, label]) => ({
-                  value,
-                  label,
-                }))}
-                value={source}
-                onValue={(v) => setSource(v as Source)}
+        {linked ? (
+          <p>
+            Class coverage · {lesson?.date ?? linked.outcomeOn ?? linked.placement?.date ?? linked.originalDate} · {linked.outcome ?? "Attendance unreported"}
+          </p>
+        ) : (
+          <div className="sf-fields">
+            <label>
+              Source
+              {username === "nadula" ? (
+                <InkSelect
+                  label="Source"
+                  items={Object.entries(sourceLabels).map(([value, label]) => ({
+                    value,
+                    label,
+                  }))}
+                  value={source}
+                  onValue={(v) => setSource(v as Source)}
+                />
+              ) : (
+                <select
+                  value={source}
+                  onChange={(event) => setSource(event.target.value as Source)}
+                >
+                  {Object.entries(sourceLabels).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </label>
+            <label>
+              Date
+              <input
+                type="date"
+                name="date"
+                defaultValue={lesson?.date ?? today}
+                max={today}
+                required
               />
-            ) : (
-              <select
-                value={source}
-                onChange={(event) => setSource(event.target.value as Source)}
-              >
-                {Object.entries(sourceLabels).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            )}
-          </label>
-          <label>
-            Date
-            <input
-              type="date"
-              name="date"
-              defaultValue={lesson?.date ?? today}
-              max={today}
-              required
-            />
-          </label>
-          <label>
-            Attendance
-            {username === "nadula" ? (
-              <InkSelect
-                label="Attendance"
-                name="attendance"
-                items={[
-                  { value: "unknown", label: "Unknown" },
-                  { value: "attended", label: "Attended" },
-                  { value: "missed", label: "Missed" },
-                ]}
-                value={attendance}
-                onValue={(v) => setAttendance(v as typeof attendance)}
-              />
-            ) : (
-              <select
-                name="attendance"
-                defaultValue={lesson?.attendance ?? "attended"}
-              >
-                <option value="attended">Attended</option>
-                <option value="missed">Missed</option>
-                <option value="unknown">Unknown</option>
-              </select>
-            )}
-          </label>
-        </div>
+            </label>
+            <label>
+              Attendance
+              {username === "nadula" ? (
+                <InkSelect
+                  label="Attendance"
+                  name="attendance"
+                  items={[
+                    { value: "unknown", label: "Unknown" },
+                    { value: "attended", label: "Attended" },
+                    { value: "missed", label: "Missed" },
+                  ]}
+                  value={attendance}
+                  onValue={(v) => setAttendance(v as typeof attendance)}
+                />
+              ) : (
+                <select
+                  name="attendance"
+                  defaultValue={lesson?.attendance ?? "attended"}
+                >
+                  <option value="attended">Attended</option>
+                  <option value="missed">Missed</option>
+                  <option value="unknown">Unknown</option>
+                </select>
+              )}
+            </label>
+          </div>
+        )}
         <TopicPicker
           subject={subject.id}
           topics={topics}
           selected={ids}
           setSelected={setIds}
         />
+        {lesson?.recoveryDismissedOn && <label className="sf-inline">
+          <input type="checkbox" name="reopenRecovery" /> Reopen dismissed recovery
+        </label>}
+        <details>
+          <summary>Recovery resource and estimate</summary>
+          <label>Recording or resource URL
+            <input type="url" name="resource" defaultValue={lesson?.resource} />
+          </label>
+          <label>Estimated recovery minutes
+            <input type="number" name="recoveryMinutes" min={1} max={1440} defaultValue={lesson?.recoveryMinutes} />
+          </label>
+        </details>
         <label>
           Lesson notes
           <textarea name="notes" maxLength={500} defaultValue={lesson?.notes} />

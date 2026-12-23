@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Frown, Meh, Smile, Play, CalendarPlus } from "lucide-react";
-import { itemsOf, makeBase, REVIEW_OUTCOMES } from "./domain";
+import { itemsOf, makeBase, MAX_REVIEW_INTERVAL_DAYS, REVIEW_OUTCOMES } from "./domain";
 import { shiftDay } from "./calculations";
 import type { Topic } from "./syllabus-view";
 import { StudyDialog, useFocusLink, useToday } from "./study-ui";
@@ -51,7 +51,8 @@ export function InkRevision({
     !current ||
     !w.topics.leafIds.has(topic.id) ||
     (current.revisionSeq ?? 0) !== expected ||
-    current.schedule?.lastEventId !== schedule?.lastEventId;
+    current.schedule?.lastEventId !== schedule?.lastEventId ||
+    current.schedule?.due !== schedule?.due;
   const history = itemsOf(w.items, "topicReview")
     .filter((l) => l.topic === topic.id)
     .sort((a, b) => b.sequence - a.sequence);
@@ -108,6 +109,20 @@ export function InkRevision({
                       ? " · today"
                       : ""}
                 </p>
+                {latest && <details>
+                  <summary>Change next revision date</summary>
+                  <form className="sf-form" onSubmit={(event) => {
+                    event.preventDefault();
+                    const date = String(new FormData(event.currentTarget).get("nextDate"));
+                    void run(() => w.changeReviewDate(topic, date), "Revision due " + date);
+                  }}>
+                    <label>Next revision date
+                      <input type="date" name="nextDate" defaultValue={schedule.due}
+                        min={shiftDay(latest.date, 1)} max={shiftDay(latest.date, MAX_REVIEW_INTERVAL_DAYS)} required />
+                    </label>
+                    <button className="secondary" disabled={busy}>Save review date</button>
+                  </form>
+                </details>}
                 {active && <ActiveSession />}
                 {(active || eligible(topic, today)) && (
                   <button

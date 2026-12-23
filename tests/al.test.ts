@@ -15,7 +15,7 @@ import {
   reviewChange,
   scopeSelection,
 } from "../src/al";
-import { combinedMath, dayKey, totalSeconds } from "../src/calculations";
+import { combinedMath, dayKey, shiftDay, totalSeconds } from "../src/calculations";
 import {
   defaultSubjects,
   itemsOf,
@@ -92,6 +92,40 @@ const school = lesson("school", ["A", "C"], "school", { attendance: "missed" });
 const tuition = lesson("tuition", ["A", "B"], "tuition");
 
 describe("A/L study map", () => {
+  it("accepts only a valid future Colombo date within the review override window", () => {
+    const enrolled = reviewChange(
+      b,
+      shiftDay(today, -2),
+      "Learned",
+      "enroll",
+      prefs.intervals,
+    );
+    const scheduled = {
+      ...b,
+      schedule: enrolled.after,
+      revisionSeq: enrolled.sequence,
+    };
+    const revise = (approvedDue?: string) =>
+      reviewChange(
+        scheduled,
+        today,
+        "Confident",
+        "review",
+        prefs.intervals,
+        approvedDue,
+      );
+    expect(revise().after.due).toBe(shiftDay(today, 3));
+    for (const days of [1, 365]) {
+      const due = shiftDay(today, days);
+      expect(revise(due)).toMatchObject({
+        after: { due, stage: 1 },
+        intervalDays: 3,
+      });
+    }
+    for (const invalid of [today, shiftDay(today, 366), "2026-12-32"])
+      expect(() => revise(invalid)).toThrow("next revision date");
+  });
+
   it("moves unused topics and protects tracked identities across a subtree", () => {
     const records = [...subjects, ...topics, exam, school];
     const destination = subjects[1].id;
@@ -236,7 +270,7 @@ describe("A/L study map", () => {
     expect(
       coverageForTopic(c, [school, lesson("later", ["C"], "school")], prefs)
         .school.missed,
-    ).toEqual([]);
+    ).toEqual([school]);
     expect(
       coverageForTopic(c, [{ ...school, caughtUpTopicIds: ["C"] }], prefs)
         .school.missed,
@@ -385,6 +419,7 @@ describe("Topic reviews", () => {
     const wall = active.started + 2300;
     const draft = freezeSession(active, wall, active.runMono! + 2300);
     expect(draft).toEqual({
+      studyIntervals: [{ start: new Date(active.started).toISOString(), end: new Date(wall).toISOString() }],
       sessionId: active.id,
       seconds: 2,
       paused: 0,

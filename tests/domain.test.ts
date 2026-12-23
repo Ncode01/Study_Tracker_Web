@@ -13,6 +13,7 @@ import {
 import {
   backupSchema,
   defaultSubjects,
+  personalRoutineSchema,
   validateHierarchy,
   type Item,
 } from "../src/domain";
@@ -21,6 +22,7 @@ import { createTimer, elapsed, recover } from "../src/timer";
 
 const useTimer = createTimer("test");
 import { validateSave } from "../src/store";
+import { DEFAULT_PERSONAL_ROUTINE } from "../src/planning";
 
 const created = "2026-01-01T00:00:00.000Z";
 const track = "al-2028" as const;
@@ -60,8 +62,8 @@ describe("academic calculations", () => {
     expect(
       combinedMath([
         session,
-        { ...session, subject: defaultSubjects()[1].id },
-        { ...session, subject: defaultSubjects()[2].id },
+        { ...session, id: "applied", subject: defaultSubjects()[1].id, started: colomboTime("2026-01-04", "09:00"), ended: colomboTime("2026-01-04", "09:02") },
+        { ...session, id: "physics", subject: defaultSubjects()[2].id, started: colomboTime("2026-01-04", "10:00"), ended: colomboTime("2026-01-04", "10:02") },
       ]),
     ).toBe(240);
   });
@@ -98,7 +100,7 @@ describe("academic calculations", () => {
       ]),
     ).toMatchObject({ attempted: 1, solved: 1, rate: 50 });
   });
-  it("validates backups, skips duplicate IDs and rejects overlaps during entry", () => {
+  it("validates backups, skips duplicate IDs and preserves overlapping evidence", () => {
     expect(
       backupSchema.safeParse({
         version: 1,
@@ -111,7 +113,29 @@ describe("academic calculations", () => {
     expect(() => validateSave(session, [session])).not.toThrow();
     expect(() =>
       validateSave({ ...session, id: "another" }, [session]),
-    ).toThrow("overlaps");
+    ).not.toThrow();
+    expect(secondsForDay([session, { ...session, id: "another" }], "2026-01-04")).toBe(60);
+  });
+  it("validates routine times and weekday overrides", () => {
+    expect(personalRoutineSchema.safeParse(DEFAULT_PERSONAL_ROUTINE).success).toBe(true);
+    expect(
+      personalRoutineSchema.safeParse({
+        ...DEFAULT_PERSONAL_ROUTINE,
+        schoolWeekdays: [1, 1],
+      }).success,
+    ).toBe(false);
+    expect(
+      personalRoutineSchema.safeParse({
+        ...DEFAULT_PERSONAL_ROUTINE,
+        returnMinute: 970,
+      }).success,
+    ).toBe(false);
+    expect(
+      personalRoutineSchema.safeParse({
+        ...DEFAULT_PERSONAL_ROUTINE,
+        nonSchoolStudyStartMinute: 600,
+      }).success,
+    ).toBe(false);
   });
   it("schedules successful and failed reviews", () => {
     const first = nextReview(undefined, 4, "2026-01-04");

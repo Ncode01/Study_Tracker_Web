@@ -1,23 +1,33 @@
 import { useLeaveGuard } from "./use-leave-guard";
 import { useStartFocus } from "./study-ui";
 import { useLocation } from "react-router-dom";
-import { nextTopicSchedule } from "./al";
 import type { FinishDraft } from "./timer";
 import { SingleTopic } from "./topic-picker";
 import { profileFor } from "./pilot";
 import { useEffect, useState } from "react";
 import { PageHeader } from "./dashboard";
-import { breadcrumb, learningOf } from "./al";
-import { dayKey, formatDuration } from "./calculations";
+import {
+  breadcrumb,
+  learningOf,
+  nextTopicSchedule,
+  reviewEstimate,
+} from "./al";
+import { dayKey, formatDuration, shiftDay } from "./calculations";
 import {
   itemsOf,
   LEARNING,
+  MAX_REVIEW_INTERVAL_DAYS,
   PURPOSES,
   REVIEW_OUTCOMES,
+  validApprovedReviewDue,
   type Item,
 } from "./domain";
 import { cap, elapsed } from "./timer";
 import { useWorkspace } from "./workspace";
+import { recoveryRemaining, taskCompleted } from "./planning";
+
+const approvedDueError =
+  "Choose a next revision date within 365 days after the review.";
 
 export function TimerDriver() {
   const { useTimer } = useWorkspace();
@@ -41,7 +51,7 @@ export function TimerDriver() {
 
 export function Focus() {
   const workspace = useWorkspace();
-  const { items, topics, prefs, save, useTimer, sync } = workspace;
+  const { items, topics, prefs, save, saveAcademic, useTimer, sync, edit } = workspace;
   const pilot = profileFor(workspace.username);
   const timer = useTimer();
   const { active, config, recovered, finish } = timer;
@@ -102,18 +112,34 @@ export function Focus() {
     !activeTopic.archived &&
     !topics.children.has(activeTopic.id);
   const revising =
-    !archived && active?.purpose === "Revising" && !finish?.practice;
+    !archived && active?.purpose === "Revising" && !finish?.practice && !finish?.partialReview;
+  const lesson = active?.work?.kind === "recovery"
+    ? itemsOf(items, "lesson").find(({ id }) => id === active.work?.id)
+    : undefined;
+  const recording = active?.work?.kind === "recording"
+    ? itemsOf(items, "occurrence").find(({ id }) => id === active.work?.id)
+    : undefined;
+  const recordingSeries = recording && itemsOf(items, "commitment").find(({ id }) => id === recording.series);
+  const pendingScope = lesson ? recoveryRemaining(lesson, items) : [];
+  const resource = lesson?.resource ?? recording?.resource;
+  const today = finish?.reviewDate ?? (finish ? dayKey(new Date(finish.ended)) : dayKey());
+  const enrolling = !revising && topicCanChange && !activeTopic.schedule && finish?.learned;
+  const invalidApprovedDue =
+    (revising || enrolling) &&
+    finish?.approvedDue !== undefined &&
+    !validApprovedReviewDue(today, finish.approvedDue);
   const reviewError =
     revising &&
     (!topicCanChange ||
       !activeTopic?.schedule ||
-      dayKey() <=
+      today <=
         (activeTopic.schedule.lastReviewed ?? activeTopic.schedule.enrolled) ||
       (active?.revisionExpected !== undefined &&
         active.revisionExpected !== (activeTopic.revisionSeq ?? 0)));
   const plan = itemsOf(items, "task").find(
     (task) => task.id === (active?.planId ?? active?.task),
   );
+  const unfinishedPlan = plan && !taskCompleted(plan, items) ? plan : undefined;
   const activeSubject = subjects.find((item) => item.id === active?.subject);
   const activePath = activeTopic && breadcrumb(activeTopic.id, topics);
   function start() {
@@ -125,6 +151,7 @@ export function Focus() {
         ...config,
         subject: subject.id,
         topic: pilot ? config.topic : leaf?.id,
+        reviewCycle: usable ? config.reviewCycle : undefined,
         purpose,
         task: usable ? config.task : undefined,
         planId: usable ? config.planId : undefined,
@@ -143,12 +170,22 @@ export function Focus() {
       (pilot && (sync === "Offline" || sync === "Cached"))
     )
       return;
+    const reviewDate = finish.reviewDate ?? dayKey(new Date(finish.ended));
+    if (
+      (revising || enrolling) &&
+      !finish.practice &&
+      finish.approvedDue !== undefined &&
+      !validApprovedReviewDue(reviewDate, finish.approvedDue)
+    ) {
+      setError(approvedDueError);
+      return;
+    }
     setBusy(true);
     setError("");
     const draft = {
       ...finish,
       saveStarted: true,
-      reviewDate: finish.reviewDate ?? dayKey(),
+      reviewDate,
       intervals: finish.intervals ?? prefs.intervals,
     };
     timer.updateFinish(draft);
@@ -158,6 +195,15 @@ export function Focus() {
         id: active.id,
         created: started,
         kind: "session",
+        classification: recordingSeries?.activity === "required-recording" ? "formal-class" : "independent-study",
+        work: active.work,
+        paperStudy: plan?.assessment ? { assessment: plan.assessment, activity: "correction" }
+          : plan?.retestOf ? { assessment: plan.retestOf, activity: "retest" } : undefined,
+        recoveredTopicIds: draft.recoveredTopicIds,
+        topicIds: (lesson?.topicIds ?? recording?.topicIds)?.filter((id) =>
+          topics.leafIds.has(id) && topics.byId.get(id)?.subject === active.subject),
+        resolved: recording && draft.completePlan ? true : undefined,
+        revisionCycle: active.purpose === "Revising" && !draft.practice ? (active.reviewCycle ?? active.revisionExpected) : undefined,
         track: active.track,
         subject: active.subject,
         topic: archived || activeTopic ? active.topic : undefined,
@@ -173,10 +219,14 @@ export function Focus() {
         ended: draft.ended,
         seconds: draft.seconds,
         paused: draft.paused,
+        intervals: draft.studyIntervals,
         mode: active.mode,
         notes:
           [active.goal, draft.notes].filter(Boolean).join("\n") || undefined,
       };
+      const completePlacement = draft.completePlan && unfinishedPlan && !active.work && active.purpose !== "Revising";
+      const assessment = completePlacement && unfinishedPlan.assessment
+        ? itemsOf(items, "assessment").find(({ id }) => id === unfinishedPlan.assessment) : undefined;
       if (revising && !draft.practice) {
         if (!draft.outcome || !active.topic)
           throw new Error("Choose a review outcome or save as practice.");
@@ -187,22 +237,34 @@ export function Focus() {
           outcome: draft.outcome,
           date: draft.reviewDate,
           intervals: draft.intervals,
+          approvedDue: draft.approvedDue,
           session,
           note: draft.notes,
         });
+      } else if (draft.learned && topicCanChange && !archived) {
+        await workspace.enrollTopic({
+          topicId: activeTopic.id,
+          eventId: active.id + "-learned",
+          expected: active.revisionExpected ?? activeTopic.revisionSeq ?? 0,
+          date: draft.reviewDate,
+          intervals: draft.intervals,
+          approvedDue: draft.approvedDue,
+          session,
+        });
       } else {
-        await save(session, null);
+        if (completePlacement) {
+          if (unfinishedPlan.assessment && !assessment) throw new Error("The linked assessment is unavailable.");
+          const baseline = assessment ?? unfinishedPlan;
+          const completed: Item = assessment
+            ? { ...assessment, correction: { ...assessment.correction, completedOn: dayKey(new Date(draft.ended)) } }
+            : { ...unfinishedPlan, completed: draft.ended };
+          await saveAcademic([session, completed], [baseline]);
+        } else {
+          await save(session, null);
+        }
         try {
           if (topicCanChange && !archived) {
-            if (draft.learned && !activeTopic.schedule)
-              await workspace.enrollTopic({
-                topicId: activeTopic.id,
-                eventId: active.id + "-learned",
-                expected: activeTopic.revisionSeq ?? 0,
-                date: dayKey(),
-                intervals: draft.intervals,
-              });
-            else if (
+            if (
               !draft.learned &&
               draft.learning &&
               learningOf(activeTopic) !== draft.learning
@@ -215,15 +277,6 @@ export function Focus() {
           );
         }
       }
-      if (draft.completePlan && plan && !plan.completed) {
-        try {
-          await save({ ...plan, completed: draft.ended }, plan);
-        } catch (failure) {
-          throw new Error(
-            "Focus saved. Retry completing the plan. " + String(failure),
-          );
-        }
-      }
       update({});
       timer.clear();
       if (pilot)
@@ -232,6 +285,9 @@ export function Focus() {
           planId: undefined,
           block: undefined,
           task: undefined,
+          work: undefined,
+          revisionExpected: undefined,
+          reviewCycle: undefined,
           purpose: "Learning",
         });
       setMessage(
@@ -275,11 +331,12 @@ export function Focus() {
               <input
                 type="checkbox"
                 checked={!!values.learned}
-                disabled={busy}
+                disabled={busy || values.saveStarted}
                 onChange={(event) =>
                   patch({
                     learned: event.target.checked,
                     learning: undefined,
+                    approvedDue: undefined,
                   })
                 }
               />{" "}
@@ -291,7 +348,7 @@ export function Focus() {
               Update learning
               <select
                 value={values.learning ?? ""}
-                disabled={busy}
+                disabled={busy || values.saveStarted}
                 onChange={(event) =>
                   patch({
                     learning: (event.target.value ||
@@ -308,15 +365,33 @@ export function Focus() {
           )}
         </>
       )}
-      {plan && !plan.completed && (
+      {lesson && pendingScope.map((id) => (
+        <label className="sf-inline" key={id}>
+          <input type="checkbox" disabled={busy || values.saveStarted} checked={values.recoveredTopicIds?.includes(id) ?? false}
+            onChange={(event) => patch({ recoveredTopicIds: event.target.checked
+              ? [...(values.recoveredTopicIds ?? []), id]
+              : values.recoveredTopicIds?.filter((entry) => entry !== id) })} />
+          Recovered {topics.byId.get(id)?.title ?? id}
+        </label>
+      ))}
+      {active?.purpose === "Revising" && !values.practice && (
+        <label className="sf-inline">
+          <input type="checkbox" disabled={busy || values.saveStarted} checked={Boolean(values.partialReview)}
+            onChange={(event) => patch({ partialReview: event.target.checked })} />
+          Leave this review pending
+        </label>
+      )}
+      {(recording || (unfinishedPlan && !active?.work && active?.purpose !== "Revising")) && (
         <label className="sf-inline">
           <input
             type="checkbox"
             checked={!!values.completePlan}
-            disabled={busy}
+            disabled={busy || values.saveStarted}
             onChange={(event) => patch({ completePlan: event.target.checked })}
           />{" "}
-          Mark plan entry done
+          {recording ? "Finish recording" : unfinishedPlan?.assessment
+            ? "Mark corrections complete"
+            : "Mark plan entry done"}
         </label>
       )}
     </div>
@@ -328,6 +403,15 @@ export function Focus() {
         className="panel inset sf-focus sf-stack"
         data-setup={pilot && !active ? true : undefined}
       >
+        {!active && <button className="secondary" onClick={() => edit("session", { date: dayKey(), subject: subject?.id })}>
+          Manual entry
+        </button>}
+        {resource && <a href={resource} target="_blank" rel="noreferrer">Open recording or lesson resource</a>}
+        {recordingSeries && <p>{recordingSeries.title}</p>}
+        {active?.work && (lesson?.topicIds ?? recording?.topicIds)?.length ? (
+          <small>{(lesson?.topicIds ?? recording?.topicIds)?.map((id) => topics.byId.get(id)?.title).filter(Boolean).join(" · ")}</small>
+        ) : null}
+
         {active && (
           <div>
             {pilot && active.goal && <p className="scribble">{active.goal}</p>}
@@ -523,7 +607,11 @@ export function Focus() {
                   timer.freeze();
                   if (pilot && !archived) {
                     timer.updateFinish(details);
-                    if (!revising) void saveFinish();
+                    if ((!revising || details.partialReview) && !active.work && !details.learned &&
+                        !unfinishedPlan?.assessment && !(active.purpose === "Learning" && topicCanChange)) {
+                      if (sync === "Offline" || sync === "Cached") timer.updateFinish({ saveStarted: true });
+                      else void saveFinish();
+                    }
                   }
                 } catch (failure) {
                   setError(String(failure));
@@ -542,43 +630,78 @@ export function Focus() {
         )}
         {finish && (
           <div className="sf-form">
-            {pilot && revising && !reviewError && !finish.saveStarted && (
-              <div className="sf-stack">
-                <strong>How did it go?</strong>
-                <small>
-                  Choose an outcome to save. Days show the next review interval.
-                </small>
-                <div className="actions">
-                  {REVIEW_OUTCOMES.map((outcome) => (
-                    <button
-                      key={outcome}
-                      disabled={
-                        busy ||
-                        sync === "Offline" ||
-                        sync === "Cached" ||
-                        sync === "Error"
-                      }
-                      className="secondary"
-                      onClick={() => {
-                        timer.updateFinish({ outcome });
-                        void saveFinish();
-                      }}
-                    >
-                      {outcome} ·{" "}
-                      {
-                        nextTopicSchedule(
-                          activeTopic?.schedule?.stage ?? 0,
-                          outcome,
-                          dayKey(),
-                          prefs.intervals,
-                        ).intervalDays
-                      }
-                      d
-                    </button>
-                  ))}
+            {pilot &&
+              revising &&
+              activeTopic?.schedule &&
+              !reviewError &&
+              !finish.saveStarted && (
+                <div className="sf-stack">
+                  <strong>How did it go?</strong>
+                  <small>
+                    {finish.approvedDue
+                      ? "Choose an outcome to save with your chosen date."
+                      : "Choose an outcome to save with its suggested date."}
+                  </small>
+                  <small>
+                    Estimated next revision ·{" "}
+                    {formatDuration(reviewEstimate(activeTopic, prefs) * 60)}
+                  </small>
+                  <details>
+                    <summary>
+                      {finish.approvedDue
+                        ? "Chosen date · " + finish.approvedDue
+                        : "Choose a different date"}
+                    </summary>
+                    <label>
+                      Next revision date
+                      <input
+                        type="date"
+                        min={shiftDay(today, 1)}
+                        max={shiftDay(today, MAX_REVIEW_INTERVAL_DAYS)}
+                        value={finish.approvedDue ?? ""}
+                        disabled={busy}
+                        onChange={(event) => {
+                          timer.updateFinish({
+                            approvedDue: event.target.value || undefined,
+                          });
+                          setError("");
+                        }}
+                      />
+                    </label>
+                    <small>Leave blank to use the suggested date.</small>
+                  </details>
+                  {invalidApprovedDue && <p>{approvedDueError}</p>}
+                  <div className="actions">
+                    {REVIEW_OUTCOMES.map((outcome) => (
+                      <button
+                        key={outcome}
+                        disabled={
+                          busy ||
+                          invalidApprovedDue ||
+                          sync === "Offline" ||
+                          sync === "Cached" ||
+                          sync === "Error"
+                        }
+                        className="secondary"
+                        onClick={() => {
+                          timer.updateFinish({ outcome });
+                          void saveFinish();
+                        }}
+                      >
+                        {outcome} ·{" "}
+                        {
+                          nextTopicSchedule(
+                            activeTopic?.schedule?.stage ?? 0,
+                            outcome,
+                            today,
+                            prefs.intervals,
+                          ).due
+                        }
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
             {!pilot && revising && !reviewError && (
               <label>
                 Review outcome
@@ -603,6 +726,9 @@ export function Focus() {
             {pilot && finish.outcome && (
               <p>Review outcome · {finish.outcome}</p>
             )}
+            {pilot && revising && finish.saveStarted && finish.approvedDue && (
+              <p>Chosen date · {finish.approvedDue}</p>
+            )}
             {reviewError && (
               <p>
                 Review is unavailable because this topic changed, was reviewed
@@ -618,7 +744,11 @@ export function Focus() {
                     (!!pilot && (sync === "Offline" || sync === "Cached"))
                   }
                   onClick={() => {
-                    timer.updateFinish({ practice: true, saveStarted: false });
+                    timer.updateFinish({
+                      practice: true,
+                      saveStarted: false,
+                      approvedDue: undefined,
+                    });
                     if (pilot) void saveFinish();
                     setError("");
                   }}
@@ -627,6 +757,27 @@ export function Focus() {
                 </button>
               )}
             {detailFields}{" "}
+            {(enrolling || (!pilot && revising && !reviewError && finish.outcome)) && (
+              <>
+                <p>
+                  Suggested next revision · {enrolling
+                    ? shiftDay(today, 1)
+                    : nextTopicSchedule(activeTopic?.schedule?.stage ?? 0, finish.outcome!, today, prefs.intervals).due}
+                </p>
+                <label>
+                  Choose a different date
+                  <input
+                    type="date"
+                    min={shiftDay(today, 1)}
+                    max={shiftDay(today, MAX_REVIEW_INTERVAL_DAYS)}
+                    value={finish.approvedDue ?? ""}
+                    disabled={busy || finish.saveStarted}
+                    onChange={(event) => patch({ approvedDue: event.target.value || undefined })}
+                  />
+                </label>
+                {invalidApprovedDue && <p>{approvedDueError}</p>}
+              </>
+            )}
             {(sync === "Offline" || sync === "Cached") && (
               <p>Timer saved on this device. Connect to save the session.</p>
             )}
@@ -635,13 +786,15 @@ export function Focus() {
                 className="primary"
                 disabled={
                   busy ||
+                  invalidApprovedDue ||
                   (revising && !finish.outcome) ||
                   sync === "Offline" ||
                   sync === "Cached"
                 }
                 onClick={() => void saveFinish()}
               >
-                {busy ? "Saving…" : pilot ? "Retry save" : "Save session"}
+                {busy ? "Saving…" : finish.saveStarted ? "Retry save" :
+                  enrolling ? "Save session and revision date" : "Save session"}
               </button>
             )}
           </div>

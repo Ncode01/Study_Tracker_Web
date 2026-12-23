@@ -150,7 +150,20 @@ export function applied(write: MarkWrite, records: Map<string, Item>) {
   if (write.kind === "catchUp")
     return write.after.every((a, n) => {
       const live = records.get(a.id);
-      return !!live && equal(live, mergeCatchUp(live, write.before[n], a));
+      return (
+        !!live &&
+        equal(
+          live,
+          mergeCatchUp(
+            live,
+            write.before[n],
+            a,
+            live.kind === "lesson" && live.occurrence
+              ? records.get(live.occurrence)
+              : undefined,
+          ),
+        )
+      );
     });
   return write.after.length
     ? write.after.every((item) => matchesMark(records.get(item.id), item))

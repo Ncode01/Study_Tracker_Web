@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useNavigate } from "react-router-dom";
 import { dayKey } from "./calculations";
+import { revisionCycleOf } from "./domain";
 import {
   breadcrumb,
   orderedTopicIds,
@@ -269,6 +270,7 @@ export function useStartFocus() {
     if (
       config.purpose === "Revising" &&
       (!leaf?.schedule ||
+        (config.reviewCycle !== undefined && config.reviewCycle !== revisionCycleOf(leaf)) ||
         dayKey() <= (leaf.schedule.lastReviewed ?? leaf.schedule.enrolled))
     )
       return "Choose an enrolled topic that has not been reviewed or enrolled today.";
@@ -277,6 +279,7 @@ export function useStartFocus() {
       track: "al-2028",
       mode: "Stopwatch",
       revisionExpected: leaf?.revisionSeq ?? 0,
+      reviewCycle: config.purpose === "Revising" && leaf ? revisionCycleOf(leaf) : undefined,
       goal: profileFor(username) ? config.goal : "",
     });
     timer.start(user.uid);
@@ -305,6 +308,8 @@ export function useFocusLink() {
         task: undefined,
         block: undefined,
         planId: undefined,
+        work: undefined,
+        reviewCycle: undefined,
         purpose: "Learning",
         ...selection,
         subject,

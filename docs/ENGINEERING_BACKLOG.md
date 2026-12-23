@@ -162,14 +162,14 @@ Severity and evidence labels retain the audit's assessment. **Confirmed** means 
 
 #### R15 · Zero-budget Replan can describe a task as unscheduled while leaving its slot in place
 
-- **Severity / status:** P2; open.
-- **Problem / consequence:** on a zero-budget day with an unlocked timed task, preview says “No room,” emits no changes, and leaves the existing slot. Preview text misstates the resulting plan.
-- **Evidence:** confirmed and reproduced with synthetic preview.
+- **Severity / status:** P2; resolved in the R15 follow-up from Rhythm Foundation 1A.
+- **Problem / consequence:** on a zero-budget day with an unlocked timed task, preview said “No room,” emitted no changes, and left the existing slot. Preview text misrepresented the resulting plan, and zero remaining budget could still admit new recommendation candidates into the unscheduled list.
+- **Evidence:** reproduced and fixed in the pure Replan calculation. With zero remaining budget, no recommendations are inserted; existing timed study remains untouched and is labelled as retained. The preview disclosure now says “Unscheduled or unchanged.” Focused unit coverage checks both an explicitly zero target and a consumed target.
 - **Files / symbols:** `src/planning.ts` (Replan slot handling); `src/planner.tsx` (preview display).
-- **Recommended solution:** safest MVP behavior is to say manual study is retained on a rest day; offer clearing unlocked slots only as an explicit operation.
+- **Resolution:** retain manual schedules unchanged when no independent-study budget remains; do not auto-add recommended work; describe retained slots accurately. Clearing a slot remains an explicit user action.
 - **Feature area / dependencies:** rest days and replanning; share reserved-time definitions with R04/R12.
 - **Trigger:** rest-day, zero-budget, or Replan preview work.
-- **Targeted verification:** zero budget with locked/unlocked timed tasks, untimed tasks, explicit clear action, and ensure preview matches committed agenda.
+- **Targeted verification:** `npx vitest run tests/planning.test.ts` (8/8), ESLint on the changed Planner/calculation files, and TypeScript typecheck. No full browser rerun was needed for this calculation-only correction.
 
 #### R16 · Coverage lookups grow with unrelated history and Studies sync can stall intermittently
 

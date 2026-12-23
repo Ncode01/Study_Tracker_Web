@@ -4,8 +4,8 @@ import { readFile } from "node:fs/promises";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { collection, doc, getDocs, writeBatch } from "firebase/firestore";
 import { test, expect, type Page } from "@playwright/test";
-import { dayKey, shiftDay } from "../../src/calculations";
-import { defaultSubjects, type Item } from "../../src/domain";
+import { colomboTime, dayKey, shiftDay, weekStart } from "../../src/calculations";
+import { defaultSubjects, weekdayOf, type Item } from "../../src/domain";
 
 const uid = process.env.VITE_FIREBASE_NADULA_UID!;
 const pure = defaultSubjects()[0].id;
@@ -385,6 +385,157 @@ test("configured accounts have isolated workspaces", async ({ page }) => {
   await expect(nav(page).getByRole("link", { name: "Syllabus" })).toBeVisible();
   await page.goto("/planner");
   await expect(page).toHaveURL(/#plan$/);
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { name: "Personal routine" })).toHaveCount(0);
+});
+
+test("Nadula routine and date overrides persist without fabricating academic records", async ({ page }) => {
+  const date = shiftDay(weekStart(today), 7);
+  const firstCommitment: Item<"block"> = {
+    id: "routine-commitment-a",
+    kind: "block",
+    track,
+    created,
+    date,
+    title: "Family commitment",
+    category: "personal",
+    time: "17:00",
+    minutes: 120,
+  };
+  const overlap: Item<"block"> = {
+    ...firstCommitment,
+    id: "routine-commitment-b",
+    title: "Overlapping commitment",
+    time: "18:00",
+    minutes: 60,
+  };
+  await fixture([firstCommitment, overlap]);
+  await openWorkspace(page, "/settings");
+  const routine = page.getByRole("heading", { name: "Personal routine" });
+  await expect(routine).toBeVisible();
+  await expect(page.getByLabel("Wake up")).toHaveValue("05:00");
+  await expect(page.getByLabel("Leave home")).toHaveValue("06:00");
+  await expect(page.getByLabel("Return home")).toHaveValue("15:00");
+  await expect(page.getByLabel("School-day study starts")).toHaveValue("16:00");
+  await page.getByLabel("Set a non-school-day study window").check();
+  await page.getByLabel("Non-school study starts").fill("10:00");
+  await page.getByLabel("Non-school study ends").fill("14:00");
+  await page.getByRole("button", { name: "Save personal routine" }).click();
+  await expect(page.getByRole("status")).toContainText("Personal routine saved");
+  await page.reload();
+  await expect(page.getByLabel("Non-school study starts")).toHaveValue("10:00");
+
+  await page.goto("/planner");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  const dateLabel = new Date(date + "T00:00:00Z").toLocaleDateString("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  });
+  await page.getByRole("button", { name: dateLabel, exact: true }).click();
+  const routinePanel = page.getByRole("region", { name: "Routine availability" });
+  await expect(routinePanel).toContainText("Potential study window: 16:00 – 22:00");
+  await expect(routinePanel).toContainText("Available after commitments: 4h");
+  await routinePanel.getByLabel("Day type").selectOption("absent");
+  await expect(routinePanel.getByLabel("Day type")).toHaveValue("absent");
+  await routinePanel.getByRole("button", { name: "Save day type" }).click();
+  await expect(routinePanel).toContainText("Day type saved");
+  await expect(routinePanel).toContainText("Potential study window: 10:00 – 14:00");
+  await routinePanel.getByLabel("Day type").selectOption("rest");
+  await expect(routinePanel.getByLabel("Day type")).toHaveValue("rest");
+  await routinePanel.getByRole("button", { name: "Save day type" }).click();
+  await expect(routinePanel.getByRole("status")).toContainText("Day type saved");
+  await expect(routinePanel).toContainText("Suggested daily study budget: 0 min");
+  await page.reload();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await page.getByRole("button", { name: dateLabel, exact: true }).click();
+  await expect(routinePanel.getByLabel("Day type")).toHaveValue("rest");
+
+  await page.goto("/settings");
+  const { backup } = await exportBackup(page);
+  expect(backup.version).toBe(3);
+  expect(backup.records.filter((record) => record.kind === "preferences")).toHaveLength(1);
+  expect(backup.records.find((record) => record.kind === "preferences")).toMatchObject({
+    personalRoutine: {
+      schoolWeekdays: [1, 2, 3, 4, 5],
+      nonSchoolStudyStartMinute: 600,
+      nonSchoolStudyEndMinute: 840,
+    },
+    dayOverrides: { [date]: "rest" },
+  });
+  expect(backup.records.filter((record) => record.kind === "lesson")).toHaveLength(0);
+  expect(backup.records.filter((record) => record.kind === "block")).toHaveLength(2);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await signIn(page, "hesara");
+  await expect(
+    page.getByRole("link", { name: "Synced", exact: true }),
+  ).toBeVisible();
+  await page.goto("/settings");
+  await expect(page.getByRole("button", { name: "Export backup" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Personal routine" })).toHaveCount(0);
+  const { backup: hesaraBackup } = await exportBackup(page);
+  expect(
+    hesaraBackup.records.some(
+      (record) => record.kind === "preferences" && record.personalRoutine,
+    ),
+  ).toBe(false);
+});
+
+test("clearing a routine override uses newer preferences and preserves other dates", async ({ page }) => {
+  const date = shiftDay(weekStart(today), 7);
+  const otherDate = shiftDay(date, 1);
+  const original: Item<"preferences"> = {
+    ...defaultPreferences([]),
+    created,
+    dayOverrides: { [date]: "rest" },
+  };
+  await fixture([original]);
+  await openWorkspace(page, "/planner");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  const dateLabel = new Date(date + "T00:00:00Z").toLocaleDateString("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  });
+  await page.getByRole("button", { name: dateLabel, exact: true }).click();
+  const routine = page.getByRole("region", { name: "Routine availability" });
+  await expect(routine.getByLabel("Day type")).toHaveValue("rest");
+  await routine.getByLabel("Day type").selectOption("holiday");
+
+  // Update the same owner-scoped document while the Planner has an unsaved selection.
+  const weekdays = [2, 3, 4, 5];
+  await fixture([{
+    ...original,
+    personalRoutine: {
+      schoolWeekdays: weekdays,
+      wakeMinute: 300,
+      leaveMinute: 360,
+      returnMinute: 900,
+      schoolStudyStartMinute: 960,
+      schoolStudyEndMinute: 1320,
+      bedtimeMinute: 1320,
+      nonSchoolStudyStartMinute: 600,
+      nonSchoolStudyEndMinute: 840,
+    },
+    dayOverrides: { [date]: "absent", [otherDate]: "holiday" },
+  }]);
+  await expect(routine).toContainText("Potential study window: 10:00 – 14:00");
+  await expect(routine.getByLabel("Day type")).toHaveValue("holiday");
+  await routine.getByRole("button", { name: "Use routine default" }).click();
+  await expect(routine.getByRole("status")).toContainText("Day override cleared");
+  await expect(routine.getByLabel("Day type")).toHaveValue("free");
+  await expect(routine.getByRole("button", { name: "Use routine default" })).toHaveCount(0);
+
+  await page.goto("/settings");
+  const { backup } = await exportBackup(page);
+  expect(backup.records.find((record) => record.kind === "preferences")).toMatchObject({
+    personalRoutine: { schoolWeekdays: weekdays },
+    dayOverrides: { [otherDate]: "holiday" },
+  });
+  const saved = backup.records.find((record) => record.kind === "preferences");
+  expect(saved?.dayOverrides).not.toHaveProperty(date);
 });
 
 test("creates syllabus, logs attendance and scope, and studies a topic", async ({
@@ -581,6 +732,131 @@ test("due reviews support timer, manual entry, and current cross-tab state", asy
   expect(
     backup.records.filter((record) => record.kind === "topicReview"),
   ).toHaveLength(4);
+});
+
+test("Focus keeps the chosen revision date through recovery, retry, and correction", async ({
+  page,
+}) => {
+  const [topic, enrollment] = dueTopic("chosen-date", "Graph shifts");
+  await fixture([
+    ...defaultSubjects(),
+    { ...topic, reviewMinutes: 22 },
+    enrollment,
+  ]);
+  await openWorkspace(page);
+  const row = page
+    .locator(".queue")
+    .getByText(topic.title, { exact: true })
+    .locator("..")
+    .locator("..");
+  await row.getByRole("button", { name: "Start review" }).click();
+  const clock = page.getByLabel("Focus time");
+  await expect(clock).not.toHaveText("00:00:00");
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  const frozen = await clock.textContent();
+  const suggested = shiftDay(today, 3);
+  const chosen = shiftDay(today, 8);
+  const confident = page.getByRole("button", {
+    name: `Confident · ${suggested}`,
+  });
+  await expect(confident).toBeVisible();
+  await expect(page.getByText("Estimated next revision · 22m")).toBeVisible();
+  await page.getByText("Choose a different date", { exact: true }).click();
+  const dateField = page.getByLabel("Next revision date");
+  await dateField.fill(today);
+  await expect(confident).toBeDisabled();
+  await dateField.fill(chosen);
+  await page.reload();
+  await expect(
+    page.getByRole("link", { name: "Synced", exact: true }),
+  ).toBeVisible();
+  await expect(clock).toHaveText(frozen!);
+  await page.getByText(`Chosen date · ${chosen}`, { exact: true }).click();
+  await expect(dateField).toHaveValue(chosen);
+  await confident.click();
+  await expect(page.getByRole("status")).toContainText("Session saved.");
+
+  const replayConflicts = await page.evaluate(
+    async ({ uid, today, chosen }) => {
+      const moduleUrl = "/src/store.ts";
+      const { cloudRepository } = (await import(
+        moduleUrl
+      )) as typeof import("../../src/store");
+      const repo = cloudRepository(uid);
+      const { records } = await repo.readForImport();
+      const session = records.find((record) => record.kind === "session");
+      if (session?.kind !== "session" || !session.reviewId)
+        throw Error("No linked session.");
+      const request = {
+        topicId: "chosen-date",
+        eventId: session.reviewId,
+        expected: 1,
+        date: today,
+        outcome: "Confident" as const,
+        intervals: [
+          1, 3, 7, 14, 30, 60, 90,
+        ] as Item<"preferences">["intervals"],
+        approvedDue: chosen,
+        session,
+      };
+      await repo.commitReview(request);
+      const conflicts = [];
+      for (const approvedDue of [undefined, request.date]) {
+        try {
+          await repo.commitReview({ ...request, approvedDue });
+        } catch (error) {
+          conflicts.push(String(error));
+        }
+      }
+      const correction = {
+        topicId: request.topicId,
+        eventId: request.eventId,
+        expected: 2,
+        correctionId: "chosen-date-correction",
+        outcome: "Struggled" as const,
+      };
+      await repo.correctReview(correction);
+      await repo.correctReview(correction);
+      return conflicts;
+    },
+    { uid, today, chosen },
+  );
+  expect(replayConflicts).toEqual([
+    expect.stringContaining("belongs to a different review"),
+    expect.stringContaining("belongs to a different review"),
+  ]);
+  await page.goto("/settings");
+  const { backup, path } = await exportBackup(page);
+  expect(backup.version).toBe(3);
+  const sessions = backup.records.filter((record) => record.kind === "session");
+  expect(sessions).toHaveLength(1);
+  expect(sessions[0].seconds).toBeGreaterThan(0);
+  const reviews = backup.records.filter(
+    (record) => record.kind === "topicReview",
+  );
+  expect(reviews).toHaveLength(2);
+  expect(
+    reviews.find((event) => event.id === sessions[0].reviewId),
+  ).toMatchObject({
+    approvedDue: chosen,
+    outcome: "Struggled",
+    intervalDays: 1,
+    after: { due: chosen, stage: 0 },
+    sequence: 3,
+    sessionId: sessions[0].id,
+  });
+  expect(backup.records.find((record) => record.id === topic.id)).toMatchObject(
+    {
+      schedule: { due: chosen, lastEventId: sessions[0].reviewId },
+      revisionSeq: 3,
+    },
+  );
+  await page.getByLabel("Choose backup").setInputFiles(path);
+  await expect(
+    page.getByText(
+      `0 new records · ${backup.records.length} duplicates skipped`,
+    ),
+  ).toBeVisible();
 });
 
 test("review transactions accept a stable retry and reject a competing sequence", async ({
@@ -1439,6 +1715,200 @@ test("large study book, ink marks, drafts and navigation", async ({
   } finally {
     await environment.cleanup();
   }
+});
+
+test("weekly paper corrections survive reload, mark edits and a category change", async ({
+  page,
+}) => {
+  const written = shiftDay(today, -2);
+  const old: Item<"assessment"> = {
+    id: "old-weekly",
+    kind: "assessment",
+    track,
+    created,
+    subject: pure,
+    date: written,
+    paper: "Class weekly paper",
+    title: "Old weekly result",
+    score: 24,
+    maximum: 40,
+  };
+  await fixture([...defaultSubjects(), old]);
+  await openWorkspace(page, "/progress?tab=assessments");
+  const dialog = page.getByRole("dialog");
+  const rows = page.locator(".results article");
+  const prior = rows.filter({ hasText: written });
+  const paper = rows.filter({ hasText: today });
+  await expect(prior.getByText("Correction pending")).toHaveCount(0);
+  await prior.getByRole("button", { name: "Edit Old weekly result" }).click();
+  await dialog.getByLabel("Marks received").fill("25");
+  await dialog.getByRole("button", { name: "Save assessment" }).click();
+  await expect(prior).toContainText("25 / 40");
+  await expect(prior.getByText("Correction pending")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Record assessment" }).click();
+  await choose(
+    dialog.getByRole("combobox", { name: "Subject", exact: true }),
+    defaultSubjects()[0].title,
+  );
+  await dialog.getByLabel("Marks received").fill("31");
+  await dialog.getByLabel("Maximum marks").fill("40");
+  await dialog.getByRole("button", { name: "Save assessment" }).click();
+  await paper
+    .getByRole("button", { name: "Correction pending", exact: true })
+    .click();
+  const duration = dialog.getByLabel("Correction duration (minutes, optional)");
+  await expect(duration).toHaveValue("");
+  await duration.fill("35");
+  await dialog.getByRole("button", { name: "Save duration" }).click();
+  await paper
+    .getByRole("button", { name: "Correction pending · 35 min" })
+    .click();
+  await expect(duration).toHaveValue("35");
+  await duration.fill("45");
+  await dialog.getByRole("button", { name: "Finish corrections" }).click();
+  await expect(
+    paper.getByText(`Corrections finished · ${today}`),
+  ).toBeVisible();
+
+  const assessment = await page.evaluate(
+    async ({ uid, oldId }) => {
+      const url = "/src/store.ts";
+      const { cloudRepository } = (await import(
+        url
+      )) as typeof import("../../src/store");
+      const repo = cloudRepository(uid);
+      const { records } = await repo.readForImport();
+      const paper = records.find(
+        (record) => record.kind === "assessment" && record.id !== oldId,
+      );
+      if (paper?.kind !== "assessment") throw Error("Missing weekly paper.");
+      await repo.put({
+        id: "paper-mistake",
+        kind: "mistake",
+        track: paper.track,
+        subject: paper.subject,
+        created: paper.created,
+        title: "Synthetic error",
+        category: "Other",
+        assessment: paper.id,
+      });
+      return paper.id;
+    },
+    { uid, oldId: old.id },
+  );
+  await page.reload();
+  await expect(
+    paper.getByText(`Corrections finished · ${today}`),
+  ).toBeVisible();
+  await paper.getByRole("button", { name: /^Edit / }).click();
+  await choose(
+    dialog.getByRole("combobox", { name: "Assessment category" }),
+    "Class term test",
+  );
+  await choose(
+    dialog.getByRole("combobox", { name: "Term", exact: true }),
+    "Term 1",
+  );
+  await dialog.getByLabel("Marks received").fill("34");
+  await dialog.getByRole("button", { name: "Save assessment" }).click();
+  await expect(paper).toContainText("34 / 40");
+  await expect(
+    paper.getByText(`Corrections finished · ${today}`),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Correction pending/ }),
+  ).toHaveCount(0);
+
+  await page.goto("/settings");
+  const { backup } = await exportBackup(page);
+  expect(backup.version).toBe(3);
+  expect(
+    backup.records.filter((record) => record.kind === "assessment"),
+  ).toHaveLength(2);
+  expect(
+    backup.records.find((record) => record.id === assessment),
+  ).toMatchObject({
+    score: 34,
+    paper: "Class term test",
+    correction: { minutes: 45, completedOn: today },
+  });
+  expect(
+    backup.records.find((record) => record.id === old.id),
+  ).not.toHaveProperty("correction");
+  expect(
+    backup.records.find((record) => record.id === "paper-mistake"),
+  ).toMatchObject({ assessment });
+  expect(
+    backup.records.filter(
+      (record) => record.kind === "task" || record.kind === "session",
+    ),
+  ).toHaveLength(0);
+});
+
+test("paper corrections enforce the written date when finishing or editing", async ({
+  page,
+}) => {
+  const written = shiftDay(today, -2);
+  const completedOn = shiftDay(today, -1);
+  const future = shiftDay(today, 1);
+  const completed: Item<"assessment"> = {
+    id: "past-paper",
+    kind: "assessment",
+    track,
+    subject: pure,
+    created,
+    title: "Past paper",
+    paper: "Class weekly paper",
+    date: written,
+    score: 20,
+    maximum: 40,
+    correction: { completedOn },
+  };
+  await fixture([
+    ...defaultSubjects(),
+    completed,
+    {
+      ...completed,
+      id: "future-paper",
+      title: "Future paper",
+      date: future,
+      correction: {},
+    },
+  ]);
+  await openWorkspace(page, "/progress?tab=assessments");
+  const dialog = page.getByRole("dialog");
+  await page.getByRole("button", { name: "Correction pending" }).click();
+  await dialog.getByRole("button", { name: "Finish corrections" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "This paper is dated in the future.",
+  );
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(
+    page.getByRole("button", { name: "Correction pending" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Edit Past paper" }).click();
+  const dateField = dialog.getByLabel("Date written");
+  await expect(dateField).toHaveAttribute("max", completedOn);
+  await dateField.fill(today);
+  await dialog.getByRole("button", { name: "Save assessment" }).click();
+  await expect(dialog).toBeVisible();
+  expect(
+    await dateField.evaluate(
+      (field: HTMLInputElement) => field.validity.rangeOverflow,
+    ),
+  ).toBe(true);
+  await dateField.fill(completedOn);
+  await dialog.getByRole("button", { name: "Save assessment" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.reload();
+  await expect(
+    page.getByText(`Corrections finished · ${completedOn}`),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Correction pending" }),
+  ).toBeVisible();
 });
 
 test("results notebook records each category and preserves older papers", async ({
@@ -2403,4 +2873,325 @@ test("Studies shortcuts keep scope and save real revisions, notes and plans", as
   expect(
     backup.records.find((t) => t.kind === "topicReview" && t.id !== event.id),
   ).toMatchObject({ topic: "speed", outcome: "Struggled", sequence: 2 });
+});
+
+test("MVP Planner shows actual paused study, protects tuition on absence, and reloads", async ({ page }, info) => {
+  await openWorkspace(page, "/planner");
+  await expect(page.getByRole("heading", { name: "Planner" })).toBeVisible();
+  await expect(page.getByText("No outstanding work.")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("planner-empty.png"), fullPage: true, animations: "disabled" });
+
+  const tuition: Item<"commitment"> = {
+    id: "physics-tuition", kind: "commitment", track, created, title: "Physics tuition",
+    subject: defaultSubjects()[2].id, activity: "tuition",
+    rules: [{ from: today, weekday: weekdayOf(today), startMinute: 900, durationMinutes: 60, fixed: true,
+      travel: { estimateMinutes: 40, afterMinutes: 40 } }],
+  };
+  const lessonTopic: Item<"topic"> = { ...baseTopic("forces", "Forces and motion"), subject: tuition.subject! };
+  const plan: Item<"task"> = {
+    id: "assigned-practice", kind: "task", track, created, title: "Forces practice", date: today,
+    priority: "Normal", purpose: "Practicing", topic: lessonTopic.id, subject: tuition.subject,
+    startMinute: 1050, slotMinutes: 60, minutes: 60,
+  };
+  const [reviewTopic, history] = dueTopic("calculus-review", "Calculus review");
+  await fixture([tuition, lessonTopic, plan, reviewTopic, history, {
+    ...defaultPreferences([]), created, dayOverrides: { [today]: "school" },
+  }, {
+    id: "earlier-study", kind: "session", track, created, subject: tuition.subject!,
+    topic: lessonTopic.id, started: colomboTime(today, "16:00"), ended: colomboTime(today, "16:30"),
+    seconds: 1500, paused: 300, mode: "Manual", purpose: "Learning",
+  }, {
+    id: "planner-day-" + today, kind: "plannerDay", track, created, date: today,
+    startMinute: 960, endMinute: 1320, focusBudgetMinutes: 180, blockMinutes: 30, breakMinutes: 5,
+  }]);
+  const timeline = page.getByLabel("Daily timeline");
+  await expect(timeline.getByText("Physics tuition", { exact: true })).toBeVisible();
+  await expect(timeline.getByText("Travel after Physics tuition")).toBeVisible();
+  await expect(timeline.getByText("School and commute")).toBeVisible();
+  await expect(timeline.getByText("25m active")).toBeVisible();
+  await page.getByText("Availability and replan", { exact: true }).click();
+  await page.getByLabel("Day type").selectOption("absent");
+  await page.getByRole("button", { name: "Save day type" }).click();
+  await expect(timeline.getByText("School and commute")).toHaveCount(0);
+  await expect(timeline.getByText("Physics tuition", { exact: true })).toBeVisible();
+  await page.getByText("Availability and replan", { exact: true }).click();
+
+  await timeline.getByRole("button", { name: "Study Forces practice" }).click();
+  await expect(page.getByLabel("Focus time")).not.toHaveText("00:00:00");
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  const paused = await page.getByLabel("Focus time").textContent();
+  await page.reload();
+  await expect(page.getByLabel("Focus time")).toHaveText(paused!);
+  // Allow the real paused interval to exceed the ledger's one-second resolution.
+  await page.waitForTimeout(1100);
+  await page.getByRole("button", { name: "Resume", exact: true }).click();
+  await expect(page.getByLabel("Focus time")).not.toHaveText(paused!);
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  await expect(page.getByText(/Session saved/)).toBeVisible();
+  await page.goto("/planner");
+  await expect(page.getByText("Planned as Forces practice")).toHaveCount(1);
+  await page.reload();
+  await expect(page.getByText("Planned as Forces practice")).toHaveCount(1);
+  await page.screenshot({ path: info.outputPath("planner-populated.png"), fullPage: true, animations: "disabled" });
+
+  await page.goto("/progress?tab=history");
+  await expect(page.getByRole("heading", { name: "Study history" })).toBeVisible();
+  await page.goto("/settings");
+  const { backup } = await exportBackup(page);
+  const sessions = backup.records.filter((item) => item.kind === "session");
+  expect(sessions).toHaveLength(2);
+  const saved = sessions.find((item) => item.planId === plan.id);
+  expect(saved?.intervals).toHaveLength(2);
+  expect(saved?.paused).toBeGreaterThan(0);
+  expect(backup.records.some((item) => item.kind === "lesson")).toBe(false);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/planner");
+  await expect(page.getByText("Planned as Forces practice")).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
+  await page.screenshot({ path: info.outputPath("planner-mobile.png"), fullPage: true, animations: "disabled" });
+});
+
+test("MVP missed tuition retains one recovery through scheduled and split Focus sessions", async ({ page }, info) => {
+  const series: Item<"commitment"> = {
+    id: "algebra-tuition", kind: "commitment", track, created, title: "Algebra class",
+    subject: pure, activity: "tuition",
+    rules: [{ from: today, weekday: weekdayOf(today), startMinute: 930, durationMinutes: 60, fixed: true }],
+  };
+  const first = baseTopic("factorisation", "Factorisation");
+  const second = baseTopic("quadratics", "Quadratics");
+  await fixture([...defaultSubjects(), series, first, second]);
+  await openWorkspace(page, "/planner");
+  await page.getByLabel("Daily timeline").getByRole("button", { name: "Edit Algebra class" }).click();
+  let dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Coverage", exact: true }).click();
+  await dialog.getByLabel("Factorisation", { exact: true }).check();
+  await dialog.getByLabel("Quadratics", { exact: true }).check();
+  await dialog.getByText("Recovery resource and estimate").click();
+  await dialog.getByLabel("Recording or resource URL").fill("https://example.com/class-recording");
+  await dialog.getByLabel("Estimated recovery minutes").fill("35");
+  await dialog.getByRole("button", { name: "Save lesson" }).click();
+  await expect(dialog.getByLabel("Outcome")).toHaveValue("");
+  await dialog.getByLabel("Outcome").selectOption("missed");
+  await dialog.getByRole("button", { name: "Save outcome" }).click();
+  await expect(dialog).toHaveCount(0);
+  const recovery = page.locator(".plannerWorkItem").filter({ hasText: "Missed lesson recovery" });
+  await expect(recovery).toHaveCount(1);
+  await recovery.getByRole("button", { name: "Schedule" }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Start (optional)").fill("20:00");
+  await dialog.getByLabel("Slot minutes").fill("35");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByLabel("Daily timeline").getByRole("button", { name: /Study Factorisation|Study Quadratics/ }).click();
+  await expect(page.getByRole("link", { name: "Open recording or lesson resource" })).toBeVisible();
+  await expect(page.getByLabel("Focus time")).not.toHaveText("00:00:00");
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  await page.getByLabel("Recovered Factorisation").check();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: info.outputPath("focus-recovery.png"), fullPage: true, animations: "disabled" });
+  await page.getByRole("button", { name: "Save session" }).click();
+  await expect(page.getByText(/Session saved/)).toBeVisible();
+  await page.goto("/");
+  const followup = page.locator("section").filter({ has: page.getByRole("heading", { name: "Academic follow-up" }) });
+  await expect(followup.getByText("Quadratics", { exact: true })).toBeVisible();
+  await followup.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(page.getByLabel("Focus time")).not.toHaveText("00:00:00");
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  await page.getByLabel("Recovered Quadratics").check();
+  await page.getByRole("button", { name: "Save session" }).click();
+  await expect(page.getByText(/Session saved/)).toBeVisible();
+  await page.goto("/planner");
+  await expect(page.getByLabel("Daily timeline").getByText("Missed", { exact: true })).toBeVisible();
+  await expect(page.locator(".plannerWorkItem").filter({ hasText: "Missed lesson recovery" })).toHaveCount(0);
+});
+
+test("MVP weekly paper keeps its occurrence through writing, corrections and later marks", async ({ page }, info) => {
+  const originalDate = shiftDay(today, -1);
+  const series: Item<"commitment"> = {
+    id: "weekly-algebra", kind: "commitment", track, created, title: "Weekly algebra paper",
+    subject: pure, activity: "paper",
+    rules: [{ from: originalDate, weekday: weekdayOf(originalDate), durationMinutes: 60, fixed: false }],
+  };
+  const id = series.id + "-" + originalDate;
+  await fixture([...defaultSubjects(), series]);
+  await openWorkspace(page, "/planner?date=" + originalDate + "&occurrence=" + id);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Date", { exact: true }).fill(today);
+  await dialog.getByLabel("Start time", { exact: true }).fill("19:00");
+  await dialog.getByRole("button", { name: "Save this occurrence" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await page.goto("/planner?date=" + today);
+  await page.getByLabel("Daily timeline").getByRole("button", { name: "Edit Weekly algebra paper" }).click();
+  await dialog.getByLabel("Outcome").selectOption("written");
+  await dialog.getByLabel("Actual minutes in total").fill("50");
+  await dialog.getByRole("button", { name: "Save outcome" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.goto("/progress?tab=assessments");
+  const paper = page.locator("#assessment-result-" + id);
+  await expect(paper.getByText("Marks pending")).toBeVisible();
+  await expect(paper.getByRole("button", { name: /Correction pending/ })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("paper-with-marks-pending.png"), fullPage: true, animations: "disabled" });
+
+  await page.goto("/planner?date=" + today + "&correction=result-" + id);
+  await dialog.getByLabel("Start (optional)").fill("20:15");
+  await dialog.getByLabel("Slot minutes").fill("25");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByLabel("Daily timeline").getByRole("button", { name: /Study Correct Weekly algebra paper/ }).click();
+  await expect(page.getByLabel("Focus time")).not.toHaveText("00:00:00");
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  await page.getByLabel("Mark corrections complete").check();
+  await page.getByRole("button", { name: "Save session" }).click();
+  await expect(page.getByText(/Session saved/)).toBeVisible();
+
+  await page.goto("/progress?tab=assessments");
+  await paper.getByRole("button", { name: "Edit Weekly algebra paper" }).click();
+  await dialog.getByLabel("Marks received").fill("74");
+  await dialog.getByLabel("Maximum marks").fill("100");
+  await dialog.getByRole("button", { name: "Save assessment" }).click();
+  await expect(paper.getByText("74 / 100")).toBeVisible();
+  await expect(paper.getByText(/Corrections finished/)).toBeVisible();
+  await expect(paper.getByRole("link", { name: "Plan retest" })).toBeVisible();
+  await page.goto("/settings");
+  const { backup } = await exportBackup(page);
+  expect(backup.records.filter((item) => item.kind === "assessment")).toMatchObject([
+    { id: "result-" + id, occurrence: id, date: today, score: 74, maximum: 100, correction: { completedOn: today } },
+  ]);
+  expect(backup.records.find((item) => item.id === id)).toMatchObject({ originalDate, placement: { date: today }, outcome: "written" });
+  expect(backup.records.filter((item) => item.kind === "session")).toMatchObject([
+    { paperStudy: { assessment: "result-" + id, activity: "correction" } },
+  ]);
+});
+
+test("MVP review completed from Today resolves its future Planner placement", async ({ page }, info) => {
+  const [topic, review] = dueTopic("vectors-review", "Vectors review");
+  const date = shiftDay(today, 2);
+  const task: Item<"task"> = {
+    id: "planned-vectors-review", kind: "task", track, created,
+    title: topic.title, date, subject: pure, topic: topic.id,
+    revisionCycle: 1, purpose: "Revising", priority: "Normal", startMinute: 1110, slotMinutes: 20, minutes: 20,
+  };
+  await fixture([...defaultSubjects(), topic, review, task]);
+  await openWorkspace(page, "/planner?date=" + date);
+  const timeline = page.getByLabel("Daily timeline");
+  await expect(timeline.getByRole("button", { name: "Study Vectors review" })).toBeVisible();
+  await page.goto("/");
+  const queue = page.locator("section").filter({ has: page.getByRole("heading", { name: "Due for revision" }) });
+  await queue.getByRole("button", { name: /Review now|Start review|^Review$/ }).click();
+  await expect(page.getByLabel("Focus time")).not.toHaveText("00:00:00");
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  await page.getByText("Choose a different date", { exact: true }).click();
+  const next = shiftDay(today, 5);
+  await page.getByLabel("Next revision date").fill(next);
+  await page.screenshot({ path: info.outputPath("revision-approval.png"), fullPage: true, animations: "disabled" });
+  await page.getByRole("button", { name: /^Confident/ }).click();
+  await expect(page.getByText(/Session saved/)).toBeVisible();
+  await page.goto("/planner?date=" + date);
+  await expect(timeline.getByText("Review resolved")).toBeVisible();
+  await expect(timeline.getByRole("button", { name: "Study Vectors review" })).toHaveCount(0);
+  await page.goto("/settings");
+  const { backup } = await exportBackup(page);
+  expect(backup.records.filter((item) => item.kind === "topicReview")).toHaveLength(2);
+  expect(backup.records.find((item) => item.id === topic.id)).toMatchObject({ revisionSeq: 2, schedule: { due: next } });
+});
+
+test("MVP compulsory recording uses the actual ledger and remains pending after partial viewing", async ({ page }, info) => {
+  const series: Item<"commitment"> = {
+    id: "compulsory-recording", kind: "commitment", track, created, title: "Required algebra recording",
+    subject: pure, activity: "required-recording",
+    rules: [{ from: today, weekday: weekdayOf(today), durationMinutes: 35, fixed: false }],
+  };
+  const id = series.id + "-" + today;
+  await fixture([...defaultSubjects(), series]);
+  await openWorkspace(page, "/planner");
+  const work = page.locator(".plannerWorkItem").filter({ hasText: series.title });
+  await expect(work).toHaveCount(1);
+  await work.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(page.getByLabel("Focus time")).not.toHaveText("00:00:00");
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  await page.getByRole("button", { name: "Save session" }).click();
+  await expect(page.getByText(/Session saved/)).toBeVisible();
+
+  await page.goto("/planner");
+  await expect(work).toHaveCount(1);
+  await expect(page.getByLabel("Daily timeline").getByText("Formal instruction", { exact: true })).toBeVisible();
+  await work.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(page.getByLabel("Focus time")).not.toHaveText("00:00:00");
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  await page.getByLabel("Finish recording").check();
+  await page.getByRole("button", { name: "Save session" }).click();
+  await expect(page.getByText(/Session saved/)).toBeVisible();
+  await page.goto("/planner");
+  await expect(work).toHaveCount(0);
+  await expect(page.getByLabel("Daily timeline").getByText("Formal instruction", { exact: true })).toHaveCount(2);
+  await expect(page.getByText("Independent study", { exact: false }).filter({ hasText: "0m" }).first()).toBeVisible();
+  await page.screenshot({ path: info.outputPath("planner-recording-actuals.png"), fullPage: true, animations: "disabled" });
+  await page.goto("/settings");
+  const { backup } = await exportBackup(page);
+  const sessions = backup.records.filter((item) => item.kind === "session");
+  expect(sessions).toHaveLength(2);
+  expect(sessions.every((item) => item.work?.id === id && item.classification === "formal-class")).toBe(true);
+  expect(sessions.filter((item) => item.resolved)).toHaveLength(1);
+});
+
+test("MVP learning saves one actual session and one approved first revision", async ({ page }) => {
+  const topic = baseTopic("first-limits", "Limits");
+  const task: Item<"task"> = {
+    id: "learn-limits", kind: "task", track, created, title: "Learn limits", date: today,
+    subject: pure, topic: topic.id, priority: "Normal", purpose: "Learning",
+    startMinute: 1130, slotMinutes: 20, minutes: 20,
+  };
+  await fixture([...defaultSubjects(), topic, task]);
+  await openWorkspace(page, "/planner");
+  await page.getByLabel("Daily timeline").getByRole("button", { name: "Study Learn limits" }).click();
+  await expect(page.getByLabel("Focus time")).not.toHaveText("00:00:00");
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  await page.getByLabel("Mark as learned").check();
+  const approved = shiftDay(today, 4);
+  await page.getByLabel("Choose a different date").fill(approved);
+  await page.getByRole("button", { name: "Save session and revision date" }).click();
+  await expect(page.getByText(/Session saved/)).toBeVisible();
+  await page.goto("/planner?date=" + approved);
+  await expect(page.locator(".plannerWorkItem").filter({ hasText: "Revision due" })).toHaveCount(1);
+  await page.goto("/settings");
+  const { backup } = await exportBackup(page);
+  const sessions = backup.records.filter((item) => item.kind === "session");
+  const reviews = backup.records.filter((item) => item.kind === "topicReview");
+  expect(sessions).toHaveLength(1);
+  expect(reviews).toMatchObject([{ topic: topic.id, outcome: "Learned", sessionId: sessions[0].id, approvedDue: approved }]);
+  expect(sessions[0].reviewId).toBe(reviews[0].id);
+});
+
+test("MVP manual history changes update Planner and independent study", async ({ page }) => {
+  const date = shiftDay(today, -2);
+  await openWorkspace(page, "/timer");
+  await page.getByRole("button", { name: "Manual entry" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Date", { exact: true }).fill(date);
+  await dialog.getByLabel("Start time (Colombo)").fill("14:45");
+  await dialog.getByLabel("Minutes", { exact: true }).fill("20");
+  await dialog.getByRole("button", { name: "Save study session" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.goto("/planner?date=" + date);
+  const timeline = page.getByLabel("Daily timeline");
+  await expect(timeline.getByText("14:45 – 15:05")).toBeVisible();
+  await expect(page.locator(".plannerSummary")).toContainText("20m Independent study");
+
+  await page.goto("/progress?tab=history");
+  await page.getByRole("button", { name: "Edit study session" }).click();
+  await dialog.getByLabel("Minutes", { exact: true }).fill("30");
+  await dialog.getByRole("button", { name: "Save study session" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.goto("/planner?date=" + date);
+  await expect(timeline.getByText("14:45 – 15:15")).toBeVisible();
+  await expect(page.locator(".plannerSummary")).toContainText("30m Independent study");
+
+  await page.goto("/progress?tab=history");
+  page.once("dialog", (confirmation) => void confirmation.accept());
+  await page.getByRole("button", { name: "Delete study session" }).click();
+  await expect(page.getByRole("button", { name: "Delete study session" })).toHaveCount(0);
+  await page.goto("/planner?date=" + date);
+  await expect(page.locator(".plannerSummary")).toContainText("0m Independent study");
 });

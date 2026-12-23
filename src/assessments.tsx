@@ -1,5 +1,6 @@
 import { InkSelect, options } from "./ink";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { Download, Pencil, Plus, Trash2 } from "lucide-react";
 import {
   PAPERS,
@@ -15,9 +16,11 @@ import { subjectGroup } from "./notebook-data";
 import { palette } from "./pilot";
 import { csv } from "./records";
 import { AssessmentChart } from "./dashboard";
+import { dayKey } from "./calculations";
+import { suggestedCorrectionMinutes } from "./academic-workload";
 
-const percent = (score: number, max: number) =>
-  Number(((score / max) * 100).toFixed(2)) + "%";
+const percent = (score?: number, max?: number) =>
+  score === undefined || max === undefined ? "" : Number(((score / max) * 100).toFixed(2)) + "%";
 type Assessment = Item<"assessment">;
 
 export function AssessmentEditor({
@@ -31,10 +34,22 @@ export function AssessmentEditor({
   const today = useToday();
   const [base] = useState(makeBase);
   const record = draft.record?.kind === "assessment" ? draft.record : undefined;
-  const legacy = !!record && !record.paper;
-  const subjects = itemsOf(items, "subject").sort((a, b) =>
-    a.id.localeCompare(b.id),
+  const occurrenceId =
+    record?.occurrence ?? (draft.defaults?.occurrence as string | undefined);
+  const occurrence = itemsOf(items, "occurrence").find(
+    (entry) => entry.id === occurrenceId,
   );
+  const series = itemsOf(items, "commitment").find(
+    (entry) => entry.id === occurrence?.series,
+  );
+  const aggregatePaper = series?.subjectGroup === "combined-maths";
+  const legacy = !!record && !record.paper;
+  const subjects = itemsOf(items, "subject")
+    .filter(
+      (entry) =>
+        !aggregatePaper || /^(Pure|Applied) Mathematics$/i.test(entry.title),
+    )
+    .sort((a, b) => a.id.localeCompare(b.id));
   const [subject, setSubject] = useState(
     record?.subject ?? String(draft.defaults?.subject ?? ""),
   );
@@ -55,6 +70,9 @@ export function AssessmentEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const termTest = paper && paper !== PAPERS[0];
+  const completedOn = record?.correction?.completedOn;
+  const latestWrittenDate =
+    completedOn && completedOn < today ? completedOn : today;
   return (
     <StudyDialog
       title={record ? "Edit assessment" : "Record assessment"}
@@ -67,7 +85,11 @@ export function AssessmentEditor({
           e.preventDefault();
           if (busy) return;
           const missing =
-            paper && !subject ? "Subject" : termTest && !term ? "Term" : "";
+            paper && !subject && !aggregatePaper
+              ? "Subject"
+              : termTest && !term
+                ? "Term"
+                : "";
           if (missing) {
             setError(
               "Choose " + (missing === "Term" ? "a term" : "a subject") + ".",
@@ -79,7 +101,7 @@ export function AssessmentEditor({
               ?.focus();
             return;
           }
-          if (Number(max) <= 0 || Number(score) > Number(max)) {
+          if (score !== "" && (Number(max) <= 0 || Number(score) > Number(max))) {
             setError("Check the score and maximum.");
             e.currentTarget
               .querySelector<HTMLInputElement>(
@@ -94,33 +116,45 @@ export function AssessmentEditor({
             const data = new FormData(e.currentTarget);
             const number = (key: string) =>
               data.get(key) ? Number(data.get(key)) : undefined;
-            const date = String(data.get("date"));
+            const date = occurrence?.outcomeOn ?? String(data.get("date"));
             const term = termTest ? String(data.get("term")) : undefined;
-            const title = paper
-              ? [
-                  paper,
-                  term,
-                  subjects.find((s) => s.id === subject)?.title,
-                  date,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")
-                  .slice(0, 200)
-              : record?.title;
+            const title =
+              occurrence && series
+                ? series.title
+                : paper
+                  ? [
+                      paper,
+                      term,
+                      subjects.find((s) => s.id === subject)?.title,
+                      date,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
+                      .slice(0, 200)
+                  : record?.title;
             const result = itemSchema.safeParse({
               ...base,
               ...record,
+              id: occurrenceId
+                ? "result-" + occurrenceId
+                : (record?.id ?? base.id),
               kind: "assessment",
               track: "al-2028",
               title,
               subject: subject || undefined,
+              occurrence: occurrenceId,
               date,
               paper: paper || undefined,
               term,
-              score: Number(score),
-              maximum: Number(max),
+              score: score === "" ? undefined : Number(score),
+              maximum: score === "" ? undefined : Number(max),
+              correction: record
+                ? record.correction
+                : paper === PAPERS[0]
+                  ? {}
+                  : undefined,
               notes: data.get("notes") || undefined,
-              minutes: number("minutes"),
+              minutes: occurrenceId ? undefined : number("minutes"),
               correct: number("correct"),
               incorrect: number("incorrect"),
               unanswered: number("unanswered"),
@@ -150,38 +184,51 @@ export function AssessmentEditor({
         }}
       >
         <div className="sf-fields">
-          <label>
-            Assessment category
-            <InkSelect
-              label="Assessment category"
-              value={paper}
-              items={[
-                ...(legacy ? [{ value: "", label: "Unclassified" }] : []),
-                ...options(PAPERS),
-              ]}
-              onValue={(v) => {
-                setPaper(v);
-                if (!v || v === PAPERS[0]) setTerm("");
-              }}
-            />
-          </label>
-          <label>
-            Subject
-            <InkSelect
-              label="Subject"
-              value={subject}
-              required={!!paper}
-              items={[
-                { value: "", label: "Choose subject" },
-                ...subjects.map((s) => ({ value: s.id, label: s.title })),
-              ]}
-              onValue={(v) => {
-                setSubject(v);
-                setIds([]);
-                setChanged(true);
-              }}
-            />
-          </label>
+          {occurrenceId ? (
+            <p>Scheduled paper · {series?.title}</p>
+          ) : (
+            <label>
+              Assessment category
+              <InkSelect
+                label="Assessment category"
+                value={paper}
+                items={[
+                  ...(legacy ? [{ value: "", label: "Unclassified" }] : []),
+                  ...options(PAPERS),
+                ]}
+                onValue={(v) => {
+                  setPaper(v);
+                  if (!v || v === PAPERS[0]) setTerm("");
+                }}
+              />
+            </label>
+          )}
+          {series?.subject ? (
+            <p>
+              {subjects.find((entry) => entry.id === series.subject)?.title}
+            </p>
+          ) : (
+            <label>
+              Subject
+              <InkSelect
+                label="Subject"
+                value={subject}
+                required={!!paper && !aggregatePaper}
+                items={[
+                  {
+                    value: "",
+                    label: aggregatePaper ? "Combined Maths" : "Choose subject",
+                  },
+                  ...subjects.map((s) => ({ value: s.id, label: s.title })),
+                ]}
+                onValue={(v) => {
+                  setSubject(v);
+                  setIds([]);
+                  setChanged(true);
+                }}
+              />
+            </label>
+          )}
         </div>
         <div className="sf-fields">
           {termTest && (
@@ -205,9 +252,10 @@ export function AssessmentEditor({
             <input
               type="date"
               name="date"
-              max={today}
+              max={latestWrittenDate}
               required
-              defaultValue={record?.date ?? today}
+              defaultValue={occurrence?.outcomeOn ?? record?.date ?? today}
+              readOnly={!!occurrenceId}
             />
           </label>
         </div>
@@ -218,7 +266,6 @@ export function AssessmentEditor({
               type="number"
               step="any"
               min={0}
-              required
               name="score"
               max={Number(max) > 0 ? max : undefined}
               value={score}
@@ -231,7 +278,7 @@ export function AssessmentEditor({
               type="number"
               step="any"
               min={0}
-              required
+              required={score !== ""}
               name="maximum"
               value={max}
               onChange={(e) => setMax(e.target.value)}
@@ -255,19 +302,20 @@ export function AssessmentEditor({
           <summary>More options</summary>
           <div className="sf-stack">
             <div className="sf-fields">
-              {(["correct", "incorrect", "unanswered", "minutes"] as const).map(
-                (k) => (
-                  <label key={k}>
-                    {k[0].toUpperCase() + k.slice(1)}
-                    <input
-                      type="number"
-                      name={k}
-                      defaultValue={record?.[k]}
-                      min={k === "minutes" ? 1 : 0}
-                    />
-                  </label>
-                ),
-              )}
+              {(occurrenceId
+                ? (["correct", "incorrect", "unanswered"] as const)
+                : (["correct", "incorrect", "unanswered", "minutes"] as const)
+              ).map((k) => (
+                <label key={k}>
+                  {k[0].toUpperCase() + k.slice(1)}
+                  <input
+                    type="number"
+                    name={k}
+                    defaultValue={record?.[k]}
+                    min={k === "minutes" ? 1 : 0}
+                  />
+                </label>
+              ))}
             </div>
             <label>
               Source
@@ -306,6 +354,124 @@ export function AssessmentEditor({
   );
 }
 
+export function CorrectionEditor({
+  assessment,
+  close,
+}: {
+  assessment: Assessment;
+  close: () => void;
+}) {
+  const { save, items } = useWorkspace();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const mistakes = itemsOf(items, "mistake").filter(
+    (mistake) => mistake.assessment === assessment.id,
+  );
+  const task = itemsOf(items, "task").find(
+    (entry) => entry.assessment === assessment.id,
+  );
+  return (
+    <StudyDialog title="Paper corrections" close={close} busy={busy}>
+      <form
+        className="sf-form"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          if (busy) return;
+          const form = new FormData(
+            event.currentTarget,
+            (event.nativeEvent as SubmitEvent).submitter,
+          );
+          const duration = form.get("duration");
+          const completedOn =
+            form.get("action") === "finish" ? dayKey() : undefined;
+          if (completedOn && assessment.date > completedOn) {
+            setError(
+              "This paper is dated in the future. Check Date written before finishing corrections.",
+            );
+            return;
+          }
+          setBusy(true);
+          setError("");
+          try {
+            await save(
+              {
+                ...assessment,
+                correction: {
+                  minutes: task
+                    ? assessment.correction?.minutes
+                    : duration
+                      ? Number(duration)
+                      : undefined,
+                  completedOn,
+                },
+              },
+              assessment,
+            );
+            close();
+          } catch (failure) {
+            setError(
+              failure instanceof Error ? failure.message : String(failure),
+            );
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <p>{assessment.title}</p>
+        {mistakes.length > 0 && (
+          <ul>
+            {mistakes.map((mistake) => (
+              <li key={mistake.id}>{mistake.question ?? mistake.title}</li>
+            ))}
+          </ul>
+        )}
+        {task ? (
+          <p>
+            Planner estimate
+            {task.minutes ? " · " + task.minutes + " min" : " unconfirmed"}
+          </p>
+        ) : (
+          <label>
+            Correction duration (minutes, optional)
+            <input
+              type="number"
+              name="duration"
+              min={1}
+              max={1440}
+              defaultValue={suggestedCorrectionMinutes(assessment, mistakes)}
+              disabled={busy}
+            />
+          </label>
+        )}
+        {error && <p role="alert">{error}</p>}
+        <footer>
+          <Link
+            className="secondary"
+            onClick={close}
+            to={"/planner?correction=" + assessment.id}
+          >
+            {task ? "Edit correction plan" : "Plan correction"}
+          </Link>
+          {!task && (
+            <button type="submit" className="secondary" disabled={busy}>
+              Save duration
+            </button>
+          )}
+          <button
+            type="submit"
+            name="action"
+            value="finish"
+            className="primary"
+            disabled={busy}
+          >
+            Finish without recording time
+          </button>
+        </footer>
+      </form>
+    </StudyDialog>
+  );
+}
+
 export function Results() {
   const [trends, setTrends] = useState(false);
   const { items, edit, removeRecord } = useWorkspace();
@@ -314,6 +480,12 @@ export function Results() {
   const [term, setTerm] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [correctionDraft, setCorrectionDraft] = useState<Assessment>();
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash.startsWith("#assessment-"))
+      document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash, items]);
   const subjects = itemsOf(items, "subject").sort((a, b) =>
     a.id.localeCompare(b.id),
   );
@@ -333,6 +505,13 @@ export function Results() {
       (a, b) =>
         b.date.localeCompare(a.date) || b.created.localeCompare(a.created),
     );
+  const legacyWritten = itemsOf(items, "occurrence").flatMap((occurrence) => {
+    if (occurrence.outcome !== "written" || itemsOf(items, "assessment").some((item) => item.occurrence === occurrence.id)) return [];
+    const series = itemsOf(items, "commitment").find(({ id }) => id === occurrence.series);
+    if (!series || (paper && paper !== PAPERS[0]) || term ||
+        (subject && (subject === "maths" ? !series.subjectGroup && subjectGroup(series.subject) !== "Maths" : subject !== series.subject))) return [];
+    return [{ occurrence, series }];
+  });
   return (
     <section className="results">
       <header>
@@ -420,10 +599,21 @@ export function Results() {
         </button>
       </div>
       {error && <p role="alert">{error}</p>}
-      {!rows.length && <p>No results for this selection.</p>}
+      {!rows.length && !legacyWritten.length && <p>No results for this selection.</p>}
+      {legacyWritten.map(({ occurrence, series }) => (
+        <article className="resultCard" key={occurrence.id}>
+          <div><h3>{series.title}</h3><time>{occurrence.outcomeOn}</time></div>
+          <b>Marks pending</b>
+          <button className="secondary" onClick={() => edit("assessment", {
+            occurrence: occurrence.id, subject: series.subject,
+            date: occurrence.outcomeOn, subjectGroup: series.subjectGroup,
+          })}>Open written paper</button>
+        </article>
+      ))}
       {rows.map((a) => (
         <article
           key={a.id}
+          id={"assessment-" + a.id}
           style={
             {
               "--pencil": palette[subjectGroup(a.subject)],
@@ -444,9 +634,33 @@ export function Results() {
                 {a.notes}
               </details>
             )}
+            {a.correction?.completedOn && a.subject && (
+              <Link to={"/planner?retest=" + a.id}>Plan retest</Link>
+            )}
+            {a.correction && (
+              <div className="actions">
+                {a.correction.completedOn ? (
+                  <small>
+                    Corrections finished ·{" "}
+                    <time>{a.correction.completedOn}</time>
+                  </small>
+                ) : (
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => setCorrectionDraft(a)}
+                  >
+                    Correction pending
+                    {a.correction.minutes
+                      ? " · " + a.correction.minutes + " min"
+                      : ""}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
           <b>
-            {a.score} / {a.maximum}
+            {a.score === undefined ? "Marks pending" : a.score + " / " + a.maximum}
           </b>
           <strong>{percent(a.score, a.maximum)}</strong>
           <div>
@@ -460,7 +674,14 @@ export function Results() {
               aria-label={"Delete " + a.title}
               disabled={busy}
               onClick={async () => {
-                if (!confirm("Delete " + a.title + "? Linked mistakes and retests will remain in your history.")) return;
+                if (
+                  !confirm(
+                    "Delete " +
+                      a.title +
+                      "? Linked mistakes and retests will remain in your history.",
+                  )
+                )
+                  return;
                 setBusy(true);
                 setError("");
                 try {
@@ -482,6 +703,12 @@ export function Results() {
           <summary>Score trends</summary>
           {trends && <AssessmentChart assessments={rows} />}
         </details>
+      )}
+      {correctionDraft && (
+        <CorrectionEditor
+          assessment={correctionDraft}
+          close={() => setCorrectionDraft(undefined)}
+        />
       )}
     </section>
   );

@@ -4,23 +4,31 @@ import { type Item, itemsOf } from "./domain";
 import { gapLabels, learningOf, type recommendations } from "./al";
 import { useWorkspace } from "./workspace";
 import { useFocusLink } from "./study-ui";
-import { agendaForDay, minuteOfDayColombo, dayAvailability } from "./planning";
+import {
+  agendaForDay,
+  minuteOfDayColombo,
+  dayAvailability,
+  taskCompleted,
+} from "./planning";
 import { focusPlan } from "./planner";
 import { dayStudy, subjectGroup } from "./notebook-data";
 import { Legend, Squares, timeText } from "./notebook";
 import { Masthead } from "./notebook-ui";
-import { weekStart, shiftDay, secondsForDay } from "./calculations";
+import { weekStart, shiftDay, independentSecondsForDay } from "./calculations";
+import { classifyStudyTime, occurrenceStudyCredits } from "./study-time";
 import { palette, profileFor } from "./pilot";
 export function TodayLead({
   date,
   ranked,
   latest,
   dismiss,
+  capacity: currentCapacity,
 }: {
   date: string;
   ranked: ReturnType<typeof recommendations>;
   dismiss: (id: string) => void;
   latest?: Item<"topic">;
+  capacity?: number;
 }) {
   const { items, prefs, useTimer, username, allRecords } = useWorkspace();
   const profile = profileFor(username)!;
@@ -28,29 +36,41 @@ export function TodayLead({
   const focus = useFocusLink();
   const now = new Date(),
     minute = minuteOfDayColombo(now);
-  const sessions = itemsOf(allRecords, "session").filter(
-    (s) => s.track === profile.pathway,
+  const records = allRecords.filter((item) => item.track === profile.pathway);
+  const sessions = itemsOf(records, "session").filter(
+    (s) => classifyStudyTime(s) === "independent-study",
   );
-  const row = dayStudy(sessions, date);
+  const credits = occurrenceStudyCredits(records).filter(
+    (credit) => credit.classification === "independent-study",
+  );
+  const row = dayStudy(sessions, date, {}, credits);
   const week = Array.from({ length: 7 }, (_, i) =>
-    secondsForDay(sessions, shiftDay(weekStart(date), i)),
+    independentSecondsForDay(records, shiftDay(weekStart(date), i)),
   ).reduce((a, b) => a + b, 0);
-  const plan = agendaForDay(items, date).filter(
-    (r) =>
-      r.study &&
-      !itemsOf(items, "task").find(
-        (t) => t.id === focusPlan(r.item, items).planId,
-      )?.completed,
-  );
-  const task =
-    plan.find((r) => r.slot && r.slot.start <= minute && r.slot.end > minute) ??
-    plan.find((r) => !r.slot) ??
-    plan.find((r) => r.slot!.start > minute) ??
-    plan[0];
+  const tasks = new Map(itemsOf(items, "task").map((task) => [task.id, task]));
+  const plan = agendaForDay(items, date).flatMap((entry) => {
+    const { item } = entry;
+    if (!entry.study || item.kind === "scheduled") return [];
+    const linked = focusPlan(item, items).planId;
+    const task = linked ? tasks.get(linked) : undefined;
+    return task && taskCompleted(task, items) ? [] : [{ ...entry, item }];
+  });
+  const startable =
+    currentCapacity === 0
+      ? []
+      : plan.filter(({ slot, item }) =>
+          slot
+            ? slot.start <= minute && slot.end > minute
+            : currentCapacity === undefined ||
+              Math.min(item.minutes ?? 25, 25) <= currentCapacity,
+        );
+  const task = startable.find((r) => r.slot) ?? startable[0];
   const rec = ranked.find((r) => r.tier < 2) ?? (!task ? ranked[0] : undefined);
-  const topic = rec?.topic ?? latest;
+  const topic =
+    rec?.topic ?? ((currentCapacity ?? Infinity) >= 25 ? latest : undefined);
   const match =
-    rec && plan.find((r) => focusPlan(r.item, items).topic === rec.topic.id);
+    rec &&
+    startable.find((r) => focusPlan(r.item, items).topic === rec.topic.id);
   const planned = rec ? match : task;
   const action = planned
     ? {

@@ -1,6 +1,11 @@
-import { secondsForDay, shiftDay } from "./calculations";
+import { colomboTime, shiftDay } from "./calculations";
 import type { Item } from "./domain";
 import { palette } from "./pilot";
+import {
+  creditedSessions,
+  type OccurrenceStudyCredit,
+  type StudyTimeClassification,
+} from "./study-time";
 export type Group = keyof typeof palette;
 export const groups = Object.keys(palette) as Group[];
 export const subjectGroup = (id?: string): Group =>
@@ -25,27 +30,82 @@ export function monthDays(month: string) {
   return days;
 }
 const empty = () => ({ Maths: 0, Chemistry: 0, Physics: 0, Other: 0 });
-export function dayStudy(sessions: Item<"session">[], date: string) {
+const classifications: StudyTimeClassification[] = [
+  "independent-study",
+  "formal-class",
+  "supervised-paper",
+  "logistics",
+];
+type ClassificationTotals = Record<StudyTimeClassification, number>;
+const emptyClassifications = (): ClassificationTotals => ({
+  "independent-study": 0,
+  "formal-class": 0,
+  "supervised-paper": 0,
+  logistics: 0,
+});
+export function dayStudy(
+  sessions: Item<"session">[],
+  date: string,
+  explicitClassifications: Readonly<
+    Record<string, StudyTimeClassification>
+  > = {},
+  credits: OccurrenceStudyCredit[] = [],
+) {
   const values = empty();
-  for (const s of sessions)
-    if (s.track === "al-2028")
-      values[subjectGroup(s.subject)] += secondsForDay([s], date);
+  const byClassification = emptyClassifications();
+  const start = Date.parse(colomboTime(date));
+  for (const { session, classification, seconds } of creditedSessions(
+    sessions.filter(({ track }) => track === "al-2028"), start, start + 86400000, explicitClassifications,
+  )) {
+    if (classification === "independent-study") values[subjectGroup(session.subject)] += seconds;
+    byClassification[classification] += seconds;
+  }
+  for (const credit of credits) {
+    if (credit.date !== date) continue;
+    const group =
+      credit.subjectGroup === "combined-maths"
+        ? "Maths"
+        : subjectGroup(credit.subject);
+    if (credit.classification === "independent-study") values[group] += credit.seconds;
+    byClassification[credit.classification] += credit.seconds;
+  }
   return {
     date,
     values,
+    byClassification,
     total: Object.values(values).reduce((x, y) => x + y, 0),
   };
 }
-export function monthStudyData(sessions: Item<"session">[], month: string) {
-  const rows = monthDays(month).map((date) => dayStudy(sessions, date));
+export function monthStudyData(
+  sessions: Item<"session">[],
+  month: string,
+  explicitClassifications: Readonly<
+    Record<string, StudyTimeClassification>
+  > = {},
+  credits: OccurrenceStudyCredit[] = [],
+) {
+  const creditByDate = new Map<string, OccurrenceStudyCredit[]>();
+  for (const credit of credits) {
+    const current = creditByDate.get(credit.date) ?? [];
+    current.push(credit);
+    creditByDate.set(credit.date, current);
+  }
+  const rows = monthDays(month).map((date) =>
+    dayStudy(sessions, date, explicitClassifications, creditByDate.get(date)),
+  );
   const totals = empty();
   for (const { values } of rows)
     for (const key of groups) totals[key] += values[key];
   const total = rows.reduce((n, r) => n + r.total, 0);
+  const classificationTotals = emptyClassifications();
+  for (const { byClassification } of rows)
+    for (const classification of classifications)
+      classificationTotals[classification] += byClassification[classification];
   const days = rows.filter((r) => r.total > 0).length;
   return {
     rows,
     totals,
+    classificationTotals,
     total,
     days,
     average: days ? total / days : 0,

@@ -211,8 +211,7 @@ export function ContextRecords({
         )}
         {assessments.map((assessment) => (
           <p key={assessment.id}>
-            {assessment.title} · {assessment.score}/{assessment.maximum} ·{" "}
-            {Math.round((100 * assessment.score) / assessment.maximum)}%{" "}
+            {assessment.title} · {assessment.score === undefined ? "Marks pending" : assessment.score + "/" + assessment.maximum}{" "}
             {!readOnly && (
               <button
                 className="secondary"

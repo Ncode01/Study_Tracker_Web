@@ -5,6 +5,7 @@ import { itemsOf } from "./domain";
 import { useToday } from "./study-ui";
 import { useWorkspace } from "./workspace";
 import { formatDuration } from "./calculations";
+import { occurrenceStudyCredits } from "./study-time";
 import {
   groups,
   monthStudyData,
@@ -76,7 +77,12 @@ export function Notebook() {
   const today = useToday();
   const [month, setMonth] = useState(today.slice(0, 7)),
     [unit, setUnit] = useState(30);
-  const data = monthStudyData(itemsOf(items, "session"), month);
+  const data = monthStudyData(
+    itemsOf(items, "session"),
+    month,
+    {},
+    occurrenceStudyCredits(items),
+  );
   const count = Math.max(
     1,
     Math.ceil(Math.max(data.max / 60, prefs.dailyTargetMinutes) / unit),
@@ -166,9 +172,9 @@ export function Notebook() {
             longer days.{" "}
           </small>
           <small>
-            Saved focus only. Sessions crossing Colombo midnight are split
-            proportionally. Times display whole minutes, or seconds below one
-            minute.
+            Independent study only. Focus sessions crossing Colombo midnight are
+            split proportionally. Times display whole minutes, or seconds below
+            one minute.
           </small>
           <details className="tools">
             <summary>Daily breakdown</summary>
@@ -181,6 +187,18 @@ export function Notebook() {
           <h2>Monthly summary</h2>
           {[
             ["Total study time", timeText(data.total)],
+            [
+              "Independent study",
+              timeText(data.classificationTotals["independent-study"]),
+            ],
+            [
+              "Formal instruction",
+              timeText(data.classificationTotals["formal-class"]),
+            ],
+            [
+              "Supervised papers",
+              timeText(data.classificationTotals["supervised-paper"]),
+            ],
             ["Days studied", data.days + " / " + data.rows.length],
             ["Per studied day", timeText(data.average)],
           ].map(([k, v]) => (
@@ -204,8 +222,8 @@ export function Notebook() {
             {marks.length ? (
               marks.slice(0, 4).map((a) => (
                 <p key={a.id}>
-                  <b>{a.title}</b> · {a.score}/{a.maximum} (
-                  {Math.round((100 * a.score) / a.maximum)}%)
+                  <b>{a.title}</b> · {a.score === undefined || a.maximum === undefined
+                    ? "Marks pending" : a.score + "/" + a.maximum + " (" + Math.round(100 * a.score / a.maximum) + "%)"}
                   <br />
                   {a.date} ·{" "}
                   {itemsOf(items, "subject").find((s) => s.id === a.subject)

@@ -1,4 +1,9 @@
 import { itemsOf, type Item } from "./domain";
+import {
+  creditedSessions,
+  occurrenceStudyCredits,
+  type StudyTimeClassification,
+} from "./study-time";
 export const dayKey = (date = new Date()) =>
   new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Colombo",
@@ -25,19 +30,30 @@ export const formatDuration = (seconds: number) => {
         : "0m";
 };
 export const totalSeconds = (sessions: Item<"session">[]) =>
-  sessions.reduce((sum, x) => sum + x.seconds, 0);
-export function secondsForDay(sessions: Item<"session">[], day: string) {
+  creditedSessions(sessions).reduce(
+    (sum, item) => sum + (item.classification === "independent-study" ? item.seconds : 0), 0,
+  );
+export function secondsForDay(
+  sessions: Item<"session">[],
+  day: string,
+  classification: StudyTimeClassification = "independent-study",
+) {
   const start = Date.parse(colomboTime(day));
-  return sessions.reduce((sum, x) => {
-    const a = Date.parse(x.started),
-      b = Date.parse(x.ended);
-    // Without segment history, apportion focus across the recorded wall-clock interval.
-    const part = Math.max(
+  return creditedSessions(sessions, start, start + 86400000).reduce(
+    (sum, item) => sum + (item.classification === classification ? item.seconds : 0), 0,
+  );
+}
+export function independentSecondsForDay(items: Item[], date: string) {
+  return (
+    secondsForDay(itemsOf(items, "session"), date) +
+    occurrenceStudyCredits(items).reduce(
+      (sum, credit) =>
+        credit.date === date && credit.classification === "independent-study"
+          ? sum + credit.seconds
+          : sum,
       0,
-      Math.min(b, start + 86400000) - Math.max(a, start),
-    );
-    return sum + (b > a ? (x.seconds * part) / (b - a) : 0);
-  }, 0);
+    )
+  );
 }
 export function streak(sessions: Item<"session">[], today: string) {
   let current =
@@ -57,8 +73,8 @@ export function syllabusProgress(topics: Item<"topic">[]) {
     total: leaves.length,
   };
 }
-export const percentage = (score: number, maximum: number) =>
-  maximum > 0 ? Math.round((1000 * score) / maximum) / 10 : 0;
+export const percentage = (score?: number, maximum?: number) =>
+  score !== undefined && maximum !== undefined && maximum > 0 ? Math.round((1000 * score) / maximum) / 10 : 0;
 export const combinedMath = (sessions: Item<"session">[]) =>
   totalSeconds(
     sessions.filter(

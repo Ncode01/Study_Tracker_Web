@@ -67,6 +67,7 @@ const forms: Record<EditorKind, Field[]> = {
   event: [
     date(),
     ["time", "Time (optional)", "time"],
+    num("durationMinutes", "Duration in minutes (optional)"),
     description,
     priority,
     notes,
@@ -161,7 +162,10 @@ const forms: Record<EditorKind, Field[]> = {
 };
 export function Editor({ draft, close }: { draft: Draft; close: () => void }) {
   const { username } = useWorkspace();
-  return draft.kind === "assessment" && profileFor(username) ? (
+  return draft.kind === "assessment" &&
+    (profileFor(username) ||
+      draft.defaults?.occurrence ||
+      (draft.record?.kind === "assessment" && draft.record.occurrence)) ? (
     <AssessmentEditor draft={draft} close={close} />
   ) : (
     <RecordEditor draft={draft} close={close} />
@@ -246,6 +250,16 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
   });
   const subject = watch("subject") as string;
   const selection = watch("topic") as string;
+  const prerequisites = (watch("prerequisiteIds") ?? []) as string[];
+  const prerequisiteOptions =
+    kind === "topic"
+      ? topics.leaves.filter(
+          (topic) =>
+            topic.id !== record?.id &&
+            topic.track === (record?.track ?? defaults?.track ?? "al-2028") &&
+            !prerequisites.includes(topic.id),
+        )
+      : [];
   useEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
@@ -316,10 +330,15 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
           started,
           seconds,
           paused: unchanged ? savedSession.paused : 0,
+          intervals: unchanged ? savedSession.intervals : undefined,
           ended: unchanged
             ? savedSession.ended
             : new Date(Date.parse(started) + seconds * 1000).toISOString(),
           mode: savedSession?.mode ?? "Manual",
+          classification:
+            data.classification ??
+            savedSession?.classification ??
+            (!savedSession ? "independent-study" : undefined),
         });
       }
       base.current ??= makeBase();
@@ -371,12 +390,14 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
     mistake: itemsOf(items, "mistake"),
     deck: itemsOf(items, "deck"),
     assessment: itemsOf(items, "assessment").filter(
-      (x) => x.track === (record?.track ?? defaults?.track ?? "al-2028") &&
+      (x) =>
+        x.track === (record?.track ?? defaults?.track ?? "al-2028") &&
         (!subject || !x.subject || x.subject === subject),
     ),
   };
   if (
-    record?.kind === "mistake" && record.assessment &&
+    record?.kind === "mistake" &&
+    record.assessment &&
     !references.assessment.some((entry) => entry.id === record.assessment)
   )
     references.assessment.push({
@@ -538,6 +559,79 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
             </>
           ) : (
             fields.map(renderField)
+          )}
+          {kind === "topic" && (subject || prerequisites.length > 0) && (
+            <details
+              className="wide"
+              open={prerequisites.length > 0 || undefined}
+            >
+              <summary>
+                Prerequisites
+                {prerequisites.length ? " · " + prerequisites.length : ""}
+              </summary>
+              {prerequisites.map((id) => (
+                <div className="sf-row" key={id}>
+                  {topics.byId.get(id)?.title ?? id}
+                  <button
+                    className="secondary"
+                    type="button"
+                    onClick={() =>
+                      setValue(
+                        "prerequisiteIds",
+                        prerequisites.filter((value) => value !== id),
+                        { shouldDirty: true },
+                      )
+                    }
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+              {prerequisiteOptions.length > 0 && prerequisites.length < 30 && (
+                <InkSelect
+                  label="Add a prerequisite"
+                  items={[
+                    { value: "", label: "Add a prerequisite" },
+                    ...prerequisiteOptions.map((topic) => ({
+                      value: topic.id,
+                      label: [
+                        references.subject.find(
+                          (entry) => entry.id === topic.subject,
+                        )?.title,
+                        ...topics
+                          .breadcrumb(topic.id)
+                          .map((entry) => entry.title),
+                      ]
+                        .filter(Boolean)
+                        .join(" / "),
+                    })),
+                  ]}
+                  value=""
+                  onValue={(id) => {
+                    if (id)
+                      setValue("prerequisiteIds", [...prerequisites, id], {
+                        shouldDirty: true,
+                      });
+                  }}
+                />
+              )}
+            </details>
+          )}
+          {kind === "session" && (
+            <label>
+              Study time classification
+              <select
+                {...register("classification")}
+                defaultValue={
+                  savedSession?.classification ?? "independent-study"
+                }
+              >
+                <option value="independent-study">Independent study</option>
+                <option value="formal-class">Formal instruction</option>
+                <option value="supervised-paper">Supervised assessment</option>
+                <option value="logistics">Non-study</option>
+              </select>
+            </label>
           )}
         </fieldset>
         {error && (
