@@ -414,13 +414,13 @@ export const createTimer = (
           finish: s.finish,
         }),
         merge: (stored, current) => {
-          const validateStored = (value: unknown) => {
+          const validateStored = (value: unknown, legacy = false) => {
             if (!value || typeof value !== "object")
               throw new Error("The saved timer draft is malformed.");
             const candidate = value as Partial<Pick<TimerState, "config" | "active" | "finish">>;
             if (
               !("active" in candidate) ||
-              !("finish" in candidate) ||
+              (!legacy && !("finish" in candidate)) ||
               !candidate.config ||
               typeof candidate.config !== "object" ||
               typeof candidate.config.track !== "string" ||
@@ -482,19 +482,27 @@ export const createTimer = (
               )
                 throw new Error("The saved finish draft does not match its active timer.");
             }
-            return candidate as Pick<TimerState, "config" | "active" | "finish">;
+            return {
+              config: candidate.config,
+              active: candidate.active ?? null,
+              finish: candidate.finish ?? null,
+            } as Pick<TimerState, "config" | "active" | "finish">;
           };
           let previous = stored === undefined ? undefined : validateStored(stored);
           if (stored === undefined && typeof localStorage !== "undefined") {
+            let legacy: unknown;
             try {
               const rawLegacy = localStorage.getItem("studyforge-timer");
-              if (rawLegacy !== null) {
-                const legacy = JSON.parse(rawLegacy)?.state;
-                if (legacy?.active?.workspace === workspace)
-                  previous = validateStored(legacy);
-              }
-            } catch (error) {
-              throw new Error("The legacy timer draft could not be read safely.", { cause: error });
+              if (rawLegacy !== null) legacy = JSON.parse(rawLegacy)?.state;
+            } catch {
+              // This shared legacy key cannot be attributed when unreadable.
+            }
+            if (
+              legacy &&
+              typeof legacy === "object" &&
+              (legacy as { active?: { workspace?: unknown } }).active?.workspace === workspace
+            ) {
+              previous = validateStored(legacy, true);
             }
           }
           return {

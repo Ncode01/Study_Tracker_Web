@@ -199,26 +199,48 @@ describe("timer tab ownership", () => {
       pauseWall: 2000,
       spans: [[1000, 2000]],
     };
-    const legacyFinish = {
-      sessionId: legacyActive.id,
-      ended: new Date(1000).toISOString(),
-      seconds: 1,
-      paused: 0,
-    };
     const legacyRaw = JSON.stringify({
-      state: { config: initialTimer, active: legacyActive, finish: legacyFinish },
+      state: { config: initialTimer, active: legacyActive },
       version: 0,
     });
     storage.values.set("studyforge-timer", legacyRaw);
     const legacyStore = createTimer(legacyUid);
     expect(await legacyStore.getState().claimOwnership(36, true)).toBe(true);
     expect(legacyStore.getState().active?.id).toBe(legacyActive.id);
+    expect(legacyStore.getState().finish).toBeNull();
     expect(storage.values.get("studyforge-timer")).toBe(legacyRaw);
 
     const otherLegacyStore = createTimer("timer-other-legacy");
     expect(await otherLegacyStore.getState().claimOwnership(37, true)).toBe(true);
     expect(otherLegacyStore.getState().active).toBeNull();
     expect(storage.values.get("studyforge-timer")).toBe(legacyRaw);
+  });
+
+  it("ignores an unattributable malformed global legacy key for a clean UID", async () => {
+    const raw = "{not valid JSON";
+    const storage = installStorage({ "studyforge-timer": raw });
+    const store = createTimer("timer-clean-uid");
+    expect(await store.getState().claimOwnership(38, true)).toBe(true);
+    expect(store.getState().active).toBeNull();
+    expect(storage.values.get("studyforge-timer")).toBe(raw);
+  });
+
+  it("fails closed for malformed legacy data attributable to the current UID", async () => {
+    const uid = "timer-attributed-malformed";
+    const raw = JSON.stringify({
+      state: {
+        config: initialTimer,
+        active: { id: "malformed-owner-session", workspace: uid },
+      },
+      version: 0,
+    });
+    const storage = installStorage({ "studyforge-timer": raw });
+    const store = createTimer(uid);
+    await expect(store.getState().claimOwnership(39, true)).rejects.toThrow(
+      "different workspace or is malformed",
+    );
+    expect(store.getState().timerWritable).toBe(false);
+    expect(storage.values.get("studyforge-timer")).toBe(raw);
   });
 
   it("does not enable persistence when hydration resolves after ownership release", async () => {
