@@ -83,13 +83,15 @@ export function CoverageForm({
           track: "al-2028",
           subject: subject.id,
           source,
-          date: linked?.outcomeOn ?? String(data.get("date")),
+          date: linked ? (lesson?.date ?? linked.outcomeOn ?? linked.placement?.date ?? linked.originalDate) : String(data.get("date")),
           occurrence: linked?.id,
           attendance,
           topicIds: ids,
           notes: String(data.get("notes") || "") || undefined,
           resource: String(data.get("resource") || "") || undefined,
           recoveryMinutes: Number(data.get("recoveryMinutes")) || undefined,
+          recoveryDismissedOn: data.has("reopenRecovery") ? undefined : lesson?.recoveryDismissedOn,
+          recoveryDismissalReason: data.has("reopenRecovery") ? undefined : lesson?.recoveryDismissalReason,
           caughtUpTopicIds:
             (attendance === "missed" || linked?.outcome === "missed") &&
             lesson?.source === source
@@ -114,7 +116,7 @@ export function CoverageForm({
       <form className="sf-form" onSubmit={submit}>
         {linked ? (
           <p>
-            Class coverage · {linked.outcomeOn} · {linked.outcome}
+            Class coverage · {lesson?.date ?? linked.outcomeOn ?? linked.placement?.date ?? linked.originalDate} · {linked.outcome ?? "Attendance unreported"}
           </p>
         ) : (
           <div className="sf-fields">
@@ -186,6 +188,9 @@ export function CoverageForm({
           selected={ids}
           setSelected={setIds}
         />
+        {lesson?.recoveryDismissedOn && <label className="sf-inline">
+          <input type="checkbox" name="reopenRecovery" /> Reopen dismissed recovery
+        </label>}
         <details>
           <summary>Recovery resource and estimate</summary>
           <label>Recording or resource URL

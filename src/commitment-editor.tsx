@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { itemsOf, makeBase, PAPERS, type Item } from "./domain";
-import { shiftDay } from "./calculations";
+import { dayKey, shiftDay } from "./calculations";
 import { clock, minute } from "./planning";
 import type { ScheduledActivity } from "./schedule";
 import { StudyDialog, TopicPicker, useToday } from "./study-ui";
@@ -333,14 +333,13 @@ export function occurrenceStatus(
 ) {
   const occurrence = activity.occurrence?.change;
   if (occurrence?.cancelled) return "Cancelled";
-  if (assessment)
-    return assessment.correction?.completedOn
-      ? "Corrections completed"
-      : assessment.correction
-        ? "Marks recorded · corrections pending"
-        : "Marks recorded";
+  if (assessment) return [
+    assessment.score === undefined ? "Written · marks pending" : "Marks recorded",
+    assessment.correction?.completedOn ? "Corrections completed" : assessment.correction ? "Corrections pending" : undefined,
+  ].filter(Boolean).join(" · ");
   if (occurrence?.outcome === "written") return "Written · marks pending";
   if (occurrence?.outcome) return outcomeLabels[occurrence.outcome];
+  if (activity.activity === "tuition" && activity.date <= dayKey()) return "Attendance unreported";
   if (activity.startMinute !== undefined)
     return activity.fixed ? "Fixed" : "Scheduled";
   return "Time unconfirmed";
@@ -357,11 +356,13 @@ export function OccurrenceEditor({
 }) {
   const { items, subjects, topics, save, saveAcademic, edit } = useWorkspace();
   const today = useToday();
-  const { series, originalDate, change } = activity.occurrence;
+  const { series, originalDate } = activity.occurrence;
+  const [savedOccurrence, setSavedOccurrence] = useState<Item<"occurrence">>();
+  const change = savedOccurrence ?? activity.occurrence.change;
   const [base] = useState(makeBase);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [coverage, setCoverage] = useState<Item<"subject">>();
+  const [coverage, setCoverage] = useState<{ subject: Item<"subject">; occurrence: Item<"occurrence"> }>();
   const recording = series.activity.endsWith("recording");
   const past = activity.date <= today || Boolean(change?.outcome);
   const [topicIds, setTopicIds] = useState(change?.topicIds ?? []);
@@ -394,19 +395,19 @@ export function OccurrenceEditor({
       (series.subjectGroup === "combined-maths" &&
         /^(Pure|Applied) Mathematics$/i.test(subject.title)),
   );
-  if (coverage && change)
+  if (coverage)
     return (
       <CoverageForm
-        subject={coverage}
+        subject={coverage.subject}
         lesson={itemsOf(items, "lesson").find(
-          (l) => l.occurrence === change.id && l.subject === coverage.id,
+          (l) => l.occurrence === coverage.occurrence.id && l.subject === coverage.subject.id,
         )}
-        occurrence={change}
+        occurrence={coverage.occurrence}
         grouped={series.subjectGroup === "combined-maths"}
         close={() => setCoverage(undefined)}
       />
     );
-  async function store(patch: Partial<Item<"occurrence">>) {
+  async function store(patch: Partial<Item<"occurrence">>, keepOpen?: (saved: Item<"occurrence">) => void) {
     if (busy) return;
     setBusy(true);
     setError("");
@@ -429,7 +430,10 @@ export function OccurrenceEditor({
       } else {
         await save(occurrence, change ?? null);
       }
-      close();
+      if (keepOpen) {
+        setSavedOccurrence(occurrence);
+        keepOpen(occurrence);
+      } else close();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
     } finally {
@@ -574,7 +578,7 @@ export function OccurrenceEditor({
                       readOnly={!!result || linkedCoverage}
                     />
                   </label>
-                  {outcome !== "missed" && (
+                  {outcome !== "missed" && outcome !== "skipped" && (
                     <MinuteField
                       key={recording ? viewingDate : undefined}
                       name="actual"
@@ -640,13 +644,17 @@ export function OccurrenceEditor({
             ) : null;
           })}
         <div className="actions">
-          {series.activity === "tuition" &&
-            change?.outcome &&
+          {series.activity === "tuition" && past &&
+            !change?.cancelled &&
             options.map((subject) => (
               <button
                 key={subject.id}
                 className="secondary"
-                onClick={() => setCoverage(subject)}
+                disabled={busy}
+                onClick={() => {
+                  if (change) setCoverage({ subject, occurrence: change });
+                  else void store({}, (occurrence) => setCoverage({ subject, occurrence }));
+                }}
               >
                 Coverage{options.length > 1 ? " · " + subject.title : ""}
               </button>

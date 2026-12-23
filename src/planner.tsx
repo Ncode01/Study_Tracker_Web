@@ -1,5 +1,5 @@
 import { SingleTopic } from "./topic-picker";
-import { useState, useEffect, type FormEvent } from "react";
+import { useState, useEffect, useMemo, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   ChevronLeft,
@@ -14,6 +14,7 @@ import {
   itemSchema,
   itemsOf,
   makeBase,
+  revisionCycleOf,
   categories,
   PURPOSES,
   type Item,
@@ -43,6 +44,7 @@ import {
   routineDayType,
   taskCompleted,
   availableSlots,
+  pendingTravelMinutes,
 } from "./planning";
 import { StudyDialog, TopicPicker, useFocusLink, useToday } from "./study-ui";
 import { studySpans, secondsWithin, classifyStudyTime } from "./study-time";
@@ -73,6 +75,7 @@ type Draft = {
   estimate?: number;
   seed?: Item<"milestone">;
   assessment?: Item<"assessment">;
+  retestOf?: Item<"assessment">;
   work?: Item<"task">["work"];
   startMinute?: number;
   subject?: string;
@@ -112,6 +115,7 @@ export function focusPlan(item: Item<"task" | "block">, items: Item[]) {
     block: item.kind === "block" ? item.id : undefined,
     purpose: task?.purpose ?? ("Learning" as const),
     work: task?.work,
+    reviewCycle: task?.revisionCycle,
   };
 }
 export function EntryForm({
@@ -124,7 +128,7 @@ export function EntryForm({
   close: () => void;
 }) {
   const { items, save, remove, prefs, topics } = useWorkspace();
-  const { entry, kind, seed, assessment } = draft;
+  const { entry, kind, seed, assessment, retestOf } = draft;
   const day = entry?.kind === "plannerDay" ? entry : undefined;
   const task = entry?.kind === "task" ? entry : undefined;
   const goal = entry?.kind === "milestone" ? entry : undefined;
@@ -134,6 +138,7 @@ export function EntryForm({
   const [studyTitle, setTitle] = useState(
     draft.title ?? draft.context?.title ??
       task?.title ??
+      (retestOf ? ("Retest " + retestOf.title).slice(0, 200) : undefined) ??
       (assessment ? ("Correct " + assessment.title).slice(0, 200) : ""),
   );
   const [estimate, setEstimate] = useState(
@@ -150,7 +155,7 @@ export function EntryForm({
       goal?.subject ??
       draft.context?.subject ??
       draft.subject ?? seed?.subject ??
-      assessment?.subject ??
+      assessment?.subject ?? retestOf?.subject ??
       "",
   );
   const [selected, setSelected] = useState(goal?.topicIds ?? []);
@@ -258,7 +263,7 @@ export function EntryForm({
           topic: topic || undefined,
           priority: str("priority") as Item<"task">["priority"],
           minutes: num("estimate") || undefined,
-          purpose: correctionId
+          purpose: correctionId || retestOf || task?.retestOf
             ? "Practicing"
             : (str("purpose") as Item<"task">["purpose"]),
           startMinute: start ? minute(start) : undefined,
@@ -266,8 +271,9 @@ export function EntryForm({
           locked: data.has("locked"),
           assessment: correctionId,
           work: task?.work ?? draft.work,
+          retestOf: task?.retestOf ?? retestOf?.id,
           revisionCycle: str("purpose") === "Revising" && topic && topics.byId.get(topic)?.schedule
-            ? (task?.topic === topic ? task.revisionCycle : undefined) ?? topics.byId.get(topic)?.revisionSeq ?? 0
+            ? (task?.topic === topic ? task.revisionCycle : undefined) ?? revisionCycleOf(topics.byId.get(topic)!)
             : undefined,
         };
       }
@@ -519,7 +525,7 @@ export function EntryForm({
                   />
                 </label>
               </div>
-              <details open={!!task || !!assessment || !!draft.purpose || undefined}>
+              <details open={!!task || !!assessment || !!retestOf || !!draft.purpose || undefined}>
                 <summary>Advanced · purpose, priority, date & time</summary>{" "}
                 <label>
                   Date (optional)
@@ -608,6 +614,20 @@ export function EntryForm({
             <button className="primary" disabled={busy}>
               {busy ? "Saving…" : "Save " + labels[kind]}
             </button>
+            {task?.startMinute !== undefined && !linked && (
+              <button type="button" className="secondary" disabled={busy} onClick={async () => {
+                setBusy(true);
+                setError("");
+                try {
+                  await save({ ...task, startMinute: undefined, slotMinutes: undefined, locked: undefined }, task);
+                  close();
+                } catch (failure) {
+                  setError(String(failure));
+                } finally {
+                  setBusy(false);
+                }
+              }}>Clear scheduled time</button>
+            )}
             {entry && (
               <button
                 type="button"
@@ -626,7 +646,7 @@ export function EntryForm({
                   }
                 }}
               >
-                Remove
+                {task && !task.work && task.revisionCycle === undefined && !task.assessment ? "Delete work" : "Remove"}
               </button>
             )}
           </div>
@@ -798,6 +818,7 @@ export function Agenda({
   topicRequest,
   purposeRequest,
   correction,
+  retestOf,
   clearCorrection,
   date,
   compact = false,
@@ -808,6 +829,7 @@ export function Agenda({
   topicRequest?: string;
   purposeRequest?: Item<"task">["purpose"];
   correction?: Item<"assessment">;
+  retestOf?: Item<"assessment">;
   clearCorrection?: () => void;
   date: string;
   compact?: boolean;
@@ -860,7 +882,7 @@ export function Agenda({
   const [routineError, setRoutineError] = useState("");
   useEffect(() => setRoutineDraft(undefined), [date]);
   const routineView = routineAvailability(items, date, today, selectedDayType);
-  const rows = agendaForDay(items, date);
+  const rows = useMemo(() => agendaForDay(items, date, today), [items, date, today]);
   const occurrenceRow = rows.find(
     ({ item }) => item.kind === "scheduled" && item.id === linkedOccurrence,
   )?.item;
@@ -919,6 +941,21 @@ export function Agenda({
       }];
     }),
   );
+  const actualBySession = new Map<string, typeof actualRows>();
+  for (const entry of actualRows) {
+    const group = actualBySession.get(entry.session.id) ?? [];
+    group.push(entry);
+    actualBySession.set(entry.session.id, group);
+  }
+  const showTime = (value: number, precise: boolean) => clock(Math.floor(value)) +
+    (precise ? ":" + String(Math.floor(value * 60) % 60).padStart(2, "0") : "");
+  const firstMinute = Math.max(0, Math.floor(Math.min(360, ...timeline.map(({ start }) => start), ...actualRows.map(({ start }) => start)) / 60) * 60);
+  const lastMinute = Math.min(1440, Math.ceil(Math.max(1320, ...timeline.map(({ entry }) => entry.slot!.end), ...actualRows.map(({ end }) => end)) / 60) * 60);
+  const railStyle = (start: number, end: number, subject?: string) => ({
+    left: (100 * (start - firstMinute)) / (lastMinute - firstMinute) + "%",
+    width: (100 * (end - start)) / (lastMinute - firstMinute) + "%",
+    "--marker": palette[subjectGroup(subject)],
+  } as React.CSSProperties);
   const liveStart = live?.phase === "focus" ? live.runWall : null;
   const liveMinute = liveStart != null && now >= dayStart && now < dayEnd
     ? (Math.max(liveStart, dayStart) - dayStart) / 60000
@@ -970,7 +1007,7 @@ export function Agenda({
     0,
   );
   const actual = independentSecondsForDay(items, date);
-  const workload = compact ? [] : pendingAcademicWork(items, today);
+  const workload = useMemo(() => compact ? [] : pendingAcademicWork(items, today), [compact, items, today]);
   const outstanding = workload.filter((item) =>
     item.id === linkedWork || !item.placed || item.placed < date);
   const visibleWork = [
@@ -980,7 +1017,20 @@ export function Agenda({
   const window = availability
     ? { start: availability.startMinute, end: availability.endMinute }
     : routineView.window;
+  const openMinutes = window ? Math.max(0, availableSlots(window, rows.flatMap(({ slot, study }) =>
+    slot && !study ? [slot] : [],
+  )).reduce((sum, slot) => sum + slot.end - slot.start, 0) - pendingTravelMinutes(rows, window)) : undefined;
   const freeSlots = window ? availableSlots(window, rows.flatMap(({ slot }) => slot ? [slot] : [])) : [];
+  async function dismissRecovery(item: AcademicWork, reason: string) {
+    const lesson = itemsOf(items, "lesson").find(({ id }) => id === item.work?.id);
+    if (!lesson) return;
+    if (!reason) return;
+    try {
+      await save({ ...lesson, recoveryDismissedOn: today, recoveryDismissalReason: reason }, lesson);
+    } catch (failure) {
+      setError(String(failure));
+    }
+  }
   function scheduleWork(item: AcademicWork) {
     if (item.occurrence) {
       editCommitment({ activity: item.occurrence, series: false });
@@ -994,7 +1044,7 @@ export function Agenda({
       startMinute: freeSlots.find((slot) => slot.end - slot.start >= item.minutes)?.start,
     });
   }
-  async function startWork(item: AcademicWork) {
+  async function startWork(item: AcademicWork, subject = item.subject) {
     const occurrence = item.occurrence?.occurrence;
     if (item.work?.kind === "recording" && occurrence && !occurrence.change) {
       try {
@@ -1006,9 +1056,13 @@ export function Agenda({
       }
     }
     focus({
-      subject: item.subject, topic: item.topic, purpose: item.purpose,
+      subject, topic: item.topic, purpose: item.purpose,
       work: item.work, goal: item.title, task: item.task?.id, planId: item.task?.id,
     });
+  }
+  function recordingSubjects(item: AcademicWork) {
+    if (item.occurrence?.occurrence.series.subjectGroup !== "combined-maths") return [];
+    return itemsOf(items, "subject").filter(({ title }) => /^(Pure|Applied) Mathematics$/i.test(title));
   }
   const untimed = rows.flatMap((r) =>
     r.item.kind === "task" && !r.slot ? [r.item] : [],
@@ -1025,6 +1079,7 @@ export function Agenda({
         rows.some((r) => r.item !== item && r.slot && overlaps(slot, r.slot)));
     if (item.kind === "scheduled") {
       const occurrence = item.occurrence;
+      const recording = item.activity.endsWith("-recording") ? workload.find((entry) => entry.id === item.id) : undefined;
       const assessment = assessments.find(
         (entry) => entry.occurrence === item.id,
       );
@@ -1073,10 +1128,14 @@ export function Agenda({
                 </p>
               )}
             </div>
-            {item.activity.endsWith("-recording") && workload.find((entry) => entry.id === item.id && entry.subject) &&
-              <button className="secondary" onClick={() => void startWork(workload.find((entry) => entry.id === item.id)!)}>
-                Start recording
-              </button>}
+            {recording?.subject && <button className="secondary" onClick={() => void startWork(recording)}>
+              Start recording
+            </button>}
+            {recording && recordingSubjects(recording).map((subject) => (
+              <button className="secondary" key={subject.id} onClick={() => void startWork(recording, subject.id)}>
+                Start · {subject.title}
+              </button>
+            ))}
             {!compact && occurrence && (
               <button
                 aria-label={"Edit " + item.title}
@@ -1140,7 +1199,7 @@ export function Agenda({
     const remaining = task && remainingTaskMinutes(task, sessions);
     return (
       <article
-        className={study ? "agendaLine plannerPlanned" : "agendaLine"}
+        className={study ? "agendaLine plannerPlanned" + (completed ? " plannerResolved" : "") : "agendaLine"}
         id={item.id === linkedRow ? "linked-study" : `planner-row-${item.id}`}
         tabIndex={item.id === linkedRow ? -1 : undefined}
         aria-label={item.id === linkedRow ? task?.title : undefined}
@@ -1262,19 +1321,25 @@ export function Agenda({
   return (
     <div id="plan" className={compact ? "" : "planColumns"}>
       {!compact && <div className="plannerSummary">
-        <span><b>{routineView.window ? duration(routineView.window.end - routineView.window.start) : "?"}</b> Study window</span>
-        <span><b>{routineView.freeMinutes === undefined ? "?" : duration(routineView.freeMinutes)}</b> Free after commitments</span>
-        <span><b>{availability ? duration(availability.focusBudgetMinutes) : "?"}</b> Budget</span>
+        <span><b>{window ? duration(window.end - window.start) : "—"}</b> Study window</span>
+        <span><b>{openMinutes === undefined ? "—" : duration(openMinutes)}</b> Free after commitments</span>
+        <span><b>{availability ? duration(availability.focusBudgetMinutes) : "—"}</b> Budget</span>
         <span><b>{duration(planned)}</b> Planned</span>
         <span><b>{formatDuration(Math.round(actual))}</b> Independent study</span>
       </div>}
       <section className="sf-stack">
         <div className="sf-row">
-          <h2>{compact ? "Today’s agenda" : pretty(date)}</h2>
+          <h2>{compact ? "Today’s agenda" : "Timeline"}</h2>
           {compact ? (
             <Link to={"/planner?date=" + date}>Edit plan</Link>
           ) : (
-            <a href="#planner-outstanding">Outstanding work</a>
+            <div className="actions">
+              <a href="#planner-outstanding">Outstanding work</a>
+              <a href="#planner-day-controls" onClick={() => {
+                const controls = document.querySelector<HTMLDetailsElement>("#planner-day-controls");
+                if (controls) controls.open = true;
+              }}>Availability</a>
+            </div>
           )}
         </div>
         {compact && (
@@ -1293,26 +1358,48 @@ export function Agenda({
         )}
         {compact ? timeline.map(({ entry }) => row(entry)) : (
           <div className="plannerTimeline" aria-label="Daily timeline">
+            {(timeline.length > 0 || actualRows.length > 0) && (
+              <div className="plannerTimeRail" aria-hidden="true">
+                <div className="plannerTimeTicks">
+                  {[firstMinute, Math.round((firstMinute + lastMinute) / 120) * 60, lastMinute]
+                    .map((value) => <span key={value}>{clock(value)}</span>)}
+                </div>
+                <div className="plannerTimeTrack">
+                  {timeline.map(({ key, start, entry }) => (
+                    <i className={entry.study ? "planned" : "commitment"} key={key}
+                      style={railStyle(start, entry.slot!.end, entry.item.subject)} />
+                  ))}
+                  {actualRows.map(({ key, start, end, session, exact }) => (
+                    <i className={exact ? "actual" : "estimated"} key={key} style={railStyle(start, end, session.subject)} />
+                  ))}
+                </div>
+              </div>
+            )}
+
             {[
               ...timeline.map(({ key, start, entry }) => ({ key, start, view: row(entry) })),
-              ...actualRows.map(({ key, start, end, session, exact, seconds }) => {
+              ...[...actualBySession.values()].map((segments) => {
+                const { session, start, exact } = segments[0];
+                const end = segments.at(-1)!.end;
+                const seconds = segments.reduce((sum, segment) => sum + segment.seconds, 0);
                 const subject = itemsOf(items, "subject").find((item) => item.id === session.subject);
                 const topic = itemsOf(items, "topic").find((item) => item.id === session.topic);
                 const plan = items.find((item) => item.id === (session.block ?? session.planId ?? session.task));
                 const conflict = actualRows.some((other) => other.session.id !== session.id &&
-                  other.start < end && start < other.end);
-                return { key, start, view: (
+                  segments.some((segment) => other.start < segment.end && segment.start < other.end));
+                return { key: session.id, start, view: (
                   <article className="agendaLine plannerActual" style={{
                     "--marker": palette[subjectGroup(session.subject)],
                   } as React.CSSProperties}>
-                    <span>{clock(Math.floor(start))}{exact && " - " + clock(Math.floor(end))}</span>
+                    <span>{showTime(start, seconds < 60)}{exact && " – " + showTime(end, seconds < 60)}</span>
                     <div className="highlight">
                       <div>
                         <strong>{topic?.title ?? subject?.title ?? "Study"}</strong>
-                        <p>{session.purpose ?? "Study"} ? {formatDuration(seconds)} active</p>
-                        {!exact && <small>Recorded duration ? active intervals unavailable</small>}
+                        <p>{session.work?.kind === "recording" ? "Recording" : session.work?.kind === "recovery" ? "Lesson recovery" : session.paperStudy?.activity === "correction" ? "Paper correction" : session.paperStudy?.activity === "retest" ? "Paper retest" : session.purpose ?? "Study"} · {formatDuration(seconds)} active</p>
+                        {segments.length > 1 && <small>{segments.length} active intervals</small>}
+                        {!exact && <small>Recorded duration · active intervals unavailable</small>}
                         {plan && "title" in plan && <small>Planned as {plan.title}</small>}
-                        {conflict && <small>Overlapping history ? <Link to="/progress?tab=history">Review sessions</Link></small>}
+                        {conflict && <small>Overlapping history · <Link to="/progress?tab=history">Review sessions</Link></small>}
                         {classifyStudyTime(session) !== "independent-study" && <small>{classifyStudyTime(session) === "formal-class" ? "Formal instruction" : classifyStudyTime(session) === "supervised-paper" ? "Supervised paper" : "Non-study time"}</small>}
                       </div>
                     </div>
@@ -1364,13 +1451,28 @@ export function Agenda({
         {visibleWork.slice(0, showAllWork ? undefined : 5).map((item) => (
           <article className="plannerWorkItem" key={item.id}>
             <strong>{item.title}</strong>
-            <small>{item.reason} ? {item.minutes > 0 ? duration(item.minutes) + " left" : "Confirm completion"}</small>
+            <small>{item.reason} · {pretty(item.date, { month: "short", day: "numeric" })}{item.minutes > 0 ? " · " + duration(item.minutes) + " left" : ""}</small>
             <div className="actions">
-              {item.subject && item.occurrence?.activity !== "paper" && (!item.assessment || item.task) &&
+              {item.subject && (!item.occurrence || item.work?.kind === "recording") && (!item.assessment || item.task) &&
                 <button className="secondary" onClick={() => void startWork(item)}>Start</button>}
               <button className="secondary" onClick={() => scheduleWork(item)}>
-                {item.occurrence?.activity === "paper" ? "Open paper" : item.placed ? "Move" : "Schedule"}
+                {item.occurrence?.activity === "paper" ? "Open paper" : item.occurrence?.activity === "tuition" ? "Add scope" : item.placed ? "Move" : "Schedule"}
               </button>
+              {item.work?.kind === "recording" && recordingSubjects(item).map((subject) => (
+                <button className="secondary" key={subject.id} onClick={() => void startWork(item, subject.id)}>
+                  Start · {subject.title}
+                </button>
+              ))}
+              {item.work?.kind === "recovery" && <details>
+                <summary>Dismiss</summary>
+                <form className="sf-form" onSubmit={(event) => {
+                  event.preventDefault();
+                  void dismissRecovery(item, String(new FormData(event.currentTarget).get("reason")).trim());
+                }}>
+                  <label>Reason <input name="reason" required maxLength={500} /></label>
+                  <button className="secondary">Dismiss recovery</button>
+                </form>
+              </details>}
               {item.resource && <a href={item.resource} target="_blank" rel="noreferrer">Resource</a>}
             </div>
           </article>
@@ -1380,7 +1482,7 @@ export function Agenda({
         </button>}
       </aside>}
       {!compact && (
-        <details className="budget plannerAvailability"><summary>Availability and replan</summary>
+        <details id="planner-day-controls" className="budget plannerAvailability"><summary>Availability and replan</summary>
           <div className="sf-stack">
           <h2 id="planner-availability">
             {compact ? "Today’s focus budget" : "Study time"}
@@ -1605,6 +1707,9 @@ export function Agenda({
       {draft && (
         <EntryForm draft={draft} date={date} close={() => edit(undefined)} />
       )}
+      {retestOf && (
+        <EntryForm draft={{ kind: "task", retestOf, purpose: "Practicing" }} date={date} close={() => clearCorrection?.()} />
+      )}
       {correction && !correction.correction?.completedOn && (
         <EntryForm
           draft={{
@@ -1741,6 +1846,7 @@ export function Planner() {
   const correction = itemsOf(items, "assessment").find(
     (entry) => entry.id === params.get("correction"),
   );
+  const retestOf = itemsOf(items, "assessment").find((entry) => entry.id === params.get("retest"));
   const linkedDay = requestedTask
     ? itemsOf(items, "task").find((task) => task.id === requestedTask)?.date
     : undefined;
@@ -1787,21 +1893,6 @@ export function Planner() {
               {v}
             </button>
           ))}
-          <label className="plannerSecondaryView">
-            More views
-            <select
-              aria-label="More planner views"
-              value={view === "month" || view === "goals" ? view : ""}
-              onChange={(event) =>
-                event.target.value && changeView(event.target.value)
-              }
-            >
-              <option value="" disabled>
-                More
-              </option>
-              <option value="goals">Long term</option>
-            </select>
-          </label>
         </div>
         {view !== "goals" && (
           <div className="plannerDateNav">
@@ -1901,6 +1992,7 @@ export function Planner() {
                   key={date}
                   date={date}
                   correction={correction}
+                  retestOf={retestOf}
                   linkedOccurrence={selected ? undefined : linkedOccurrence}
                   linkedWork={params.get("work") ?? undefined}
                   topicRequest={params.get("topic") ?? undefined}
@@ -1908,6 +2000,7 @@ export function Planner() {
                   clearCorrection={() => {
                     const next = new URLSearchParams(params);
                     next.delete("correction");
+                    next.delete("retest");
                     next.delete("occurrence");
                     setParams(next, { replace: true });
                   }}

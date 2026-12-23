@@ -9,6 +9,7 @@ import {
 import {
   itemsOf,
   itemSchema,
+  revisionCycleOf,
   validateGraph,
   type DayType,
   type Item,
@@ -29,7 +30,7 @@ import {
   weekdayOf,
   type ScheduledActivity,
 } from "./schedule";
-import { classifyStudyTime } from "./study-time";
+import { classifyStudyTime, creditedSessions } from "./study-time";
 
 type Task = Item<"task">;
 type Slot = { start: number; end: number };
@@ -256,7 +257,7 @@ export function agendaForDay(
     if (topic.archived || topic.schedule?.due !== date || plannedReviews.has(topic.id)) continue;
     scheduled.push({
       kind: "scheduled",
-      id: "revision-" + topic.id + "-" + (topic.revisionSeq ?? 0),
+      id: "revision-" + topic.id + "-" + revisionCycleOf(topic),
       title: topic.title,
       date,
       subject: topic.subject,
@@ -363,20 +364,12 @@ export function availableSlots(window: Slot, busy: Slot[]) {
 }
 export function remainingTaskMinutes(task: Task, sessions: Item<"session">[]) {
   if (!task.minutes) return undefined;
-  const linked = new Map(
-    sessions
-      .filter((session) => sessionMatchesTask(task, session))
-      .map((s) => [s.id, s.seconds]),
-  );
-  return Math.max(
-    0,
-    Math.ceil(
-      task.minutes - [...linked.values()].reduce((a, b) => a + b, 0) / 60,
-    ),
-  );
+  const linked = creditedSessions(sessions.filter((session) => sessionMatchesTask(task, session)));
+  return Math.max(0, Math.ceil(task.minutes - linked.reduce((sum, credit) => sum + credit.seconds, 0) / 60));
 }
 
-export function recoveryRemaining(lesson: Item<"lesson">, items: Item[]) {
+export function recoveryRemaining(lesson: Item<"lesson">, items: Item[], includeDismissed = false) {
+  if (lesson.recoveryDismissedOn && !includeDismissed) return [];
   const occurrence = lesson.occurrence
     ? itemsOf(items, "occurrence").find(({ id }) => id === lesson.occurrence)
     : undefined;
@@ -392,7 +385,7 @@ export function recoveryRemaining(lesson: Item<"lesson">, items: Item[]) {
 export function taskCompleted(task: Task, items: Item[]) {
   if (task.revisionCycle !== undefined) {
     const topic = itemsOf(items, "topic").find(({ id }) => id === task.topic);
-    if (!topic?.schedule || topic.archived || (topic.revisionSeq ?? 0) !== task.revisionCycle) return true;
+    if (!topic?.schedule || topic.archived || revisionCycleOf(topic) !== task.revisionCycle) return true;
   }
   if (task.work?.kind === "recovery") {
     const lesson = itemsOf(items, "lesson").find(({ id }) => id === task.work?.id);
@@ -400,7 +393,7 @@ export function taskCompleted(task: Task, items: Item[]) {
   }
   if (task.work?.kind === "recording") {
     const change = itemsOf(items, "occurrence").find(({ id }) => id === task.work?.id);
-    return Boolean(change?.cancelled || change?.outcome === "completed" ||
+    return Boolean(change?.cancelled || change?.outcome === "completed" || change?.outcome === "skipped" ||
       itemsOf(items, "session").some((session) => session.work?.id === task.work?.id && session.resolved));
   }
   if (!task.assessment) return Boolean(task.completed);
@@ -443,7 +436,8 @@ export function checkCollision(items: Item[], item: Task | Item<"block">) {
   const slot = rows.find((r) => r.item.id === item.id)?.slot;
   const other =
     slot &&
-    rows.find((r) => r.item.id !== item.id && r.slot && overlaps(slot, r.slot));
+    rows.find((r) => r.item.id !== item.id && r.slot &&
+      (r.item.kind !== "task" || !taskCompleted(r.item, items)) && overlaps(slot, r.slot));
   if (other)
     throw Error("Overlaps " + other.item.title + ". Choose a different time.");
 }
@@ -516,7 +510,7 @@ export function proposeReplan({
       tasks.push(item);
       continue;
     }
-    if (slot) {
+    if (slot && !(completed && item.kind === "task")) {
       if (fixed.some((s) => overlaps(s, slot)) || slot.end > 1440)
         warnings.push("Check fixed time for " + item.title);
       fixed.push(slot);
@@ -613,7 +607,7 @@ export function proposeReplan({
       subject: topic.subject,
       topic: topic.id,
       purpose,
-      revisionCycle: purpose === "Revising" ? topic.revisionSeq ?? 0 : undefined,
+      revisionCycle: purpose === "Revising" ? revisionCycleOf(topic) : undefined,
       title: topic.title,
       priority: "Normal",
       date,

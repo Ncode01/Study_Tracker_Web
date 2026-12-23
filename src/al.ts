@@ -202,14 +202,11 @@ export function coverageForTopic(
     const observations = index.forTopic(topic).filter(
       (lesson) => lesson.source === source,
     );
-    const attended = observations.find(
-      (lesson) => lesson.attendance === "attended",
-    );
     const missed = observations.filter(
       (lesson) =>
         lesson.attendance === "missed" &&
-        !lesson.caughtUpTopicIds.includes(topic.id) &&
-        (!attended || attended.date < lesson.date),
+        !lesson.recoveryDismissedOn &&
+        !lesson.caughtUpTopicIds.includes(topic.id),
     );
     const status =
       source === "tuition" && prefs.tuitionEnabled[topic.subject] === false

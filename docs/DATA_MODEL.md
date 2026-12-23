@@ -1,0 +1,35 @@
+# Trululu academic data model
+
+## Records and identity
+
+| Record | Authoritative facts and relationships |
+| --- | --- |
+| Subject and topic | Four A/L subjects retain their IDs. Topics retain parent and prerequisite IDs, personal learning state and optional revision state. Combined Mathematics is a reporting group over Pure and Applied Mathematics. |
+| Routine and planner day | Preferences hold the reusable routine and date-specific day-type exceptions. A planner day stores the student's confirmed window and budget. Planner derives free time from the routine, commitments and travel. |
+| Commitment and occurrence | A series holds rules by effective date. An occurrence ID combines the series ID and original Colombo date. Placement, cancellation, outcomes and explicit execution belong to that occurrence. Moving it preserves its original date and future recurrences. |
+| Lesson | Records dated school or tuition coverage. A linked tuition lesson inherits attendance from its occurrence. Its scope, recovery estimate, resource and explicit dismissal are independent of both attendance and personal learning. |
+| Work and placement | Standalone work lives in a task. Recovery uses the lesson ID, recurring recording and paper use the occurrence ID, correction uses the assessment ID, and revision uses topic ID plus a stable cycle number. A task can place one derived obligation. The workload joins sources, placements and actual evidence at read time. |
+| Session and review | Timed and manual study use the session ledger. Each session can retain its placement, purpose, classification, topic scope and source. Timed corrections and retests retain their assessment ID even if a placement is cleared. Timed recovery stores the explicitly recovered topics. Recording completion requires an explicit finish. A review event and the topic's current schedule advance together. |
+| Assessment | A written recurring paper stores a result under `result-<occurrence-id>`, with optional paired marks and a correction state. An optional retest task links to the result. Existing mistake and retest evidence keeps its original IDs. |
+
+## Lifecycle and compatibility
+
+- Missed work stays open until the affected scope is recovered or the student explicitly dismisses it. Recovering some scope leaves the remainder open and preserves the original attendance. A later class is separate evidence. Weekly papers and required recordings carry over until completion or an explicit skip.
+- A review placement identifies one cycle. Completing it early keeps the old plan visible as resolved and opens one new cycle. Partial revision time leaves the cycle open. Review and enrollment use the existing interval policy, student-approved dates and transactional sequence checks.
+- Retried Focus saves reuse the frozen session ID and completion choices. Linked revision or enrollment saves the event, topic and session together. Correction and task completion save with ordinary Focus sessions when selected.
+- The schema adds optional fields to version 3 backups. Import validates academic relationships. Existing revision placements without an explicit cycle retain their original task semantics. Old sessions preserve their active duration and recorded window. Old written occurrences appear in the paper ledger with pending marks and can be opened to initialize their result.
+- Routine days do not create attendance or study history. Imported, restored and live changes preserve existing IDs. Firebase remains owner-scoped and Spark-compatible.
+
+## Accounting
+
+Planner, Today and the Notebook month use independent study as the primary measure. Historical catch-up uses independent time. Compulsory recordings count as formal instruction. Supervised papers and formal instruction have separate totals. Planned blocks and logistics contribute zero study time.
+
+Focus records active intervals when reliable. Reporting clips those intervals at Colombo midnight. For older sessions, reporting apportions known active seconds over the recorded window and the timeline labels the missing interval detail. When timed records overlap, reporting assigns each covered instant once, preferring exact evidence, then greater active-time density and finally a stable session ID. Both records remain available in Study history for correction. Dated occurrence minutes without timestamps can contribute secondary credit. Where the same recording has timed and date-only evidence, only the uncovered balance from the date-only entry is added.
+
+Recommendations preserve practicing or confident prerequisite readiness and use available study time and recent subject balance. The student chooses what to schedule and previews any automatic replan before it is applied.
+
+## Local review
+
+From this worktree, run `npm.cmd ci` and `npm.cmd run dev` in PowerShell. For a configured workspace, provide the existing ignored `.env.local` Firebase settings and sign in with the configured account.
+
+The browser tests use a separate Firebase demo project in disposable local emulators. The browser cache uses IndexedDB. With Java and Chromium available, run `npm.cmd run test:e2e`. Set `INK_TEST_PATTERN` to `MVP` for the sprint journeys or set `STUDYFORGE_CHROMIUM` to your Chromium executable if Playwright's bundled browser is unavailable. The cases generate screenshots inside `test-results`.

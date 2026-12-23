@@ -30,6 +30,8 @@ import {
   PAPERS,
   academicRelationshipIssues,
   validateCommitmentEdit,
+  sameSchedule,
+  validApprovedReviewDue,
   validateGraph,
   type Item,
 } from "./domain";
@@ -91,6 +93,7 @@ export interface Repository {
   commitReview(input: ReviewInput): Promise<void>;
   correctReview(input: Correction): Promise<void>;
   undoEnrollment(topic: Item<"topic">): Promise<void>;
+  changeReviewDate(topic: Item<"topic">, date: string): Promise<void>;
 }
 const clean = (item: Item): Record<string, unknown> =>
   JSON.parse(JSON.stringify(itemSchema.parse(item)));
@@ -243,7 +246,8 @@ export const cloudRepository = (uid: string): Repository => {
     item.kind === "commitment" || item.kind === "occurrence" ||
     ((item.kind === "assessment" || item.kind === "lesson") && Boolean(item.occurrence)) ||
     ((item.kind === "task" || item.kind === "session") && Boolean(item.work)) ||
-    (item.kind === "task" && (Boolean(item.assessment) || item.revisionCycle !== undefined)) ||
+    (item.kind === "task" && (Boolean(item.assessment || item.retestOf) || item.revisionCycle !== undefined)) ||
+    (item.kind === "session" && Boolean(item.paperStudy)) ||
     (item.kind === "topic" && Boolean(item.prerequisiteIds?.length));
   async function coordinateAcademic(
     tx: Transaction,
@@ -910,7 +914,7 @@ export const cloudRepository = (uid: string): Repository => {
           event.date,
           event.intervalsUsed ?? DEFAULT_INTERVALS,
         );
-        const after = { ...event.after, stage, due: event.approvedDue ?? due };
+        const after = { ...event.after, cycle: event.after.cycle ?? event.sequence, stage, due: event.approvedDue ?? due };
         await transaction.get(agendaVersion);
         touchAgenda(transaction, true);
         transaction.update(topicDoc.ref, {
@@ -928,6 +932,28 @@ export const cloudRepository = (uid: string): Repository => {
             correctionId,
           }),
         );
+      });
+    },
+    async changeReviewDate(baseline, date) {
+      const eventId = baseline.schedule?.lastEventId;
+      if (!eventId) throw new Error(staleReview);
+      await runTransaction(db, async (tx) => {
+        const [topicDoc, eventDoc] = await Promise.all([tx.get(ref(baseline.id)), tx.get(ref(eventId))]);
+        const topic = itemSchema.parse(topicDoc.data());
+        const event = itemSchema.parse(eventDoc.data());
+        if (topic.kind !== "topic" || topic.archived || event.kind !== "topicReview" ||
+            event.topic !== topic.id || topic.schedule?.lastEventId !== eventId ||
+            topic.revisionSeq !== baseline.revisionSeq || !sameSchedule(topic.schedule, event.after))
+          throw new Error(staleReview);
+        if (event.approvedDue === date && topic.schedule.due === date) return;
+        if (!sameSchedule(baseline.schedule, topic.schedule)) throw new Error(staleReview);
+        if (!validApprovedReviewDue(event.date, date))
+          throw new Error("Choose a date within 365 days after the completed review or enrollment.");
+        const after = { ...event.after, due: date };
+        await tx.get(agendaVersion);
+        touchAgenda(tx, true);
+        tx.update(topicDoc.ref, { schedule: after });
+        tx.set(eventDoc.ref, clean({ ...event, approvedDue: date, after }));
       });
     },
     async undoEnrollment(baseline) {
@@ -948,12 +974,16 @@ export const cloudRepository = (uid: string): Repository => {
           event.topic !== topic.id ||
           event.subject !== topic.subject ||
           event.track !== topic.track ||
-          event.sessionId !== undefined ||
           event.outcome !== "Learned"
         )
           throw new Error(staleReview);
+        const linked = event.sessionId ? await transaction.get(ref(event.sessionId)) : undefined;
+        const session = linked?.exists() ? itemSchema.parse(linked.data()) : undefined;
+        if (event.sessionId && (session?.kind !== "session" || session.reviewId !== eventId))
+          throw new Error(staleReview);
         await transaction.get(agendaVersion);
         touchAgenda(transaction, true);
+        if (linked) transaction.update(linked.ref, { reviewId: deleteField() });
         transaction.delete(eventDoc.ref);
         transaction.update(topicDoc.ref, {
           schedule: deleteField(),

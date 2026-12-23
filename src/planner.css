@@ -486,10 +486,10 @@
   }
 }
 
-.plannerHeading { margin: 0 0 .5rem; }
+.plannerHeading { margin: 0 0 .5rem; font-size: 1.8rem; }
 .plannerTimeline { display: grid; gap: .4rem; }
 .plannerTimeline .plannerActual .highlight {
-  background: color-mix(in srgb, var(--marker) 42%, var(--paper, #fbf5e5));
+  background: color-mix(in srgb, var(--marker) 62%, var(--paper, #fbf5e5));
   color: #242334;
   border-inline-start: 4px solid var(--marker);
 }
@@ -545,4 +545,26 @@
 .plannerActual .highlight a { color: inherit; }
 @media (max-width: 700px) {
   .plannerMain .planColumns { grid-template-columns: minmax(0, 1fr); }
+}
+
+.plannerTimeline .plannerResolved .highlight { opacity: .72; border-style: dashed; }
+
+.plannerTimeRail { padding: .25rem .35rem .5rem; }
+.plannerTimeTicks { display: flex; justify-content: space-between; font-size: .75rem; }
+.plannerTimeTrack { position: relative; height: 1.35rem; border-block: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
+.plannerTimeTrack i { position: absolute; top: 2px; height: .42rem; border-radius: 2px; min-width: 2px; }
+.plannerTimeTrack .commitment { background: color-mix(in srgb, currentColor 45%, transparent); }
+.plannerTimeTrack .planned { border: 1px solid var(--marker); }
+.plannerTimeTrack .actual, .plannerTimeTrack .estimated { top: .67rem; background: var(--marker); }
+.plannerTimeTrack .estimated { opacity: .55; }
+
+.plannerWeekList > button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+
+@media (max-width: 700px) {
+  .plannerWeekList > button {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    gap: 0;
+  }
+  .plannerWeekList > button span { white-space: nowrap; }
 }

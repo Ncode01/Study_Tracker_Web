@@ -22,7 +22,7 @@ export function ExamSummary({
       <p>
         {exam.series && exam.series + " · "}
         {exam.date ?? "Date unknown"}
-        {exam.dateStatus === "tentative" && " ? Tentative date"}
+        {exam.dateStatus === "tentative" && " · Tentative date"}
         {exam.time && " · " + exam.time}
         {metrics.days !== undefined &&
           metrics.days >= 0 &&

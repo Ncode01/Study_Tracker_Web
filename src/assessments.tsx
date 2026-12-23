@@ -266,7 +266,6 @@ export function AssessmentEditor({
               type="number"
               step="any"
               min={0}
-              required
               name="score"
               max={Number(max) > 0 ? max : undefined}
               value={score}
@@ -279,7 +278,7 @@ export function AssessmentEditor({
               type="number"
               step="any"
               min={0}
-              required
+              required={score !== ""}
               name="maximum"
               value={max}
               onChange={(e) => setMax(e.target.value)}
@@ -506,6 +505,13 @@ export function Results() {
       (a, b) =>
         b.date.localeCompare(a.date) || b.created.localeCompare(a.created),
     );
+  const legacyWritten = itemsOf(items, "occurrence").flatMap((occurrence) => {
+    if (occurrence.outcome !== "written" || itemsOf(items, "assessment").some((item) => item.occurrence === occurrence.id)) return [];
+    const series = itemsOf(items, "commitment").find(({ id }) => id === occurrence.series);
+    if (!series || (paper && paper !== PAPERS[0]) || term ||
+        (subject && (subject === "maths" ? !series.subjectGroup && subjectGroup(series.subject) !== "Maths" : subject !== series.subject))) return [];
+    return [{ occurrence, series }];
+  });
   return (
     <section className="results">
       <header>
@@ -593,7 +599,17 @@ export function Results() {
         </button>
       </div>
       {error && <p role="alert">{error}</p>}
-      {!rows.length && <p>No results for this selection.</p>}
+      {!rows.length && !legacyWritten.length && <p>No results for this selection.</p>}
+      {legacyWritten.map(({ occurrence, series }) => (
+        <article className="resultCard" key={occurrence.id}>
+          <div><h3>{series.title}</h3><time>{occurrence.outcomeOn}</time></div>
+          <b>Marks pending</b>
+          <button className="secondary" onClick={() => edit("assessment", {
+            occurrence: occurrence.id, subject: series.subject,
+            date: occurrence.outcomeOn, subjectGroup: series.subjectGroup,
+          })}>Open written paper</button>
+        </article>
+      ))}
       {rows.map((a) => (
         <article
           key={a.id}
@@ -617,6 +633,9 @@ export function Results() {
                 <summary>Notes</summary>
                 {a.notes}
               </details>
+            )}
+            {a.correction?.completedOn && a.subject && (
+              <Link to={"/planner?retest=" + a.id}>Plan retest</Link>
             )}
             {a.correction && (
               <div className="actions">

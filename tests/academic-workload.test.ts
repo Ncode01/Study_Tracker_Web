@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { enrichConfirmedExamRecommendations } from "../src/academic-workload";
+import { enrichConfirmedExamRecommendations, pendingAcademicWork } from "../src/academic-workload";
 import {
   defaultPreferences,
   LessonIndex,
   recommendations,
   TopicIndex,
 } from "../src/al";
-import { defaultSubjects, type Item } from "../src/domain";
+import { academicRelationshipIssues, defaultSubjects, itemSchema, type Item } from "../src/domain";
+
+import { agendaForDay, recoveryRemaining, taskCompleted } from "../src/planning";
+import { colomboTime, independentSecondsForDay } from "../src/calculations";
+import { monthStudyData } from "../src/notebook-data";
+import { occurrenceStudyCredits } from "../src/study-time";
 
 const today = "2026-06-10";
 const subject = defaultSubjects()[0].id;
@@ -119,4 +124,119 @@ describe("enrichConfirmedExamRecommendations", () => {
     const enriched = enrichConfirmedExamRecommendations(baseline, exams, today);
     expect(enriched).toEqual(baseline);
   });
+});
+
+const fixtureBase = { track: "al-2028", created: "2026-06-01T00:00:00.000Z" } as const;
+const tuition: Item<"commitment"> = {
+  ...fixtureBase, kind: "commitment", id: "tuition", title: "Algebra class", subject,
+  activity: "tuition", rules: [{ from: "2026-06-01", weekday: 3, fixed: true, startMinute: 930, durationMinutes: 90 }],
+};
+const fixtureSession: Item<"session"> = {
+  ...fixtureBase, kind: "session", subject, id: "recovery-actual",
+  started: colomboTime(today, "17:00"), ended: colomboTime(today, "17:10"),
+  seconds: 600, paused: 0, mode: "Manual", purpose: "Learning",
+};
+
+it("moves one occurrence, carries weekly work, and preserves missed attendance through partial and completed recovery", () => {
+  const originalDate = "2026-06-03";
+  const missed: Item<"occurrence"> = {
+    ...fixtureBase, kind: "occurrence", series: tuition.id, id: tuition.id + "-" + originalDate,
+    originalDate, placement: { date: "2026-06-04" }, outcome: "missed", outcomeOn: "2026-06-04",
+  };
+  const a = { ...topic("limits", 0), schedule: undefined };
+  const b = { ...topic("series", 1), schedule: undefined };
+  const lesson: Item<"lesson"> = {
+    ...fixtureBase, kind: "lesson", id: "lesson-" + missed.id, occurrence: missed.id,
+    subject, attendance: "unknown", source: "tuition", date: missed.outcomeOn!,
+    topicIds: [a.id, b.id], caughtUpTopicIds: [], recoveryMinutes: 30,
+  };
+  const work = { kind: "recovery", id: lesson.id } as const;
+  const placement: Item<"task"> = {
+    ...fixtureBase, kind: "task", id: "recover-placement", title: "Catch up", subject,
+    priority: "Normal", purpose: "Learning", date: today, startMinute: 1020, slotMinutes: 30,
+    work,
+  };
+  const items = [...defaultSubjects(), a, b, tuition, missed, lesson, placement];
+  expect(agendaForDay(items, originalDate, today).some(({ item }) => item.id === missed.id)).toBe(false);
+  expect(agendaForDay(items, "2026-06-04", today).some(({ item }) => item.id === missed.id)).toBe(true);
+  expect(agendaForDay(items, today, today).some(({ item }) => item.id === "tuition-" + today)).toBe(true);
+  expect(academicRelationshipIssues(items).size).toBe(0);
+  const partial = { ...fixtureSession, work, recoveredTopicIds: [a.id] };
+  expect(pendingAcademicWork([...items, partial], today).filter(({ id }) => id === lesson.id))
+    .toMatchObject([{ minutes: 20, task: { id: "recover-placement" }, topic: b.id }]);
+  const complete = { ...fixtureSession, id: "second", work, recoveredTopicIds: [b.id] };
+  expect(recoveryRemaining(lesson, [...items, partial, complete])).toEqual([]);
+  expect(taskCompleted(placement, [...items, partial, complete])).toBe(true);
+  expect(missed.outcome).toBe("missed");
+});
+
+it("keeps one active review identity across dates and resolves the earlier placement", () => {
+  const leaf = { ...topic("dynamics", 0), revisionSeq: 1 };
+  const plan: Item<"task"> = {
+    ...fixtureBase, kind: "task", id: "planned-review", title: leaf.title, topic: leaf.id, subject,
+    priority: "Normal", purpose: "Revising", revisionCycle: 1, date: "2026-06-12",
+    startMinute: 900, slotMinutes: 30,
+  };
+  const items = [...defaultSubjects(), leaf, plan];
+  expect(pendingAcademicWork(items, today)).toMatchObject([{ id: "revision-dynamics-1", placed: "2026-06-12" }]);
+  expect(agendaForDay(items, today, today).some(({ item }) => item.id === "revision-dynamics-1")).toBe(false);
+  const advanced = { ...leaf, revisionSeq: 2, schedule: { ...leaf.schedule!, due: "2026-06-13" } };
+  const corrected = { ...advanced, revisionSeq: 3, schedule: { ...advanced.schedule, cycle: 2 } };
+  expect(pendingAcademicWork([corrected], today)).toMatchObject([{ id: "revision-dynamics-2" }]);
+  expect(taskCompleted(plan, [advanced, plan])).toBe(true);
+  expect(pendingAcademicWork([advanced, plan], today)).toMatchObject([{ id: "revision-dynamics-2" }]);
+  expect(academicRelationshipIssues([...items, { ...plan, id: "duplicate" }]).size).toBe(2);
+});
+
+it("preserves old recording requirements and separates partial viewing from resolution", () => {
+  const recording: Item<"commitment"> = { ...tuition, id: "recording", activity: "required-recording",
+    rules: [{ from: "2026-06-01", weekday: 1, fixed: false, durationMinutes: 40 }] };
+  const occurrence: Item<"occurrence"> = {
+    ...fixtureBase, kind: "occurrence", series: recording.id, originalDate: "2026-06-01",
+    id: "recording-2026-06-01",
+  };
+  const items = [...defaultSubjects(), recording, occurrence];
+  const later = "2026-07-08";
+  const part: Item<"session"> = { ...fixtureSession, classification: "formal-class",
+    work: { kind: "recording", id: occurrence.id } };
+  expect(pendingAcademicWork(items, later).find(({ id }) => id === occurrence.id)?.minutes).toBe(40);
+  expect(pendingAcademicWork([...items, part], later).find(({ id }) => id === occurrence.id)?.minutes).toBe(30);
+  expect(academicRelationshipIssues([...items, part]).size).toBe(0);
+  expect(pendingAcademicWork([...items, { ...part, resolved: true }], later).some(({ id }) => id === occurrence.id)).toBe(false);
+});
+
+it("keeps an unmarked written paper linked to one correction and out of independent study", () => {
+  const series: Item<"commitment"> = { ...tuition, id: "week-paper", activity: "paper" };
+  const written: Item<"occurrence"> = {
+    ...fixtureBase, kind: "occurrence", id: "week-paper-" + today, series: series.id,
+    originalDate: today, outcome: "written", outcomeOn: today, actualMinutes: 40,
+  };
+  const paper = itemSchema.parse({
+    ...fixtureBase, kind: "assessment", id: "result-" + written.id, date: today, title: series.title,
+    subject, occurrence: written.id, paper: "Class weekly paper", correction: {},
+  });
+  if (paper.kind !== "assessment") throw Error("Unexpected fixture kind");
+  const items = [...defaultSubjects(), series, written, paper, fixtureSession];
+  expect(academicRelationshipIssues(items).size).toBe(0);
+  expect(pendingAcademicWork(items, today).filter(({ assessment }) => assessment === paper.id)).toHaveLength(1);
+  const marked = { ...paper, score: 72, maximum: 100, correction: { completedOn: today } };
+  expect(pendingAcademicWork([...items.filter(({ id }) => id !== paper.id), marked], today)
+    .some(({ assessment }) => assessment === paper.id)).toBe(false);
+  const month = monthStudyData([fixtureSession], "2026-06", {}, occurrenceStudyCredits(items));
+  expect(month.total).toBe(independentSecondsForDay(items, today));
+  expect(month.classificationTotals["supervised-paper"]).toBe(2400);
+});
+
+it("uses authentic active intervals for midnight allocation and credits overlapping evidence once", () => {
+  const spans: Item<"session"> = { ...fixtureSession, id: "paused",
+    started: "2026-06-10T18:22:00Z", ended: "2026-06-10T18:42:00Z",
+    seconds: 600, paused: 600, intervals: [
+      { start: "2026-06-10T18:22:00Z", end: "2026-06-10T18:28:00Z" },
+      { start: "2026-06-10T18:38:00Z", end: "2026-06-10T18:42:00Z" },
+    ],
+  };
+  expect(itemSchema.safeParse(spans).success).toBe(true);
+  expect(independentSecondsForDay([spans, { ...spans, id: "duplicate-evidence" }], today)).toBe(360);
+  expect(independentSecondsForDay([spans], "2026-06-11")).toBe(240);
+  expect(monthStudyData([spans], "2026-06").total).toBe(600);
 });

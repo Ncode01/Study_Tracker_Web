@@ -91,6 +91,7 @@ export const scheduleSchema = z
     due: date,
     enrolled: date,
     lastEventId: id,
+    cycle: z.number().int().positive().optional(),
     lastReviewed: date.optional(),
   })
   .refine(
@@ -250,8 +251,10 @@ export const models = {
     paused: z.number().int().nonnegative(),
     intervals: z.array(z.strictObject({ start: moment, end: moment })).min(1).optional(),
     work: sourceWork.optional(),
+    paperStudy: z.strictObject({ assessment: id, activity: z.enum(["correction", "retest"]) }).optional(),
     resolved: z.literal(true).optional(),
     recoveredTopicIds: topicIds(300).optional(),
+    topicIds: topicIds(300).optional(),
     mode: z.enum(["Stopwatch", "Countdown", "Pomodoro", "Manual"]),
     rating: z.number().int().min(1).max(5).optional(),
     notes: body.optional(),
@@ -293,6 +296,7 @@ export const models = {
     carriedFrom: date.optional(),
     order: z.number().int().nonnegative().optional(),
     assessment: id.optional(),
+    retestOf: id.optional(),
     revisionCycle: z.number().int().nonnegative().optional(),
     work: sourceWork.optional(),
   }),
@@ -424,6 +428,8 @@ export const models = {
     attendance: z.enum(["attended", "missed", "unknown"]),
     caughtUpTopicIds: topicIds(300),
     recoveryMinutes: minutes.optional(),
+    recoveryDismissedOn: date.optional(),
+    recoveryDismissalReason: shortNote.optional(),
     resource: z.url({ protocol: /^https?$/ }).optional(),
     notes: shortNote.optional(),
   }),
@@ -533,7 +539,7 @@ export const itemSchema = z
       ctx.addIssue({ code: "custom", message });
     if (item.kind === "session" && item.recoveredTopicIds && item.work?.kind !== "recovery")
       reject("Recovered scope must reference the missed lesson.");
-    if (item.kind === "task" && item.work && (item.assessment || item.revisionCycle !== undefined))
+    if (item.kind === "task" && Number(Boolean(item.work)) + Number(Boolean(item.assessment)) + Number(Boolean(item.retestOf)) + Number(item.revisionCycle !== undefined) > 1)
       reject("A placement can reference one originating obligation.");
     if (item.kind === "session" && item.intervals) {
       let end = Date.parse(item.started);
@@ -849,6 +855,9 @@ export function detachAssessment(mistake: Item<"mistake">, assessment: Item<"ass
   return { ...record, previousAssessment: { id: assessment.id, title: assessment.title } };
 }
 
+export function revisionCycleOf(topic: Item<"topic">) {
+  return topic.schedule?.cycle ?? topic.revisionSeq ?? 0;
+}
 export function sameSchedule(
   a: Item<"topic">["schedule"],
   b: Item<"topic">["schedule"],
@@ -858,7 +867,8 @@ export function sameSchedule(
     a?.due === b?.due &&
     a?.enrolled === b?.enrolled &&
     a?.lastEventId === b?.lastEventId &&
-    a?.lastReviewed === b?.lastReviewed
+    a?.lastReviewed === b?.lastReviewed &&
+    a?.cycle === b?.cycle
   );
 }
 
@@ -953,8 +963,7 @@ export function academicRelationshipIssues(records: Item[]) {
         (item.kind === "assessment"
           ? series.activity !== "paper" || occurrence.outcome !== "written" ||
             item.date !== occurrence.outcomeOn || item.minutes !== undefined
-          : series.activity !== "tuition" || !occurrence.outcomeOn ||
-            item.date !== occurrence.outcomeOn)
+          : series.activity !== "tuition")
       )
         issues.set(item.id, "The academic record does not match its linked occurrence");
     }
@@ -962,6 +971,7 @@ export function academicRelationshipIssues(records: Item[]) {
       const source = byId.get(item.work.id);
       if (item.work.kind === "recovery") {
         if (source?.kind !== "lesson" || (item.track !== source.track || item.subject !== source.subject) ||
+            (item.topic && !source.topicIds.includes(item.topic)) ||
             (item.kind === "session" && item.recoveredTopicIds?.some((id) => !source.topicIds.includes(id))))
           issues.set(item.id, "Recovery must reference the original lesson and its scope");
       } else {
@@ -989,7 +999,7 @@ export function academicRelationshipIssues(records: Item[]) {
       if (topic?.kind !== "topic" || !sameTopicContext(item, topic) ||
           item.revisionCycle > (topic.revisionSeq ?? 0))
         issues.set(item.id, "The revision placement must reference an existing cycle");
-      if (topic?.kind === "topic" && topic.schedule && (topic.revisionSeq ?? 0) === item.revisionCycle && !item.completed) {
+      if (topic?.kind === "topic" && topic.schedule && revisionCycleOf(topic) === item.revisionCycle && !item.completed) {
         const key = item.topic + ":" + item.revisionCycle;
         const duplicate = revisionTasks.get(key);
         if (duplicate) {
@@ -999,10 +1009,27 @@ export function academicRelationshipIssues(records: Item[]) {
         revisionTasks.set(key, item.id);
       }
     }
+    if (item.kind === "session" && item.paperStudy) {
+      const paper = byId.get(item.paperStudy.assessment);
+      if (paper?.kind !== "assessment" || paper.track !== item.track || item.purpose !== "Practicing" ||
+          (paper.subject && paper.subject !== item.subject))
+        issues.set(item.id, "Paper study must match its original assessment");
+    }
+    if (item.kind === "task" && item.retestOf) {
+      const paper = byId.get(item.retestOf);
+      if (paper?.kind !== "assessment" || item.track !== paper.track ||
+          item.subject !== paper.subject || item.purpose !== "Practicing")
+        issues.set(item.id, "The retest must match the original paper");
+    }
     if (item.kind === "task" && item.assessment) {
       const assessment = byId.get(item.assessment);
+      const occurrence = assessment?.kind === "assessment" && assessment.occurrence ? byId.get(assessment.occurrence) : undefined;
+      const series = occurrence?.kind === "occurrence" ? byId.get(occurrence.series) : undefined;
+      const math = subjectName(byId.get(item.subject ?? ""));
+      const aggregateSubject = series?.kind === "commitment" && series.subjectGroup === "combined-maths" &&
+        (math === "pure mathematics" || math === "applied mathematics");
       if (assessment?.kind !== "assessment" || assessment.track !== item.track ||
-        assessment.subject !== item.subject || item.purpose !== "Practicing")
+        (assessment.subject !== item.subject && !aggregateSubject) || item.purpose !== "Practicing")
         issues.set(item.id, "The correction task must match its assessment");
       const duplicate = correctionTasks.get(item.assessment);
       if (duplicate) {

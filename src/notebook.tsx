@@ -222,7 +222,7 @@ export function Notebook() {
             {marks.length ? (
               marks.slice(0, 4).map((a) => (
                 <p key={a.id}>
-                  <b>{a.title}</b> ? {a.score === undefined || a.maximum === undefined
+                  <b>{a.title}</b> · {a.score === undefined || a.maximum === undefined
                     ? "Marks pending" : a.score + "/" + a.maximum + " (" + Math.round(100 * a.score / a.maximum) + "%)"}
                   <br />
                   {a.date} ·{" "}

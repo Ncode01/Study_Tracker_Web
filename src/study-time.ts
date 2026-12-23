@@ -46,6 +46,13 @@ export function occurrenceStudyCredits(items: Item[]) {
   const series = new Map(
     itemsOf(items, "commitment").map((item) => [item.id, item]),
   );
+  const viewing = new Map<string, Item<"session">[]>();
+  for (const session of itemsOf(items, "session")) {
+    if (session.work?.kind !== "recording") continue;
+    const group = viewing.get(session.work.id) ?? [];
+    group.push(session);
+    viewing.set(session.work.id, group);
+  }
   return itemsOf(items, "occurrence").flatMap((item) => {
     const commitment = series.get(item.series);
     if (!commitment || item.cancelled) return [];
@@ -59,13 +66,19 @@ export function occurrenceStudyCredits(items: Item[]) {
     };
     if (!item.outcome || !outcomes[commitment.activity]?.includes(item.outcome))
       return [];
-    return occurrenceExecution(item).map(({ date, minutes }) => ({
-      date,
-      subject: commitment.subject,
-      subjectGroup: commitment.subjectGroup,
-      classification: commitmentClassification(commitment.activity),
-      seconds: minutes * 60,
-    }));
+    return occurrenceExecution(item).flatMap(({ date, minutes }) => {
+      const start = Date.parse(date + "T00:00:00+05:30");
+      const timed = creditedSessions(viewing.get(item.id) ?? [], start, start + 86400000)
+        .reduce((sum, credit) => sum + credit.seconds, 0);
+      const seconds = Math.max(0, minutes * 60 - timed);
+      return seconds ? [{
+        date,
+        subject: commitment.subject,
+        subjectGroup: commitment.subjectGroup,
+        classification: commitmentClassification(commitment.activity),
+        seconds,
+      }] : [];
+    });
   });
 }
 

@@ -151,6 +151,7 @@ export function Focus() {
         ...config,
         subject: subject.id,
         topic: pilot ? config.topic : leaf?.id,
+        reviewCycle: usable ? config.reviewCycle : undefined,
         purpose,
         task: usable ? config.task : undefined,
         planId: usable ? config.planId : undefined,
@@ -196,9 +197,13 @@ export function Focus() {
         kind: "session",
         classification: recordingSeries?.activity === "required-recording" ? "formal-class" : "independent-study",
         work: active.work,
+        paperStudy: plan?.assessment ? { assessment: plan.assessment, activity: "correction" }
+          : plan?.retestOf ? { assessment: plan.retestOf, activity: "retest" } : undefined,
         recoveredTopicIds: draft.recoveredTopicIds,
+        topicIds: (lesson?.topicIds ?? recording?.topicIds)?.filter((id) =>
+          topics.leafIds.has(id) && topics.byId.get(id)?.subject === active.subject),
         resolved: recording && draft.completePlan ? true : undefined,
-        revisionCycle: active.purpose === "Revising" && !draft.practice ? active.revisionExpected : undefined,
+        revisionCycle: active.purpose === "Revising" && !draft.practice ? (active.reviewCycle ?? active.revisionExpected) : undefined,
         track: active.track,
         subject: active.subject,
         topic: archived || activeTopic ? active.topic : undefined,
@@ -282,6 +287,7 @@ export function Focus() {
           task: undefined,
           work: undefined,
           revisionExpected: undefined,
+          reviewCycle: undefined,
           purpose: "Learning",
         });
       setMessage(
@@ -325,7 +331,7 @@ export function Focus() {
               <input
                 type="checkbox"
                 checked={!!values.learned}
-                disabled={busy}
+                disabled={busy || values.saveStarted}
                 onChange={(event) =>
                   patch({
                     learned: event.target.checked,
@@ -342,7 +348,7 @@ export function Focus() {
               Update learning
               <select
                 value={values.learning ?? ""}
-                disabled={busy}
+                disabled={busy || values.saveStarted}
                 onChange={(event) =>
                   patch({
                     learning: (event.target.value ||
@@ -402,6 +408,9 @@ export function Focus() {
         </button>}
         {resource && <a href={resource} target="_blank" rel="noreferrer">Open recording or lesson resource</a>}
         {recordingSeries && <p>{recordingSeries.title}</p>}
+        {active?.work && (lesson?.topicIds ?? recording?.topicIds)?.length ? (
+          <small>{(lesson?.topicIds ?? recording?.topicIds)?.map((id) => topics.byId.get(id)?.title).filter(Boolean).join(" ? ")}</small>
+        ) : null}
 
         {active && (
           <div>
@@ -598,7 +607,8 @@ export function Focus() {
                   timer.freeze();
                   if (pilot && !archived) {
                     timer.updateFinish(details);
-                    if ((!revising || details.partialReview) && !active.work && !details.learned && !unfinishedPlan?.assessment) {
+                    if ((!revising || details.partialReview) && !active.work && !details.learned &&
+                        !unfinishedPlan?.assessment && !(active.purpose === "Learning" && topicCanChange)) {
                       if (sync === "Offline" || sync === "Cached") timer.updateFinish({ saveStarted: true });
                       else void saveFinish();
                     }

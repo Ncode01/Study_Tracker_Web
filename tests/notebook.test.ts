@@ -35,16 +35,16 @@ it("splits midnight sessions and groups both maths subjects once", () => {
   const result = monthStudyData(
     [
       session,
-      { ...session, id: "b", subject: "al-2028-subject-1" },
+      { ...session, id: "b", subject: "al-2028-subject-1", started: "2026-04-05T16:00:00Z", ended: "2026-04-05T17:00:00Z" },
       { ...session, id: "ai", track: "ai-olympiads" },
     ],
     "2026-04",
   );
   expect(result.total).toBe(5400);
   expect(result.days).toBe(2);
-  expect(result.rows[4].values.Maths).toBe(2700);
+  expect(result.rows[4].values.Maths).toBe(4050);
   expect(result.totals.Maths).toBe(result.total);
-  expect(squareSegments(result.rows[4].values, 30)[0].squares).toBe(1.5);
+  expect(squareSegments(result.rows[4].values, 30)[0].squares).toBe(2.25);
   expect(subjectGroup("missing")).toBe("Other");
 });
 it("expands beyond ten hours", () => {
@@ -66,8 +66,8 @@ it("keeps historical sessions and reports explicit classes without counting logi
   const result = monthStudyData(
     [
       session,
-      { ...session, id: "class", subject: "al-2028-subject-3" },
-      { ...session, id: "paper", subject: "al-2028-subject-2" },
+      { ...session, id: "class", subject: "al-2028-subject-3", started: "2026-04-05T13:00:00Z", ended: "2026-04-05T14:00:00Z" },
+      { ...session, id: "paper", subject: "al-2028-subject-2", started: "2026-04-05T16:00:00Z", ended: "2026-04-05T17:00:00Z" },
       { ...session, id: "travel", subject: "al-2028-subject-2" },
     ],
     "2026-04",
@@ -77,7 +77,7 @@ it("keeps historical sessions and reports explicit classes without counting logi
       travel: "logistics",
     },
   );
-  expect(result.total).toBe(8100);
+  expect(result.total).toBe(2700);
   expect(result.classificationTotals).toEqual({
     "independent-study": 2700,
     "formal-class": 2700,
@@ -85,7 +85,7 @@ it("keeps historical sessions and reports explicit classes without counting logi
     logistics: 0,
   });
   expect(result.rows[4].values.Maths).toBe(1350);
-  expect(result.rows[4].values.Chemistry).toBe(1350);
+  expect(result.rows[4].values.Chemistry).toBe(0);
   expect(Object.values(result.totals).reduce((a, b) => a + b, 0)).toBe(
     result.total,
   );

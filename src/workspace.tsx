@@ -83,6 +83,7 @@ type Workspace = {
   submitTopicReview: (input: ReviewInput) => Promise<void>;
   correctTopicReview: (input: Correction) => Promise<void>;
   undoEnrollment: (topic: Item<"topic">) => Promise<void>;
+  changeReviewDate: (topic: Item<"topic">, date: string) => Promise<void>;
   archiveTopics: (ids: string[]) => Promise<void>;
   saveMarks: (
     changes: Item<"lesson" | "topic" | "task">[],
@@ -314,7 +315,7 @@ function SignedInWorkspace({
     () => {
       const outcomes = new Map(occurrences.map((entry) => [entry.id, entry.outcome]));
       return new LessonIndex(lessonRecords.map((lesson) => {
-        const remaining = recoveryRemaining(lesson, items);
+        const remaining = recoveryRemaining(lesson, items, true);
         const caughtUpTopicIds = remaining.length || lesson.attendance === "missed" ||
           (lesson.occurrence && outcomes.get(lesson.occurrence) === "missed")
           ? lesson.topicIds.filter((id) => !remaining.includes(id)) : lesson.caughtUpTopicIds;
@@ -543,6 +544,10 @@ function SignedInWorkspace({
     correctTopicReview: async (input) => {
       ensureWritable();
       await repo.correctReview(input);
+    },
+    changeReviewDate: async (topic, date) => {
+      ensureWritable();
+      await repo.changeReviewDate(topic, date);
     },
     undoEnrollment: async (topic) => {
       ensureWritable();

@@ -8,8 +8,9 @@ import {
   type Preferences,
   type TopicIndex,
 } from "./al";
-import { itemsOf, sameTopicContext, type Item } from "./domain";
+import { itemsOf, revisionCycleOf, sameTopicContext, type Item } from "./domain";
 import {
+  colomboTime,
   dayKey,
   independentSecondsForDay,
   shiftDay,
@@ -26,7 +27,7 @@ import {
   taskCompleted,
   recoveryRemaining,
 } from "./planning";
-import { creditedSessions, occurrenceExecution } from "./study-time";
+import { creditedSessions, secondsWithin, occurrenceExecution } from "./study-time";
 import { commitmentOccurrences, type ScheduledActivity } from "./schedule";
 
 type RankedRecommendations = ReturnType<typeof recommendations>;
@@ -81,6 +82,12 @@ export function rankAcademicWork(
 
   const introduced = new Set<string>();
   const prioritized: RankedRecommendations = [];
+  const recentCredit = new Map<string, number>();
+  const week = Date.parse(colomboTime(recent));
+  for (const { session, classification, seconds } of creditedSessions(itemsOf(items, "session"), week)) {
+    if (classification === "independent-study")
+      recentCredit.set(session.subject, (recentCredit.get(session.subject) ?? 0) + seconds);
+  }
   const compare = (
     a: RankedRecommendations[number],
     b: RankedRecommendations[number],
@@ -88,7 +95,8 @@ export function rankAcademicWork(
     a.tier - b.tier ||
     a.examDays - b.examDays ||
     Number(b.reason === "current-lesson") -
-      Number(a.reason === "current-lesson");
+      Number(a.reason === "current-lesson") ||
+    (recentCredit.get(a.topic.subject) ?? 0) - (recentCredit.get(b.topic.subject) ?? 0);
   function addPrerequisites(
     parent: RankedRecommendations[number],
     topic: Item<"topic">,
@@ -243,12 +251,12 @@ export function pendingAcademicWork(items: Item[], today: string): AcademicWork[
   for (const topic of itemsOf(items, "topic")) {
     if (!topic.schedule || topic.archived) continue;
     const task = tasks.find((item) => item.topic === topic.id &&
-      item.revisionCycle === (topic.revisionSeq ?? 0) && !item.completed);
+      item.revisionCycle === revisionCycleOf(topic) && !item.completed);
     const reviewed = creditedSessions(sessions.filter((session) =>
-      session.topic === topic.id && session.revisionCycle === (topic.revisionSeq ?? 0) &&
+      session.topic === topic.id && session.revisionCycle === revisionCycleOf(topic) &&
       session.purpose === "Revising")).reduce((sum, credit) => sum + credit.seconds, 0);
     work.push({
-      id: "revision-" + topic.id + "-" + (topic.revisionSeq ?? 0),
+      id: "revision-" + topic.id + "-" + revisionCycleOf(topic),
       date: topic.schedule.due, title: topic.title, task, placed: linked(task),
       subject: topic.subject, topic: topic.id, purpose: "Revising",
       minutes: (task && remainingTaskMinutes(task, sessions)) ?? Math.max(0, Math.ceil(reviewEstimate(topic, defaultPreferences(items)) - reviewed / 60)),
@@ -267,6 +275,17 @@ export function pendingAcademicWork(items: Item[], today: string): AcademicWork[
       subject: lesson.subject, topic: remaining.length === 1 ? remaining[0] : undefined, purpose: "Learning",
       minutes: Math.max(0, Math.ceil((task?.minutes ?? lesson.recoveryMinutes ?? 30) - spent / 60)),
       reason: "Missed lesson recovery", work: { kind: "recovery", id: lesson.id },
+    });
+  }
+  for (const change of itemsOf(items, "occurrence")) {
+    if (change.outcome !== "missed" || itemsOf(items, "lesson").some((lesson) => lesson.occurrence === change.id)) continue;
+    const date = change.placement?.date ?? change.originalDate;
+    const activity = commitmentOccurrences(items, date).find((entry) => entry.id === change.id);
+    if (activity?.activity !== "tuition" || !activity.occurrence) continue;
+    work.push({
+      id: change.id, date, title: activity.title, minutes: 0,
+      subject: activity.subject, reason: "Missed class · add taught scope",
+      occurrence: { ...activity, occurrence: activity.occurrence },
     });
   }
   const dates = new Set<string>();
@@ -293,8 +312,15 @@ export function pendingAcademicWork(items: Item[], today: string): AcademicWork[
           (item.activity === "optional-recording" && !change?.placement && change?.outcome !== "partial")) continue;
       const viewing = sessions.filter(({ work }) => work?.kind === "recording" && work.id === item.id);
       if (viewing.some(({ resolved }) => resolved)) continue;
-      const recorded = (change ? occurrenceExecution(change).reduce((sum, entry) => sum + entry.minutes, 0) : 0) +
-        creditedSessions(viewing).reduce((sum, credit) => sum + credit.seconds, 0) / 60;
+      const credited = creditedSessions(viewing);
+      const timed = credited.reduce((sum, credit) => sum + credit.seconds, 0);
+      const historical = change ? occurrenceExecution(change).reduce((sum, entry) => {
+        const start = Date.parse(colomboTime(entry.date));
+        const alreadyViewed = viewing.reduce((seconds, session) =>
+          seconds + secondsWithin(session, start, start + 86400000), 0);
+        return sum + Math.max(0, entry.minutes * 60 - alreadyViewed);
+      }, 0) : 0;
+      const recorded = (timed + historical) / 60;
       work.push({
         id: item.id, date: occurrence.originalDate, placed: item.fixed && item.startMinute !== undefined && item.durationMinutes ? item.date : undefined,
         title: item.title, subject: item.subject, occurrence: { ...item, occurrence },
@@ -310,7 +336,7 @@ export function pendingAcademicWork(items: Item[], today: string): AcademicWork[
     work.push({
       id: task.id, date: task.date ?? today, placed: linked(task), title: task.title, task,
       subject: task.subject, topic: task.topic, purpose: task.purpose,
-      minutes: remainingTaskMinutes(task, sessions) ?? 25, reason: "Planned study",
+      minutes: remainingTaskMinutes(task, sessions) ?? 25, reason: task.retestOf ? "Paper retest" : "Planned study",
     });
   }
   return work.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));

@@ -270,7 +270,7 @@ describe("A/L study map", () => {
     expect(
       coverageForTopic(c, [school, lesson("later", ["C"], "school")], prefs)
         .school.missed,
-    ).toEqual([]);
+    ).toEqual([school]);
     expect(
       coverageForTopic(c, [{ ...school, caughtUpTopicIds: ["C"] }], prefs)
         .school.missed,
@@ -419,6 +419,7 @@ describe("Topic reviews", () => {
     const wall = active.started + 2300;
     const draft = freezeSession(active, wall, active.runMono! + 2300);
     expect(draft).toEqual({
+      studyIntervals: [{ start: new Date(active.started).toISOString(), end: new Date(wall).toISOString() }],
       sessionId: active.id,
       seconds: 2,
       paused: 0,
