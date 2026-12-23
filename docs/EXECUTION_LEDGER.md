@@ -17,7 +17,7 @@
 | Integration branch start | `integration/academic-journey` created from exact `origin/main` | Done |
 | Ported source commits | `d16fdfe`, `32710e3`, `06fd94c` | Cherry-picked in order; docs data-model conflict resolved in favor of canonical main documentation |
 | Current integration tip | `8de07660e1d425602e68f08899296f93b5f76909` before verification record | Verified local tip |
-| Remote integration ref | Pending push and exact SHA verification |
+| Remote integration ref | `0953da5defef45efa535154d9b8f241dc7c2ee3c` (`refs/heads/integration/academic-journey`), verified with `git ls-remote` |
 
 ## Assessed contracts
 
