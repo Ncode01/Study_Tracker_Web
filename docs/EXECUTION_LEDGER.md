@@ -3,9 +3,9 @@
 **Target:** 2026-12-24 04:00 Asia/Colombo (2026-12-23 22:30 UTC).  
 **Repository:** `Ncode01/Study_Tracker_Web`  
 **Integration branch:** `integration/academic-journey`  
-**Status:** B01 and B02b are on the integration branch. B03 source review and focused verification are complete on a separate feature branch; B03 is not merged. No main merge, production release or deployment has occurred.
+**Status:** B01, B02b, B04a and B03 are merged into the integration candidate. Combined-tree typecheck, lint, unit tests and build passed; integration push is pending. `main` remains unchanged; no production release or deployment has occurred.
 
-**Execution window:** 2026-12-23 19:39–20:31 UTC (integration and verification).
+**Execution window:** 2026-12-23 19:39–21:13 UTC (integration and verification).
 
 ## Branch and evidence
 
@@ -33,10 +33,10 @@
 | Release | Scope | Status |
 | --- | --- | --- |
 | A | Foundation | Complete in main; preserved |
-| B | Curriculum, dependencies, Journey, workload, class and recording | Journey and graph ported; integration verification pending |
-| C | Revision, Focus, Planner, papers and recommendations | Canonical main behavior preserved; focused integration verification pending |
+| B | Curriculum, dependencies, Journey, workload, class and recording | B03 catalog and graph merged; combined checks passed |
+| C | Revision, Focus, Planner, papers and recommendations | B04a canonical batch-planning work merged; combined checks passed |
 | D | Today, Studies, Notebook, Settings and visual | Journey navigation wired into existing Studies/syllabus surfaces; visual review pending |
-| E | Stable web verification | Pending required repository checks and entry-point review |
+| E | Stable web verification | Required repository checks passed; broad browser suite not rerun |
 | F | Mobile | Deferred |
 | G | Hesara | Deferred |
 
@@ -48,7 +48,7 @@
 - The older notebook-style Planner presentation was not ported in A01. Some main Planner styles already cover the current page; the remaining presentation-only adaptation is deferred, with the current two-column Planner structure and responsive order preserved.
 - Curriculum catalog coverage is intentionally incomplete for every practical, competency outcome, objective, formula, and Sinhala label; see `ACADEMIC_JOURNEY.md`. The eight verified Sinhala terms are now UTF-8 source text and remain limited to those labels.
 - R16 sync risk remains unresolved: local and remote synchronization can still conflict across stale edits; no sync protocol change is included in A01.
-- Independent review is pending. Do not continue implementation until that review is received.
+- At the initial A01 checkpoint, independent review was pending; subsequent reviews and merges are recorded below.
 
 ## A01 independent review fixes
 
@@ -72,7 +72,7 @@
 - **Before → after relationships:** 143 required / 14 helpful / 3 related → 188 required / 25 helpful / 5 related after source-review corrections, including two cross-subject related links. All endpoints resolve, IDs remain unique, and the test checks the complete default required graph is acyclic.
 - **Metadata behavior:** every concept has an official source URL, competency reference, editorial-breakdown provenance, and explicit unresolved research and prerequisite status unless later reviewed. Selected objectives, formulas and practical competency notes are source-scoped. Unreviewed nodes and absent edges never imply readiness.
 - **Verification:** `npm run typecheck`, `npm run lint`, `npm test` (13 files, 80 tests), and `npm run build` passed on the complete B01 source and catalog tests. Build emits a large main chunk warning (~1.10 MB minified). No browser suite was run. No persisted user data was modified.
-- **Remaining B01 gaps:** the appended package is partial. The `ACADEMIC_JOURNEY.md` section “B01 metadata and limits” records remaining syllabus and term-table ambiguities, missing detailed practical/objective/formula coverage, and later-priority units not included. B01 is not a claim of full syllabus coverage. Review is pending; do not merge.
+- **Remaining B01 gaps:** the appended package is partial. The `ACADEMIC_JOURNEY.md` section “B01 metadata and limits” records remaining syllabus and term-table ambiguities, missing detailed practical/objective/formula coverage, and later-priority units not included. B01 was not a claim of full syllabus coverage; at this historical checkpoint its review was pending and it had not yet merged.
 
 **B01 branch was initially created at:** A03 `1e9da2cd6e2aa12187f3ad074820b7770c3f1e0e`. The branch tip at source-review correction start was `e7497ac1921408146d7d2fb731849e8e796092f4`. The integration branch later received A04 at `4209c7d5344bf7f3a12fb3b174d2d9c87da85676` and currently points to `c0af0cdc594bdb25c6212886766bbcfa2958947a`; A04 was CSS-only, and neither integration update is included in this separate B01 feature branch. B01 remains unmerged.
 
@@ -88,14 +88,14 @@
 - Before integration, after subject corrections, `npm run typecheck`, `npm run lint`, `npm test` (13 files, 80 tests), and `npm run build` passed. Build warning: main JavaScript chunk ~1.11 MB minified. `git diff --check` passed. No browser suite, integration merge or deployment had been run at that historical stage.
 
 
-**B01 subject-review correction commit:** `2c45802382337ee572270cc8fe231598fb604ee6`; B02b follow-on work is tracked separately and remains in progress. No B02b branch name or SHA is available in this checkout yet. The browser status is pending the focused emulator run below.
+**Historical B01 subject-review checkpoint:** `2c45802382337ee572270cc8fe231598fb604ee6`; B02b follow-on and focused browser coverage were pending at that time. Later B02b status and browser evidence appear below.
 
 
 ## Combined integration candidate
 
 - Combined candidate starts at merge commit `853d9b4229d33bcb2abd4df9984f010cd5963b77`, with first parent `c0af0cdc594bdb25c6212886766bbcfa2958947a` and second parent corrected B01 `396f2f5f5ddfe150457b57d6fa4981a195fdc26f`. No conflict markers or overlapping edits were found in the merged source review.
 - Candidate verification: `npm run typecheck`, `npm run lint`, `npm test` (13 files, 82 tests), and `npm run build` passed. Build emitted the existing large JavaScript chunk warning (~1.11 MB minified). Focused browser run `INK_TEST_PATTERN='Academic Journey opens from Studies|MVP Planner shows actual paused study' npm run test:e2e` passed (2/2) on Firebase demo project `demo-studyforge` with synthetic fixtures and Chromium. The first attempt exposed a non-writable default Firebase cache path; retry with `FIREBASE_EMULATORS_PATH=/tmp/studyforge-firebase-emulators` and an isolated config succeeded. `git diff --check` passed.
-- B02b: the 20:31 UTC branch inventory did not include its feature ref. A later remote fetch found integration commit `01a3132daf0008f2c8def772576517f36ffceca3`, a merge of B02b feature commit `09e0a66fcfb0d1ceb577d9e94500433a935e0c83` (parent `4e05cda65f067a17071b53b1381ecde5677333c6`) into the then-current `7281916`. Its merge message names `feature/academic-coverage-consistency`. The exact feature ref head was not separately resolved. Browser verification from the prior B01 candidate is still only the two named desktop cases; broad browser and mobile coverage remain outstanding.
+- B02b merged at `01a3132daf0008f2c8def772576517f36ffceca3`, with coverage evidence commits `4e05cda65f067a17071b53b1381ecde5677333c6` and `09e0a66fcfb0d1ceb577d9e94500433a935e0c83`. Its scope includes raw coverage evidence, topic-detail attendance/catch-up handling and five `coverage-evidence.test.ts` regressions. All five are included in the combined passing unit suite recorded below.
 
 ## B03 curriculum-completion branch
 
@@ -106,4 +106,4 @@
 - Initial B03 verification (before the final subject-review correction): `npm run typecheck` and `npm run lint` passed; `npm test` passed (13 files, 83 tests); `npm run build` passed with a large JavaScript chunk warning (~1.15 MB minified); `git diff --check` passed. The first full test run found one duplicate slugged Physics subtopic and one incorrect test lookup; both were fixed, then the focused Journey test (8/8) and full suite passed. Browser tests were not repeated for this catalog/source update; the B02 integration candidate's focused two-case desktop run remains the latest browser evidence.
 - After the initial B03 review corrections, code commit `9e5ad54b5fcfb945a6b1b0b217ea15aaa02141e6` passed typecheck, lint, 83 tests and build. The final subject-review correction commit `45799bd4357804a897deebcfdf68fe9cb4fd1645` fixes the Chemistry handbook's +8 PDF page offset (including old explicit links), indexes Physics practicals 3 and 4, removes a duplicate temperature-coefficient practical concept, marks retained Physics extensions, qualifies SHM and tractive-force objectives, supports both weak-acid and weak-base buffer forms, cites Pure 23.7 to final-syllabus PDF p. 44 with teacher-guide p. 83 supplementary, verifies Applied 5.4/5.5 at PDF p. 77 / printed p. 65, and downgrades three speculative edges to helpful. It passed `npm run typecheck` and focused `npm test -- --run tests/academic-journey.test.ts` (8/8); no full suite was rerun for these narrow corrections. A final wording-only edit aligns the SHM relationship explanation with the acceleration-displacement objective; no tests were repeated. The catalog remains at 975 concepts; the practical index is 88 entries; graph totals are 302 edges (259 required, 38 helpful, 5 related). `git diff --check` passed.
 - Remaining source limits are recorded in `docs/ACADEMIC_JOURNEY.md`: Physics competency 2.7 guide/syllabus mismatch; Chemistry Unit 14.8 absent, Unit 10 term placement mismatch, Arrhenius and molar-conductivity scope unresolved; Pure non-integer binomial convergence and complex roots unresolved; Applied term-table competencies 5.6–5.9 unresolved. This is not a full-syllabus-completion claim.
-- During B03 work, `origin/integration/academic-journey` advanced from the exact B03 base `7281916` to `01a3132daf0008f2c8def772576517f36ffceca3` by merging the separate B02b coverage branch. B03 remains based on requested SHA `7281916`; this branch was not rebased or merged with the newer coverage changes. The B03 review candidate is therefore independent and must be reconciled with current integration only after independent review. Final verified remote refs after the wording-only SHM update were B03 `beac6064da1ed3f307bfff250a2c4bb2ce6cc602` and integration `01a3132daf0008f2c8def772576517f36ffceca3`. B04a is in progress separately; no integration write was performed for this follow-up.
+- B03 was based on `7281916`; final reviewed feature head `cc53b16b43a733460760185ff6ab6839cf4a8f92` is merged here as second parent. B04a merged at `b6cf79e54d3deabf8caade3aad9dea9c63a36672`, including reviewed feature commit `eed88b68b9bc015aa855e1081607f5e83e4311c2`. B04a adds canonical Journey batch planning and store/workspace integration, with 10 focused planning tests. Its worker reported typecheck/lint/95 unit tests/build before its final repair, followed by typecheck/lint and 10 focused tests on the final feature tip. B03 has 975 concepts, 302 edges (259 required, 38 helpful, 5 related), and an 88-entry practical index; its prior branch passed the 83-test suite before last source review and 8 focused catalog tests after it. A wording-only B03 change was not retested separately. The current non-FF integration merge is `2026810594bf1889f439da1a5d32741cf1230765`. Combined checks passed: `npm run typecheck`, `npm run lint`, `npm test` (15 files, 98 tests), and `npm run build`; `git diff --check` passed. The build warns about the large main JavaScript chunk (~1.16 MB minified). No broad browser suite was run. Main was verified unchanged at `218c574bd2078c671bec02db748a744909d21ae7`.
