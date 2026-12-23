@@ -6,16 +6,17 @@ import { equal } from "./equal";
 export type JourneyWorkIntent = {
   selectedTopicIds: string[];
   independentGeneric?: boolean;
+  independentPurposes?: ("Learning" | "Practicing")[];
   activeWork?: (
-    | { kind: "recovery"; lessonId: string; selectedTopicIds: string[] }
-    | { kind: "revision"; topicId: string; revisionCycle: number }
+    | { kind: "recovery"; lessonId: string; selectedTopicIds: string[]; date?: string }
+    | { kind: "revision"; topicId: string; revisionCycle: number; date?: string }
   )[];
 };
 
 export type JourneyTaskRequest =
   | { kind: "recovery"; lessonId: string; date: string; selectedTopicIds: string[] }
   | { kind: "revision"; topicId: string; revisionCycle: number; date: string }
-  | { kind: "generic"; topicId: string; date: string; minutes: number; generation?: string };
+  | { kind: "generic"; topicId: string; date: string; minutes: number; purpose?: "Learning" | "Practicing"; generation?: string };
 
 export const shouldRevalidateJourneyFastPath = (changes: Item[]) => changes.length === 0;
 
@@ -29,7 +30,7 @@ export async function journeyTaskId(request: JourneyTaskRequest) {
     ? `recovery:${request.lessonId}`
     : request.kind === "revision"
       ? `revision:${request.topicId}:${request.revisionCycle}`
-      : `journey-generic:${request.topicId}:${request.generation ?? "initial"}`;
+      : `journey-generic:${request.topicId}:${request.purpose ?? "Learning"}:${request.generation ?? "initial"}`;
   return `journey-${await hashId(identity)}`;
 }
 
@@ -41,7 +42,7 @@ export async function draftJourneyTasks(
   const normalized = new Map<string, JourneyTaskRequest>();
   for (const request of requests) {
     const key = request.kind === "recovery" ? `recovery:${request.lessonId}` :
-      request.kind === "revision" ? `revision:${request.topicId}:${request.revisionCycle}` : `generic:${request.topicId}`;
+      request.kind === "revision" ? `revision:${request.topicId}:${request.revisionCycle}` : `generic:${request.topicId}:${request.purpose ?? "Learning"}`;
     const previous = normalized.get(key);
     if (!previous) {
       normalized.set(key, request);
@@ -55,7 +56,8 @@ export async function draftJourneyTasks(
     }
     if (previous.kind !== request.kind || previous.kind === "recovery" || request.kind === "recovery" ||
         previous.kind === "generic" && request.kind === "generic" &&
-          (previous.minutes !== request.minutes || previous.generation !== request.generation))
+          (previous.minutes !== request.minutes || previous.generation !== request.generation ||
+            (previous.purpose ?? "Learning") !== (request.purpose ?? "Learning")))
       throw Error("Conflicting requests were selected for the same Journey work.");
   }
   const changes: Item<"task">[] = [];
@@ -105,15 +107,18 @@ export async function draftJourneyTasks(
       purpose = "Revising";
       cycle = request.revisionCycle;
       minutes = topic.reviewMinutes ?? 30;
+      if (request.date <= (topic.schedule.lastReviewed ?? topic.schedule.enrolled))
+        throw Error("Choose a revision date after the last review or enrollment date.");
     } else {
       topic = itemsOf(records, "topic").find(({ id: topic }) => topic === request.topicId);
       if (!topic || topic.archived) throw Error("Selected Journey topic is unavailable.");
+      const requestedPurpose = request.purpose ?? "Learning";
       separateExisting.push(...itemsOf(records, "task").filter((task) => task.topic === topic!.id &&
         (task.work !== undefined || task.revisionCycle !== undefined || task.assessment !== undefined ||
-          task.retestOf !== undefined || (task.purpose ?? "Learning") !== "Learning")));
+          task.retestOf !== undefined || (task.purpose ?? "Learning") !== requestedPurpose)));
       const genericTasks = itemsOf(records, "task").filter((task) => task.topic === topic!.id &&
         !task.work && task.revisionCycle === undefined && !task.assessment && !task.retestOf &&
-        (task.purpose ?? "Learning") === "Learning");
+        (task.purpose ?? "Learning") === requestedPurpose);
       currentTask = genericTasks.find((task) => !task.completed);
       if (!currentTask) {
         const completed = genericTasks.filter((task) => task.completed).sort((a, b) =>
@@ -123,6 +128,7 @@ export async function draftJourneyTasks(
       title = topic.title;
       subjectId = topic.subject;
       topicId = topic.id;
+      purpose = requestedPurpose;
       minutes = request.minutes;
     }
     if (currentTask) {
@@ -267,12 +273,14 @@ export function validateJourneyPlan(
       if ((task.purpose ?? (old ? "Learning" : undefined)) !== "Learning")
         throw Error("Recovery tasks must remain Learning work.");
       const outstanding = recoveryRemaining(lesson, records);
-      const recoveryIntent = activeWorks.find((work): work is { kind: "recovery"; lessonId: string; selectedTopicIds: string[] } =>
+      const recoveryIntent = activeWorks.find((work): work is { kind: "recovery"; lessonId: string; selectedTopicIds: string[]; date?: string } =>
         work.kind === "recovery" && work.lessonId === lesson.id);
       if (!recoveryIntent) throw Error("Recovery task is outside the authorized Journey plan.");
       if (recoveryIntent.selectedTopicIds.length === 0 ||
           recoveryIntent.selectedTopicIds.some((id) => !selected.has(id) || !outstanding.includes(id)))
         throw Error("Selected recovery scope changed; reload the Journey plan.");
+      if (recoveryIntent.date && task.date !== recoveryIntent.date)
+        throw Error("Recovery task date changed; refresh the Journey plan.");
       if (old) {
         if (task.topic && (!lesson.topicIds.includes(task.topic) ||
             !topics.some((topic) => topic.id === task.topic && topic.subject === lesson.subject && topic.track === lesson.track)))
@@ -293,8 +301,13 @@ export function validateJourneyPlan(
       if (task.purpose !== "Revising" || task.track !== topic.track || task.subject !== topic.subject ||
           topics.some(({ parent }) => parent === topic.id))
         throw Error("Revision task no longer matches its topic.");
-      if (!activeWorks.some((work) => work.kind === "revision" && work.topicId === topic.id && work.revisionCycle === task.revisionCycle))
-        throw Error("Revision task is outside the authorized Journey plan.");
+      if (task.date && task.date <= (topic.schedule.lastReviewed ?? topic.schedule.enrolled))
+        throw Error("Revision planning date must be after the last review or enrollment date.");
+      const revisionIntent = activeWorks.find((work): work is { kind: "revision"; topicId: string; revisionCycle: number; date?: string } =>
+        work.kind === "revision" && work.topicId === topic.id && work.revisionCycle === task.revisionCycle);
+      if (!revisionIntent) throw Error("Revision task is outside the authorized Journey plan.");
+      if (revisionIntent.date && task.date !== revisionIntent.date)
+        throw Error("Revision task date changed; refresh the Journey plan.");
       if (tasks.some((other) => other.id !== task.id && other.topic === topic.id && other.revisionCycle === task.revisionCycle && !taskCompleted(other, records)))
         throw Error("This revision cycle already has a task.");
       if (task.startMinute !== undefined || task.slotMinutes !== undefined || task.locked !== undefined)
@@ -306,16 +319,20 @@ export function validateJourneyPlan(
       if (!topic || topic.archived || topic.track !== task.track || topic.subject !== task.subject ||
           requiresLeaf(task) && topics.some(({ parent }) => parent === topic.id))
         throw Error("Generic task topic is unavailable or incompatible.");
-      if ((task.purpose ?? (old ? "Learning" : undefined)) !== "Learning")
-        throw Error("Generic Journey tasks must remain Learning work.");
+      const purpose = task.purpose ?? "Learning";
+      if (purpose !== "Learning" && purpose !== "Practicing")
+        throw Error("Generic Journey tasks must remain Learning or Practicing work.");
       if (!selected.has(topic.id)) throw Error("Generic task topic is outside the selected Journey scope.");
-      if (!intent.independentGeneric && intent.activeWork?.length)
-        throw Error("Generic learning cannot replace active canonical work.");
-      if (!old && !intent.independentGeneric)
+      const explicitlyIndependent = intent.independentPurposes?.includes(purpose) ||
+        (purpose === "Learning" && intent.independentGeneric);
+      if (!explicitlyIndependent && intent.activeWork?.length)
+        throw Error("Independent work cannot replace active canonical work.");
+      if (!old && !explicitlyIndependent)
         throw Error("New generic learning requires an explicit independent action.");
       const equivalent = tasks.some((other) => other.id !== task.id && other.topic === task.topic &&
-        other.revisionCycle === undefined && !other.work && !other.assessment && !other.retestOf && !other.completed);
-      if (equivalent) throw Error("This topic already has a generic learning task.");
+        other.revisionCycle === undefined && !other.work && !other.assessment && !other.retestOf && !other.completed &&
+        (other.purpose ?? "Learning") === purpose);
+      if (equivalent) throw Error(`This topic already has a ${purpose.toLowerCase()} task.`);
     }
   }
   const workKeys = new Set<string>();
@@ -324,6 +341,11 @@ export function validateJourneyPlan(
       const topic = topics.find(({ id }) => id === work.topicId);
       if (!topic || topic.archived || !topic.schedule || revisionCycleOf(topic) !== work.revisionCycle)
         throw Error("Revision cycle changed; reload the Journey plan.");
+      if (work.date) {
+        dueDate(work.date);
+        if (work.date <= (topic.schedule.lastReviewed ?? topic.schedule.enrolled))
+          throw Error("Choose a revision date after the last review or enrollment date.");
+      }
       if (!selected.has(topic.id) || !tasks.some((task) => task.topic === topic.id && task.revisionCycle === work.revisionCycle))
         throw Error("The selected revision task is missing from this batch.");
       if (tasks.filter((task) => task.topic === topic.id && task.revisionCycle === work.revisionCycle && !taskCompleted(task, records)).length > 1)
@@ -337,6 +359,7 @@ export function validateJourneyPlan(
     } else {
       const lesson = itemsOf(records, "lesson").find(({ id }) => id === work.lessonId);
       const remaining = lesson ? recoveryRemaining(lesson, records) : [];
+      if (work.date) dueDate(work.date);
       if (!lesson || !remaining.length || !work.selectedTopicIds.length ||
           work.selectedTopicIds.some((id) => !selected.has(id) || !remaining.includes(id)))
         throw Error("Selected missed lesson changed; reload the Journey plan.");
@@ -358,7 +381,9 @@ export function validateJourneyPlan(
     }
   }
   for (const task of genericAdded) {
-    if (!task.topic || !selected.has(task.topic) || !intent.independentGeneric)
+    const purpose = task.purpose ?? "Learning";
+    if (!task.topic || !selected.has(task.topic) || purpose !== "Learning" && purpose !== "Practicing" ||
+        !(intent.independentPurposes?.includes(purpose) || purpose === "Learning" && intent.independentGeneric))
       throw Error("Generic Journey tasks require an explicit independent topic selection.");
   }
 }

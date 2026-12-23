@@ -92,7 +92,7 @@ describe("Journey plan validation", () => {
     const existingGeneric = { ...generic, id: "generic-existing" };
     expect(() => validateJourneyPlan([generic], [], [...defaultSubjects(), leaf, existingGeneric], {
       selectedTopicIds: [leaf.id], independentGeneric: true,
-    }, today)).toThrow(/already has a generic/i);
+    }, today)).toThrow(/already has a learning task/i);
   });
 
   it("accepts a new topic and its explicit generic task together", () => {
@@ -134,6 +134,52 @@ describe("Journey plan validation", () => {
     expect(result.changes[0].id).not.toBe(practice.id);
     expect(result.receipts[0]).toMatchObject({ id: result.changes[0].id, status: "scheduled" });
     expect(result.separateExisting).toEqual([practice]);
+    expect(() => validateJourneyPlan(result.changes, [], [...defaultSubjects(), leaf, practice], {
+      selectedTopicIds: [leaf.id], independentPurposes: ["Learning"],
+    }, today)).not.toThrow();
+    const learning: Item<"task"> = {
+      ...practice, id: "learning-existing", purpose: "Learning", date: undefined,
+    };
+    expect(() => validateJourneyPlan(result.changes, [], [...defaultSubjects(), leaf, practice, learning], {
+      selectedTopicIds: [leaf.id], independentPurposes: ["Learning"],
+    }, today)).toThrow(/already has a learning task/i);
+    const practiceRequest = { kind: "generic", topicId: leaf.id, date: today, minutes: 25, purpose: "Practicing" as const };
+    expect(await journeyTaskId(practiceRequest)).not.toBe(await journeyTaskId({ ...practiceRequest, purpose: "Learning" }));
+    const undatedPractice = { ...practice, date: undefined };
+    const assigned = await draftJourneyTasks([practiceRequest], [...defaultSubjects(), leaf, undatedPractice]);
+    expect(assigned.changes).toMatchObject([{ id: practice.id, purpose: "Practicing", date: today }]);
+  });
+
+  it("keeps separately selected missed lessons as separate tasks", async () => {
+    const a = topic("lesson-topic-a");
+    const b = topic("lesson-topic-b");
+    const first = lesson("missed-one", [a.id]);
+    const second = lesson("missed-two", [b.id]);
+    const result = await draftJourneyTasks([
+      { kind: "recovery", lessonId: first.id, date: "2026-06-11", selectedTopicIds: [a.id] },
+      { kind: "recovery", lessonId: second.id, date: "2026-06-11", selectedTopicIds: [b.id] },
+    ], [...defaultSubjects(), a, b, first, second]);
+    expect(result.changes).toHaveLength(2);
+    expect(result.receipts.map((receipt) => receipt.status)).toEqual(["scheduled", "scheduled"]);
+    expect(result.changes.map((task) => task.work?.kind === "recovery" ? task.work.id : undefined).sort())
+      .toEqual([first.id, second.id].sort());
+  });
+
+  it("drafts multiple current revision cycles and rejects dates before review", async () => {
+    const first = { ...topic("cycle-one"), revisionSeq: 1 };
+    const second = { ...topic("cycle-two"), revisionSeq: 3 };
+    const records = [...defaultSubjects(), first, second];
+    const drafted = await draftJourneyTasks([
+      { kind: "revision", topicId: first.id, revisionCycle: 1, date: "2026-06-11" },
+      { kind: "revision", topicId: second.id, revisionCycle: 3, date: "2026-06-12" },
+    ], records);
+    expect(drafted.changes).toHaveLength(2);
+    expect(drafted.changes.map(({ topic, revisionCycle }) => [topic, revisionCycle])).toEqual([
+      [first.id, 1], [second.id, 3],
+    ]);
+    await expect(draftJourneyTasks([
+      { kind: "revision", topicId: first.id, revisionCycle: 1, date: today },
+    ], records)).rejects.toThrow(/after the last review or enrollment/i);
   });
 
   it("validates every selected recovery scope and freezes source records", () => {
