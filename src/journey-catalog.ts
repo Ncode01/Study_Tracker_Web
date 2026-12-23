@@ -40,6 +40,8 @@ export type JourneyNode = {
   sinhala?: string;
   sinhalaSource?: string;
   foundation?: string;
+  foundationSource?: string;
+  foundationReference?: string;
   term?: string;
   researchStatus?: "unresolved" | "reviewed";
   prerequisiteResearchStatus?: "unresolved" | "reviewed";
@@ -503,6 +505,57 @@ const foundations: Record<string, string> = {
   "chemistry/1.1/subatomic-particles": "O/L atomic structure vocabulary.",
   "applied/1.1–1.4/magnitude-and-direction":
     "O/L geometry and directed line segments.",
+  "physics/1.5/vector-addition": "O/L geometry with directed lengths and angles.",
+  "physics/1.5/vector-resolution": "O/L right-triangle trigonometry.",
+  "physics/2.2/moments": "O/L right-triangle trigonometry for a perpendicular arm.",
+  "chemistry/4.2/pressure-measurement-and-units":
+    "O/L gas and liquid pressure measurement and pressure units.",
+  "chemistry/3.2/mole-and-avogadro-constant":
+    "O/L mole and molar-mass calculations.",
+  "chemistry/4.2/avogadro-s-law":
+    "O/L mole and molar-mass calculations.",
+  "chemistry/2.1/lewis-structures":
+    "O/L valence-electron counting and simple Lewis structures.",
+  "chemistry/4.2/gas-stoichiometry":
+    "O/L inspection balancing of chemical equations.",
+};
+const foundationDetails: Record<string, { source: string; reference: string }> = {
+  "applied/1.1–1.4/magnitude-and-direction": {
+    source: "https://nie.lk/pdffiles/tg/e10tim109.pdf#page=139",
+    reference: "Grade 10 Mathematics teacher guide, geometry and directed lengths, PDF p. 139",
+  },
+  "physics/1.5/vector-addition": {
+    source: "https://nie.lk/pdffiles/tg/e10tim109.pdf#page=139",
+    reference: "Grade 10 Mathematics teacher guide, geometry and directed lengths, PDF p. 139",
+  },
+  "physics/1.5/vector-resolution": {
+    source: "https://nie.lk/pdffiles/tg/s11tim168.pdf#page=133",
+    reference: "Grade 11 Mathematics teacher guide, competency 13.1, printed p. 120",
+  },
+  "physics/2.2/moments": {
+    source: "https://nie.lk/pdffiles/tg/s11tim168.pdf#page=133",
+    reference: "Grade 11 Mathematics teacher guide, competency 13.1, printed p. 120",
+  },
+  "chemistry/4.2/pressure-measurement-and-units": {
+    source: "https://nie.lk/pdffiles/tg/e10tim110.pdf",
+    reference: "Grade 10 Science teacher guide, competency 3.7, printed pp. 39–40",
+  },
+  "chemistry/3.2/mole-and-avogadro-constant": {
+    source: "https://nie.lk/pdffiles/tg/e10tim110.pdf",
+    reference: "Grade 10 Science teacher guide, competency 2.2, printed pp. 16–18",
+  },
+  "chemistry/4.2/avogadro-s-law": {
+    source: "https://nie.lk/pdffiles/tg/e10tim110.pdf",
+    reference: "Grade 10 Science teacher guide, competency 2.2, printed pp. 16–18",
+  },
+  "chemistry/2.1/lewis-structures": {
+    source: "https://nie.lk/pdffiles/tg/e10tim110.pdf",
+    reference: "Grade 10 Science teacher guide, competency 2.3, printed pp. 18–20",
+  },
+  "chemistry/4.2/gas-stoichiometry": {
+    source: "https://nie.lk/pdffiles/tg/e10tim110.pdf",
+    reference: "Grade 10 Science teacher guide, competency 2.4, printed p. 20 onward",
+  },
 };
 const scienceTerms = {
   physics: ["2.5", "3.5", "4.9", "7.6", "10.2", "11.6"],
@@ -587,6 +640,7 @@ for (const subject of journeySubjects) {
         const slug = journeySlug(concept);
         const conceptId = `${id}/${slug}`;
         const detail = conceptDetails[conceptId];
+        const foundationDetail = foundationDetails[conceptId];
         const practical = practicalById.get(conceptId);
         const practicalSource = practical
           ? subject.code === "physics"
@@ -608,6 +662,8 @@ for (const subject of journeySubjects) {
           term,
           reference: key,
           foundation: foundations[conceptId],
+          foundationSource: foundationDetail?.source,
+          foundationReference: foundationDetail?.reference,
           objective,
           formula,
           researchStatus: "unresolved",
