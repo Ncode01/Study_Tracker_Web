@@ -65,6 +65,7 @@ import {
 } from "./commitment-editor";
 import { CorrectionEditor } from "./assessments";
 import type { ScheduledActivity } from "./schedule";
+import { PendingMarksPanel } from "./pending-marks-panel";
 
 type Entry = Item<"task" | "block" | "milestone" | "plannerDay">;
 type Draft = {
@@ -1448,6 +1449,7 @@ export function Agenda({
       </section>
       {!compact && <aside id="planner-outstanding" className="plannerWork sf-stack">
         <h2>Outstanding work</h2>
+        <PendingMarksPanel />
         {!visibleWork.length && <p>No outstanding work.</p>}
         {visibleWork.slice(0, showAllWork ? undefined : 5).map((item) => (
           <article className="plannerWorkItem" key={item.id}>
