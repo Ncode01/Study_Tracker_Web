@@ -45,25 +45,62 @@ function setup() {
   queue.update(topics, true);
   return { queue, sent, done };
 }
-test("bounded independent changes reconcile whether the listener or transaction completes first", async () => {
+test("agenda writes are single-flight, project optimistically, and release before listener acknowledgement", async () => {
   const { queue, sent, done } = setup();
   for (const t of topics) queue.enqueue(learningChange([t], "Confident"));
   expect(projection(queue.snapshot()).learning.size).toBe(6);
   await flush();
-  expect(sent).toHaveLength(3);
-  queue.update(sent[0].after, true);
+  expect(sent).toHaveLength(1);
   expect(queue.snapshot()).toHaveLength(6);
   done[0]();
   await flush();
-  expect(queue.snapshot()).toHaveLength(5);
-  expect(sent).toHaveLength(4);
+  expect(queue.snapshot()[0].state).toBe("reconciling");
+  expect(sent).toHaveLength(2);
+  expect(projection(queue.snapshot()).learning.size).toBe(6);
   done[1]();
   await flush();
+  queue.update([...topics, ...sent.slice(0, 2).flatMap((write) => write.after)], true);
+  await flush();
+  expect(sent).toHaveLength(3);
+  for (let i = 2; i < topics.length; i++) {
+    done[i]();
+    await flush();
+    queue.update([
+      ...topics,
+      ...sent.slice(0, i + 1).flatMap((write) => write.after),
+    ], true);
+    await flush();
+  }
+  expect(queue.snapshot()).toHaveLength(0);
+});
+test("a listener-first snapshot waits for the accepted transaction before settling", async () => {
+  const { queue, sent, done } = setup();
+  queue.enqueue(learningChange([topics[0]], "Confident"));
+  await flush();
+
+  queue.update([...topics, ...sent[0].after], true);
+  expect(queue.snapshot()).toHaveLength(1);
+  expect(queue.snapshot()[0].state).toBe("writing");
+
+  done[0]();
+  await flush();
+  expect(queue.snapshot()).toHaveLength(0);
+  expect(queue.undoable?.topics).toEqual([topics[0]]);
+});
+test("an unconfirmed snapshot cannot settle an accepted write", async () => {
+  const { queue, sent, done } = setup();
+  queue.enqueue(learningChange([topics[0]], "Confident"));
+  await flush();
+  done[0]();
+  await flush();
   expect(queue.snapshot()[0].state).toBe("reconciling");
-  queue.update(sent[1].after, false);
-  expect(queue.snapshot()).toHaveLength(5);
-  queue.update(sent[1].after, true);
-  expect(queue.snapshot()).toHaveLength(4);
+
+  queue.update([...topics, ...sent[0].after], true, false);
+  expect(queue.snapshot()).toHaveLength(1);
+  expect(queue.snapshot()[0].state).toBe("reconciling");
+
+  queue.update([...topics, ...sent[0].after], true, true);
+  expect(queue.snapshot()).toHaveLength(0);
 });
 test("same-exam changes serialize and compose, retaining metadata and the acknowledged baseline", async () => {
   const { queue, sent, done } = setup(),
@@ -282,15 +319,21 @@ test("catch-up projects immediately and Undo preserves concurrent notes and othe
     ),
   ).toBeUndefined();
 });
-test("a slower earlier operation cannot replace the latest individual Undo", async () => {
+test("a late earlier listener acknowledgement cannot replace the latest Undo", async () => {
   const { queue, sent, done } = setup();
   queue.enqueue(learningChange([topics[0]], "Learning"));
   queue.enqueue(learningChange([topics[1]], "Practicing"));
   await flush();
-  queue.update([...sent[0].after, ...sent[1].after], true);
+  expect(sent).toHaveLength(1);
+  done[0]();
+  await flush();
+  expect(sent).toHaveLength(2);
   done[1]();
   await flush();
-  done[0]();
+  queue.update([...topics, ...sent[1].after], true);
+  await flush();
+  expect(queue.undoable?.topics).toEqual([topics[1]]);
+  queue.update([...topics, ...sent[0].after, ...sent[1].after], true);
   await flush();
   expect(queue.undoable?.topics).toEqual([topics[1]]);
 });
@@ -320,4 +363,77 @@ test("catch-up never includes a topic resolved by a later lesson", () => {
   );
   expect(change.topics).toEqual([topics[0]]);
   expect(change.after[0].caughtUpTopicIds).toEqual(["t0"]);
+});
+
+test("catch-up uses an independent write lane while same-lesson catch-ups remain blocked", async () => {
+  const { queue, sent, done } = setup();
+  queue.update([...topics, shared], true);
+  queue.enqueue(catchUpChange([topics[0]], "school", [shared], true));
+  queue.enqueue(learningChange([topics[0]], "Confident"));
+  queue.enqueue(catchUpChange([topics[0]], "school", [shared], true));
+  await flush();
+  expect(sent.map((write) => write.kind).sort()).toEqual(["catchUp", "learning"]);
+  expect(queue.snapshot()).toHaveLength(3);
+  expect(queue.snapshot()[2].state).toBe("queued");
+
+  done[0]();
+  done[1]();
+  await flush();
+  queue.update([
+    ...topics,
+    ...sent[0].after,
+    ...sent[1].after,
+  ], true);
+  await flush();
+  expect(sent).toHaveLength(3);
+  expect(sent[2].kind).toBe("catchUp");
+  done[2]();
+  await flush();
+  queue.update([...topics, ...sent[2].after], true);
+  await flush();
+  expect(queue.snapshot()).toHaveLength(0);
+});
+
+test("independent catch-up writes still respect the three-write global bound", async () => {
+  const { queue, sent, done } = setup();
+  const lessons = topics.slice(0, 4).map((topic, index) => ({
+    ...shared,
+    id: "independent-lesson-" + index,
+    topicIds: [topic.id],
+    caughtUpTopicIds: [],
+  }));
+  queue.update([...topics, ...lessons], true);
+  for (let i = 0; i < lessons.length; i++)
+    queue.enqueue(catchUpChange([topics[i]], "school", [lessons[i]], true));
+  await flush();
+  expect(sent).toHaveLength(3);
+  expect(queue.snapshot()[3].state).toBe("queued");
+  for (let i = 0; i < 3; i++) done[i]();
+  await flush();
+  queue.update([...topics, ...sent.flatMap((write) => write.after)], true);
+  await flush();
+  expect(sent).toHaveLength(4);
+  done[3]();
+  await flush();
+  queue.update([...topics, ...sent.flatMap((write) => write.after)], true);
+  expect(queue.snapshot()).toHaveLength(0);
+});
+
+test("a failed agenda write releases its lane for an unrelated queued domain", async () => {
+  let resolveSecond!: () => void;
+  const commit = vi.fn<(write: MarkWrite) => Promise<void>>()
+    .mockRejectedValueOnce(Error("conflict"))
+    .mockImplementationOnce(() => new Promise<void>((resolve) => { resolveSecond = resolve; }));
+  const queue = new MarkQueue("student", commit);
+  queue.update(topics, true);
+  queue.enqueue(learningChange([topics[0]], "Learning"));
+  queue.enqueue(learningChange([topics[1]], "Practicing"));
+  await vi.waitFor(() => expect(queue.snapshot()[0].state).toBe("failed"));
+  expect(commit).toHaveBeenCalledTimes(2);
+  expect(queue.snapshot()[1].state).toBe("writing");
+  resolveSecond();
+  await flush();
+  queue.update([...topics, ...commit.mock.calls[1][0].after], true);
+  expect(queue.snapshot()).toHaveLength(1);
+  expect(queue.snapshot()[0].state).toBe("failed");
 });
