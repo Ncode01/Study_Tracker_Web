@@ -1,4 +1,4 @@
-﻿# Academic Journey
+# Academic Journey
 
 Open **Studies → Journey**. Use subject routes, the breadcrumbs, search or a recorded position to move through the curriculum. Select a node for details or open it to see the next level. Use the map controls to fit, zoom and reset the route. Switch to **Dated history** for saved lesson, Focus and review events.
 
@@ -32,4 +32,4 @@ Sources
 - A position uses the most recent dated coverage for each subject and class series, retaining all topics on that date. Tuition entries without a linked series have an unspecified class. Attendance is historical. Ready personal understanding or existing catch-up evidence can resolve pending recovery.
 - Recovery orders the unresolved required prerequisites, exposes helpful study, and previews ordinary Planner tasks for selected concepts. Track an unlinked concept to start Focus or record its learning state and attendance through Studies. Existing review scheduling and Focus workflows retain responsibility for review outcomes and approved due dates.
 
-The current checkout uses ordinary topic and task records for Journey planning. It has no dedicated recording resource field or cycle identity on a task. Journey uses links into the existing class, revision and Planner workflows. The catalog remains explorable for users whose workspace does not expose Planner.
+Journey planning joins the canonical Planner workload with the shared prerequisite graph. Mapped nodes that do not correspond to live topic leaves remain explorable catalog nodes; they do not create topic, task, or mastery records. Existing recording resources and revision cycle identities remain owned by the canonical academic workload and task model. Journey uses links into the existing class, revision and Planner workflows. The catalog remains explorable for users whose workspace does not expose Planner.
