@@ -37,7 +37,9 @@ export function freezeOrdinaryFinish(input: {
   const sessionTopic = topicRecord?.kind === "topic" && topicRecord.track === active.track && topicRecord.subject === active.subject
     ? topicRecord
     : undefined;
-  const topic = topicRecord?.kind === "topic" && leafTopicIds.has(topicRecord.id)
+  const topic = topicRecord?.kind === "topic" &&
+    topicRecord.track === active.track && topicRecord.subject === active.subject &&
+    leafTopicIds.has(topicRecord.id)
     ? topicRecord
     : undefined;
   const lessonRecord = active.work?.kind === "recovery"
