@@ -17,7 +17,7 @@
 | Integration branch start | `integration/academic-journey` created from exact `origin/main` | Done |
 | Ported source commits | `d16fdfe`, `32710e3`, `06fd94c` | Cherry-picked in order; docs data-model conflict resolved in favor of canonical main documentation |
 | A01 integration tip | `8de07660e1d425602e68f08899296f93b5f76909` before verification record | Historical initial delivery tip |
-| Remote integration ref | A02 base `686e11950f32d1788ff1e1f86a476d06a84f9ea4`; A03 `1e9da2cd6e2aa12187f3ad074820b7770c3f1e0e`; current A04 integration head `4209c7d5344bf7f3a12fb3b174d2d9c87da85676` |
+| Remote integration ref | A02 base `686e11950f32d1788ff1e1f86a476d06a84f9ea4`; A03 `1e9da2cd6e2aa12187f3ad074820b7770c3f1e0e`; A04 integration head `4209c7d5344bf7f3a12fb3b174d2d9c87da85676`; later remote integration head `c0af0cdc594bdb25c6212886766bbcfa2958947a` |
 
 ## Assessed contracts
 
@@ -73,7 +73,7 @@
 - **Verification:** `npm run typecheck`, `npm run lint`, `npm test` (13 files, 80 tests), and `npm run build` passed on the complete B01 source and catalog tests. Build emits a large main chunk warning (~1.10 MB minified). No browser suite was run. No persisted user data was modified.
 - **Remaining B01 gaps:** the appended package is partial. The `ACADEMIC_JOURNEY.md` section “B01 metadata and limits” records remaining syllabus and term-table ambiguities, missing detailed practical/objective/formula coverage, and later-priority units not included. B01 is not a claim of full syllabus coverage. Review is pending; do not merge.
 
-**B01 branch was initially created at:** A03 `1e9da2cd6e2aa12187f3ad074820b7770c3f1e0e`. The branch tip at source-review correction start was `e7497ac1921408146d7d2fb731849e8e796092f4`. The current integration branch has since advanced to A04 `4209c7d5344bf7f3a12fb3b174d2d9c87da85676`; that CSS-only commit is not included in this separate B01 feature branch. B01 remains unmerged.
+**B01 branch was initially created at:** A03 `1e9da2cd6e2aa12187f3ad074820b7770c3f1e0e`. The branch tip at source-review correction start was `e7497ac1921408146d7d2fb731849e8e796092f4`. The integration branch later received A04 at `4209c7d5344bf7f3a12fb3b174d2d9c87da85676` and currently points to `c0af0cdc594bdb25c6212886766bbcfa2958947a`; A04 was CSS-only, and neither integration update is included in this separate B01 feature branch. B01 remains unmerged.
 
 
 ## B01 source-review corrections
