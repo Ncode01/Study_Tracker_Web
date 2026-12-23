@@ -28,6 +28,7 @@ import {
 } from "./domain";
 import { StudyDialog, useFocusLink, useToday } from "./study-ui";
 import { useWorkspace } from "./workspace";
+import { catchUpEvidence, rawLessonForEdit } from "./coverage-evidence";
 
 export function ContextRecords({
   subject,
@@ -660,28 +661,45 @@ export function TopicDetail({
               )}
               {coverage[source].observations
                 .filter((lesson) => lesson.caughtUpTopicIds.includes(topic.id))
-                .map((lesson) => (
-                  <p key={lesson.id}>
-                    {sourceLabels[source]} · {lesson.date} · Caught up{" "}
-                    <button
-                      className="secondary"
-                      disabled={busy}
-                      onClick={() =>
-                        notebook
-                          ? notebook.catchUp(source, lesson)
-                          : void run(() =>
-                              workspace.markCatchUp(
-                                [lesson.id],
-                                topic.id,
-                                false,
-                              ),
-                            )
-                      }
-                    >
-                      Clear catch-up
-                    </button>
-                  </p>
-                ))}
+                .map((lesson) => {
+                  const raw = rawLessonForEdit(lesson, workspace.allRecords);
+                  const evidence = catchUpEvidence(
+                    raw, workspace.allRecords, topic.id,
+                  );
+                  return (
+                    <p key={lesson.id}>
+                      {sourceLabels[source]} · {lesson.date} · {evidence.focus
+                        ? "Recovered through Focus"
+                        : evidence.manual
+                          ? "Caught up manually"
+                          : notebook
+                            ? "Manual catch-up pending sync"
+                            : "Catch-up source unavailable"}
+                      {evidence.manual && evidence.focus && (
+                        <small> · Focus recovery remains recorded if you clear the manual marker.</small>
+                      )}
+                      {evidence.manual && (
+                        <button
+                          className="secondary"
+                          disabled={busy}
+                          onClick={() =>
+                            notebook
+                              ? notebook.catchUp(source, lesson)
+                              : void run(() =>
+                                  workspace.markCatchUp(
+                                    [lesson.id],
+                                    topic.id,
+                                    false,
+                                  ),
+                                )
+                          }
+                        >
+                          Clear catch-up
+                        </button>
+                      )}
+                    </p>
+                  );
+                })}
             </div>
           ))}
           {review && (
