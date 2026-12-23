@@ -25,8 +25,9 @@ for (const node of journeyCatalog) append(catalogChildren, node.parent, node);
 export const defaultRelationships: Relationship[] = relationships
   .trim()
   .split(/\r?\n/)
+  .filter((line) => line.trim().length > 0)
   .map((line) => {
-    const [pair, why] = line.split(" | ");
+    const [pair, why, source] = line.split(" | ");
     const [prerequisite, symbol, dependent] = pair.split(" ");
     const a = byCatalogId.get(prerequisite);
     const b = byCatalogId.get(dependent);
@@ -40,7 +41,7 @@ export const defaultRelationships: Relationship[] = relationships
       kind:
         symbol === ">" ? "required" : symbol === "+" ? "helpful" : "related",
       provenance: "inferred",
-      source: b.source,
+      source: source || b.source,
     };
   });
 
