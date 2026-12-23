@@ -255,6 +255,8 @@ export function useStartFocus() {
   const { useTimer, topics, user, items, username } = useWorkspace();
   return (config: TimerConfig) => {
     const timer = useTimer.getState();
+    if (!timer.timerWritable)
+      return "Timer is controlled in another tab. Close or sign out of that tab, then retry timer control.";
     if (timer.active || timer.finish || timer.recovered)
       return "Resolve your current session first.";
     const leaf = config.topic ? topics.byId.get(config.topic) : undefined;
@@ -291,6 +293,10 @@ export function useFocusLink() {
   const start = useStartFocus();
   const navigate = useNavigate();
   return (selection?: Partial<TimerConfig>) => {
+    if (!useTimer.getState().timerWritable) {
+      void navigate("/timer");
+      return;
+    }
     if (
       selection &&
       !useTimer.getState().active &&

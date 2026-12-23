@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import { makeBase, type Track, type Item } from "./domain";
 
 export type Mode = "Stopwatch" | "Countdown" | "Pomodoro";
@@ -159,6 +159,10 @@ type TimerState = {
   config: TimerConfig;
   active: Active | null;
   recovered: boolean;
+  timerWritable: boolean;
+  timerLockSupported: boolean | null;
+  claimOwnership: (generation: number, lockSupported: boolean) => Promise<boolean>;
+  releaseOwnership: (generation: number) => void;
   setConfig: (v: Partial<TimerConfig>) => void;
   start: (workspace: string) => void;
   pause: () => void;
@@ -168,27 +172,90 @@ type TimerState = {
   transition: () => void;
   checkpoint: () => void;
 };
-export const createTimer = (workspace: string) =>
-  create<TimerState>()(
+export const createTimer = (
+  workspace: string,
+  options: { requireOwnership?: boolean } = {},
+) => {
+  const requireOwnership = options.requireOwnership ?? true;
+  let generation = -1;
+  let canPersist = !requireOwnership;
+  let rehydrate = async () => {};
+  let hasHydrated = () => false;
+  let hydrationFailure: unknown;
+  const storage: StateStorage = {
+    getItem: (name) => typeof localStorage === "undefined" ? null : localStorage.getItem(name),
+    setItem: (name, value) => {
+      if (canPersist && typeof localStorage !== "undefined") localStorage.setItem(name, value);
+    },
+    removeItem: (name) => {
+      if (canPersist && typeof localStorage !== "undefined") localStorage.removeItem(name);
+    },
+  };
+  const store = create<TimerState>()(
     persist(
       (set, get) => ({
         config: initialTimer,
         active: null,
         recovered: false,
+        timerWritable: !requireOwnership,
+        timerLockSupported: null,
         finish: null,
+        claimOwnership: async (nextGeneration, lockSupported) => {
+          generation = nextGeneration;
+          canPersist = false;
+          hydrationFailure = undefined;
+          set({
+            config: initialTimer,
+            active: null,
+            finish: null,
+            recovered: false,
+            timerWritable: false,
+            timerLockSupported: null,
+          });
+          await rehydrate();
+          if (generation !== nextGeneration) return false;
+          if (hydrationFailure !== undefined) {
+            const detail =
+              hydrationFailure instanceof Error
+                ? hydrationFailure.message
+                : String(hydrationFailure);
+            throw new Error(
+              `The saved timer draft could not be read safely: ${detail}. It was left unchanged.`,
+              { cause: hydrationFailure },
+            );
+          }
+          if (!hasHydrated())
+            throw new Error("The saved timer draft could not be read safely. It was left unchanged.");
+          canPersist = true;
+          set({ timerWritable: true, timerLockSupported: lockSupported });
+          return true;
+        },
+        releaseOwnership: (ownerGeneration) => {
+          if (generation !== ownerGeneration) return;
+          generation = -1;
+          canPersist = false;
+          set({ timerWritable: false, timerLockSupported: null });
+        },
         freeze: () => {
+          if (requireOwnership && !canPersist) return;
           const { active, recovered, finish } = get();
           if (!active || recovered || finish) return;
           const draft = freezeSession(active, Date.now(), performance.now());
           get().pause();
           set({ finish: draft });
         },
-        updateFinish: (patch) =>
+        updateFinish: (patch) => {
+          if (requireOwnership && !canPersist) return;
           set((state) => ({
             finish: state.finish ? { ...state.finish, ...patch } : null,
-          })),
-        setConfig: (v) => set((s) => ({ config: { ...s.config, ...v } })),
+          }));
+        },
+        setConfig: (v) => {
+          if (requireOwnership && !canPersist) return;
+          set((s) => ({ config: { ...s.config, ...v } }));
+        },
         start: (workspace) => {
+          if (requireOwnership && !canPersist) return;
           const { config, active } = get();
           if (active || !config.subject) return;
           const { id } = makeBase();
@@ -211,6 +278,7 @@ export const createTimer = (workspace: string) =>
           });
         },
         pause: () => {
+          if (requireOwnership && !canPersist) return;
           const a = get().active;
           if (!a || a.runMono === null) return;
           const mono = performance.now();
@@ -234,6 +302,7 @@ export const createTimer = (workspace: string) =>
           });
         },
         resume: () => {
+          if (requireOwnership && !canPersist) return;
           const a = get().active;
           if (!a || get().finish || a.runMono !== null) return;
           const now = Date.now();
@@ -249,13 +318,18 @@ export const createTimer = (workspace: string) =>
             },
           });
         },
-        clear: () => set({ active: null, recovered: false, finish: null }),
+        clear: () => {
+          if (requireOwnership && !canPersist) return;
+          set({ active: null, recovered: false, finish: null });
+        },
         resolve: (accept) => {
+          if (requireOwnership && !canPersist) return;
           const a = get().active;
           if (a)
             set({ active: recover(a, Date.now(), accept), recovered: false });
         },
         checkpoint: () => {
+          if (requireOwnership && !canPersist) return;
           const { active: a, recovered } = get();
           if (!a || recovered || a.runMono === null || a.runWall === null)
             return;
@@ -277,6 +351,7 @@ export const createTimer = (workspace: string) =>
             });
         },
         transition: () => {
+          if (requireOwnership && !canPersist) return;
           const a = get().active;
           if (
             !a ||
@@ -324,22 +399,110 @@ export const createTimer = (workspace: string) =>
       }),
       {
         name: "studyforge-timer-" + workspace,
+        storage: createJSONStorage(() => storage),
+        skipHydration: requireOwnership,
+        onRehydrateStorage: () => {
+          const hydrationGeneration = generation;
+          return (_state, error) => {
+            if (error && generation === hydrationGeneration)
+              hydrationFailure = error;
+          };
+        },
         partialize: (s) => ({
           config: s.config,
           active: s.active,
           finish: s.finish,
         }),
         merge: (stored, current) => {
-          let previous = stored as
-            Pick<TimerState, "config" | "active" | "finish"> | undefined;
-          if (!previous && typeof localStorage !== "undefined") {
+          const validateStored = (value: unknown, legacy = false) => {
+            if (!value || typeof value !== "object")
+              throw new Error("The saved timer draft is malformed.");
+            const candidate = value as Partial<Pick<TimerState, "config" | "active" | "finish">>;
+            if (
+              !("active" in candidate) ||
+              (!legacy && !("finish" in candidate)) ||
+              !candidate.config ||
+              typeof candidate.config !== "object" ||
+              typeof candidate.config.track !== "string" ||
+              typeof candidate.config.subject !== "string" ||
+              typeof candidate.config.goal !== "string" ||
+              !["Stopwatch", "Countdown", "Pomodoro"].includes(candidate.config.mode) ||
+              !Number.isFinite(candidate.config.focus) ||
+              candidate.config.focus < 1 ||
+              !Number.isFinite(candidate.config.rest) ||
+              candidate.config.rest < 1
+            )
+              throw new Error("The saved timer configuration is malformed.");
+            if (candidate.active !== null && candidate.active !== undefined) {
+              const active = candidate.active;
+              if (
+                typeof active.id !== "string" ||
+                !active.id ||
+                active.workspace !== workspace ||
+                typeof active.subject !== "string" ||
+                typeof active.track !== "string" ||
+                !Number.isFinite(active.started) ||
+                !Number.isFinite(active.accumulated) ||
+                active.accumulated < 0 ||
+                !Number.isFinite(active.paused) ||
+                active.paused < 0 ||
+                !Number.isFinite(active.roundStart) ||
+                !(active.phase === "focus" || active.phase === "break") ||
+                !["Stopwatch", "Countdown", "Pomodoro"].includes(active.mode) ||
+                !(active.runWall === null || Number.isFinite(active.runWall)) ||
+                !(active.runMono === null || Number.isFinite(active.runMono)) ||
+                !(active.pauseWall === null || Number.isFinite(active.pauseWall)) ||
+                !Number.isFinite(active.focus) ||
+                active.focus < 1 ||
+                !Number.isFinite(active.rest) ||
+                active.rest < 1 ||
+                (active.spans !== undefined &&
+                  (!Array.isArray(active.spans) ||
+                    active.spans.some(
+                      (span) =>
+                        !Array.isArray(span) ||
+                        span.length !== 2 ||
+                        !Number.isFinite(span[0]) ||
+                        !Number.isFinite(span[1]) ||
+                        span[1] < span[0],
+                    )))
+              )
+                throw new Error("The saved timer belongs to a different workspace or is malformed.");
+            }
+            if (candidate.finish !== null && candidate.finish !== undefined) {
+              if (
+                !candidate.active ||
+                candidate.finish.sessionId !== candidate.active.id ||
+                typeof candidate.finish.ended !== "string" ||
+                !Number.isFinite(Date.parse(candidate.finish.ended)) ||
+                !Number.isFinite(candidate.finish.seconds) ||
+                candidate.finish.seconds < 1 ||
+                !Number.isFinite(candidate.finish.paused) ||
+                candidate.finish.paused < 0
+              )
+                throw new Error("The saved finish draft does not match its active timer.");
+            }
+            return {
+              config: candidate.config,
+              active: candidate.active ?? null,
+              finish: candidate.finish ?? null,
+            } as Pick<TimerState, "config" | "active" | "finish">;
+          };
+          let previous = stored === undefined ? undefined : validateStored(stored);
+          if (stored === undefined && typeof localStorage !== "undefined") {
+            let legacy: unknown;
             try {
-              const legacy = JSON.parse(
-                localStorage.getItem("studyforge-timer") ?? "null",
-              )?.state;
-              if (legacy?.active?.workspace === workspace) previous = legacy;
+              const rawLegacy = localStorage.getItem("studyforge-timer");
+              if (rawLegacy !== null) legacy = JSON.parse(rawLegacy)?.state;
             } catch {
-              // A corrupt legacy timer should not block the workspace.
+              // This shared legacy key cannot be attributed when unreadable.
+            }
+            if (
+              legacy &&
+              typeof legacy === "object" &&
+              (legacy as { active?: { workspace?: unknown } }).active?.workspace === workspace
+            ) {
+              previous = validateStored(legacy, true);
             }
           }
           return {
@@ -355,3 +518,19 @@ export const createTimer = (workspace: string) =>
       },
     ),
   );
+  rehydrate = () => store.persist.rehydrate();
+  hasHydrated = () => store.persist.hasHydrated();
+  const directSetState = store.setState;
+  store.setState = (partial, replace) => {
+    if (requireOwnership && !canPersist) return;
+    if (replace === true) return directSetState(partial as TimerState, true);
+    return directSetState(
+      partial as
+        | TimerState
+        | Partial<TimerState>
+        | ((state: TimerState) => TimerState | Partial<TimerState>),
+      false,
+    );
+  };
+  return store;
+};

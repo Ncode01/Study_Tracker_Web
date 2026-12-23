@@ -33,10 +33,14 @@ const approvedDueError =
 export function TimerDriver() {
   const { useTimer } = useWorkspace();
   useEffect(() => {
-    const update = () => useTimer.getState().transition();
+    const update = () => {
+      const timer = useTimer.getState();
+      if (timer.timerWritable) timer.transition();
+    };
     const checkpoint = () => {
       update();
-      useTimer.getState().checkpoint();
+      const timer = useTimer.getState();
+      if (timer.timerWritable) timer.checkpoint();
     };
     const timer = window.setInterval(update, 250);
     document.addEventListener("visibilitychange", checkpoint);
@@ -52,7 +56,17 @@ export function TimerDriver() {
 
 export function Focus() {
   const workspace = useWorkspace();
-  const { items, topics, prefs, saveAcademic, useTimer, sync, edit } = workspace;
+  const {
+    items,
+    topics,
+    prefs,
+    saveAcademic,
+    useTimer,
+    sync,
+    edit,
+    timerOwnership,
+    retryTimerOwnership,
+  } = workspace;
   const pilot = profileFor(workspace.username);
   const timer = useTimer();
   const { active, config, recovered, finish } = timer;
@@ -143,6 +157,10 @@ export function Focus() {
   const unfinishedPlan = plan && !taskCompleted(plan, items) ? plan : undefined;
   const activeSubject = subjects.find((item) => item.id === active?.subject);
   const activePath = activeTopic && breadcrumb(activeTopic.id, topics);
+  const requireTimerOwner = () => {
+    if (!useTimer.getState().timerWritable)
+      throw new Error("Timer ownership was lost. The draft was not changed; reacquire timer control to continue.");
+  };
   function start() {
     setMessage("");
     if (!subject) return;
@@ -162,6 +180,10 @@ export function Focus() {
     setClock(performance.now());
   }
   async function saveFinish() {
+    if (!useTimer.getState().timerWritable) {
+      setError("Timer ownership was lost. The draft was not changed; reacquire timer control to continue.");
+      return;
+    }
     const finish = useTimer.getState().finish;
     if (
       !active ||
@@ -192,6 +214,7 @@ export function Focus() {
     };
     timer.updateFinish(draft);
     try {
+      requireTimerOwner();
       const legacySession = workspace.allRecords.find(
         (item) => item.id === active.id && item.kind === "session",
       );
@@ -242,10 +265,13 @@ export function Focus() {
       if (draft.commitBundle) {
         if (draft.commitBundle.blockedOptional)
           throw new Error(draft.commitBundle.blockedOptional + " Save measured time only to leave that optional choice unapplied.");
+        requireTimerOwner();
         await saveAcademic(draft.commitBundle.changes, draft.commitBundle.baselines);
+        requireTimerOwner();
       } else if (revising && !draft.practice) {
         if (!draft.outcome || !active.topic)
           throw new Error("Choose a review outcome or save as practice.");
+        requireTimerOwner();
         await workspace.submitTopicReview({
           topicId: active.topic,
           eventId: active.id + "-review",
@@ -257,7 +283,9 @@ export function Focus() {
           session,
           note: draft.notes,
         });
+        requireTimerOwner();
       } else if (draft.learned && topicCanChange && !activeTopic.schedule && !archived) {
+        requireTimerOwner();
         await workspace.enrollTopic({
           topicId: activeTopic.id,
           eventId: active.id + "-learned",
@@ -267,6 +295,7 @@ export function Focus() {
           approvedDue: draft.approvedDue,
           session,
         });
+        requireTimerOwner();
       } else {
         if (!draft.commitBundle) {
           if (sync !== "Synced")
@@ -284,7 +313,9 @@ export function Focus() {
           if (bundle.blockedOptional)
             throw new Error(bundle.blockedOptional + " Save measured time only to leave that optional choice unapplied.");
         }
+        requireTimerOwner();
         await saveAcademic(draft.commitBundle.changes, draft.commitBundle.baselines);
+        requireTimerOwner();
       }
       update({});
       timer.clear();
@@ -330,6 +361,10 @@ export function Focus() {
     ? inspectFrozenFinish(finish.commitBundle, workspace.allRecords)
     : undefined;
   async function saveMeasuredOnly() {
+    if (!useTimer.getState().timerWritable) {
+      setError("Timer ownership was lost. The draft was not changed; reacquire timer control to continue.");
+      return;
+    }
     const currentFinish = useTimer.getState().finish;
     const bundle = currentFinish?.commitBundle;
     if (!active || !bundle || busy || sync !== "Synced") return;
@@ -373,7 +408,9 @@ export function Focus() {
         setMessage("The measured session is already saved. Current topic or plan state differs from the frozen request; no optional record was changed by this action. Review those records before deciding what to do next.");
         return;
       }
+      requireTimerOwner();
       await saveAcademic([bundle.session], []);
+      requireTimerOwner();
       update({});
       timer.clear();
       if (pilot)
@@ -397,6 +434,10 @@ export function Focus() {
     }
   }
   async function applyLegacyTopicChoice() {
+    if (!useTimer.getState().timerWritable) {
+      setError("Timer ownership was lost. The draft was not changed; reacquire timer control to continue.");
+      return;
+    }
     const currentFinish = useTimer.getState().finish;
     const currentTopic = workspace.allRecords.find(
       (item) => item.id === active?.topic && item.kind === "topic",
@@ -406,7 +447,9 @@ export function Focus() {
     setBusy(true);
     setError("");
     try {
+      requireTimerOwner();
       await workspace.saveTopicLearning(currentTopic, currentFinish.learning);
+      requireTimerOwner();
       setMessage("The selected topic learning status was saved separately. The existing session was left unchanged.");
     } catch (failure) {
       setError(String(failure));
@@ -500,6 +543,38 @@ export function Focus() {
       )}
     </div>
   );
+  if (!timer.timerWritable) {
+    const controlled = timerOwnership === "other";
+    return (
+      <>
+        <PageHeader title="Focus" />
+        <section
+          className="panel inset sf-focus sf-stack"
+          role={controlled || timerOwnership === "error" ? "alert" : "status"}
+        >
+          <h2>{controlled ? "Timer is controlled in another tab" : "Checking timer control"}</h2>
+          <p>
+            {controlled
+              ? "Close or sign out of the tab controlling this timer, then retry here. Your timer draft is protected from changes in this tab."
+              : timerOwnership === "error"
+                ? "Timer ownership could not be checked. Retry before using Focus."
+                : "Focus controls stay unavailable until this tab can safely read the timer draft."}
+          </p>
+          <button
+            className="secondary"
+            onClick={() => edit("session", { date: dayKey(), subject: subject?.id })}
+          >
+            Manual entry
+          </button>
+          {(controlled || timerOwnership === "error") && (
+            <button className="secondary" onClick={retryTimerOwnership}>
+              Retry timer control
+            </button>
+          )}
+        </section>
+      </>
+    );
+  }
   return (
     <>
       <PageHeader title="Focus" />
