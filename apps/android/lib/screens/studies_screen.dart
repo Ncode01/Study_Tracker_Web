@@ -816,7 +816,6 @@ class _StudiesScreenState extends State<StudiesScreen> {
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 6,
-                    runSpacing: 6,
                     children: [
                       for (final f in const ['All', 'Exam', 'To revise'])
                         ChoiceChip(
@@ -824,20 +823,6 @@ class _StudiesScreenState extends State<StudiesScreen> {
                           selected: _filter == f,
                           onSelected: (_) => setState(() => _filter = f),
                         ),
-                      if (leaves.isNotEmpty) ...[
-                        ActionChip(
-                          avatar: const Icon(Icons.school_outlined, size: 15),
-                          label: const Text('School'),
-                          onPressed: () =>
-                              _jumpToSourceLesson(ctrl, leaves, 'school'),
-                        ),
-                        ActionChip(
-                          avatar: const Icon(Icons.groups_outlined, size: 15),
-                          label: const Text('Class'),
-                          onPressed: () =>
-                              _jumpToSourceLesson(ctrl, leaves, 'tuition'),
-                        ),
-                      ],
                     ],
                   ),
 
