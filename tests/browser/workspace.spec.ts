@@ -1758,7 +1758,7 @@ test("weekly paper corrections survive reload, mark edits and a category change"
     .getByRole("button", { name: "Correction pending", exact: true })
     .click();
   const duration = dialog.getByLabel("Correction duration (minutes, optional)");
-  await expect(duration).toHaveValue("");
+  await expect(duration).toHaveValue("15");
   await duration.fill("35");
   await dialog.getByRole("button", { name: "Save duration" }).click();
   await paper
@@ -1815,7 +1815,9 @@ test("weekly paper corrections survive reload, mark edits and a category change"
   await expect(
     paper.getByText(`Corrections finished · ${today}`),
   ).toBeVisible();
-  await paper.getByRole("button", { name: /^Edit / }).click();
+  await paper.getByRole("button", {
+    name: "Edit Class weekly paper · Pure Mathematics · " + today,
+  }).click();
   await choose(
     dialog.getByRole("combobox", { name: "Assessment category" }),
     "Class term test",
@@ -3131,6 +3133,10 @@ test("MVP compulsory recording uses the actual ledger and remains pending after 
   await page.getByRole("button", { name: "Save session" }).click();
   await expect(page.getByText(/Session saved/)).toBeVisible();
 
+  await page.goto("/planner?occurrence=" + id);
+  const occurrenceDialog = page.getByRole("dialog");
+  await expect(occurrenceDialog).toContainText("Viewing recorded in Focus");
+  await occurrenceDialog.getByRole("button", { name: "Close" }).click();
   await page.goto("/planner");
   await expect(work).toHaveCount(1);
   await expect(page.getByLabel("Daily timeline").getByText("Formal instruction", { exact: true })).toBeVisible();
@@ -3140,6 +3146,9 @@ test("MVP compulsory recording uses the actual ledger and remains pending after 
   await page.getByLabel("Finish recording").check();
   await page.getByRole("button", { name: "Save session" }).click();
   await expect(page.getByText(/Session saved/)).toBeVisible();
+  await page.goto("/planner?occurrence=" + id);
+  await expect(occurrenceDialog).toContainText("Completed in Focus");
+  await occurrenceDialog.getByRole("button", { name: "Close" }).click();
   await page.goto("/planner");
   await expect(work).toHaveCount(0);
   await expect(page.getByLabel("Daily timeline").getByText("Formal instruction", { exact: true })).toHaveCount(2);
