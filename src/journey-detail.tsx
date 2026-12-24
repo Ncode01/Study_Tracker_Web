@@ -4,7 +4,7 @@ import { learningOf } from "./al";
 import { readyForStudy, type AcademicGraph } from "./academic-graph";
 import { itemsOf, revisionCycleOf, type Item } from "./domain";
 import { CoverageForm } from "./coverage";
-import { formatDuration, dayKey, shiftDay } from "./calculations";
+import { formatDuration, dayKey } from "./calculations";
 import { type JourneyNode } from "./journey-catalog";
 import {
   journeyTaskForStart,
@@ -80,6 +80,7 @@ export function JourneyDetail({
     nodes: string[];
     purpose: Purpose;
     optionalNodes?: string[];
+    recoveryRoute?: boolean;
   }>();
   const [graphLimit, setGraphLimit] = useState(10);
 
@@ -145,6 +146,7 @@ export function JourneyDetail({
       ),
     ),
   ].filter((id) =>
+    !targets.includes(id) &&
     !recovery.includes(id) &&
     !directMissedRows.some((row) => row.targets.some((target) => target.nodeId === id)) &&
     !conflictNodeIds.has(id),
@@ -155,23 +157,10 @@ export function JourneyDetail({
     ...optional,
   ])];
   const paths = (way: "up" | "down") => {
-    const required = graph.walk(node.id, way, ["required"], edges.direct);
-    const seen = new Set(required.map((path) => path.id));
-    const supplemental = edges.helpful
-      ? graph
-          .walk(node.id, way, ["required", "helpful"], edges.direct)
-          .filter((path) => !seen.has(path.id))
-      : [];
-    return [...required, ...supplemental].filter((path) => {
-      if (
-        !edges.cross &&
-        path.edges.some(
-          (edge) =>
-            graph.nodes.get(edge.prerequisite)?.subject !==
-            graph.nodes.get(edge.dependent)?.subject,
-        )
-      )
-        return false;
+    return graph.connections(node.id, way, {
+      direct: edges.direct,
+      scope: "same-subject",
+    }, edges.helpful).filter((path) => {
       if (
         edges.missing &&
         way === "up" &&
@@ -193,6 +182,15 @@ export function JourneyDetail({
           graph.nodes.get(edge.dependent)?.subject,
     );
   const title = (id: string) => graph.nodes.get(id)?.title ?? id;
+  const obligationsFor = (id: string) => {
+    const tracked = graph.topicByNode.get(id);
+    if (!tracked) return [];
+    return canonicalWork.filter((work) =>
+      (work.purpose === "Revising" && work.topic === tracked.id) ||
+      (work.work?.kind === "recording" &&
+        work.occurrence?.occurrence.change?.topicIds?.includes(tracked.id)),
+    );
+  };
   const link = (id: string) => (
     <button className="journeyTextButton" onClick={() => choose(id)}>
       {title(id)}
@@ -202,18 +200,19 @@ export function JourneyDetail({
   function urgency(id: string, required: boolean) {
     if (!required) return "Helpful";
     const destination = graph.topicByNode.get(id);
-    if (!destination) return "Later · curriculum";
+    if (!destination) return "Curriculum connection";
     if (
       evidence.upcoming.some(
         (row) =>
-          (row.placement?.date ?? row.originalDate) <= shiftDay(today, 7) &&
           row.topicIds?.includes(destination.id),
       )
     )
-      return "Immediate · next 7 days";
+      return "Required for a dated upcoming class";
+    const current = [...evidence.positions.values()].find((position) => position.nodes.has(id));
+    if (current) return `Required at ${current.name}’s recorded position`;
     const examLabel = examUrgencyLabel(destination, today, evidence.exams);
     if (examLabel) return examLabel;
-    return "Later · curriculum";
+    return "Curriculum connection";
   }
 
   async function track() {
@@ -275,9 +274,18 @@ export function JourneyDetail({
 
   function pathList(way: "up" | "down") {
     const entries = paths(way);
+    const groups = new Map<string, typeof entries>();
+    for (const path of entries.slice(0, graphLimit)) {
+      const lesson = way === "down" && graph.path(path.id).find(({ kind }) => kind === "lesson");
+      const group = lesson ? lesson.id : "";
+      const list = groups.get(group) ?? [];
+      list.push(path);
+      groups.set(group, list);
+    }
     return (
       <section>
         <h3>{way === "up" ? "Prerequisites" : "Future impact"}</h3>
+        {way === "down" && <p className="muted">Known same-subject paths. Unresearched connections may be missing.</p>}
         {!entries.length && (
           <p>
             {way === "up"
@@ -285,11 +293,14 @@ export function JourneyDetail({
               : "No downstream relationships match these filters."}
           </p>
         )}
+        {[...groups].map(([group, pathsInGroup]) => <div key={group}>
+        {group && <h4>{graph.path(group).filter(({ kind }) => kind === "unit" || kind === "lesson").map(({ title }) => title).join(" · ")}</h4>}
         <ul className="journeyList">
-          {entries.slice(0, graphLimit).map((path) => {
+          {pathsInGroup.map((path) => {
             const required = path.edges.every(
               (edge) => edge.kind === "required",
             );
+            const destination = graph.nodes.get(path.id);
             const chain = way === "up" ? [...path.edges].reverse() : path.edges;
             return (
               <li key={path.id}>
@@ -297,8 +308,10 @@ export function JourneyDetail({
                 <small>
                   {way === "up"
                     ? `${required ? "Required" : "Helpful"} · ${graph.topicByNode.has(path.id) ? learningOf(graph.topicByNode.get(path.id)!) : "Unverified"}`
-                    : urgency(path.id, required)}
-                  {path.edges.length > 1 && " · indirect"}
+                    : `${urgency(path.id, required)} · ${destination?.readinessScope
+                      ? destination.prerequisiteResearchStatus === "unresolved" ? "Term 1–2 · research open" : "Term 1–2"
+                      : destination?.kind === "workspace" ? "Studies" : "Known later connection"}`}
+                  {path.edges.length > 1 ? " · indirect" : " · direct"}
                 </small>
                 <details>
                   <summary>Why this connects</summary>
@@ -329,10 +342,19 @@ export function JourneyDetail({
                     ))}
                   </ol>
                 </details>
+                {path.helpfulAlternative && <details>
+                  <summary>Helpful alternative</summary>
+                  <ol>
+                    {(way === "up" ? [...path.helpfulAlternative].reverse() : path.helpfulAlternative).map((edge) => (
+                      <li key={edge.id}>{title(edge.prerequisite)} → {title(edge.dependent)}. {edge.why}</li>
+                    ))}
+                  </ol>
+                </details>}
               </li>
             );
           })}
         </ul>
+        </div>)}
         {entries.length > graphLimit && (
           <button
             className="secondary"
@@ -371,6 +393,8 @@ export function JourneyDetail({
         </p>
       )}
       {node.objective && <p>{node.objective}</p>}
+      {node.conditions && <p className="muted">{node.conditions}</p>}
+      {node.translationStatus === "unresolved" && <small>Sinhala terminology unverified</small>}
       {node.formula && <p className="journeyFormula">{node.formula}</p>}
       {node.practicalCompetency && (
         <p><strong>Practical competency:</strong> {node.practicalCompetency}</p>
@@ -482,6 +506,7 @@ export function JourneyDetail({
           evidence={evidence}
           ids={planning.nodes}
           optionalIds={planning.optionalNodes ?? []}
+          recoveryRoute={planning.recoveryRoute ?? false}
           initial={planning.purpose}
           close={() => setPlanning(undefined)}
         />
@@ -521,6 +546,12 @@ export function JourneyDetail({
               {node.reference && ` Source scope: NIE competency ${node.reference}.`}
             </p>
           )}
+          {concept && node.prerequisiteResearchStatus === "foundational" && (
+            <p className="muted">Foundational within this subject route.</p>
+          )}
+          {node.prerequisiteResearchStatus === "reviewed" && readiness.unresolvedResearch.length > 0 && (
+            <p className="muted">Direct prerequisites reviewed. Some upstream research remains open.</p>
+          )}
           {node.scopeNote && <p className="muted">{node.scopeNote}</p>}
           {node.foundation && (
             <section>
@@ -541,6 +572,7 @@ export function JourneyDetail({
             </section>
           )}
           {concept &&
+            node.prerequisiteResearchStatus === "unresolved" &&
             !node.foundation &&
             !(graph.incoming.get(node.id) ?? []).some(
               (edge) => edge.kind !== "related",
@@ -741,6 +773,9 @@ export function JourneyDetail({
           )}
           {recovery.length > 0 && (
             <>
+              {recovery.some((id) => graph.nodes.get(id)?.prerequisiteResearchStatus === "unresolved") && (
+                <p className="muted">Some steps still have open prerequisite research.</p>
+              )}
               <ol className="journeyList">
                 {recovery.map((id) => {
                   const row = evidence.detail(id);
@@ -753,6 +788,7 @@ export function JourneyDetail({
                   const conflict = row?.topic && prerequisiteRecoveryConflictRows.some(
                     (entry) => entry.target.topic.id === row.topic?.id,
                   );
+                  const obligations = obligationsFor(id);
                   return (
                     <li key={id}>
                       {link(id)}
@@ -777,20 +813,27 @@ export function JourneyDetail({
                           Conflicting recovery records. <Link to="/planner">Review in Planner</Link>
                         </p>
                       )}
-                      {!missed.length && !conflict && (
+                      {!missed.length && !conflict && !obligations.length && (
                         <button
                           className="journeyTextButton"
                           onClick={() =>
-                            setPlanning({ nodes: [id], purpose: "Learning" })
+                            setPlanning({ nodes: [id], purpose: "Learning", recoveryRoute: true })
                           }
                         >
                           Schedule
                         </button>
                       )}
-                      {row?.topic.schedule && (
-                        <small>Review due {row.topic.schedule.due}</small>
-                      )}
-                      {!conflict && (
+                      {obligations.map((work) => (
+                        <span key={work.id}>
+                          <Link to={academicWorkLink(work, today)}>
+                            {work.purpose === "Revising" ? "Open current revision" : "Open recording"} · {work.date}
+                          </Link>{" "}
+                          {work.purpose === "Revising" && !missed.length && !conflict && (
+                            <button className="journeyTextButton" onClick={() => start(id, "Revising")}>Start review</button>
+                          )}
+                        </span>
+                      ))}
+                      {!conflict && !missed.length && !obligations.length && (
                         <button
                           className="journeyTextButton"
                           onClick={() => start(id, "Learning")}
@@ -809,6 +852,7 @@ export function JourneyDetail({
               nodes: batchNodes,
               purpose: "Learning",
               optionalNodes: optional,
+              recoveryRoute: true,
             })}>
               {recovery.length || directMissedRows.length ? "Review batch plan" : "Review optional study plan"}
             </button>
@@ -863,6 +907,7 @@ function JourneyPlan({
   evidence,
   ids,
   optionalIds,
+  recoveryRoute,
   initial,
   close,
 }: {
@@ -870,6 +915,7 @@ function JourneyPlan({
   evidence: JourneyEvidence;
   ids: string[];
   optionalIds: string[];
+  recoveryRoute: boolean;
   initial: Purpose;
   close: () => void;
 }) {
@@ -894,7 +940,7 @@ function JourneyPlan({
   const [created, setCreated] = useState<typeof prepared>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const canonicalWork = pendingAcademicWork(workspace.allRecords, today);
+  const canonicalWork = pendingAcademicWork(workspace.allRecords, today, workspace.prefs);
   const recoveryProjection = directRecoveryProjection(
     ids.flatMap((id) => {
       const topic = graph.topicByNode.get(id);
@@ -945,7 +991,9 @@ function JourneyPlan({
         itemsOf(workspace.allRecords, "block").some(
           (block) => block.task === duplicate.id,
         ));
-    return [{ id, node, topic, draft, duplicate, taskLinkOnly, reason }];
+    const recording = recoveryRoute && canonicalWork.find((work) =>
+      work.work?.kind === "recording" && topic && work.occurrence?.occurrence.change?.topicIds?.includes(topic.id));
+    return [{ id, node, topic, draft, duplicate, taskLinkOnly, reason, recording }];
   });
   const workRows = (() => {
     const byTopic = new Map(
@@ -1015,7 +1063,13 @@ function JourneyPlan({
       };
     });
   })();
-  const genericRows = rows.filter((row) => !row.reason && row.draft);
+  const canonicalTopics = new Set(workRows.flatMap((row) => row.scope.map(({ id }) => id)));
+  if (recoveryRoute) {
+    for (const row of recoveryProjection.conflicts) canonicalTopics.add(row.target.topic.id);
+  }
+  const showIndependent = (row: typeof rows[number]) => !recoveryRoute ||
+    (!row.recording && (!row.topic || !canonicalTopics.has(row.topic.id)));
+  const genericRows = rows.filter((row) => showIndependent(row) && !row.reason && row.draft);
   const selectedGeneric = genericRows.filter(
     (row) =>
       genericSelected.includes(row.id) && (!row.duplicate || !row.taskLinkOnly),
@@ -1274,7 +1328,10 @@ function JourneyPlan({
             </p>
           )}
           <ol className="journeyList">
-            {workRows.length === 0 && (
+            {rows.filter(({ recording }) => recording).map(({ id, node, recording }) => recording && (
+              <li key={id}><Link to={academicWorkLink(recording, date)}>{node.title} · {recording.title}</Link></li>
+            ))}
+            {workRows.length === 0 && !rows.some(({ recording }) => recording) && (
               <li>
                 No pending recovery or current-cycle revision work for these
                 concepts.
@@ -1354,7 +1411,7 @@ function JourneyPlan({
           </ol>
           <h4>Independent work</h4>
           <ol className="journeyList">
-            {rows.map((row) => (
+            {rows.filter(showIndependent).map((row) => (
               <li key={row.id}>
                 {row.reason ? (
                   <p>

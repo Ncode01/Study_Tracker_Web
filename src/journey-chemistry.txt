@@ -1,5 +1,5 @@
 @1 Atomic structure
-1.1 Atomic evidence;Atomic evidence:Subatomic particles|Isotopes|Relative atomic mass|Cathode rays|Atomic number and mass number|Nuclide notation
+1.1 Atomic evidence;Atomic evidence:Subatomic particles|Isotopes|Relative atomic mass|Cathode rays|Atomic number and mass number|Nuclide notation|Rutherford scattering and nuclear model
 1.2 Wave models;Wave models:Electromagnetic radiation|Hydrogen line spectrum|De Broglie wavelength|Atomic orbitals|Atomic emission spectrum|Shapes of s and p orbitals
 1.3 Ionization;Ionization:First ionization energy|Successive ionization energies|Evidence for shells and subshells|Bohr quantization
 1.4 Electron configuration;Electron configuration:Quantum numbers|Orbital occupancy|Aufbau, Pauli and Hund rules|Electron configurations of ions|Aufbau exceptions|Neutral ground-state atomic configurations, Z = 1–54
@@ -10,7 +10,7 @@
 2.3 Intermolecular interactions;Intermolecular interactions:London dispersion|Dipole interactions|Hydrogen bonding|Intermolecular forces and physical properties
 @3 Chemical calculations
 3.1 Oxidation states;Oxidation states:Assigning oxidation numbers|Oxidation and reduction
-3.2 Quantities and equations;Quantities and equations:Equation balancing|Mole and Avogadro constant|Molar mass|Empirical and molecular formulae|Concentration units|Half-equation balancing|Oxidation-number balancing|Nuclear equations|Chemical naming and formula writing|Glassware and balance handling
+3.2 Quantities and equations;Quantities and equations:Equation balancing|Mole and Avogadro constant|Molar mass|Empirical and molecular formulae|Concentration units|Half-equation balancing|Oxidation-number balancing|Nuclear equations|Chemical naming and formula writing|Glassware and balance handling|Mass and volume fractions|Trace composition in ppm and ppb
 3.3 Quantitative reactions;Quantitative reactions:Mole ratios and limiting reactants|Percentage yield and purity|Acid–base and redox titration|Gravimetry|Standard solution practical|Dilution
 @4 Gaseous state
 4.1 States of matter;States of matter:Particle models of solids, liquids and gases|Compressibility and density
@@ -20,7 +20,7 @@
 4.5 Real gases;Real gases:Deviation from ideality|Effects of pressure and temperature|Intermolecular attraction and molecular volume|Compressibility factor|Qualitative van der Waals corrections|Critical temperature
 @5 Energetics
 5.1 Thermochemical systems;Thermochemical systems:System and surroundings|State functions|Internal energy|Enthalpy|Standard states|Intensive and extensive properties|Enthalpy and heat distinction
-5.2 Enthalpy changes;Enthalpy changes:Standard enthalpy changes|Calorimetry|Hess cycles|Bond enthalpies|Enthalpy of neutralization|Hess law calorimetry practical
+5.2 Enthalpy changes;Enthalpy changes:Standard enthalpy changes|Calorimetry|Hess cycles|Bond enthalpies|Enthalpy of neutralization|Hess law calorimetry practical|Formation and combustion enthalpies|Atomization and phase-change enthalpies
 5.3 Ionic energetics;Ionic energetics:Born–Haber cycles|Lattice enthalpy|Hydration and solution
 5.4 Feasibility;Feasibility:Entropy changes|Gibbs energy|Temperature dependence of feasibility
 @6 Chemistry of s, p and d blocks
@@ -29,7 +29,7 @@
 6.3 s-block compounds;s-block compounds:Solubility trends|Thermal stability|Reactions of carbonates and nitrates|Salt solubility comparison practical|Thermal stability comparison practical
 6.4 d-block elements;d-block elements:Transition element configurations|Variable oxidation states|Catalysis|Aqueous complex ion colours practical
 6.5 d-block compounds;d-block compounds:Acidic, basic and amphoteric oxides|Redox reactions of transition ions|Iron II redox titration practical|Permanganate standardization practical
-6.6 Complex ions;Complex ions:Ligands and coordination number|Complex ion geometry and colour|Qualitative cation tests|Complex colour changes practical|Manganese oxidation states practical
+6.6 Complex ions;Complex ions:Ligands and coordination number|Complex ion geometry and colour|Qualitative cation tests|Complex colour changes practical|Manganese oxidation states practical|Naming monodentate complexes
 @7 Basic organic chemistry
 7.1 Carbon bonding;Carbon bonding:Carbon hybridization|Sigma and pi bonding
 7.2 Functional groups;Functional groups:Hydrocarbon and functional group classification|Homologous series

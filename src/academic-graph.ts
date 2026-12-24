@@ -31,7 +31,8 @@ export const defaultRelationships: Relationship[] = relationships
     const [prerequisite, symbol, dependent] = pair.split(" ");
     const a = byCatalogId.get(prerequisite);
     const b = byCatalogId.get(dependent);
-    if (a?.kind !== "concept" || b?.kind !== "concept" || !why)
+    if (a?.kind !== "concept" || b?.kind !== "concept" || !why ||
+        ![">", "+", "~"].includes(symbol))
       throw Error(`Invalid Journey relationship: ${pair}`);
     return {
       id: `${prerequisite}:${dependent}`,
@@ -83,7 +84,12 @@ export const readyForStudy = (topic?: Item<"topic">) =>
   !!topic &&
   (learningOf(topic) === "Practicing" || learningOf(topic) === "Confident");
 
-export type GraphPath = { id: string; edges: Relationship[] };
+export type GraphPath = { id: string; edges: Relationship[]; helpfulAlternative?: Relationship[] };
+type TraversalScope = "same-subject" | "all-subjects";
+type TraversalOptions = {
+  direct?: boolean;
+  scope: TraversalScope;
+};
 
 export class AcademicGraph {
   readonly nodes = new Map(byCatalogId);
@@ -196,7 +202,7 @@ export class AcademicGraph {
       return;
     const cycle =
       edge.kind === "required" &&
-      this.walk(edge.dependent, "down", ["required"]).some(
+      this.walk(edge.dependent, "down", ["required"], { scope: "all-subjects" }).some(
         (path) => path.id === edge.prerequisite,
       );
     const resolved = cycle
@@ -234,8 +240,8 @@ export class AcademicGraph {
   walk(
     id: string,
     direction: "up" | "down",
-    kinds: Relationship["kind"][],
-    direct = false,
+    kinds: readonly Relationship["kind"][],
+    { direct, scope }: TraversalOptions = { scope: "all-subjects" },
   ): GraphPath[] {
     const visited = new Set([id]);
     const queue: GraphPath[] = [{ id, edges: [] }];
@@ -243,7 +249,7 @@ export class AcademicGraph {
     for (const cursor of queue) {
       if (direct && cursor.edges.length) break;
       for (const edge of index.get(cursor.id) ?? []) {
-        if (!kinds.includes(edge.kind)) continue;
+        if (!kinds.includes(edge.kind) || !this.inScope(edge, scope)) continue;
         const next = direction === "up" ? edge.prerequisite : edge.dependent;
         if (visited.has(next)) continue;
         visited.add(next);
@@ -253,10 +259,31 @@ export class AcademicGraph {
     return queue.slice(1);
   }
 
+  private inScope(edge: Relationship, scope: TraversalScope) {
+    return scope === "all-subjects" ||
+      this.nodes.get(edge.prerequisite)?.subject === this.nodes.get(edge.dependent)?.subject;
+  }
+
+  connections(id: string, direction: "up" | "down", options: TraversalOptions, helpful: boolean) {
+    const required = this.walk(id, direction, ["required"], options);
+    if (!helpful) return required;
+    const requiredIds = new Set(required.map((path) => path.id));
+    const supplemental = this.walk(id, direction, ["required", "helpful"], options)
+      .filter((path) => path.edges.some((edge) => edge.kind === "helpful"));
+    const alternatives = new Map(supplemental.map((path) => [path.id, path.edges]));
+    return [
+      ...required.map((path) => ({ ...path, helpfulAlternative: alternatives.get(path.id) })),
+      ...supplemental.filter((path) => !requiredIds.has(path.id)),
+    ];
+  }
+
   readiness(id: string) {
-    const required = this.walk(id, "up", ["required"], true);
-    const helpful = this.walk(id, "up", ["helpful"], true);
+    const required = this.walk(id, "up", ["required"], { scope: "same-subject" });
+    const helpful = this.walk(id, "up", ["helpful"], { direct: true, scope: "same-subject" });
     return {
+      unresolvedResearch: [id, ...required.map((path) => path.id)].filter(
+        (key) => this.nodes.get(key)?.prerequisiteResearchStatus === "unresolved",
+      ),
       ready: required.filter((path) =>
         readyForStudy(this.topicByNode.get(path.id)),
       ),
@@ -271,17 +298,17 @@ export class AcademicGraph {
     };
   }
 
-  recovery(targets: string[]) {
+  recovery(targets: string[], scope: TraversalScope = "same-subject") {
     const ordered: string[] = [];
-    const visited = new Set(targets);
+    const visited = new Set<string>();
     function visit(graph: AcademicGraph, id: string) {
       for (const edge of graph.incoming.get(id) ?? []) {
-        if (edge.kind !== "required" || visited.has(edge.prerequisite))
+        if (edge.kind !== "required" || !graph.inScope(edge, scope) || visited.has(edge.prerequisite))
           continue;
         visited.add(edge.prerequisite);
-        if (readyForStudy(graph.topicByNode.get(edge.prerequisite))) continue;
         visit(graph, edge.prerequisite);
-        ordered.push(edge.prerequisite);
+        if (!readyForStudy(graph.topicByNode.get(edge.prerequisite)))
+          ordered.push(edge.prerequisite);
       }
     }
     for (const target of targets) visit(this, target);

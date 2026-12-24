@@ -5,7 +5,7 @@
 @rigid Coplanar forces on a rigid body
 2.4–2.7 Rigid body forces;Rigid body forces:Moment of a force|Couples|Force–couple reduction|Equilibrium of rigid bodies
 @linear Straight-line motion
-3.1–3.3 Kinematics;Kinematics:Displacement and velocity|Acceleration and motion graphs|Constant acceleration problems|Variable acceleration|Signed slope and area on motion graphs|Relative acceleration
+3.1–3.3 Kinematics;Kinematics:Displacement and velocity|Acceleration and motion graphs|Constant acceleration problems|Variable acceleration|Signed slope and area on motion graphs|Relative acceleration|Straight-line relative displacement and velocity
 @projectiles Projectiles
 3.7 Projectile motion;Projectile motion:Horizontal and vertical components|Time of flight|Range and maximum height|Trajectory equation|Complementary and optimum launch angles|Projectile through a given point
 @three Equilibrium of three coplanar forces

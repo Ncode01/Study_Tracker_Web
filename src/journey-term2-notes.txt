@@ -1,0 +1,372 @@
+# Stable concept ID | objective | essential relationship | conditions | prerequisite disposition
+physics/1.1/scientific-models | Use a testable model to explain a physical observation and identify a limit of the model. |  |  | foundational
+physics/1.1/experimental-controls | Change the independent variable, measure the response and hold other relevant variables fixed. |  |  | foundational
+physics/1.2/si-base-quantities | Name the seven SI base quantities and match each to its unit. |  |  | unresolved
+physics/1.2/derived-units | Express a derived unit as a product of powers of SI base units. | N = kg·m·s⁻² | The powers depend on the defining equation. | reviewed
+physics/1.2/prefixes-and-conversions | Convert a measurement between scaled SI units, including powers of length. | 1 cm² = 10⁻⁴ m² | Apply the prefix before raising the unit to a power. | unresolved
+physics/1.2/significant-figures | Use significant figures to communicate precision and round the final result appropriately. |  |  | unresolved
+physics/1.2/dimensionless-quantities | Identify ratios with cancelling dimensions and distinguish dimensionality from the use of named units such as radians. | [length/length] = 1 |  | unresolved
+physics/1.3/dimensional-formulae | Express mechanical quantities in mass, length and time dimensions. | [F] = MLT⁻² |  | unresolved
+physics/1.3/checking-homogeneous-equations | Compare dimensions on both sides of a proposed equation and across additive terms. | [lhs] = [rhs] | Agreement alone cannot establish a physical law. | reviewed
+physics/1.3/deriving-expressions-by-dimensions | Match powers of base dimensions to infer exponents in a proposed product. | [Q] = [a]ˣ[b]ʸ… | Dimensionless constants cannot be found this way. | reviewed
+physics/1.4/least-count | Identify the smallest increment a scale can directly resolve. |  |  | unresolved
+physics/1.4/vernier-caliper | Combine main-scale and vernier readings and apply signed zero correction. | reading = main scale + coincident division × least count − zero reading |  | reviewed
+physics/1.4/micrometer-screw-gauge | Combine sleeve and thimble readings to measure a diameter or thickness. | least count = pitch / divisions per turn |  | reviewed
+physics/1.4/zero-error | Measure the signed indication at true zero and subtract it from subsequent readings. | corrected = observed − zero indication |  | unresolved
+physics/1.4/reading-uncertainty | Report a reading with precision appropriate to its scale and measurement method. |  |  | reviewed
+physics/1.4/systematic-and-random-error | Distinguish a consistent measurement bias from scatter between repeated readings. |  |  | unresolved
+physics/1.4/fractional-and-percentage-error | Express absolute uncertainty relative to the magnitude measured. | fractional uncertainty = Δx/|x| | The measured value must be nonzero. | unresolved
+physics/1.4/spherometer | Use the contact geometry and sagitta to determine the radius of a spherical surface. | R = l²/(6h) + h/2 | The three feet form an equilateral triangle of side l. | unresolved
+physics/1.4/travelling-microscope | Use the difference between two focused scale readings to measure a small displacement. |  |  | reviewed
+physics/1.5/scalars-and-vectors | Distinguish a quantity specified by magnitude alone from one with magnitude and direction. |  |  | foundational
+physics/1.5/vector-addition | Combine vectors by the head-to-tail rule or component addition. | (A + B)ₓ = Aₓ + Bₓ |  | reviewed
+physics/1.5/vector-resolution | Resolve a vector into perpendicular components and assign their signs. | Aₓ = A cos θ, Aᵧ = A sin θ | Measure θ from the positive x-axis. | reviewed
+physics/1.5/vector-subtraction | Reverse the vector being subtracted and find the resulting sum. | A − B = A + (−B) |  | reviewed
+physics/1.5/parallelogram-and-polygon-laws | Construct resultants graphically for two or more vectors drawn to scale. |  |  | reviewed
+physics/2.1/displacement-and-velocity | Relate signed displacement and velocity to a chosen reference frame. | average v = Δx/Δt |  | reviewed
+physics/2.1/acceleration | Interpret acceleration as the rate of change of velocity, including changes in direction. | average a = Δv/Δt |  | reviewed
+physics/2.1/motion-graphs | Read velocity and acceleration from slopes, and displacement from signed area under a velocity graph. | Δx = area under the v–t graph |  | reviewed
+physics/2.1/constant-acceleration-equations | Solve one-dimensional motion using consistent signs for displacement, velocity and acceleration. | v = u + at, s = ut + at²/2, v² = u² + 2as | Acceleration is constant over the interval. | reviewed
+physics/2.1/projectiles | Solve horizontal and vertical components independently with a shared flight time. | x − x₀ = uₓt, y − y₀ = uᵧt − gt²/2 | Neglect drag and take g as constant. | reviewed
+physics/2.1/relative-velocity | Find the velocity of one object in another translating frame. | v(A/B) = v(A) − v(B) | Express both velocities in a common frame first. | reviewed
+physics/2.2/coplanar-forces | Represent forces acting in one plane with their magnitudes, directions and lines of action. |  |  | unresolved
+physics/2.2/resultant-forces | Sum signed force components to find the resultant vector. | R = ΣF |  | reviewed
+physics/2.2/moments | Calculate the turning effect of a force about a chosen point. | τ = Fd⊥ | Use the perpendicular distance to the line of action. | reviewed
+physics/2.2/couples | Recognize equal opposite parallel forces with distinct lines of action and calculate their turning effect. | |τ| = Fd |  | reviewed
+physics/2.2/parallel-force-resultant-and-line-of-action | Find the net parallel force and locate a line with the same total moment. | Rx = ΣFᵢxᵢ | A single resultant force requires nonzero R. | reviewed
+physics/2.2/compound-centre-of-gravity | Locate the centre of gravity of a composite body using its component weights and positions. | x̄ = ΣWᵢxᵢ/ΣWᵢ | Take all coordinates from a common origin. | reviewed
+physics/2.2/force-parallelogram-practical | Compare the measured equilibrant with the opposite of the graphical resultant of two forces. |  |  | unresolved
+physics/2.3/newton-s-laws | Apply the laws of inertia, net force and interaction to identified bodies. | ΣF = dp/dt = ma for constant mass | Use an inertial frame. Third-law pairs act on different bodies. | unresolved
+physics/2.3/free-body-diagrams | Isolate a body and draw only external forces acting on it. |  |  | unresolved
+physics/2.3/linear-momentum | Calculate and compare momentum vectors of moving bodies. | p = mv |  | reviewed
+physics/2.3/impulse-and-collisions | Use the impulse on a body to relate its momentum before and after a collision. | J = Δp = area under the net F–t graph |  | reviewed
+physics/2.3/friction | Identify when friction acts and determine its direction from relative or impending slip. |  |  | unresolved
+physics/2.3/inertial-frames | Identify frames in which a force-free body moves at constant velocity. |  |  | unresolved
+physics/2.3/normal-force-and-tension | Place contact reactions and string forces on the correct bodies in a free-body diagram. |  | The normal reaction is perpendicular to the contact surface. | unresolved
+physics/2.3/static-and-kinetic-friction | Distinguish self-adjusting static friction from sliding friction. | fₛ ≤ μₛN and fₖ ≈ μₖN | The coefficient model approximates dry contact. | unresolved
+physics/2.3/conservation-of-momentum | Equate the total momentum before and after an interaction. | Σp(before) = Σp(after) | The net external impulse on the chosen system is zero or negligible. | reviewed
+physics/2.4/translational-equilibrium | Test whether a body's acceleration vanishes using its net external force. | ΣF = 0 |  | reviewed
+physics/2.4/rotational-equilibrium | Balance clockwise and anticlockwise moments about a common point. | Στ = 0 | Static equilibrium also requires zero net force. | reviewed
+physics/2.4/centre-of-gravity | Locate the effective line of action of a body's weight, including by suspension. |  |  | unresolved
+physics/2.4/stability-of-equilibrium | Distinguish stable, unstable and neutral equilibrium by the response to a small displacement. |  |  | unresolved
+physics/2.4/principle-of-moments-practical | Compare clockwise and anticlockwise moments for a balanced beam. |  |  | unresolved
+physics/2.5/work | Calculate energy transferred by a force along a displacement. | W = Fs cos θ | For the product formula, the force is constant. | reviewed
+physics/2.5/kinetic-energy | Calculate translational kinetic energy and connect its change to net work. | K = mv²/2, W(net) = ΔK |  | reviewed
+physics/2.5/gravitational-potential-energy | Calculate the change in gravitational energy near Earth's surface. | ΔU = mgΔh | Take g as uniform. | reviewed
+physics/2.5/conservation-of-mechanical-energy | Solve motion by comparing kinetic and potential energy at two positions. | K₁ + U₁ = K₂ + U₂ | Nonconservative forces do no net work. | reviewed
+physics/2.5/power | Calculate average or instantaneous rate of work and relate it to force and velocity. | P̄ = W/Δt, P = F·v |  | reviewed
+physics/2.6/angular-kinematics | Relate angular displacement, angular velocity and angular acceleration about a fixed axis. | ω = dθ/dt, α = dω/dt |  | unresolved
+physics/2.6/torque-and-moment-of-inertia | Relate net torque to angular acceleration for a rigid body about a fixed axis. | I = Σmᵢrᵢ², τ(net) = Iα | Use distances perpendicular to the axis. | unresolved
+physics/2.6/angular-momentum | Calculate angular momentum about an axis and relate changes to external torque. | L = Iω, τ(ext) = dL/dt | L = Iω here denotes the component along a fixed rotation axis. | unresolved
+physics/2.6/centripetal-acceleration | Determine the inward component of acceleration for circular motion. | aᵣ = v²/r = ω²r |  | unresolved
+physics/2.6/banked-motion | Resolve forces on a body turning along a banked path and identify the frictionless design speed. | tan θ = v²/(rg) | This form assumes zero friction reliance. | reviewed
+physics/2.6/tangential-and-angular-kinematics | Convert angular displacement, speed and acceleration into tangential quantities. | s = rθ, v = rω, aₜ = rα | Use radians and constant radius. | reviewed
+physics/2.6/rotational-work-and-energy | Compute rotational kinetic energy and work done by torque. | Kᵣ = Iω²/2, W = τΔθ | The work product assumes constant torque along the axis. | reviewed
+physics/2.6/conservation-of-angular-momentum | Compare angular momentum before and after a change of configuration. | I₁ω₁ = I₂ω₂ | Net external torque about the chosen axis is zero. | reviewed
+physics/2.6/centripetal-force | Identify the real forces supplying the inward net force for circular motion. | ΣFᵣ = mv²/r |  | reviewed
+physics/2.7/pressure-in-fluids | Calculate hydrostatic pressure changes with depth. | Δp = ρgh | Uniform density, a fluid at rest and constant g. | reviewed
+physics/2.7/pascal-s-principle | Relate an applied pressure change to the forces on pistons in a confined fluid. | Δp = F₁/A₁ = F₂/A₂ | Ideal pistons with losses neglected. | unresolved
+physics/2.7/archimedes-principle | Calculate the upthrust from the weight of the displaced fluid. | F(b) = ρ(fluid)gV(displaced) |  | reviewed
+physics/2.7/flotation | Use equality of weight and buoyancy to predict submerged volume. | m = ρ(fluid)V(displaced) | A floating body is in vertical equilibrium. | reviewed
+physics/2.7/density-and-relative-density | Calculate mass per unit volume and express it relative to a specified reference density. | ρ = m/V, relative density = ρ/ρ(ref) |  | unresolved
+physics/2.7/hydrometer | Relate the depth of immersion of a floating hydrometer to liquid density. |  |  | reviewed
+physics/2.7/u-tube-density-practical | Infer a ratio of liquid densities by equating pressures at a common level. | ρ₁h₁ = ρ₂h₂ | Both exposed surfaces share the same atmospheric pressure. | unresolved
+physics/2.7/hare-apparatus-density-practical | Compare two liquid columns under a common pressure reduction to determine a density ratio. |  |  | unresolved
+physics/2.7/weighted-test-tube-density-practical | Use the displaced volumes of a floating weighted tube to compare liquid densities. |  |  | unresolved
+physics/2.8/streamline-flow | Describe streamlines and distinguish steady from turbulent flow. |  |  | unresolved
+physics/2.8/continuity-equation | Relate cross-section and mean flow speed by conservation of mass. | A₁v₁ = A₂v₂ | Steady incompressible flow with no branching between sections. | reviewed
+physics/2.8/bernoulli-s-equation | Relate pressure, speed and height at two points along a streamline. | p + ρv²/2 + ρgh = constant | Steady, incompressible, negligibly viscous flow along a streamline. | reviewed
+physics/3.1/simple-harmonic-motion | Recognize oscillations whose acceleration is proportional to displacement and directed toward equilibrium. |  |  | unresolved
+physics/3.1/phase-and-amplitude | Interpret amplitude, period and phase difference from periodic motion. | Δφ = 2πΔt/T | Compare oscillations of the same frequency. | unresolved
+physics/3.1/pendulum-period-practical | Obtain g from measured swing periods at several pendulum lengths. | T² = 4π²L/g | Small amplitude and an effectively point-like bob. | unresolved
+physics/3.1/mass-spring-system | Use Hooke's law and Newton's second law to model a spring oscillator. | T = 2π√(m/k) | Linear spring, negligible damping and effective oscillating mass m. | reviewed
+physics/3.1/damping-and-resonance | Compare free, damped and forced responses and identify the conditions for resonance. |  |  | unresolved
+physics/3.1/shm-characteristic-equation-and-graphs | Use the acceleration–displacement equation and match displacement, velocity and acceleration graphs. | a = −ω²x |  | reviewed
+physics/3.1/shm-energy-exchange | Relate the exchange of kinetic and restoring potential energy to the oscillator's position. | E = mv²/2 + mω²x²/2 | Neglect dissipative work. | reviewed
+physics/3.1/circular-projection-of-shm | Represent SHM as a projection of uniform circular motion. | x = A cos(ωt + φ) |  | reviewed
+physics/3.1/mass-spring-period-practical | Estimate the spring constant from the slope of a period-squared versus mass graph. | slope = 4π²/k | Stay in the linear elastic range. | reviewed
+physics/3.2/travelling-waves | Describe how a disturbance transfers energy while particles oscillate about equilibrium. |  |  | unresolved
+physics/3.2/wave-speed | Connect wave speed to wavelength and frequency. | v = fλ |  | reviewed
+physics/3.2/transverse-and-longitudinal-waves | Compare particle displacement with propagation direction in transverse and longitudinal waves. |  |  | reviewed
+physics/3.2/wave-displacement-graphs-and-wavelength | Read wavelength from a spatial snapshot and period from a time trace. |  |  | unresolved
+physics/3.3/reflection-and-refraction | Predict changes in direction, speed and wavelength across a wave boundary. | sin i/sin r = v₁/v₂ | Frequency remains fixed at a stationary boundary. | reviewed
+physics/3.3/diffraction | Describe spreading at apertures and obstacles and its dependence on wavelength and aperture size. |  |  | reviewed
+physics/3.3/superposition-and-interference | Add wave displacements and explain reinforcement and cancellation. | y = y₁ + y₂ | Linear regime. | unresolved
+physics/3.3/fixed-and-free-end-reflection | Identify inversion at a fixed boundary and upright reflection at a free end of an ideal string. |  |  | reviewed
+physics/3.3/standing-versus-progressive-waves | Distinguish fixed nodes and antinodes from travelling phase and explain their energy-transfer difference. |  |  | reviewed
+physics/3.4/stationary-waves | Identify nodes and antinodes formed by opposing waves on a string. | adjacent-node spacing = λ/2 | The waves have the same frequency and amplitude in the ideal standing-wave model. | reviewed
+physics/3.4/string-harmonics | Relate each string mode to an allowed number of half-wavelengths. | fₙ = nv/(2L) | Both ends fixed, n = 1, 2, … | reviewed
+physics/3.4/sonometer-practical | Use resonance of a stretched wire to compare frequency, length and tension. |  |  | unresolved
+physics/3.4/wave-speed-on-stretched-strings | Predict wave speed from tension and mass per unit length. | v = √(F/μ) | Small transverse oscillations on a uniform taut string. | unresolved
+physics/3.4/sonometer-length-frequency-practical | Test the inverse relationship between resonant length and fundamental frequency at fixed tension. | fL = constant | Use the same uniform wire and fixed tension. | unresolved
+physics/3.4/seismic-waves-and-richter-scale | Distinguish compressional and shear seismic waves and interpret the logarithmic magnitude scale. |  |  | unresolved
+physics/3.5/open-pipe-harmonics | Identify displacement antinodes at both open ends and calculate allowed frequencies. | fₙ = nv/(2L(eff)) | Use effective length when applying end correction. | reviewed
+physics/3.5/closed-pipe-harmonics | Use a displacement node at the closed end and antinode at the open end. | fₙ = (2n−1)v/(4L(eff)) | One end closed, n = 1, 2, … | reviewed
+physics/3.5/resonance-tube-practical | Find the sound speed from resonant air-column lengths and a known source frequency. | v = 2fΔL | Use successive resonances of the same tube. | reviewed
+physics/3.5/beats | Explain the periodic variation of loudness and determine beat frequency. | f(beat) = |f₁−f₂| | Use nearby frequencies. | reviewed
+physics/3.5/factors-affecting-sound-speed | Compare the effects of temperature and medium properties on the speed of sound. |  |  | unresolved
+physics/3.5/resonance-tube-end-correction | Account for the effective displacement antinode beyond the open end. | L(eff) = L + e | Use one correction per open end. | reviewed
+physics/3.5/multiple-frequency-resonance-practical | Compare measured resonance lengths for several known frequencies to estimate the speed of sound. |  |  | unresolved
+chemistry/1.1/subatomic-particles | Compare the location, relative mass and charge of protons, neutrons and electrons. |  |  | unresolved
+chemistry/1.1/isotopes | Identify atoms of one element that differ in neutron number. |  |  | reviewed
+chemistry/1.1/relative-atomic-mass | Calculate relative atomic mass as the abundance-weighted mean of isotopic masses. | Aᵣ = Σ(fractional abundance × relative isotopic mass) |  | reviewed
+chemistry/1.1/cathode-rays | Use deflection and trace observations to infer the nature of cathode rays. |  |  | unresolved
+chemistry/1.1/atomic-number-and-mass-number | Relate proton and neutron numbers to atomic and mass numbers. | Z = p, A = p + n |  | reviewed
+chemistry/1.1/nuclide-notation | Read and write isotope symbols and determine their particle counts. | neutron count = A − Z |  | reviewed
+chemistry/1.2/electromagnetic-radiation | Relate frequency, wavelength and photon energy for electromagnetic radiation. | c = fλ in vacuum, E = hf |  | unresolved
+chemistry/1.2/hydrogen-line-spectrum | Interpret discrete hydrogen lines as transitions between quantized energy levels. | ΔE = hf for emission from a higher to a lower level |  | reviewed
+chemistry/1.2/de-broglie-wavelength | Calculate the wavelength associated with a particle of known momentum. | λ = h/p |  | unresolved
+chemistry/1.2/atomic-orbitals | Describe an orbital as a quantum state associated with a spatial probability distribution. |  |  | unresolved
+chemistry/1.2/atomic-emission-spectrum | Explain why an excited element emits a characteristic set of spectral lines. |  |  | reviewed
+chemistry/1.2/shapes-of-s-and-p-orbitals | Sketch the characteristic s and p orbital shapes and distinguish p orbital orientations. |  |  | reviewed
+chemistry/1.3/first-ionization-energy | Write the process for removing the first electron from a neutral gaseous atom. | X(g) → X⁺(g) + e⁻ |  | unresolved
+chemistry/1.3/successive-ionization-energies | Use changes across successive electron removals to infer changes in shell. | X⁽ⁿ⁻¹⁾⁺(g) → Xⁿ⁺(g) + e⁻ |  | reviewed
+chemistry/1.3/evidence-for-shells-and-subshells | Interpret ionization-energy jumps and periodic anomalies as evidence of shells and subshells. |  |  | unresolved
+chemistry/1.3/bohr-quantization | Explain hydrogen energy levels and the limitations of extending the single-electron model to many-electron atoms. | Eₙ ∝ −1/n² for hydrogen |  | unresolved
+chemistry/1.4/quantum-numbers | Use valid sets of quantum numbers to describe a state in an atom. | n ≥ 1, 0 ≤ l < n, −l ≤ mₗ ≤ l, mₛ = ±½ |  | unresolved
+chemistry/1.4/orbital-occupancy | Determine the number of orbitals and maximum electron capacity of a subshell. | orbital count = 2l+1, capacity = 2(2l+1) |  | reviewed
+chemistry/1.4/aufbau-pauli-and-hund-rules | Build orbital diagrams using filling order, opposite spins in a pair and single occupancy of degenerate orbitals before pairing. |  |  | reviewed
+chemistry/1.4/electron-configurations-of-ions | Add or remove electrons to write ground-state configurations for common ions. |  | Remove outer ns electrons before (n−1)d electrons in first-row transition-metal cations. | unresolved
+chemistry/1.4/aufbau-exceptions | Recognize ground-state configurations that depart from a simple filling order, including Cr and Cu. |  |  | reviewed
+chemistry/1.4/neutral-ground-state-atomic-configurations-z-1-54 | Write ground-state orbital configurations through xenon and identify relevant exceptions. |  |  | unresolved
+chemistry/1.5/periodic-table-blocks | Relate a main-group or transition element's position to the subshell being filled. |  |  | unresolved
+chemistry/1.5/atomic-and-ionic-radii | Compare sizes within a group, across a period and among isoelectronic species. |  |  | unresolved
+chemistry/1.5/electronegativity | Compare the tendency of bonded atoms to attract shared electrons. |  |  | unresolved
+chemistry/1.5/periodic-ionization-trends | Explain trends in first ionization energy and common subshell and pairing exceptions. |  |  | reviewed
+chemistry/1.5/shielding-and-effective-nuclear-charge | Explain how screening and nuclear charge affect attraction to a valence electron. | Z(eff) ≈ Z − S |  | unresolved
+chemistry/1.5/electron-gain-energy | Write the gas-phase electron-gain process and interpret the energy sign under the convention used. | X(g) + e⁻ → X⁻(g) |  | unresolved
+chemistry/2.1/ionic-bonding | Explain electrostatic attraction among oppositely charged ions in an ionic solid. |  |  | unresolved
+chemistry/2.1/covalent-and-coordinate-bonds | Describe shared electron pairs and identify bonds where one atom supplies both electrons. |  |  | unresolved
+chemistry/2.1/metallic-bonding | Use delocalized electrons and positive ion cores to explain properties of metals. |  |  | unresolved
+chemistry/2.1/lewis-structures | Count valence electrons and distribute bonding and lone pairs in a Lewis representation. |  |  | unresolved
+chemistry/2.1/ionic-lattice-structure | Distinguish an extended ionic lattice from a molecular representation and read the formula-unit ratio. |  |  | reviewed
+chemistry/2.1/polarizing-power-and-polarizability | Explain how a small highly charged cation and a deformable anion increase covalent character. |  |  | unresolved
+chemistry/2.2/resonance-structures | Draw valid alternative electron arrangements for a fixed atomic skeleton and interpret the resonance hybrid. |  |  | reviewed
+chemistry/2.2/formal-charge | Calculate formal charge and check the sum against the species charge. | FC = V − N(nonbonding) − ½B(bonding) |  | reviewed
+chemistry/2.2/vsepr-geometry | Predict the electron-pair arrangement and molecular shape about a central atom. |  |  | unresolved
+chemistry/2.2/orbital-hybridization | Relate the hybrid orbital model to the local bonding arrangement. |  |  | unresolved
+chemistry/2.2/bond-polarity-and-molecular-dipoles | Determine whether bond dipoles cancel in the molecular geometry. |  |  | reviewed
+chemistry/2.2/sigma-and-pi-overlap | Distinguish head-on and sideways orbital overlap and count σ and π bonds. |  |  | unresolved
+chemistry/2.2/electron-domain-and-molecular-geometry | Distinguish the arrangement of all electron domains from the positions of bonded atoms. |  |  | unresolved
+chemistry/2.2/relative-bond-angles | Compare bond angles using the relative repulsions of bonding and lone-pair domains. |  |  | reviewed
+chemistry/2.2/sp-sp2-and-sp3-hybridization | Match sp, sp² and sp³ models to linear, trigonal planar and tetrahedral electron-domain geometry. |  |  | reviewed
+chemistry/2.3/london-dispersion | Explain attraction from instantaneous and induced dipoles and compare polarizabilities. |  |  | unresolved
+chemistry/2.3/dipole-interactions | Distinguish permanent dipole interactions from dipole-induced dipole interactions. |  |  | unresolved
+chemistry/2.3/hydrogen-bonding | Identify a donor and acceptor in an intermolecular or intramolecular hydrogen bond. |  |  | unresolved
+chemistry/2.3/intermolecular-forces-and-physical-properties | Relate intermolecular interactions to boiling point, volatility and solubility in comparable substances. |  |  | unresolved
+chemistry/3.1/assigning-oxidation-numbers | Apply oxidation-state conventions and balance the sum against total charge. |  |  | unresolved
+chemistry/3.1/oxidation-and-reduction | Identify oxidation, reduction and their agents from electron transfer or oxidation-number changes. |  |  | reviewed
+chemistry/3.2/equation-balancing | Choose stoichiometric coefficients that conserve atoms and charge. |  |  | unresolved
+chemistry/3.2/mole-and-avogadro-constant | Convert between amount of substance and a count of specified entities. | N = nNₐ |  | unresolved
+chemistry/3.2/molar-mass | Convert between sample mass and amount of substance. | n = m/M |  | reviewed
+chemistry/3.2/empirical-and-molecular-formulae | Find the simplest integer ratio from composition and scale it to the molecular formula using molar mass. |  |  | reviewed
+chemistry/3.2/concentration-units | Express solute amount per solution volume and convert between concentration units. | c = n/V |  | unresolved
+chemistry/3.2/half-equation-balancing | Balance atoms and charge in half equations and combine the equations by cancelling electrons. |  | Use H₂O and H⁺ or OH⁻ consistently with the specified medium. | reviewed
+chemistry/3.2/oxidation-number-balancing | Use the equal total increase and decrease in oxidation numbers to find redox coefficients. |  |  | reviewed
+chemistry/3.2/nuclear-equations | Balance nuclear mass numbers and charge numbers to identify an emitted or incident particle. |  |  | reviewed
+chemistry/3.2/chemical-naming-and-formula-writing | Translate names and ionic charges into balanced formula units, and name compounds from their formulae. |  |  | unresolved
+chemistry/3.2/glassware-and-balance-handling | Choose glassware and balance precision appropriate to an analytical measurement. |  |  | unresolved
+chemistry/3.3/mole-ratios-and-limiting-reactants | Compare available moles relative to stoichiometric coefficients and calculate possible product. | limiting reactant minimizes nᵢ/νᵢ |  | reviewed
+chemistry/3.3/percentage-yield-and-purity | Calculate yield relative to the predicted amount and purity relative to total sample mass. | % yield = 100 × actual/theoretical |  | reviewed
+chemistry/3.3/acid-base-and-redox-titration | Use titrant concentration, volume and mole ratio to determine an unknown concentration. | n₁/ν₁ = n₂/ν₂ at equivalence |  | reviewed
+chemistry/3.3/gravimetry | Determine an analyte amount from the mass and composition of an isolated product. |  |  | reviewed
+chemistry/3.3/standard-solution-practical | Prepare a specified concentration by quantitative transfer and dilution to a calibrated mark. | m = cVM |  | reviewed
+chemistry/3.3/dilution | Calculate the volume needed to dilute a stock solution to a specified concentration. | c₁V₁ = c₂V₂ | Amount of the selected solute is conserved. | reviewed
+chemistry/4.1/particle-models-of-solids-liquids-and-gases | Compare particle spacing, freedom of movement and interactions in the three states. |  |  | unresolved
+chemistry/4.1/compressibility-and-density | Relate state-dependent density and compressibility to particle spacing and response to pressure. | ρ = m/V |  | reviewed
+chemistry/4.2/pressure-measurement-and-units | Convert pressure units and distinguish absolute pressure from a pressure difference. | p = F/A |  | unresolved
+chemistry/4.2/absolute-temperature | Convert Celsius to kelvin and select absolute temperature for gas-law calculations. | T/K = t/°C + 273.15 |  | unresolved
+chemistry/4.2/boyle-s-law | Use the inverse pressure–volume relationship and recognize its graph. | pV = constant | Fixed amount of gas at constant temperature in the ideal model. | reviewed
+chemistry/4.2/charles-s-law | Relate volume linearly to absolute temperature and interpret the graph. | V/T = constant | Fixed amount of gas and constant pressure in the ideal model. | reviewed
+chemistry/4.2/avogadro-s-law | Relate gas volume to the amount of substance. | V/n = constant | Fixed temperature and pressure in the ideal model. | unresolved
+chemistry/4.2/pressure-temperature-relationship | Relate gas pressure linearly to absolute temperature. | p/T = constant | Fixed volume and gas amount in the ideal model. | reviewed
+chemistry/4.2/combined-gas-relationship | Compare two pressure, volume and temperature states of the same ideal gas sample. | p₁V₁/T₁ = p₂V₂/T₂ | Fixed amount of gas. | reviewed
+chemistry/4.2/ideal-gas-equation | Select compatible units and solve for an unknown gas state variable. | pV = nRT | Ideal gas with absolute temperature and pressure. | reviewed
+chemistry/4.2/gas-density-and-molar-mass | Use ideal gas data to calculate density or molar mass. | ρ = pM/(RT) |  | reviewed
+chemistry/4.2/molar-volume | Find the volume per mole of gas at specified temperature and pressure. | Vₘ = RT/p for an ideal gas |  | reviewed
+chemistry/4.2/gas-stoichiometry | Convert gas measurements to amounts and use coefficients in a balanced equation. |  |  | unresolved
+chemistry/4.2/molar-volume-of-oxygen-practical | Determine molar volume from the measured volume and amount of generated oxygen at stated conditions. |  |  | unresolved
+chemistry/4.2/relative-atomic-mass-of-magnesium-practical | Use the magnesium-to-hydrogen mole ratio and the measured gas volume to infer magnesium molar mass. |  |  | unresolved
+chemistry/4.3/assumptions-of-kinetic-theory | Explain the point-particle, random-motion and elastic-collision assumptions used to model ideal gas pressure. |  |  | unresolved
+chemistry/4.3/molecular-speed-distribution | Interpret the speed distribution and distinguish the most probable, mean and root-mean-square speeds. |  |  | unresolved
+chemistry/4.3/temperature-and-mean-kinetic-energy | Relate absolute temperature to mean translational kinetic energy. | ⟨Eₖ⟩ = 3k(B)T/2 per particle |  | reviewed
+chemistry/4.3/kinetic-molecular-equation | Relate gas pressure to particle mass, number density and mean-square speed. | pV = Nm⟨v²⟩/3 | Isotropic ideal gas. | reviewed
+chemistry/4.3/mean-and-root-mean-square-speed | Distinguish the mean speed from the square root of the mean squared speed. | v(rms) = √⟨v²⟩ |  | reviewed
+chemistry/4.3/mean-square-speed-and-molar-mass | Compare molecular speeds for different molar masses at the same temperature. | ⟨v²⟩ = 3RT/M | Use molar mass in units compatible with R. | reviewed
+chemistry/4.3/maxwell-boltzmann-distribution-changes | Compare distributions as temperature or molar mass changes while preserving the total probability. |  |  | reviewed
+chemistry/4.4/partial-pressure | Identify the pressure a component would exert alone in the mixture's volume at its temperature. | pᵢ = nᵢRT/V for an ideal gas |  | reviewed
+chemistry/4.4/mole-fraction | Calculate one component's fraction of the total moles and check that the fractions sum to one. | xᵢ = nᵢ/Σn |  | reviewed
+chemistry/4.4/dalton-s-law | Calculate total pressure or a component partial pressure for an ideal gas mixture. | p = Σpᵢ, pᵢ = xᵢp |  | reviewed
+chemistry/4.5/deviation-from-ideality | Compare measured state data with pV = nRT and identify the direction of deviation. |  |  | reviewed
+chemistry/4.5/effects-of-pressure-and-temperature | Explain why many gases approach ideal behaviour at low pressure and high temperature. |  |  | reviewed
+chemistry/4.5/intermolecular-attraction-and-molecular-volume | Explain how attractive forces lower measured pressure and how excluded molecular volume becomes important at high density. |  |  | unresolved
+chemistry/4.5/compressibility-factor | Quantify deviations from the ideal model and interpret values above or below one. | Z = pV/(nRT) |  | reviewed
+chemistry/4.5/qualitative-van-der-waals-corrections | Explain separately the attraction correction to pressure and the excluded-volume correction. | (p + a(n/V)²)(V − nb) = nRT |  | reviewed
+chemistry/4.5/critical-temperature | Identify the upper temperature above which compression alone cannot liquefy a gas. |  |  | unresolved
+chemistry/5.1/system-and-surroundings | Define a system boundary and distinguish exchange of matter and energy for open, closed and isolated systems. |  |  | unresolved
+chemistry/5.1/state-functions | Identify properties whose changes depend only on initial and final states. |  |  | unresolved
+chemistry/5.1/internal-energy | Relate a system's internal-energy change to heat and work across its boundary. | ΔU = q + w | Work done on the system is positive. | reviewed
+chemistry/5.1/enthalpy | Define enthalpy and apply its interpretation for constant-pressure processes. | H = U + pV, ΔH = q(p) | The heat equality assumes only pressure-volume work. | reviewed
+chemistry/5.1/standard-states | Specify the reference state and temperature when reporting a standard enthalpy change. | standard pressure = 100 kPa |  | unresolved
+chemistry/5.1/intensive-and-extensive-properties | Distinguish properties independent of sample size from properties that add across subsystems. |  |  | unresolved
+chemistry/5.1/enthalpy-and-heat-distinction | Distinguish a system property from energy transferred as heat and state when they are numerically related. |  |  | reviewed
+chemistry/5.2/standard-enthalpy-changes | Write thermochemical equations for specified formation, combustion and other standard enthalpy changes. |  |  | reviewed
+chemistry/5.2/calorimetry | Infer energy transfer from temperature change and use an energy balance to obtain reaction enthalpy. | q = mcΔT, q(reaction) ≈ −q(surroundings) | Account for calorimeter heat capacity or state when neglected. | reviewed
+chemistry/5.2/hess-cycles | Reverse or scale thermochemical equations and add them to find an unknown enthalpy change. |  |  | reviewed
+chemistry/5.2/bond-enthalpies | Estimate a gas-phase reaction enthalpy from bond breaking and bond formation. | ΔH ≈ ΣD(broken) − ΣD(formed) | Mean bond enthalpies give an estimate. | unresolved
+chemistry/5.2/enthalpy-of-neutralization | Determine heat released per mole of water formed by acid–base neutralization. |  |  | unresolved
+chemistry/5.2/hess-law-calorimetry-practical | Compare calorimetric enthalpy changes for two routes to the same final solution. |  |  | unresolved
+chemistry/5.3/born-haber-cycles | Use a thermochemical cycle connecting elements, gaseous ions and an ionic solid to determine an unknown enthalpy. |  |  | unresolved
+chemistry/5.3/lattice-enthalpy | Interpret lattice formation or dissociation enthalpy and state the sign convention. |  |  | unresolved
+chemistry/5.3/hydration-and-solution | Relate dissolution enthalpy to lattice dissociation and hydration enthalpies. | ΔH(solution) = ΔH(lattice dissociation) + ΣΔH(hydration) |  | reviewed
+chemistry/5.4/entropy-changes | Interpret how accessible states change and calculate standard reaction entropy from tabulated values. | ΔS° = ΣνS°(products) − ΣνS°(reactants) |  | unresolved
+chemistry/5.4/gibbs-energy | Use the reaction Gibbs energy to predict thermodynamic direction under specified conditions. | ΔG = ΔH − TΔS at fixed T | At fixed temperature and pressure, negative ΔG favours the forward change. | reviewed
+chemistry/5.4/temperature-dependence-of-feasibility | Use signs of ΔH and ΔS to predict the effect of changing temperature. | T = ΔH/ΔS at ΔG = 0 | Use consistent units and approximately temperature-independent ΔH and ΔS over the interval. | reviewed
+chemistry/6.1/occurrence-and-uses | Relate the occurrence and uses of representative s-block elements and compounds to their properties. |  |  | unresolved
+chemistry/6.1/group-1-reactivity | Compare alkali-metal reactions and relate trends to ease of electron removal. |  |  | unresolved
+chemistry/6.1/group-2-reactivity | Compare alkaline-earth reactions with water and oxygen and describe trends down the group. |  |  | unresolved
+chemistry/6.1/flame-tests | Associate characteristic flame colours with the corresponding s-block ions. |  |  | unresolved
+chemistry/6.1/comparison-of-s-block-metal-reactivity-practical | Compare observations from the specified s-block reactivity demonstrations. |  |  | unresolved
+chemistry/6.1/flame-tests-practical | Compare unknown flame colours with reference ions and consider interference. |  |  | unresolved
+chemistry/6.2/group-13-to-18-trends | Compare representative p-block elements by valence configuration and periodic properties. |  |  | unresolved
+chemistry/6.2/oxides-and-hydrides | Compare bonding and acid–base trends of representative p-block oxides and hydrides. |  |  | unresolved
+chemistry/6.2/halogen-displacement | Predict halogen displacement from relative oxidizing strength and write the redox equation. |  |  | reviewed
+chemistry/6.2/characteristic-reactions-of-p-block-compounds | Predict specified reactions and observations for representative p-block compounds. |  |  | unresolved
+chemistry/6.2/aluminium-amphoterism-and-electron-deficiency | Explain aluminium hydroxide reactions with acid and base and relate electron deficiency to aluminium halide bonding. |  |  | unresolved
+chemistry/6.2/carbon-allotropes-and-oxide-structures | Relate the structures of carbon allotropes and simple oxides to their properties. |  |  | unresolved
+chemistry/6.2/nitrogen-oxides-and-oxoacids | Compare structures, oxidation numbers and reactions of the specified nitrogen oxides and oxoacids. |  |  | unresolved
+chemistry/6.2/ammonia-and-ammonium-salt-chemistry | Relate ammonia's basicity to ammonium formation and recognize reactions that release ammonia. |  |  | unresolved
+chemistry/6.2/sulfur-oxoacids-and-redox-chemistry | Compare sulfur oxidation states in oxoacids and write their specified redox transformations. |  |  | unresolved
+chemistry/6.2/halogen-disproportionation-and-oxoacids | Identify simultaneous oxidation and reduction of one halogen species and compare products under stated conditions. |  |  | unresolved
+chemistry/6.2/noble-gas-fluorides | Recognize stable xenon fluorides as exceptions to a simple inert-gas model. |  |  | unresolved
+chemistry/6.2/anion-identification-practical | Interpret the prescribed precipitate and gas-evolution observations to identify anions. |  |  | unresolved
+chemistry/6.2/nitrogen-in-air-practical | Interpret the change in gas volume after removing oxygen from air and distinguish the residual gases. |  |  | unresolved
+chemistry/6.2/halide-identification-practical | Distinguish halide ions using silver-halide precipitates and their behaviour with ammonia. |  |  | unresolved
+chemistry/6.2/thiosulfate-standardization-practical | Use iodine–thiosulfate stoichiometry and the measured titre to determine thiosulfate concentration. |  |  | unresolved
+chemistry/6.2/ammonia-and-ammonium-identification-practical | Use the prescribed observations to distinguish ammonia and evidence of an ammonium ion. |  |  | unresolved
+chemistry/6.3/solubility-trends | Compare the solubilities of the specified s-block hydroxides and salts down a group. |  |  | unresolved
+chemistry/6.3/thermal-stability | Compare decomposition of the specified s-block salts and relate trends to ion polarization. |  |  | unresolved
+chemistry/6.3/reactions-of-carbonates-and-nitrates | Predict decomposition or acid-reaction products for the specified s-block salts and balance equations. |  |  | unresolved
+chemistry/6.3/salt-solubility-comparison-practical | Compare precipitation and dissolution observations for selected s-block salts. |  |  | unresolved
+chemistry/6.3/thermal-stability-comparison-practical | Use the specified observations to compare decomposition of selected s-block compounds. |  |  | unresolved
+chemistry/6.4/transition-element-configurations | Identify the d-electron configurations of first-row transition elements and common ions. |  |  | reviewed
+chemistry/6.4/variable-oxidation-states | Assign d-block oxidation states and relate changes to electron configuration and chemical environment. |  |  | reviewed
+chemistry/6.4/catalysis | Identify examples of d-block catalysts and describe their role in an alternative reaction pathway. |  |  | unresolved
+chemistry/6.4/aqueous-complex-ion-colours-practical | Compare characteristic colours of the specified aqueous transition-metal ions. |  |  | unresolved
+chemistry/6.5/acidic-basic-and-amphoteric-oxides | Classify the specified chromium and manganese oxides from their reactions with acid and base. |  |  | unresolved
+chemistry/6.5/redox-reactions-of-transition-ions | Balance specified chromium and manganese oxoanion half reactions in the given medium. |  |  | reviewed
+chemistry/6.5/iron-ii-redox-titration-practical | Calculate iron(II) concentration from an acidified permanganate titre. | MnO₄⁻ : Fe²⁺ = 1 : 5 in the acidified reaction |  | unresolved
+chemistry/6.5/permanganate-standardization-practical | Determine permanganate concentration from its balanced acidic reaction with standard oxalate. | MnO₄⁻ : C₂O₄²⁻ = 2 : 5 in acidic solution |  | unresolved
+chemistry/6.6/ligands-and-coordination-number | Identify electron-pair donor atoms and count the atoms coordinated to the central ion. |  |  | unresolved
+chemistry/6.6/complex-ion-geometry-and-colour | Interpret the geometry and observed colour of specified complexes and compare changes with different ligands. |  |  | unresolved
+chemistry/6.6/qualitative-cation-tests | Use expected precipitates and their behaviour in excess NaOH or aqueous ammonia to identify specified cations. |  |  | unresolved
+chemistry/6.6/complex-colour-changes-practical | Relate colour changes in the specified complexes to a change of ligand. |  |  | reviewed
+chemistry/6.6/manganese-oxidation-states-practical | Identify the prescribed manganese oxidation states from observed colours in redox transformations. |  |  | unresolved
+pure/1.1–1.2/classifying-real-numbers | Classify examples as natural, integer, rational or irrational and locate them on the real number line. |  |  | foundational
+pure/1.1–1.2/recurring-decimals | Convert a repeating decimal to a fraction by shifting and subtracting its repeated digits. |  |  | unresolved
+pure/1.1–1.2/surd-simplification | Simplify surds by extracting perfect powers and combining like terms. | √(ab) = √a√b for a,b ≥ 0 |  | unresolved
+pure/1.1–1.2/rationalizing-denominators | Remove a surd from a denominator using a suitable multiplier, including a conjugate. | (a+b)(a−b) = a²−b² | The original denominator must be nonzero. | reviewed
+pure/2.1–2.2/domain-and-range | Determine which inputs a function accepts and which outputs it produces. |  |  | unresolved
+pure/2.1–2.2/function-notation | Read f(x) as the image of x and distinguish a function from a general relation. |  |  | unresolved
+pure/2.1–2.2/reading-cartesian-graphs | Read intercepts, domain and range from a Cartesian graph and apply the vertical line test for a function. |  |  | unresolved
+pure/2.1–2.2/codomain-and-one-to-one-functions | Distinguish the specified codomain from the image and test whether different inputs have different outputs. |  |  | reviewed
+pure/2.1–2.2/inverse-functions | Reverse a one-to-one mapping on its image and state the inverse domain. | f⁻¹(f(x)) = x | An inverse on the full codomain additionally requires surjectivity. | reviewed
+pure/2.1–2.2/composite-functions | Evaluate functions in the stated order and restrict inputs to those with a valid intermediate value. | (f∘g)(x) = f(g(x)) |  | reviewed
+pure/2.1–2.2/piecewise-and-modulus-functions | Evaluate and sketch functions defined by separate rules, with correct boundary inclusion. | |x| = x for x ≥ 0 and −x otherwise |  | unresolved
+pure/8.1–8.2/degree-and-radian-conversion | Convert signed angles between degrees and radians. | π rad = 180° |  | unresolved
+pure/8.1–8.2/arc-length-and-sector-area | Calculate arc length and sector area from radius and central angle. | s = rθ, A = r²θ/2 | θ is in radians. | reviewed
+pure/17.1–17.2/distance-between-points | Calculate distance from signed coordinate differences. | d = √((x₂−x₁)² + (y₂−y₁)²) |  | unresolved
+pure/17.1–17.2/section-formula | Locate a point at a specified internal division of a directed segment. | P = (nA + mB)/(m+n) if AP:PB = m:n |  | unresolved
+pure/17.1–17.2/gradient-and-line-equations | Calculate a slope and use a point to write a straight-line equation. | m = (y₂−y₁)/(x₂−x₁), y−y₁ = m(x−x₁) | Treat a vertical line separately as x = constant. | unresolved
+pure/9.1–9.4/unit-circle-definitions | Define cosine and sine using the coordinates on a unit circle and tangent as their ratio. | (x,y) = (cos θ,sin θ), tan θ = sin θ/cos θ |  | unresolved
+pure/9.1–9.4/signs-by-quadrant | Determine the signs of sine, cosine and tangent from the coordinates in each quadrant. |  |  | reviewed
+pure/9.1–9.4/periodicity | Identify periods and use periodicity to relate circular-function values at equivalent angles. | sin and cos have period 2π, tan has period π |  | reviewed
+pure/9.1–9.4/graphs-of-sine-cosine-and-tangent | Sketch the three basic graphs with intercepts, periods, extrema and tangent asymptotes. |  |  | unresolved
+pure/9.1–9.4/exact-values-at-standard-angles | Evaluate sine, cosine and tangent at standard angles using exact values. |  |  | reviewed
+pure/9.1–9.4/related-angle-identities | Reduce angles to reference angles using symmetry and quadrant signs. |  |  | reviewed
+pure/9.1–9.4/combined-circular-function-graphs | Interpret amplitude, period and phase transformations of basic circular-function graphs. |  |  | reviewed
+pure/11.1–11.2/sine-rule | State the relationship between sides and their opposite angles in a triangle. | a/sin A = b/sin B = c/sin C | A, B and C are opposite a, b and c. | unresolved
+pure/11.1–11.2/cosine-rule | State the relationship between a side and the two sides enclosing its opposite angle. | a² = b² + c² − 2bc cos A |  | unresolved
+pure/11.1–11.2/ambiguous-case | Test for zero, one or two triangles when given two sides and a non-included angle. |  |  | unresolved
+pure/11.1–11.2/area-from-two-sides-and-included-angle | Compute triangle area from two sides and the included angle. | area = ab sin C/2 |  | unresolved
+pure/4.1–4.3/polynomial-division | Divide a polynomial by a nonzero polynomial and check the quotient and remainder. | P = DQ + R | R = 0 or deg R < deg D. | unresolved
+pure/4.1–4.3/remainder-theorem | Find the remainder on division by a linear expression by evaluating the polynomial at its zero. | remainder on division by x−a = P(a) |  | reviewed
+pure/4.1–4.3/factor-theorem | Test whether a given linear expression is a factor and use it to factor a polynomial. | (x−a) divides P(x) iff P(a) = 0 |  | reviewed
+pure/4.1–4.3/polynomial-roots-and-identities | Use factorization and coefficient comparison to solve equations and establish polynomial identities. |  |  | unresolved
+pure/10.1–10.4/basic-identities | Use reciprocal, quotient and Pythagorean identities to simplify expressions on their domains. | sin²θ + cos²θ = 1 |  | reviewed
+pure/10.1–10.4/compound-angle-identities | Expand circular functions of a sum or difference of angles. | sin(A±B) = sin A cos B ± cos A sin B |  | reviewed
+pure/10.1–10.4/double-and-triple-angles | Derive and apply identities for repeated angles using compound-angle formulae. | sin 2θ = 2 sin θ cos θ, cos 3θ = 4 cos³θ − 3 cos θ |  | reviewed
+pure/10.1–10.4/half-angles | Express squared sine and cosine at half an angle and select the correct sign. | sin²(θ/2) = (1−cos θ)/2 |  | unresolved
+pure/10.1–10.4/product-and-sum-conversions | Convert between products and sums of circular functions to simplify equations. | 2 sin A cos B = sin(A+B) + sin(A−B) |  | reviewed
+pure/10.1–10.4/linear-sine-cosine-equations | Combine a sine and cosine of the same angle into one shifted sinusoid and solve for the angle. | a sin x + b cos x = R sin(x+φ), R = √(a²+b²) |  | unresolved
+pure/5.1/proper-and-improper-rational-functions | Identify improper rational functions by degree and divide out the polynomial part before decomposition. |  |  | reviewed
+pure/5.1/distinct-linear-factors | Decompose a proper rational function with distinct linear denominator factors. | A/(x−a) + B/(x−b) for denominator (x−a)(x−b) |  | reviewed
+pure/5.1/repeated-factors | Include a partial-fraction term for every power of a repeated linear factor. |  |  | reviewed
+pure/5.1/irreducible-quadratic-factors | Use a linear numerator for a real irreducible quadratic denominator factor. |  |  | reviewed
+pure/6.1/index-laws | Simplify products, quotients and powers with compatible bases. | aᵐaⁿ = aᵐ⁺ⁿ | For general real exponents, take a > 0. | unresolved
+pure/6.1/logarithm-laws | Use logarithms as inverses of exponentiation and simplify products and powers. | logₐ(xy) = logₐx + logₐy | x,y > 0 and a > 0, a ≠ 1. | reviewed
+pure/6.1/change-of-base | Convert logarithms to a common admissible base. | logₐx = logᵦx/logᵦa |  | reviewed
+pure/7.1–7.3/order-properties | Preserve or reverse inequality direction correctly when applying algebraic operations. |  |  | unresolved
+pure/7.1–7.3/sign-charts | Find where an expression has each sign using zeros and excluded points to partition the line. |  |  | reviewed
+pure/7.1–7.3/absolute-value-inequalities | Interpret bounds on absolute value as distance constraints on a number line. | |x−a| ≤ r iff a−r ≤ x ≤ a+r for r ≥ 0 |  | unresolved
+pure/7.1–7.3/polynomial-and-rational-inequalities | Use factor signs on intervals and account for equality and excluded denominator zeros. |  |  | unresolved
+pure/9.5/principal-solutions | Identify a representative solution in the prescribed principal interval. |  |  | unresolved
+pure/9.5/general-solutions | Generate all solutions by combining reference-angle cases with periodicity. |  |  | unresolved
+pure/9.5/solutions-on-a-restricted-interval | Select the solutions that lie within the specified interval and verify endpoints. |  |  | reviewed
+pure/3.1–3.2/completing-the-square | Rewrite a quadratic in vertex form and use it to solve or find extrema. | ax²+bx+c = a(x+b/(2a))² + c−b²/(4a) | a ≠ 0. | unresolved
+pure/3.1–3.2/discriminant | Classify real roots by testing the sign of the discriminant. | Δ = b²−4ac | a ≠ 0 and coefficients real. | reviewed
+pure/3.1–3.2/relations-between-roots-and-coefficients | Find the sum and product of the roots and use them to reconstruct a quadratic. | α+β = −b/a, αβ = c/a |  | unresolved
+pure/3.1–3.2/quadratic-graphs-and-ranges | Use the vertex and sign of the leading coefficient to sketch the parabola and find its range. |  |  | reviewed
+pure/3.1–3.2/quadratic-equations-with-parameters | Determine parameter values giving a specified root or graph property, allowing for a vanishing leading coefficient. |  |  | unresolved
+pure/12.1–12.3/restricted-domains | Choose one-to-one branches of circular functions to define their principal inverses. |  |  | reviewed
+pure/12.1–12.3/graphs-of-inverse-trigonometric-functions | Reflect the restricted circular-function branches about y = x and state domains and ranges. |  |  | reviewed
+pure/12.1–12.3/evaluating-inverse-compositions | Evaluate composite expressions with inverse trigonometric functions and check principal-value restrictions. |  |  | unresolved
+pure/13.1–13.8/one-sided-limits | Find limiting values as x approaches a point from either side. |  |  | unresolved
+pure/13.1–13.8/limit-laws | Evaluate sums, products and quotients of functions using their finite limits. | lim(f/g) = lim f / lim g when lim g ≠ 0 |  | reviewed
+pure/13.1–13.8/limits-of-rational-functions | Cancel common factors where appropriate before evaluating a removable rational limit. |  |  | unresolved
+pure/13.1–13.8/standard-trigonometric-limits | Use standard small-angle limits to simplify trigonometric ratios. | lim(x→0) sin x/x = 1 | x is measured in radians. | unresolved
+pure/13.1–13.8/limits-at-infinity | Evaluate end behaviour of rational functions by comparing dominant powers. |  |  | unresolved
+pure/13.1–13.8/continuity | Test whether the function value exists and equals the two-sided limit. | lim(x→a) f(x) = f(a) |  | reviewed
+pure/13.1–13.8/limit-existence | Compare the two one-sided limits to decide whether a finite two-sided limit exists. |  |  | reviewed
+pure/13.1–13.8/rational-power-difference-quotient | Evaluate the limit of the difference quotient for a rational power under its real-domain conditions. | lim(h→0) ((a+h)ʳ−aʳ)/h = raʳ⁻¹ | Take a > 0 for general rational r. | unresolved
+pure/13.1–13.8/sandwich-theorem | Bound a function above and below by functions with the same limit to establish its limit. |  |  | reviewed
+pure/13.1–13.8/infinite-limits-and-vertical-asymptotes | Detect unbounded one-sided behaviour and distinguish a vertical asymptote from a removable discontinuity. |  |  | reviewed
+pure/13.1–13.8/horizontal-asymptotes | Use finite end limits to identify the horizontal asymptotes in either direction. |  |  | reviewed
+applied/1.1–1.4/magnitude-and-direction | Interpret a directed segment as a vector with magnitude and direction. |  |  | unresolved
+applied/1.1–1.4/vector-components | Express a vector in perpendicular components and reconstruct its magnitude and direction. | |v| = √(vₓ² + vᵧ²) |  | reviewed
+applied/1.1–1.4/vector-addition-and-subtraction | Add vectors head-to-tail or componentwise and subtract by adding the opposite vector. |  |  | reviewed
+applied/1.1–1.4/position-vectors-and-unit-vectors | Express a point relative to an origin and normalize a nonzero vector. | û = v/|v| |  | reviewed
+applied/1.1–1.4/scalar-product-and-perpendicular-condition | Compute the scalar product and use zero to test perpendicularity of nonzero vectors. | a·b = |a||b| cos θ |  | reviewed
+applied/1.1–1.4/vector-product-definition-and-properties | Determine the magnitude and right-hand-rule direction of a vector product. | |a×b| = |a||b| sin θ |  | reviewed
+applied/1.1–1.4/oblique-vector-resolution | Express a planar vector as a combination of two linearly independent directions. |  |  | reviewed
+applied/1.1–1.4/parallel-vectors | Test whether one nonzero vector is a scalar multiple of another. | a×b = 0 for parallel vectors |  | reviewed
+applied/2.1–2.3/force-resolution | Resolve forces along chosen axes and sum signed components. |  |  | reviewed
+applied/2.1–2.3/resultant-of-concurrent-forces | Replace concurrent forces by their vector sum acting through the intersection point. | R = ΣF |  | reviewed
+applied/2.1–2.3/equilibrium-at-a-point | Determine unknown forces using zero net force in each independent direction. | ΣFₓ = 0, ΣFᵧ = 0 |  | reviewed
+applied/2.1–2.3/graphical-resultant | Construct a force polygon to find a resultant or test equilibrium by its closure. |  |  | reviewed
+applied/2.1–2.3/equilibrium-of-two-forces | Identify the equal, opposite and collinear forces needed for two-force equilibrium. |  |  | reviewed
+applied/2.1–2.3/nonorthogonal-force-resolution | Resolve a force along two oblique directions using a triangle or simultaneous equations. |  | The directions must be nonparallel. | reviewed
+applied/2.4–2.7/moment-of-a-force | Compute the signed turning effect of a force about a given point. | moment magnitude = Fd⊥ |  | reviewed
+applied/2.4–2.7/couples | Calculate the moment of an equal and opposite pair about any reference point. | couple magnitude = force × perpendicular separation |  | reviewed
+applied/2.4–2.7/force-couple-reduction | Replace a force system with an equivalent resultant force at a chosen point and a net couple. | R = ΣFᵢ, M(O) = Σ(rᵢ×Fᵢ) + ΣMᵢ |  | reviewed
+applied/2.4–2.7/equilibrium-of-rigid-bodies | Solve planar rigid-body equilibrium by balancing horizontal forces, vertical forces and moments. | ΣFₓ = 0, ΣFᵧ = 0, ΣM(O) = 0 |  | reviewed
+applied/3.1–3.3/displacement-and-velocity | Distinguish displacement from distance and signed velocity from speed on a line. | v = ds/dt |  | unresolved
+applied/3.1–3.3/acceleration-and-motion-graphs | Use position, velocity and acceleration graphs to describe motion along a line. | a = dv/dt |  | reviewed
+applied/3.1–3.3/constant-acceleration-problems | Solve straight-line problems including vertical motion with a consistent signed axis. | v = u+at, s = ut+at²/2, v² = u²+2as | Constant acceleration over the relevant interval. | reviewed
+applied/3.1–3.3/variable-acceleration | Interpret a changing acceleration from the local slope of a velocity–time graph. |  |  | reviewed
+applied/3.1–3.3/signed-slope-and-area-on-motion-graphs | Use signed slopes and areas to recover velocities, accelerations and net displacements. |  |  | reviewed
+applied/3.1–3.3/relative-acceleration | Subtract one body's acceleration from another in a common coordinate frame and use constant-relative-acceleration kinematics. | a(A/B) = a(A) − a(B) |  | reviewed
+physics/1.1/scientific-method | Formulate a testable prediction and use observations to assess it. |  |  | foundational
+physics/2.8/bernoulli-applications | Apply the streamline pressure–speed relationship to a constriction and explain the observed pressure difference. | Δp = ρ(v₁²−v₂²)/2 for equal heights | Apply the steady, incompressible, negligible-viscosity assumptions. | reviewed
+physics/3.3/wave-polarization | Use polarization to distinguish transverse oscillations from longitudinal oscillations. |  |  | reviewed
+physics/3.3/ripple-tank-demonstrations | Interpret ripple patterns demonstrating reflection, refraction, diffraction and interference. |  |  | reviewed
+chemistry/1.1/rutherford-scattering-and-nuclear-model | Explain how rare large-angle scattering and frequent small deflections support a small dense positive nucleus. |  |  | reviewed
+chemistry/3.2/mass-and-volume-fractions | Express a component's mass or volume as a fraction of the corresponding mixture quantity. | mass fraction = mᵢ/m(total), volume fraction = Vᵢ/V(total) under the stated convention |  | unresolved
+chemistry/3.2/trace-composition-in-ppm-and-ppb | Convert small composition fractions to parts per million or billion, stating the basis. | ppm = fraction × 10⁶, ppb = fraction × 10⁹ |  | reviewed
+chemistry/5.2/formation-and-combustion-enthalpies | Write thermochemical equations for the formation of one mole from standard-state elements and combustion of one mole in oxygen. |  |  | reviewed
+chemistry/5.2/atomization-and-phase-change-enthalpies | Distinguish an enthalpy change forming gaseous atoms from transitions among the phases of a substance. |  |  | unresolved
+chemistry/6.6/naming-monodentate-complexes | Name the specified complexes with one ligand type and derive the central ion's oxidation state from charges. |  |  | reviewed
+pure/11.1–11.2/proof-of-the-sine-rule | Prove the sine rule by expressing the same triangle area in terms of two different opposite angle–side pairs. |  |  | unresolved
+pure/11.1–11.2/proof-of-the-cosine-rule | Derive the cosine rule from side projections or a scalar-product identity. |  |  | unresolved
+pure/11.1–11.2/solving-triangles-from-side-and-angle-data | Select and apply the sine or cosine rule to find unknown sides or angles and check for possible alternatives. |  |  | reviewed
+applied/3.1–3.3/straight-line-relative-displacement-and-velocity | Describe another body's motion along a line using a common origin and signed axis. | x(A/B) = x(A) − x(B), v(A/B) = v(A) − v(B) |  | reviewed

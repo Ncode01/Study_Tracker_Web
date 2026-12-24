@@ -2,6 +2,7 @@
 import chemistry from "./journey-chemistry.txt?raw";
 import pure from "./journey-pure.txt?raw";
 import applied from "./journey-applied.txt?raw";
+import term2Notes from "./journey-term2-notes.txt?raw";
 import { defaultSubjects } from "./domain";
 
 export const curriculumVersion = "nie-al-2017";
@@ -37,6 +38,7 @@ export type JourneyNode = {
   source?: string;
   objective?: string;
   formula?: string;
+  conditions?: string;
   sinhala?: string;
   sinhalaSource?: string;
   foundation?: string;
@@ -44,7 +46,9 @@ export type JourneyNode = {
   foundationReference?: string;
   term?: string;
   researchStatus?: "unresolved" | "reviewed";
-  prerequisiteResearchStatus?: "unresolved" | "reviewed";
+  prerequisiteResearchStatus?: "unresolved" | "reviewed" | "foundational";
+  translationStatus?: "verified" | "unresolved";
+  readinessScope?: "term-1" | "term-2";
   provenance?: string;
   sourceReference?: string;
   supplementarySource?: string;
@@ -488,7 +492,7 @@ const practicalById = new Map(
 );
 const gasSinhalaSource =
   "https://nie.lk/pdffiles/other/sGr12OM%20CheResoBookU45.pdf#page=8";
-const sinhala: Record<string, string> = {
+const gasSinhala: Record<string, string> = {
   "chemistry/unit-4": "පදාර්ථයේ වායුමය අවස්ථාව",
   "chemistry/4.2/scope-gas-laws": "වායු නියම",
   "chemistry/4.2/boyle-s-law": "බොයිල් නියමය",
@@ -497,6 +501,51 @@ const sinhala: Record<string, string> = {
   "chemistry/4.2/ideal-gas-equation": "පරිපූර්ණ වායු සමීකරණය",
   "chemistry/4.2/combined-gas-relationship": "සංයුක්ත වායු සමීකරණය",
   "chemistry/4.4/dalton-s-law": "ඩෝල්ටන්ගේ ආංශික පීඩන නියමය",
+};
+const chemistrySinhala =
+  "https://nie.lk/pdffiles/Chemistry%20Resource%20Books/Grade%2012-%20Chemistry%20Resource%20Book-%20General%20%26%20Inorganic%20Chemistry%20%28Unit%201%2C%202%2C%203%20%26%206%29-%20Sinhala.pdf";
+const energeticsSinhala =
+  "https://nie.lk/pdffiles/Chemistry%20Resource%20Books/Grade%2012-%20Chemistry%20Resource%20Book-%20Physical%20Chemistry-%20Part%20I%20%28Unit%204%20%26%205%29-%20Sinhala.pdf";
+const physicsSinhala = "https://online.fliphtml5.com/fpvjb/cwhd/";
+const physicsSinhalaGuide = "https://nie.lk/pdffiles/tg/sGr12TG%20Physics.pdf";
+const sinhala: Record<string, [label: string, source: string]> = {
+  "physics/unit-1": ["මිනුම", physicsSinhala],
+  "physics/unit-2": ["යාන්ත්‍ර විද්‍යාව", physicsSinhala],
+  "physics/unit-3": ["දෝලන හා තරංග", "https://online.fliphtml5.com/fpvjb/dqka/"],
+  "physics/1.1/scientific-method": ["විද්‍යාත්මක ක්‍රමවේදය", physicsSinhalaGuide + "#page=11"],
+  "physics/1.4/vernier-caliper": ["වර්නියර් කැලිපරය", physicsSinhalaGuide + "#page=17"],
+  "physics/1.4/micrometer-screw-gauge": ["මයික්‍රෝමීටර් ඉස්කුරුප්පු ආමානය", physicsSinhalaGuide + "#page=17"],
+  "physics/1.4/spherometer": ["ගෝලමානය", physicsSinhalaGuide + "#page=17"],
+  "physics/2.1": ["චලිතය", physicsSinhalaGuide + "#page=19"],
+  "physics/2.1/displacement-and-velocity": ["විස්ථාපනය හා ප්‍රවේගය", physicsSinhalaGuide + "#page=19"],
+  "physics/2.1/acceleration": ["ත්වරණය", physicsSinhalaGuide + "#page=19"],
+  "physics/2.1/relative-velocity": ["සාපේක්ෂ ප්‍රවේගය", physicsSinhalaGuide + "#page=19"],
+  "physics/2.6": ["භ්‍රමණ චලිතය", physicsSinhalaGuide + "#page=27"],
+  "physics/2.6/angular-momentum": ["කෝණික ගම්‍යතාව", physicsSinhalaGuide + "#page=27"],
+  "physics/2.6/centripetal-acceleration": ["කේන්ද්‍රාභිසාරී ත්වරණය", physicsSinhalaGuide + "#page=27"],
+  "physics/2.8": ["තරල ගති විද්‍යාව", physicsSinhalaGuide + "#page=33"],
+  "physics/2.8/bernoulli-s-equation": ["බ’නුලි සමීකරණය", physicsSinhalaGuide + "#page=33"],
+  "physics/3.1/simple-harmonic-motion": ["සරල අනුවර්තී චලිතය", physicsSinhalaGuide + "#page=34"],
+  "chemistry/unit-1": ["පරමාණුක ව්‍යුහය", chemistrySinhala + "#page=1"],
+  "chemistry/unit-2": ["ව්‍යුහය සහ බන්ධනය", chemistrySinhala + "#page=1"],
+  "chemistry/unit-3": ["රසායනික ගණනය", chemistrySinhala + "#page=99"],
+  "chemistry/unit-5": ["ශක්ති විද්‍යාව", energeticsSinhala + "#page=35"],
+  "chemistry/unit-6": ["s, p හා d ගොනුවල මූලද්‍රව්‍ය රසායනය", chemistrySinhala + "#page=139"],
+  "chemistry/1.1/cathode-rays": ["කැතෝඩ කිරණ", "https://nie.lk/pdffiles/other/sGr12OM%20CheResoBookU123.pdf#page=14"],
+  "chemistry/1.1/relative-atomic-mass": ["සාපේක්ෂ පරමාණුක ස්කන්ධය", "https://nie.lk/pdffiles/other/sGr12OM%20CheResoBookU123.pdf#page=9"],
+  "chemistry/1.2/electromagnetic-radiation": ["විද්‍යුත්-චුම්බක විකිරණ", "https://nie.lk/pdffiles/other/sGr12OM%20CheResoBookU123.pdf#page=9"],
+  "chemistry/1.4/quantum-numbers": ["ක්වොන්ටම් අංක", "https://nie.lk/pdffiles/other/sGr12OM%20CheResoBookU123.pdf#page=9"],
+  "chemistry/1.5/electronegativity": ["විද්‍යුත්-සෘණතාව", chemistrySinhala + "#page=50"],
+  "chemistry/2.1/covalent-and-coordinate-bonds": ["සහසංයුජ බන්ධනය", chemistrySinhala + "#page=54"],
+  "chemistry/3.1": ["ඔක්සිකරණ අංකය", chemistrySinhala + "#page=99"],
+  "chemistry/3.2/mole-and-avogadro-constant": ["මවුල හා ඇවගාඩ්‍රෝ නියතය", chemistrySinhala + "#page=99"],
+  "chemistry/3.2/molar-mass": ["මවුලික ස්කන්ධය", chemistrySinhala + "#page=99"],
+  "chemistry/3.3/dilution": ["තනුකකරණය", chemistrySinhala + "#page=128"],
+  "chemistry/5.1/enthalpy": ["එන්තැල්පිය", energeticsSinhala + "#page=36"],
+  "chemistry/5.2/hess-cycles": ["හෙස් නියමය", energeticsSinhala + "#page=35"],
+  "chemistry/5.3/born-haber-cycles": ["බෝන්-හේබර් චක්‍රය", energeticsSinhala + "#page=55"],
+  "chemistry/5.3/lattice-enthalpy": ["දැලිස් එන්තැල්පිය", energeticsSinhala + "#page=35"],
+  "chemistry/5.4/gibbs-energy": ["ගිබ්ස් නිදහස් ශක්තිය", energeticsSinhala + "#page=36"],
 };
 const foundations: Record<string, string> = {
   "pure/1.1–1.2/classifying-real-numbers":
@@ -566,6 +615,17 @@ const mathTerms = {
   applied: [2, 4, 9, 14, 17, 19],
 };
 
+type TermNote = Pick<JourneyNode, "objective" | "formula" | "conditions" | "prerequisiteResearchStatus">;
+const termNotes = new Map<string, TermNote>();
+for (const line of term2Notes.trim().split(/\r?\n/)) {
+  if (!line || line.startsWith("#")) continue;
+  const [id, objective, formula, conditions, reviewed] = line.split(" | ");
+  if (!id || !objective || termNotes.has(id) ||
+      (reviewed !== "reviewed" && reviewed !== "foundational" && reviewed !== "unresolved"))
+    throw Error(`Invalid term research note: ${id}`);
+  termNotes.set(id, { objective, formula: formula || undefined, conditions: conditions || undefined, prerequisiteResearchStatus: reviewed });
+}
+
 function lessonTerm(
   code: keyof typeof scienceTerms | keyof typeof mathTerms,
   ref: string,
@@ -613,7 +673,9 @@ for (const subject of journeySubjects) {
     const id = `${subject.code}/${key}`;
     const sections = body.split(";");
     const title = sections[0].split(":")[0];
-    const term = lessonTerm(subject.code, key, unitNumber);
+    const term = key === "11.1–11.2" && subject.code === "pure"
+      ? "Grade 12 · Terms 1–2 (NIE suggested)"
+      : lessonTerm(subject.code, key, unitNumber);
     catalog.push({
       ...common,
       id,
@@ -640,6 +702,16 @@ for (const subject of journeySubjects) {
         const slug = journeySlug(concept);
         const conceptId = `${id}/${slug}`;
         const detail = conceptDetails[conceptId];
+        const note = termNotes.get(conceptId);
+        const triangleReference = subject.code === "pure" && key === "11.1–11.2"
+          ? slug === "sine-rule" || slug === "cosine-rule" ? "11.1" : "11.2"
+          : undefined;
+        const conceptTerm = triangleReference
+          ? `Grade 12 · Term ${triangleReference === "11.1" ? 1 : 2} (NIE suggested)`
+          : term;
+        const readinessScope = conceptTerm?.startsWith("Grade 12 · Term 1")
+          ? "term-1"
+          : conceptTerm?.startsWith("Grade 12 · Term 2") ? "term-2" : undefined;
         const foundationDetail = foundationDetails[conceptId];
         const practical = practicalById.get(conceptId);
         const practicalSource = practical
@@ -651,29 +723,32 @@ for (const subject of journeySubjects) {
           subject.code === "chemistry" && key.startsWith("4.")
             ? (gasDetails[slug] ?? [])
             : [];
-        const objective = detail?.objective ?? gasObjective;
-        const formula = detail?.formula ?? gasFormula;
+        const reference = triangleReference ?? key;
+        const objective = detail?.objective ?? note?.objective ?? gasObjective;
+        const formula = detail?.formula ?? note?.formula ?? gasFormula;
         catalog.push({
           ...common,
           id: conceptId,
           parent: subtopic,
           title: concept,
           kind: "concept",
-          term,
-          reference: key,
+          term: conceptTerm,
+          readinessScope,
+          reference,
           foundation: foundations[conceptId],
           foundationSource: foundationDetail?.source,
           foundationReference: foundationDetail?.reference,
           objective,
           formula,
+          conditions: note?.conditions,
           researchStatus: "unresolved",
-          prerequisiteResearchStatus: "unresolved",
+          prerequisiteResearchStatus: note?.prerequisiteResearchStatus ?? "unresolved",
           provenance: "Official syllabus scope; concept breakdown is editorial.",
           sourceReference:
             detail?.sourceReference ??
             (practical
               ? `${subject.color} practical handbook, experiment ${practical.experiment}, printed p. ${practical.printedPage}`
-              : `NIE competency ${key}`),
+              : `NIE competency ${reference}`),
           supplementarySource: detail?.supplementarySource,
           practicalCompetency:
             detail?.practicalCompetency ??
@@ -687,8 +762,18 @@ for (const subject of journeySubjects) {
     }
   }
 }
-export const journeyCatalog: readonly JourneyNode[] = catalog.map((node) =>
-  sinhala[node.id]
-    ? { ...node, sinhala: sinhala[node.id], sinhalaSource: gasSinhalaSource }
-    : node,
-);
+for (const id of termNotes.keys()) {
+  if (!catalog.some((node) => node.id === id && node.readinessScope))
+    throw Error(`Term research note has no in-scope concept: ${id}`);
+}
+const translatedUnits = new Set(["physics/unit-1", "physics/unit-2", "physics/unit-3",
+  "chemistry/unit-1", "chemistry/unit-2", "chemistry/unit-3", "chemistry/unit-4", "chemistry/unit-5", "chemistry/unit-6"]);
+export const journeyCatalog: readonly JourneyNode[] = catalog.map((node) => {
+  const gasLabel = gasSinhala[node.id];
+  const [label, source] = sinhala[node.id] ?? (gasLabel ? [gasLabel, gasSinhalaSource] : []);
+  if (label) return { ...node, sinhala: label, sinhalaSource: source, translationStatus: "verified" };
+  if (translatedUnits.has(node.id) || ((node.id.startsWith("physics/") || node.id.startsWith("chemistry/")) &&
+    (node.readinessScope || node.term?.startsWith("Grade 12 · Term 1") || node.term?.startsWith("Grade 12 · Term 2"))))
+    return { ...node, translationStatus: "unresolved" };
+  return node;
+});

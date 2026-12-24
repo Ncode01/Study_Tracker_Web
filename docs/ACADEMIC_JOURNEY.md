@@ -13,7 +13,7 @@ The catalog uses the detailed National Institute of Education syllabi effective 
 | Pure Mathematics | 26 | 27 | 27 | 163 |
 | Applied Mathematics | 19 | 19 | 19 | 116 |
 
-Science unit and competency references follow the detailed syllabus tables. Combined Mathematics topic groups follow the suggested teaching order and cite ranges for their competencies. Subtopics and study concepts are application-level breakdowns. The catalog now contains 975 concepts across the four top-level routes. Catalogued course content is not evidence that a learner attended a class, performed a practical or mastered a topic. Eight Sinhala labels are verified against the NIE Sinhala Chemistry resource book: the gaseous-state unit, gas laws, Boyle’s law, Charles’s law, molar volume, ideal gas equation, combined gas relationship and Dalton’s partial-pressure law. Other labels remain in English.
+Science unit and competency references follow the detailed syllabus tables. Combined Mathematics topic groups follow the suggested teaching order and cite ranges for their competencies. Subtopics and study concepts are application-level breakdowns. The catalog contains 989 concepts across the four top-level routes. Learner attendance, practical experience and readiness come from personal evidence. The term inventory reports the verified Sinhala labels alongside the English catalog.
 
 Sources
 
@@ -28,6 +28,12 @@ Sources
 - [Ministry of Education reform timetable](https://edureformfact.moe.gov.lk/facts/under-the-new-education-reforms-in-which-years-will-the-gce-ordinary-level-and-advanced-level-examinations-be-held-for-the-first-time-and-wh)
 
 ## Academic evidence
+
+The [Grade 12 Terms 1–2 research inventory](JOURNEY_TERM2_INVENTORY.md) gives the official boundaries, stable lesson keys, per-subject counts and open research. The atlas keeps all later units. Paths to later concepts are known connections with partial research coverage. English and verified Sinhala labels are searched together.
+
+Readiness, recovery and future impact traverse a single subject route. Required paths are preferred and any shorter helpful alternative can be expanded separately. The atlas layer can expose cross-subject links for exploration. Recovery omits Practicing and Confident prerequisites and orders missing concepts before their dependents, including when two concepts from a selected lesson depend on one another. Untracked topics remain unknown. Broad tracked topics retain their own history, and readiness comes from the unambiguous topic mapping for each concept.
+
+Impact groups destinations by unit and lesson. Its urgency comes from recorded scoped dates, confirmed exams and recorded class positions. Recovery planning presents existing missed lesson, recording and review obligations before offering independent study. It keeps confirmed placements available through Planner.
 
 - B01 adds a bounded Grade 12 package: 91 concepts (Physics 31, Chemistry 26, Pure Mathematics 20, Applied Mathematics 14). It adds and corrects the relationship graph; the final counts are 187 required, 26 helpful and 5 related, with 11 cross-subject links. IDs are unique and required edges are checked for cycles. These are pedagogical inferences from the stated content. Each link records its explanation and source. Individual concept dependency coverage is incomplete.
 - Practicing and Confident meet the readiness threshold. Untracked prerequisites are unverified. Missing catalog research is shown separately from documented O/L foundations. Journey labels verified external foundations with NIE teacher-guide references; curriculum exposure is not saved as completion or mastery. Suggested foundations without verified references are labeled accordingly.

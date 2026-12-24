@@ -4,7 +4,6 @@ import { BookOpen, Compass, Flag, MapPin, Search } from "lucide-react";
 import {
   academicGraph,
   readyForStudy,
-  type Relationship,
 } from "./academic-graph";
 import { journeySubjects } from "./journey-catalog";
 import { JourneyCanvas, journeyLanes } from "./journey-canvas";
@@ -52,7 +51,7 @@ export function AcademicJourney() {
   const [edges, setEdges] = useState({
     direct: true,
     helpful: true,
-    cross: true,
+    cross: false,
     missing: false,
   });
   const [direction, setDirection] = useState<"all" | "up" | "down">("all");
@@ -78,13 +77,13 @@ export function AcademicJourney() {
   const lanes = useMemo(() => journeyLanes(graph, scope), [graph, scope]);
   const path = graph.path(scope);
   const matches = useMemo(() => {
-    const term = query.trim().toLocaleLowerCase();
+    const term = query.trim().normalize().toLocaleLowerCase();
     if (!term) return [];
     return [...graph.nodes.values()]
       .filter((node) => {
         const subject = journeySubjects.find((row) => row.id === node.subject);
         return [node.title, node.sinhala, node.reference, subject?.title].some(
-          (value) => value?.toLocaleLowerCase().includes(term),
+          (value) => value?.normalize().toLocaleLowerCase().includes(term),
         );
       })
       .sort(
@@ -143,13 +142,14 @@ export function AcademicJourney() {
 
   const relevantEdges = useMemo(() => {
     if (!selected) return [];
-    const types: Relationship["kind"][] = edges.helpful
-      ? ["required", "helpful"]
-      : ["required"];
-    const paths = [
+    const traversal = {
+      direct: edges.direct,
+      scope: edges.cross ? "all-subjects" as const : "same-subject" as const,
+    };
+    const relevant = [
       ...(direction !== "down"
         ? graph
-            .walk(selected.id, "up", types, edges.direct)
+            .connections(selected.id, "up", traversal, edges.helpful)
             .filter(
               (path) =>
                 !edges.missing ||
@@ -157,21 +157,12 @@ export function AcademicJourney() {
             )
         : []),
       ...(direction !== "up"
-        ? graph.walk(selected.id, "down", types, edges.direct)
+        ? graph.connections(selected.id, "down", traversal, edges.helpful)
         : []),
     ];
-    const relevant = paths.filter(
-      (path) =>
-        edges.cross ||
-        !path.edges.some(
-          (edge) =>
-            graph.nodes.get(edge.prerequisite)?.subject !==
-            graph.nodes.get(edge.dependent)?.subject,
-        ),
-    );
     return [
       ...new Map(
-        relevant.flatMap((path) => path.edges).map((edge) => [edge.id, edge]),
+        relevant.flatMap((path) => [...path.edges, ...(path.helpfulAlternative ?? [])]).map((edge) => [edge.id, edge]),
       ).values(),
     ];
   }, [graph, selected, edges, direction]);
@@ -519,7 +510,7 @@ export function AcademicJourney() {
                 [
                   ["direct", "Direct connections only"],
                   ["helpful", "Include helpful and related"],
-                  ["cross", "Cross-subject connections"],
+                  ["cross", "Show cross-subject links in the atlas"],
                   ["missing", "Unresolved prerequisites only"],
                 ] as const
               ).map(([key, name]) => (

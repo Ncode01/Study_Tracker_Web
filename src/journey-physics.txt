@@ -1,5 +1,5 @@
 @1 Measurement
-1.1 Scientific investigation;Scientific investigation:Scientific models|Experimental controls
+1.1 Scientific investigation;Scientific investigation:Scientific models|Experimental controls|Scientific method
 1.2 Quantities and units;Quantities and units:SI base quantities|Derived units|Prefixes and conversions|Significant figures|Dimensionless quantities
 1.3 Dimensions;Dimensions:Dimensional formulae|Checking homogeneous equations|Deriving expressions by dimensions
 1.4 Practical measurement;Practical measurement:Least count|Vernier caliper|Micrometer screw gauge|Zero error|Reading uncertainty|Systematic and random error|Fractional and percentage error|Spherometer|Travelling microscope
@@ -12,11 +12,11 @@
 2.5 Energy;Energy:Work|Kinetic energy|Gravitational potential energy|Conservation of mechanical energy|Power
 2.6 Rotation;Rotation:Angular kinematics|Torque and moment of inertia|Angular momentum|Centripetal acceleration|Banked motion|Tangential and angular kinematics|Rotational work and energy|Conservation of angular momentum|Centripetal force
 2.7 Fluid statics;Fluid statics:Pressure in fluids|Pascal’s principle|Archimedes’ principle|Flotation|Density and relative density|Hydrometer|U-tube density practical|Hare-apparatus density practical|Weighted test-tube density practical
-2.8 Fluid dynamics;Fluid dynamics:Streamline flow|Continuity equation|Bernoulli’s equation
+2.8 Fluid dynamics;Fluid dynamics:Streamline flow|Continuity equation|Bernoulli’s equation|Bernoulli applications
 @3 Oscillations and waves
 3.1 Oscillations;Oscillations:Simple harmonic motion|Phase and amplitude|Pendulum period practical|Mass-spring system|Damping and resonance;Oscillations and SHM:SHM characteristic equation and graphs|SHM energy exchange|Circular projection of SHM|Mass-spring period practical
 3.2 Mechanical waves;Mechanical waves:Travelling waves|Wave speed|Transverse and longitudinal waves|Wave displacement graphs and wavelength
-3.3 Wave behaviour;Wave behaviour:Reflection and refraction|Diffraction|Superposition and interference|Fixed and free end reflection|Standing versus progressive waves
+3.3 Wave behaviour;Wave behaviour:Reflection and refraction|Diffraction|Superposition and interference|Fixed and free end reflection|Standing versus progressive waves|Wave polarization|Ripple tank demonstrations
 3.4 Strings;Strings:Stationary waves|String harmonics|Sonometer practical|Wave speed on stretched strings|Sonometer length-frequency practical|Seismic waves and Richter scale
 3.5 Gas columns;Gas columns:Open pipe harmonics|Closed pipe harmonics|Resonance tube practical|Beats|Factors affecting sound speed|Resonance tube end correction|Multiple-frequency resonance practical
 3.6 Doppler effect;Doppler effect:Moving source|Moving observer|Moving source and observer together|Sonic boom

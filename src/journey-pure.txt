@@ -9,7 +9,7 @@
 @circular Circular functions
 9.1–9.4 Circular functions;Circular functions:Unit circle definitions|Signs by quadrant|Periodicity|Graphs of sine, cosine and tangent|Exact values at standard angles|Related-angle identities|Combined circular-function graphs
 @triangles Sine and cosine rules
-11.1–11.2 Solving triangles;Solving triangles:Sine rule|Cosine rule|Ambiguous case|Area from two sides and included angle
+11.1–11.2 Solving triangles;Solving triangles:Sine rule|Cosine rule|Ambiguous case|Area from two sides and included angle|Proof of the sine rule|Proof of the cosine rule|Solving triangles from side and angle data
 @polynomials Polynomials
 4.1–4.3 Polynomial algebra;Polynomial algebra:Polynomial division|Remainder theorem|Factor theorem|Polynomial roots and identities
 @identities Trigonometric identities

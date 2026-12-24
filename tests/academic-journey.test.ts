@@ -59,7 +59,7 @@ describe("Academic Journey catalog", () => {
     const concepts = journeyCatalog.filter((node) => node.kind === "concept");
     expect(concepts.every((node) => ["unresolved", "reviewed"].includes(node.researchStatus ?? "")))
       .toBe(true);
-    expect(concepts.every((node) => ["unresolved", "reviewed"].includes(node.prerequisiteResearchStatus ?? "")))
+    expect(concepts.every((node) => ["unresolved", "reviewed", "foundational"].includes(node.prerequisiteResearchStatus ?? "")))
       .toBe(true);
     expect(byId.get("physics/1.2/significant-figures")?.researchStatus).toBe("unresolved");
     expect(byId.get("chemistry/1.4/neutral-ground-state-atomic-configurations-z-1-54")?.prerequisiteResearchStatus)
@@ -114,7 +114,8 @@ describe("Academic Journey catalog", () => {
       expect(node?.foundation).toBeTruthy();
       expect(node?.foundationSource).toContain(source);
       expect(node?.foundationReference).toContain(reference);
-      expect(node?.prerequisiteResearchStatus).toBe("unresolved");
+      const reviewed = ["physics/1.5/vector-addition", "physics/1.5/vector-resolution", "physics/2.2/moments"];
+      expect(node?.prerequisiteResearchStatus).toBe(reviewed.includes(id) ? "reviewed" : "unresolved");
     }
     const unsourced = byId.get("physics/1.2/si-base-quantities");
     expect(unsourced?.foundation).toBeTruthy();
@@ -139,7 +140,7 @@ describe("Academic Journey catalog", () => {
 
   it("keeps later-syllabus additions, practical source pages and unresolved scope explicit", () => {
     const concepts = journeyCatalog.filter((node) => node.kind === "concept");
-    expect(concepts).toHaveLength(975);
+    expect(concepts).toHaveLength(989);
     expect(journeyPracticalReferences).toHaveLength(88);
     expect(journeyPracticalReferences.every((entry) =>
       byId.get(entry.id)?.practicalCompetency &&
@@ -295,9 +296,9 @@ describe("Academic Journey catalog", () => {
       edge.prerequisite === "pure/9.5/general-solutions" &&
       edge.dependent === "pure/9.5/solutions-on-a-restricted-interval",
     )?.kind).toBe("helpful");
-    expect(defaultRelationships).toHaveLength(758);
-    expect(required).toHaveLength(388);
-    expect(defaultRelationships.filter((edge) => edge.kind === "helpful")).toHaveLength(365);
+    expect(defaultRelationships).toHaveLength(878);
+    expect(required).toHaveLength(471);
+    expect(defaultRelationships.filter((edge) => edge.kind === "helpful")).toHaveLength(402);
     expect(defaultRelationships.filter((edge) => edge.kind === "related")).toHaveLength(5);
     expect(defaultRelationships.find((edge) =>
       edge.prerequisite === "applied/3.7/time-of-flight" &&
@@ -395,7 +396,6 @@ describe("Academic Journey catalog", () => {
       "chemistry/12.1/kp-and-kc-relationship",
       "physics/4.7/dew-point",
       "applied/5.1–5.9/comparing-distributions",
-      "pure/12.1–12.3/graphs-of-inverse-trigonometric-functions",
       "chemistry/12.7/partition-coefficient-measurement-practical",
       "physics/4.9/searle-thermal-conductivity-practical",
     ]) {
@@ -408,7 +408,39 @@ describe("Academic Journey catalog", () => {
     expect(byId.get("physics/2.6/centripetal-acceleration")?.prerequisiteResearchStatus)
       .toBe("unresolved");
     expect(byId.get("chemistry/4.2/combined-gas-relationship")?.prerequisiteResearchStatus)
-      .toBe("unresolved");
+      .toBe("reviewed");
+    expect(byId.get("pure/12.1–12.3/graphs-of-inverse-trigonometric-functions")?.prerequisiteResearchStatus)
+      .toBe("reviewed");
+  });
+
+  it("assigns a sourced objective and disposition to every concept through Term 2", () => {
+    const scope = journeyCatalog.filter(({ readinessScope }) => readinessScope);
+    expect(scope).toHaveLength(371);
+    expect(scope.every((node) => node.kind === "concept" && node.objective && node.reference &&
+      node.source && node.prerequisiteResearchStatus)).toBe(true);
+    expect(byId.get("pure/11.1–11.2/sine-rule")?.readinessScope).toBe("term-1");
+    expect(byId.get("pure/11.1–11.2/proof-of-the-sine-rule")?.readinessScope).toBe("term-2");
+    expect(byId.get("applied/3.1–3.3/straight-line-relative-displacement-and-velocity")?.readinessScope).toBe("term-2");
+    expect(byId.get("applied/3.4–3.6/relative-displacement-and-velocity")?.readinessScope).toBeUndefined();
+    expect(byId.get("pure/14.1–14.8/derivative-from-first-principles")?.readinessScope).toBeUndefined();
+    expect(byId.get("physics/3.6/moving-source")?.readinessScope).toBeUndefined();
+    expect(byId.get("chemistry/7.1/carbon-hybridization")?.readinessScope).toBeUndefined();
+  });
+
+  it("keeps cross-subject links available while readiness and recovery stay in the target route", () => {
+    const pure = draft("pure/9.1–9.4/unit-circle-definitions");
+    const science = { ...draft(gas), prerequisiteIds: [pure.id] };
+    const graph = academicGraph(new TopicIndex([pure, science]));
+    const pureNode = graph.nodeByTopic.get(pure.id)!;
+    expect(graph.walk(gas, "up", ["required"]).map(({ id }) => id)).toContain(pureNode);
+    expect(graph.readiness(gas).missing.map(({ id }) => id)).not.toContain(pureNode);
+    expect(graph.recovery([density, gas])).not.toContain(pureNode);
+    const order = graph.recovery([density, gas]);
+    expect(order).toContain(mole);
+    expect(order).toContain(gas);
+    expect(order.indexOf(mole)).toBeLessThan(order.indexOf(gas));
+    expect(graph.connections(gas, "up", { scope: "same-subject" }, true)
+      .every(({ edges }) => edges.every(({ prerequisite }) => prerequisite.startsWith("chemistry/")))).toBe(true);
   });
 
   it("does not bind Journey Focus to a recovery task as ordinary learning", () => {
