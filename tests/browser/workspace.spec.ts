@@ -1193,6 +1193,16 @@ test("paper layouts and printable actual time", async ({ page }, info) => {
       }
       if (name === "notebook" && theme === "light") {
         await page.setViewportSize({ width: 1440, height: 900 });
+        await page.locator(`a.graphDay[href="/progress?date=${today}"]`).click();
+        await expect(page).toHaveURL(new RegExp(`/progress\\?date=${today}$`));
+        await expect(
+          page.getByRole("heading", { name: "Recorded sessions credited to this day" }),
+        ).toBeVisible();
+        await expect(page.getByText("Independent study: 45m", { exact: true })).toBeVisible();
+        await expect(page.getByRole("link", { name: "Open this date in Planner" })).toHaveAttribute(
+          "href",
+          `/planner?date=${today}`,
+        );
         await page.pdf({
           path: info.outputPath("monthly.pdf"),
           preferCSSPageSize: true,
