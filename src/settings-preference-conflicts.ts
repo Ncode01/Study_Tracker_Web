@@ -37,6 +37,29 @@ function sameTuitionEnabled(
 
 export type TuitionChoice = "unknown" | "on" | "off";
 
+export type PreferenceSaveAck<T> = { before: T; after: T };
+export type PreferenceAckState = "awaiting" | "acknowledged" | "superseded";
+export type PreferenceDraftAction = "wait" | "accept" | "refresh" | "conflict";
+
+export function preferenceAckState<T>(
+  pending: PreferenceSaveAck<T>,
+  observed: T,
+  sameGroup: (left: T, right: T) => boolean,
+): PreferenceAckState {
+  if (sameGroup(observed, pending.after)) return "acknowledged";
+  if (sameGroup(observed, pending.before)) return "awaiting";
+  return "superseded";
+}
+
+export function preferenceDraftAction(
+  state: PreferenceAckState,
+  dirty: boolean,
+): PreferenceDraftAction {
+  if (state === "awaiting") return "wait";
+  if (state === "acknowledged") return "accept";
+  return dirty ? "conflict" : "refresh";
+}
+
 export function mergeTuitionChoices(
   current: Record<string, boolean>,
   baseline: Record<string, boolean>,

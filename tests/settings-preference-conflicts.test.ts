@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_PERSONAL_ROUTINE } from "../src/planning";
 import {
   mergeTuitionChoices,
+  preferenceAckState,
+  preferenceDraftAction,
   samePersonalRoutine,
   sameStudyPreferenceGroup,
   type StudyPreferenceGroup,
@@ -19,6 +21,40 @@ const study = (
 });
 
 describe("settings-owned preference conflict checks", () => {
+  it("tracks accepted saves through before, after, superseded, and cross-group snapshots", () => {
+    const before = study();
+    const after = study({ dailyTargetMinutes: 120 });
+    const pending = { before, after };
+    expect(preferenceAckState(pending, before, sameStudyPreferenceGroup)).toBe("awaiting");
+    expect(
+      preferenceAckState(
+        pending,
+        { ...before, personalRoutine: "updated elsewhere" },
+        sameStudyPreferenceGroup,
+      ),
+    ).toBe("awaiting");
+    expect(preferenceAckState(pending, after, sameStudyPreferenceGroup)).toBe("acknowledged");
+    expect(
+      preferenceAckState(
+        pending,
+        study({ dailyTargetMinutes: 150 }),
+        sameStudyPreferenceGroup,
+      ),
+    ).toBe("superseded");
+
+    const routineOnlyUpdate = { ...before, personalRoutine: "newer routine" };
+    expect(sameStudyPreferenceGroup(before, routineOnlyUpdate)).toBe(true);
+    expect(preferenceAckState({ before, after: before }, routineOnlyUpdate, sameStudyPreferenceGroup))
+      .toBe("acknowledged");
+  });
+
+  it("keeps an awaiting draft, refreshes clean superseded state, and conflicts on dirty superseded state", () => {
+    expect(preferenceDraftAction("awaiting", true)).toBe("wait");
+    expect(preferenceDraftAction("acknowledged", true)).toBe("accept");
+    expect(preferenceDraftAction("superseded", false)).toBe("refresh");
+    expect(preferenceDraftAction("superseded", true)).toBe("conflict");
+  });
+
   it("compares only the Study Preferences owned group, including every interval and tuition key", () => {
     expect(sameStudyPreferenceGroup(study(), study({ tuitionEnabled: { applied: false, pure: true } })))
       .toBe(true);

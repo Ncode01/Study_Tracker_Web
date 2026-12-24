@@ -31,8 +31,12 @@ import { PageHeader } from "./dashboard";
 import { useWorkspace } from "./workspace";
 import {
   mergeTuitionChoices,
+  preferenceAckState,
+  preferenceDraftAction,
   samePersonalRoutine,
   sameStudyPreferenceGroup,
+  type PreferenceSaveAck,
+  type StudyPreferenceGroup,
   type TuitionChoice,
 } from "./settings-preference-conflicts";
 
@@ -445,6 +449,29 @@ function StudyPreferences() {
   const [baseline, setBaseline] = useState(prefs);
   const [resetToken, setResetToken] = useState(0);
   const [conflict, setConflict] = useState(false);
+  const [pendingAck, setPendingAck] =
+    useState<PreferenceSaveAck<StudyPreferenceGroup>>();
+  const [ackTimedOut, setAckTimedOut] = useState(false);
+  const observed = itemsOf(items, "preferences")[0] ?? prefs;
+  const ackState = pendingAck
+    ? preferenceAckState(pendingAck, observed, sameStudyPreferenceGroup)
+    : undefined;
+  useEffect(() => {
+    if (!pendingAck || !ackState || ackState === "awaiting") return;
+    const action = preferenceDraftAction(ackState, false);
+    setPendingAck(undefined);
+    setAckTimedOut(false);
+    if (action === "refresh") {
+      setBaseline(observed);
+      setResetToken((value) => value + 1);
+      setMessage("A newer preference update arrived after saving. Current values were loaded.");
+    } else setBaseline(observed);
+  }, [pendingAck, ackState, observed]);
+  useEffect(() => {
+    if (!pendingAck) return;
+    const timeout = window.setTimeout(() => setAckTimedOut(true), 5000);
+    return () => window.clearTimeout(timeout);
+  }, [pendingAck]);
   const subjects = itemsOf(items, "subject").sort((a, b) =>
     a.id.localeCompare(b.id),
   );
@@ -487,6 +514,8 @@ function StudyPreferences() {
       };
       await savePreferences(updated, current ?? null);
       setBaseline(updated);
+      setPendingAck({ before: baseline, after: updated });
+      setAckTimedOut(false);
       setConflict(false);
       setMessage("Preferences saved.");
     } catch (error) {
@@ -519,6 +548,7 @@ function StudyPreferences() {
               min={0}
               max={1440}
               required
+              disabled={busy || !!pendingAck}
               defaultValue={baseline.dailyTargetMinutes}
             />
             <small>0 leaves the target unset.</small>
@@ -531,6 +561,7 @@ function StudyPreferences() {
               min={0}
               max={240}
               required
+              disabled={busy || !!pendingAck}
               defaultValue={baseline.reviewBudgetMinutes}
             />
           </label>
@@ -542,6 +573,7 @@ function StudyPreferences() {
               min={1}
               max={120}
               required
+              disabled={busy || !!pendingAck}
               defaultValue={baseline.reviewEstimateMinutes}
             />
           </label>
@@ -553,6 +585,7 @@ function StudyPreferences() {
               {title}
               <select
                 name={id}
+                disabled={busy || !!pendingAck}
                 defaultValue={
                   baseline.tuitionEnabled[id] === undefined
                     ? "unknown"
@@ -584,19 +617,32 @@ function StudyPreferences() {
                   min={1}
                   max={365}
                   required
+                  disabled={busy || !!pendingAck}
                   defaultValue={day}
                 />
               </label>
             ))}
           </div>
         </details>
-        <button className="primary" disabled={busy}>
+        <button className="primary" disabled={busy || !!pendingAck}>
           Save preferences
         </button>
         {conflict && (
-          <button type="button" className="secondary" onClick={reloadCurrent} disabled={busy}>
+          <button type="button" className="secondary" onClick={reloadCurrent} disabled={busy || !!pendingAck}>
             Reload current preferences / discard draft
           </button>
+        )}
+        {ackTimedOut && pendingAck && (
+          <div role="status">
+            The save has not appeared in the latest workspace snapshot yet.
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => window.location.reload()}
+            >
+              Refresh settings
+            </button>
+          </div>
         )}
         {message && <p role="status">{message}</p>}
       </form>
@@ -629,24 +675,48 @@ function PersonalRoutineSettings() {
   const [baseline, setBaseline] = useState<PersonalRoutine>(saved);
   const [dirty, setDirty] = useState(false);
   const [conflict, setConflict] = useState(false);
-  const [acceptedRoutine, setAcceptedRoutine] = useState<PersonalRoutine>();
+  const [pendingAck, setPendingAck] =
+    useState<PreferenceSaveAck<PersonalRoutine>>();
+  const [ackTimedOut, setAckTimedOut] = useState(false);
   const [nonSchoolEnabled, setNonSchoolEnabled] = useState(
     saved.nonSchoolStudyStartMinute !== undefined,
   );
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const ackState = pendingAck
+    ? preferenceAckState(pendingAck, saved, samePersonalRoutine)
+    : undefined;
   useEffect(() => {
-    if (dirty) return;
-    if (acceptedRoutine) {
-      if (samePersonalRoutine(saved, acceptedRoutine))
-        setAcceptedRoutine(undefined);
+    if (pendingAck && ackState && ackState !== "awaiting") {
+      const action = preferenceDraftAction(ackState, dirty);
+      setPendingAck(undefined);
+      setAckTimedOut(false);
+      if (action === "accept") {
+        setBaseline(saved);
+      } else if (action === "refresh") {
+        setBaseline(saved);
+        setRoutine(saved);
+        setNonSchoolEnabled(saved.nonSchoolStudyStartMinute !== undefined);
+        setDirty(false);
+        setConflict(false);
+        setMessage("A newer routine update arrived after saving. Current values were loaded.");
+      } else {
+        setConflict(true);
+        setMessage("The routine changed again while your draft was open. Your draft is preserved; reload current routine to discard it.");
+      }
       return;
     }
+    if (pendingAck || dirty) return;
     if (samePersonalRoutine(saved, baseline)) return;
     setBaseline(saved);
     setRoutine(saved);
     setNonSchoolEnabled(saved.nonSchoolStudyStartMinute !== undefined);
-  }, [saved, baseline, dirty, acceptedRoutine]);
+  }, [saved, baseline, dirty, pendingAck, ackState]);
+  useEffect(() => {
+    if (!pendingAck) return;
+    const timeout = window.setTimeout(() => setAckTimedOut(true), 5000);
+    return () => window.clearTimeout(timeout);
+  }, [pendingAck]);
   function setTime(
     field:
       | "wakeMinute"
@@ -695,7 +765,8 @@ function PersonalRoutineSettings() {
       setBaseline(parsed.data);
       setRoutine(parsed.data);
       setDirty(false);
-      setAcceptedRoutine(parsed.data);
+      setPendingAck({ before: baseline, after: parsed.data });
+      setAckTimedOut(false);
       setConflict(false);
       setMessage("Personal routine saved. Confirmed Planner dates were left unchanged.");
     } catch (failure) {
@@ -716,7 +787,8 @@ function PersonalRoutineSettings() {
     setNonSchoolEnabled(latest.nonSchoolStudyStartMinute !== undefined);
     setDirty(false);
     setConflict(false);
-    setAcceptedRoutine(undefined);
+    setPendingAck(undefined);
+    setAckTimedOut(false);
     setMessage("Current routine loaded. The previous draft was discarded.");
   }
   const timeField = (
@@ -731,7 +803,7 @@ function PersonalRoutineSettings() {
         type="time"
         value={routineClock(value)}
         required={required}
-        disabled={busy || (!required && !nonSchoolEnabled)}
+        disabled={busy || !!pendingAck || (!required && !nonSchoolEnabled)}
         onChange={(event) => setTime(field, event.target.value)}
       />
     </label>
@@ -751,7 +823,7 @@ function PersonalRoutineSettings() {
               <input
                 type="checkbox"
                 checked={routine.schoolWeekdays.includes(weekday)}
-                disabled={busy}
+                disabled={busy || !!pendingAck}
                 onChange={(event) => {
                   setDirty(true);
                   setRoutine((previous) => ({
@@ -786,7 +858,7 @@ function PersonalRoutineSettings() {
           <input
             type="checkbox"
             checked={nonSchoolEnabled}
-            disabled={busy}
+            disabled={busy || !!pendingAck}
             onChange={(event) => {
               setDirty(true);
               setNonSchoolEnabled(event.target.checked);
@@ -815,7 +887,7 @@ function PersonalRoutineSettings() {
           </div>
         )}
         <div className="actions">
-          <button className="primary" disabled={busy}>
+          <button className="primary" disabled={busy || !!pendingAck}>
             {busy ? "Saving…" : "Save personal routine"}
           </button>
           {conflict && (
@@ -823,10 +895,22 @@ function PersonalRoutineSettings() {
               type="button"
               className="secondary"
               onClick={reloadCurrentRoutine}
-              disabled={busy}
+              disabled={busy || !!pendingAck}
             >
               Reload current routine / discard draft
             </button>
+          )}
+          {ackTimedOut && pendingAck && (
+            <span role="status">
+              The save has not appeared in the latest workspace snapshot yet.
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => window.location.reload()}
+              >
+                Refresh settings
+              </button>
+            </span>
           )}
           {message && <span role="status">{message}</span>}
         </div>
