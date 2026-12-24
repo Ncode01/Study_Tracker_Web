@@ -483,6 +483,50 @@ export const models = {
     activity: z.enum(commitmentActivities),
     rules: z.array(commitmentRuleSchema).min(1).max(100),
   }),
+  learningEvidence: base.extend({
+    track: alTrack,
+    topicIdentity: id,
+    curriculumKey: z.string().max(100).optional(),
+    subject: id,
+    previous: z.enum(LEARNING),
+    resulting: z.enum(LEARNING),
+    source: z.enum(["studies", "focus", "enrollment", "archive"]),
+    sessionId: id.optional(),
+  }),
+  learningBaseline: base.extend({
+    track: alTrack,
+    id: z.literal("learning-baseline"),
+    ready: z.array(z.string().max(100)).max(2000),
+  }),
+  academicTarget: base.extend({
+    track: alTrack,
+    target: id,
+    previous: id.optional(),
+    title,
+    start: date,
+    deadline: date,
+    subjectScope: z.string().max(80),
+    curriculumScope: z.string().max(100),
+    curriculumVersion: z.string().max(60),
+    weightVersion: z.string().max(60),
+    scope: z.array(z.strictObject({
+      key: z.string().min(1).max(100),
+      subject: id,
+      periods: z.number().positive().max(610).nullable(),
+    })).min(1).max(2000),
+    coverage: z.number().int().min(1).max(100),
+    rounds: z.number().int().min(0).max(3),
+    baselinePeriods: z.number().nonnegative(),
+    baselineRevision: z.number().nonnegative().optional(),
+    baselineSubjects: z.record(id, z.number().nonnegative()).optional(),
+    plannedCapacity: z.array(z.strictObject({ date, minutes: z.number().nonnegative().max(1440) })).max(367).optional(),
+    learningHours: z.number().positive().max(24),
+    revisionHours: z.number().positive().max(24),
+    buffer: z.number().int().min(0).max(100),
+    observationDays: z.number().int().min(7).max(90),
+    overrides: z.boolean(),
+    archived: z.boolean(),
+  }),
   occurrence: base.extend({
     track: alTrack,
     series: id.max(80),
@@ -501,7 +545,7 @@ export type Kind = keyof typeof models;
 export type EditorKind = Exclude<
   Kind,
   "lesson" | "exam" | "topicReview" | "preferences" | "plannerDay" | "milestone" |
-  "commitment" | "occurrence"
+  "commitment" | "occurrence" | "learningEvidence" | "learningBaseline" | "academicTarget"
 >;
 type RecordUnion = {
   [P in Kind]: z.infer<(typeof models)[P]> & { kind: P };
@@ -532,11 +576,25 @@ export const itemSchema = z
     models.milestone.extend({ kind: z.literal("milestone") }),
     models.preferences.extend({ kind: z.literal("preferences") }),
     models.commitment.extend({ kind: z.literal("commitment") }),
+    models.learningEvidence.extend({ kind: z.literal("learningEvidence") }),
+    models.learningBaseline.extend({ kind: z.literal("learningBaseline") }),
+    models.academicTarget.extend({ kind: z.literal("academicTarget") }),
     models.occurrence.extend({ kind: z.literal("occurrence") }),
   ])
   .superRefine((item, ctx) => {
     const reject = (message: string) =>
       ctx.addIssue({ code: "custom", message });
+    if (item.kind === "learningEvidence" && item.previous === item.resulting)
+      reject("Learning evidence requires a state transition.");
+    if (item.kind === "learningBaseline" && new Set(item.ready).size !== item.ready.length)
+      reject("Repeated baseline curriculum keys.");
+    if (item.kind === "academicTarget" && (item.start > item.deadline ||
+        new Set(item.scope.map(({ key }) => key)).size !== item.scope.length ||
+        (item.plannedCapacity && (new Set(item.plannedCapacity.map(({ date }) => date)).size !== item.plannedCapacity.length ||
+          item.plannedCapacity.some((day, i) => day.date < item.start || day.date > item.deadline ||
+            (i > 0 && day.date <= item.plannedCapacity![i - 1].date)))) ||
+        item.baselinePeriods > item.scope.reduce((total, row) => total + (row.periods ?? 0), 0) + 0.000001))
+      reject("Invalid target dates, scope or baseline.");
     if (item.kind === "session" && item.recoveredTopicIds && item.work?.kind !== "recovery")
       reject("Recovered scope must reference the missed lesson.");
     if (item.kind === "lesson" && !item.topicIds.length &&

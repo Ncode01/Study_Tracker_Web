@@ -37,7 +37,9 @@ import {
   type Item,
 } from "./domain";
 import { dayKey } from "./calculations";
-import { alItems, learningStatus, nextTopicSchedule, reviewChange } from "./al";
+import { academicGraph, readyForStudy } from "./academic-graph";
+import { weightedByNode } from "./curriculum-weights";
+import { alItems, learningOf, learningStatus, TopicIndex, nextTopicSchedule, reviewChange } from "./al";
 
 import { applied, matchesMark, type MarkWrite } from "./marks";
 import { relationshipBucket, topicCoordinator } from "./topic-writes";
@@ -237,10 +239,56 @@ export const cloudRepository = (uid: string): Repository => {
   const db = firestore;
   const records = collection(db, "users", uid, "records");
   const ref = (id: string) => doc(records, id);
+
+  function recordLearning(
+    tx: Transaction,
+    changes: Item[],
+    baselines: Item[],
+    review = false,
+  ) {
+    const previousById = new Map(baselines.map((row) => [row.id, row]));
+    const sessions = new Map(itemsOf(changes, "session").map((row) => [row.topic, row]));
+    const created = new Date().toISOString();
+    for (const topic of itemsOf(changes, "topic")) {
+      if (topic.track !== "al-2028") continue;
+      const before = previousById.get(topic.id);
+      const previous = before?.kind === "topic" && !before.archived ? learningOf(before) : "Not started";
+      const resulting = topic.archived ? "Not started" : learningOf(topic);
+      if (previous === resulting) continue;
+      const session = sessions.get(topic.id);
+      const evidence: Item<"learningEvidence"> = {
+        id: crypto.randomUUID(), track: "al-2028", kind: "learningEvidence", created,
+        topicIdentity: topic.id, subject: topic.subject, curriculumKey: topic.curriculumKey,
+        previous, resulting, sessionId: session?.id,
+        source: topic.archived ? "archive" : review ? "enrollment" : session ? "focus" : "studies",
+      };
+      tx.set(ref(evidence.id), clean(evidence));
+    }
+  }
+
   const coordinateTopics = topicCoordinator(db, uid);
   const assessmentVersion = (id: string) =>
     doc(db, "users", uid, "relationshipVersions", relationshipBucket("assessment", id));
   const agendaVersion = doc(db, "users", uid, "relationshipVersions", "agenda-0");
+  async function validateLearningBaseline(tx: Transaction, changes: Item[]) {
+    const baseline = itemsOf(changes, "learningBaseline")[0];
+    if (!baseline) return;
+    // Topic writers stamp this version. A competing mutation forces the
+    // transaction to recapture the server view and compare it with the preview.
+    await tx.get(agendaVersion);
+    const snapshot = await getDocsFromServer(query(records, where("kind", "==", "topic")));
+    const topics = new TopicIndex(snapshot.docs.flatMap((doc) => {
+      const parsed = itemSchema.safeParse(doc.data());
+      return parsed.success && parsed.data.kind === "topic" ? [parsed.data] : [];
+    }));
+    const ready = [...academicGraph(topics).topicByNode].flatMap(([node, topic]) => {
+      const key = weightedByNode.get(node)?.key;
+      return key && topics.leafIds.has(topic.id) && readyForStudy(topic) ? [key] : [];
+    }).sort();
+    if (!equal(ready, baseline.ready))
+      throw Error("Learning state changed. Reopen Notebook after the workspace syncs.");
+  }
+
   const scheduleKinds: Item["kind"][] = [
     "commitment", "occurrence", "plannerDay", "preferences", "task", "block",
     "exam", "event", "assessment", "lesson", "session", "topic", "subject",
@@ -606,6 +654,7 @@ export const cloudRepository = (uid: string): Repository => {
           const agenda = await coordinateAcademic(tx, after, before, after.length ? [] : before.map((item) => item.id));
           await coordinateTopics(tx, after, [...current.values()]);
           touchAgenda(tx, agenda);
+          recordLearning(tx, after, [...current.values()]);
           if (!after.length) for (const item of before) tx.delete(ref(item.id));
           for (const item of after) {
             if (kind === "learning" && item.kind === "topic") {
@@ -627,16 +676,20 @@ export const cloudRepository = (uid: string): Repository => {
         if (!current.exists()) {
           if (baseline) throw new Error(stale);
           validateOrdinaryHistoryChange(item);
+          await validateLearningBaseline(transaction, [item]);
           const assessmentKey = await validateAssessmentEdit(transaction, item);
           const agenda = await coordinateAcademic(transaction, [item], [], [], false, undefined, true);
           await coordinateTopics(transaction, [item], []);
           touchAgenda(transaction, agenda);
           touchAssessments(transaction, [assessmentKey]);
+          recordLearning(transaction, [item], []);
           transaction.set(target, data);
           return;
         }
         const original = itemSchema.parse(current.data());
         if (equal(clean(original), data)) return;
+        if (original.kind === "learningEvidence" || original.kind === "learningBaseline" || original.kind === "academicTarget")
+          throw Error("This academic record is immutable. Save a new target revision or refresh the Notebook.");
         if (!baseline || original.kind !== baseline.kind || original.kind !== item.kind)
           throw new Error(stale);
         const before = clean(baseline),
@@ -676,6 +729,7 @@ export const cloudRepository = (uid: string): Repository => {
           const agenda = await coordinateAcademic(transaction, [merged], [original], [], false, undefined, true);
           await coordinateTopics(transaction, [merged], [original]);
           touchAgenda(transaction, agenda);
+          recordLearning(transaction, [merged], [original]);
           transaction.set(target, clean(merged));
           return;
         }
@@ -794,11 +848,18 @@ export const cloudRepository = (uid: string): Repository => {
             throw Error("The linked assessment is being deleted.");
           return validateAssessmentEdit(tx, item, original);
         }));
+        await validateLearningBaseline(tx, changes);
         const agenda = await coordinateAcademic(tx, changes, baselines, deleted, revalidatePlan, journeyIntent);
         await coordinateTopics(tx, changes, baselines, deleted);
         touchAgenda(tx, agenda);
         touchAssessments(tx, assessmentKeys);
         deleted.forEach((id) => tx.delete(ref(id)));
+        const removedTopics = itemsOf(baselines, "topic").filter((topic) => deleted.includes(topic.id))
+          .map((topic) => ({ ...topic, archived: true }));
+        const transitions = [...changes, ...removedTopics];
+        if (changes.length + deleted.length + detached.size + itemsOf(transitions, "topic").length > 450)
+          throw Error("Too many academic changes to save with learning history.");
+        recordLearning(tx, transitions, baselines);
         next.forEach((data, id) => tx.set(ref(id), data));
         detached.forEach((mistake, id) => tx.set(ref(id), clean(mistake)));
       });
@@ -945,6 +1006,7 @@ export const cloudRepository = (uid: string): Repository => {
         await transaction.get(agendaVersion);
         await coordinateTopics(transaction, linked ? [event, linked] : [event], []);
         touchAgenda(transaction, true);
+        recordLearning(transaction, [{ ...topic, learning }, ...(linked ? [linked] : [])], [topic], true);
         transaction.update(topicRef, {
           schedule: after,
           revisionSeq: sequence,

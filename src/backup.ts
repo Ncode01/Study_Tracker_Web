@@ -382,6 +382,7 @@ export function exportBackup(records: Item[], unreadable = false) {
       (record.kind === "topic" && record.prerequisiteIds !== undefined) ||
       record.kind === "commitment" ||
       record.kind === "occurrence" ||
+      record.kind === "academicTarget" || record.kind === "learningEvidence" || record.kind === "learningBaseline" ||
       (record.kind === "session" && record.classification !== undefined) ||
       (record.kind === "task" && record.assessment !== undefined) ||
       (record.kind === "lesson" && record.occurrence !== undefined) ||
