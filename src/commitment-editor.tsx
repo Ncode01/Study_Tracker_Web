@@ -336,10 +336,13 @@ export function occurrenceStatus(
   activity: ScheduledActivity,
   assessment?: Item<"assessment">,
   focusEvidence?: RecordingFocusEvidence,
+  effectiveChange = activity.occurrence?.change,
 ) {
-  const occurrence = activity.occurrence?.change;
   if (focusEvidence?.status === "conflict")
     return "Conflicting recorded outcome · review history";
+  if (focusEvidence?.status === "needs-review")
+    return "Linked Focus evidence needs review";
+  const occurrence = effectiveChange;
   if (occurrence?.cancelled) return "Cancelled";
   if (assessment) return [
     assessment.score === undefined ? "Written · marks pending" : "Marks recorded",
@@ -375,6 +378,7 @@ export function OccurrenceEditor({
     series,
     itemsOf(items, "session"),
     subjects,
+    itemsOf(items, "topic"),
   );
   const [base] = useState(makeBase);
   const [busy, setBusy] = useState(false);
@@ -523,14 +527,19 @@ export function OccurrenceEditor({
   return (
     <StudyDialog title={activity.title} close={close} busy={busy}>
       <div className="sf-stack">
-        <p>{occurrenceStatus(activity, result, focusEvidence)}</p>
+        <p>{occurrenceStatus(activity, result, focusEvidence, change)}</p>
         {focusEvidence.status === "focus-completed" && (
           <p role="status">
             Focus saved this completion and its linked evidence. Recording the viewing again is optional history only.
           </p>
         )}
+        {focusEvidence.status === "needs-review" && (
+          <p role="status">The linked Focus record has incompatible or incomplete historical metadata. Its evidence was preserved and is not counted as a valid completion.</p>
+        )}
         {(!change?.outcome || change.outcome === "partial") &&
-          !change?.cancelled && focusEvidence.status !== "focus-completed" && (
+          !change?.cancelled &&
+          focusEvidence.status !== "focus-completed" &&
+          focusEvidence.status !== "needs-review" && (
             <form className="sf-form" onSubmit={submit}>
               <div className="sf-fields">
                 <label>
@@ -685,11 +694,9 @@ export function OccurrenceEditor({
           </details>
         )}
         {recording &&
-          (change?.outcome === "completed" || focusEvidence.status === "focus-completed") &&
-          (change?.outcome === "completed"
-            ? change.topicIds ?? []
-            : focusEvidence.reviewTopicIds
-          ).map((id) => {
+          (focusEvidence.status === "manual-completed" ||
+            focusEvidence.status === "focus-completed") &&
+          focusEvidence.reviewTopicIds.map((id) => {
             const topic = topics.byId.get(id);
             return topic && !topic.archived ? (
               <Link key={id} to={"/syllabus/" + topic.subject + "?topic=" + id}>
@@ -735,7 +742,8 @@ export function OccurrenceEditor({
               </button>
             )
           )}
-          {((!change?.outcome && focusEvidence.status !== "focus-completed") ||
+          {((!change?.outcome && focusEvidence.status !== "focus-completed" &&
+            focusEvidence.status !== "needs-review") ||
           (change?.cancelled && focusEvidence.status === "conflict")) && (
             <button
               type="button"

@@ -10,13 +10,14 @@ type RecordingOccurrence = Pick<
 >;
 type RecordingSession = Pick<
   Item<"session">,
-  "work" | "track" | "subject" | "classification" | "resolved" | "topicIds"
+  "work" | "track" | "subject" | "classification" | "resolved" | "topic" | "topicIds"
 >;
 
 export type RecordingFocusStatus =
   | "manual-completed"
   | "focus-completed"
   | "focus-viewing"
+  | "needs-review"
   | "conflict";
 
 export type RecordingFocusEvidence = {
@@ -31,18 +32,27 @@ export function recordingFocusEvidence(
   series: RecordingSeries,
   sessions: RecordingSession[],
   subjects: Item<"subject">[],
+  topics: Item<"topic">[],
 ): RecordingFocusEvidence {
-  if (
-    !series.activity.endsWith("-recording") ||
-    (occurrence !== undefined && series.id !== occurrence.series) ||
-    occurrence && (occurrence.id !== occurrenceId || occurrence.track !== series.track)
-  ) return { reviewTopicIds: [] };
+  const exactLinked = sessions.filter(
+    (session) => session.work?.kind === "recording" && session.work.id === occurrenceId,
+  );
+  const identityValid = series.activity.endsWith("-recording") &&
+    (!occurrence || (series.id === occurrence.series && occurrence.id === occurrenceId && occurrence.track === series.track));
+  if (!identityValid)
+    return { status: exactLinked.length ? "needs-review" : undefined, reviewTopicIds: [] };
 
   const subjectById = new Map(subjects.map((subject) => [subject.id, subject]));
-  const matching = sessions.filter((session) => {
+  const subjectIds = new Set(
+    subjects.filter((subject) =>
+      subject.track === series.track && (series.subjectGroup === "combined-maths"
+        ? /^(pure|applied) mathematics$/i.test(subject.title.trim())
+        : subject.id === series.subject),
+    ).map(({ id }) => id),
+  );
+  const topicById = new Map(topics.map((topic) => [topic.id, topic]));
+  const sessionValid = (session: RecordingSession) => {
     if (
-      session.work?.kind !== "recording" ||
-      session.work.id !== occurrenceId ||
       session.track !== series.track ||
       session.classification !==
         (series.activity === "required-recording" ? "formal-class" : "independent-study")
@@ -53,18 +63,43 @@ export function recordingFocusEvidence(
     if (series.subjectGroup === "combined-maths")
       return /^(pure|applied) mathematics$/i.test(subject.title.trim());
     return series.subject !== undefined && session.subject === series.subject;
+  };
+  const matching = exactLinked.filter(sessionValid);
+  const invalidExactLink = matching.length !== exactLinked.length;
+  const validTopicIds = (ids: string[], subjectId?: string) => ids.filter((id) => {
+    const topic = topicById.get(id);
+    return topic && !topic.archived && topic.track === series.track &&
+      subjectIds.has(topic.subject) && (!subjectId || topic.subject === subjectId);
   });
+  const sessionTopicIds = (session: RecordingSession) => [
+    ...validTopicIds(session.topic ? [session.topic] : [], session.subject),
+    ...validTopicIds(session.topicIds ?? [], session.subject),
+  ];
+  const manualTopicIds = validTopicIds(occurrence?.topicIds ?? []);
   const resolved = matching.filter((session) => session.resolved);
+
+  if (invalidExactLink) {
+    return {
+      status: "needs-review",
+      reviewTopicIds: occurrence?.outcome === "completed" ? [...new Set(manualTopicIds)] : [],
+    };
+  }
 
   if (resolved.length && (occurrence?.cancelled || occurrence?.outcome === "skipped"))
     return { status: "conflict", reviewTopicIds: [] };
   if (occurrence?.cancelled) return { reviewTopicIds: [] };
   if (occurrence?.outcome === "completed")
-    return { status: "manual-completed", reviewTopicIds: occurrence.topicIds ?? [] };
+    return {
+      status: "manual-completed",
+      reviewTopicIds: [...new Set([
+        ...manualTopicIds,
+        ...matching.flatMap(sessionTopicIds),
+      ])],
+    };
   if (resolved.length && (!occurrence?.outcome || occurrence.outcome === "partial")) {
     return {
       status: "focus-completed",
-      reviewTopicIds: [...new Set(resolved.flatMap((session) => session.topicIds ?? []))],
+      reviewTopicIds: [...new Set(matching.flatMap(sessionTopicIds))],
     };
   }
   if (matching.length && (!occurrence?.outcome || occurrence.outcome === "partial"))

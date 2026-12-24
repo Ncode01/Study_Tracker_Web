@@ -1154,6 +1154,7 @@ export function Agenda({
         occurrence.series,
         itemsOf(items, "session"),
         itemsOf(items, "subject"),
+        itemsOf(items, "topic"),
       );
       const recording = item.activity.endsWith("-recording") ? workload.find((entry) => entry.id === item.id) : undefined;
       const assessment = assessments.find(
