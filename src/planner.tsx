@@ -1,5 +1,5 @@
 import { SingleTopic } from "./topic-picker";
-import { useState, useEffect, useMemo, type FormEvent } from "react";
+import { useState, useEffect, useMemo, useRef, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   ChevronLeft,
@@ -67,7 +67,7 @@ import {
   OccurrenceEditor,
   SeriesEditor,
 } from "./commitment-editor";
-import { CorrectionEditor } from "./assessments";
+import { assessmentMistakeContext, CorrectionEditor } from "./assessments";
 import type { ScheduledActivity } from "./schedule";
 import { PendingMarksPanel } from "./pending-marks-panel";
 
@@ -930,6 +930,19 @@ export function Agenda({
   const [showAllWork, setShowAllWork] = useState(false);
   const [finishCorrection, setFinishCorrection] =
     useState<Item<"assessment">>();
+  const [queuedMistake, setQueuedMistake] = useState<{
+    assessment: Item<"assessment">;
+    mistake?: Item<"mistake">;
+  }>();
+  const handledQueuedMistake = useRef(false);
+  useEffect(() => {
+    if (finishCorrection || !queuedMistake || handledQueuedMistake.current) return;
+    handledQueuedMistake.current = true;
+    const next = queuedMistake;
+    setQueuedMistake(undefined);
+    const context = assessmentMistakeContext(next.assessment);
+    if (context) editRecord("mistake", context, next.mistake);
+  }, [finishCorrection, queuedMistake, editRecord]);
   const preferences = itemsOf(items, "preferences")[0];
   const routine = preferences?.personalRoutine ?? DEFAULT_PERSONAL_ROUTINE;
   const storedDayType = routineDayType(
@@ -1810,6 +1823,11 @@ export function Agenda({
         <CorrectionEditor
           assessment={finishCorrection}
           close={() => setFinishCorrection(undefined)}
+          captureMistake={(mistake) => {
+            handledQueuedMistake.current = false;
+            setQueuedMistake({ assessment: finishCorrection, mistake });
+            setFinishCorrection(undefined);
+          }}
         />
       )}
       {preview && <Preview date={date} close={() => setPreview(false)} />}

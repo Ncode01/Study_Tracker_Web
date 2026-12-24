@@ -1787,7 +1787,7 @@ test("weekly paper corrections survive reload, mark edits and a category change"
   await expect(dialog.getByLabel("Subject or category")).toHaveValue(pure);
   await expect(dialog.getByLabel("Assessment")).toHaveValue(assessment);
   await dialog.getByLabel("Title").fill("Synthetic error");
-  await choose(dialog.getByLabel("Mistake type"), "Other");
+  await dialog.getByLabel("Mistake type").selectOption({ label: "Other" });
   await dialog.getByRole("button", { name: "Save Mistake" }).click();
   await paper
     .getByRole("button", { name: "Correction pending · 35 min" })
