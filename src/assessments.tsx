@@ -1,5 +1,5 @@
 import { InkSelect, options } from "./ink";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Download, Pencil, Plus, Trash2 } from "lucide-react";
 import {
@@ -22,6 +22,19 @@ import { suggestedCorrectionMinutes } from "./academic-workload";
 const percent = (score?: number, max?: number) =>
   score === undefined || max === undefined ? "" : Number(((score / max) * 100).toFixed(2)) + "%";
 type Assessment = Item<"assessment">;
+type AssessmentMistakeContext = Pick<Assessment, "track" | "subject" | "id">;
+
+export function assessmentMistakeContext(
+  assessment: AssessmentMistakeContext,
+): { track: Assessment["track"]; subject: string; assessment: string } | undefined {
+  return assessment.subject
+    ? {
+        track: assessment.track,
+        subject: assessment.subject,
+        assessment: assessment.id,
+      }
+    : undefined;
+}
 
 export function AssessmentEditor({
   draft,
@@ -357,13 +370,16 @@ export function AssessmentEditor({
 export function CorrectionEditor({
   assessment,
   close,
+  captureMistake,
 }: {
   assessment: Assessment;
   close: () => void;
+  captureMistake?: (mistake?: Item<"mistake">) => void;
 }) {
   const { save, items } = useWorkspace();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [durationChanged, setDurationChanged] = useState(false);
   const mistakes = itemsOf(items, "mistake").filter(
     (mistake) => mistake.assessment === assessment.id,
   );
@@ -421,9 +437,33 @@ export function CorrectionEditor({
         {mistakes.length > 0 && (
           <ul>
             {mistakes.map((mistake) => (
-              <li key={mistake.id}>{mistake.question ?? mistake.title}</li>
+              <li key={mistake.id}>
+                {mistake.question ?? mistake.title}
+                {assessmentMistakeContext(assessment) && captureMistake && (
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={busy || durationChanged}
+                    onClick={() => captureMistake(mistake)}
+                  >
+                    Edit mistake
+                  </button>
+                )}
+              </li>
             ))}
           </ul>
+        )}
+        {assessmentMistakeContext(assessment) && captureMistake && (
+          <div className="actions">
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy || durationChanged}
+              onClick={() => captureMistake()}
+            >
+              Record mistake for this paper
+            </button>
+          </div>
         )}
         {task ? (
           <p>
@@ -440,8 +480,14 @@ export function CorrectionEditor({
               max={1440}
               defaultValue={suggestedCorrectionMinutes(assessment, mistakes)}
               disabled={busy}
+              onChange={() => setDurationChanged(true)}
             />
           </label>
+        )}
+        {durationChanged && captureMistake && (
+          <p role="status">
+            Save the changed correction duration before opening mistake capture.
+          </p>
         )}
         {error && <p role="alert">{error}</p>}
         <footer>
@@ -481,7 +527,20 @@ export function Results() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [correctionDraft, setCorrectionDraft] = useState<Assessment>();
+  const [queuedMistake, setQueuedMistake] = useState<{
+    assessment: Assessment;
+    mistake?: Item<"mistake">;
+  }>();
+  const handledQueuedMistake = useRef(false);
   const { hash } = useLocation();
+  useEffect(() => {
+    if (correctionDraft || !queuedMistake || handledQueuedMistake.current) return;
+    handledQueuedMistake.current = true;
+    const next = queuedMistake;
+    setQueuedMistake(undefined);
+    const context = assessmentMistakeContext(next.assessment);
+    if (context) edit("mistake", context, next.mistake);
+  }, [correctionDraft, queuedMistake, edit]);
   useEffect(() => {
     if (hash.startsWith("#assessment-"))
       document.getElementById(hash.slice(1))?.scrollIntoView();
@@ -634,6 +693,35 @@ export function Results() {
                 {a.notes}
               </details>
             )}
+            {assessmentMistakeContext(a) && (
+              <div className="actions">
+                {itemsOf(items, "mistake")
+                  .filter((mistake) => mistake.assessment === a.id)
+                  .map((mistake) => (
+                    <button
+                      key={mistake.id}
+                      type="button"
+                      className="secondary"
+                      onClick={() => {
+                        const context = assessmentMistakeContext(a);
+                        if (context) edit("mistake", context, mistake);
+                      }}
+                    >
+                      Edit mistake · {mistake.question ?? mistake.title}
+                    </button>
+                  ))}
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => {
+                    const context = assessmentMistakeContext(a);
+                    if (context) edit("mistake", context);
+                  }}
+                >
+                  Record mistake for this paper
+                </button>
+              </div>
+            )}
             {a.correction?.completedOn && a.subject && (
               <Link to={"/planner?retest=" + a.id}>Plan retest</Link>
             )}
@@ -708,6 +796,11 @@ export function Results() {
         <CorrectionEditor
           assessment={correctionDraft}
           close={() => setCorrectionDraft(undefined)}
+          captureMistake={(mistake) => {
+            handledQueuedMistake.current = false;
+            setQueuedMistake({ assessment: correctionDraft, mistake });
+            setCorrectionDraft(undefined);
+          }}
         />
       )}
     </section>

@@ -1765,38 +1765,52 @@ test("weekly paper corrections survive reload, mark edits and a category change"
     .getByRole("button", { name: "Correction pending · 35 min" })
     .click();
   await expect(duration).toHaveValue("35");
-  await duration.fill("45");
-  await dialog.getByRole("button", { name: "Finish corrections" }).click();
-  await expect(
-    paper.getByText(`Corrections finished · ${today}`),
-  ).toBeVisible();
-
   const assessment = await page.evaluate(
     async ({ uid, oldId }) => {
       const url = "/src/store.ts";
       const { cloudRepository } = (await import(
         url
       )) as typeof import("../../src/store");
-      const repo = cloudRepository(uid);
-      const { records } = await repo.readForImport();
+      const { records } = await cloudRepository(uid).readForImport();
       const paper = records.find(
         (record) => record.kind === "assessment" && record.id !== oldId,
       );
       if (paper?.kind !== "assessment") throw Error("Missing weekly paper.");
-      await repo.put({
-        id: "paper-mistake",
-        kind: "mistake",
-        track: paper.track,
-        subject: paper.subject,
-        created: paper.created,
-        title: "Synthetic error",
-        category: "Other",
-        assessment: paper.id,
-      });
       return paper.id;
     },
     { uid, oldId: old.id },
   );
+  await dialog
+    .getByRole("button", { name: "Record mistake for this paper" })
+    .click();
+  await expect(dialog.getByRole("heading", { name: "Add Mistake" })).toBeVisible();
+  await expect(dialog.getByLabel("Subject or category")).toHaveValue(pure);
+  await expect(dialog.getByLabel("Assessment")).toHaveValue(assessment);
+  await dialog.getByLabel("Title").fill("Synthetic error");
+  await dialog.getByLabel("Mistake type").selectOption({ label: "Other" });
+  await dialog.getByRole("button", { name: "Save Mistake" }).click();
+  await paper
+    .getByRole("button", { name: "Correction pending · 35 min" })
+    .click();
+  await dialog.getByRole("button", { name: "Edit mistake" }).click();
+  await expect(dialog.getByRole("heading", { name: "Edit Mistake" })).toBeVisible();
+  await dialog.getByLabel("Question reference").fill("Question 4");
+  await dialog.getByRole("button", { name: "Save Mistake" }).click();
+  await paper
+    .getByRole("button", { name: "Correction pending · 35 min" })
+    .click();
+  await expect(duration).toHaveValue("35");
+  await duration.fill("45");
+  await expect(
+    dialog.getByRole("button", { name: "Record mistake for this paper" }),
+  ).toBeDisabled();
+  await dialog.getByRole("button", { name: "Finish without recording time" }).click();
+  await expect(
+    paper.getByText(`Corrections finished · ${today}`),
+  ).toBeVisible();
+
+  await paper.getByRole("button", { name: "Record mistake for this paper" }).click();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
   await page.reload();
   await expect(
     paper.getByText(`Corrections finished · ${today}`),
@@ -1837,8 +1851,11 @@ test("weekly paper corrections survive reload, mark edits and a category change"
     backup.records.find((record) => record.id === old.id),
   ).not.toHaveProperty("correction");
   expect(
-    backup.records.find((record) => record.id === "paper-mistake"),
-  ).toMatchObject({ assessment });
+    backup.records.filter((record) => record.kind === "mistake"),
+  ).toHaveLength(1);
+  expect(
+    backup.records.find((record) => record.kind === "mistake"),
+  ).toMatchObject({ assessment, question: "Question 4", title: "Synthetic error" });
   expect(
     backup.records.filter(
       (record) => record.kind === "task" || record.kind === "session",
