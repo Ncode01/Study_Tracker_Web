@@ -100,8 +100,11 @@ class WorkspaceController extends ChangeNotifier {
     activeTimer = ActiveTimerState.tryDecode(_prefs?.getString(_prefTimer));
     if (activeTimer?.isRunning == true) _startTicker();
 
-    // Load bundled NIE A/L 2028 syllabus catalog (real reference data)
-    unawaited(_loadCatalog());
+    // Defer bundled NIE A/L 2028 syllabus catalog load until after first frame
+    // so startup stays smooth (real reference data, parsed off main isolate).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_loadCatalog());
+    });
 
     if (initialLocalRepository != null) {
       await _attachRepository(initialLocalRepository!, WorkspaceMode.local, username);

@@ -1,3 +1,5 @@
+import 'dart:isolate';
+
 import 'package:flutter/services.dart';
 
 class JourneyNode {
@@ -126,13 +128,22 @@ class JourneyCatalog {
       rootBundle.loadString('assets/curriculum/journey-dependencies.txt'),
     ]);
 
-    return parse(
-      pureText: files[0],
-      appliedText: files[1],
-      physicsText: files[2],
-      chemistryText: files[3],
-      termNotesText: files[4],
-      dependenciesText: files[5],
+    final pureText = files[0];
+    final appliedText = files[1];
+    final physicsText = files[2];
+    final chemistryText = files[3];
+    final termNotesText = files[4];
+    final dependenciesText = files[5];
+
+    return Isolate.run(
+      () => parse(
+        pureText: pureText,
+        appliedText: appliedText,
+        physicsText: physicsText,
+        chemistryText: chemistryText,
+        termNotesText: termNotesText,
+        dependenciesText: dependenciesText,
+      ),
     );
   }
 

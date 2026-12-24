@@ -42,8 +42,6 @@ class _StudiesScreenState extends State<StudiesScreen> {
     'Confident': 'I can handle questions independently.',
   };
 
-  static final _datePattern = RegExp(r'^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
-
   String _shortPill(String title) {
     final lower = title.toLowerCase();
     if (lower.contains('pure')) return 'Pure';
@@ -114,265 +112,65 @@ class _StudiesScreenState extends State<StudiesScreen> {
   }
 
   Future<void> _showAddTopicDialog(BuildContext context) async {
-    final titleCtrl = TextEditingController();
-    final refCtrl = TextEditingController();
     final ctrl = WorkspaceScope.of(context);
     final parents = ctrl.topics
         .where((t) => t.subject == _selectedSubjectId && !t.archived)
         .toList();
-    String? parentId;
-    var difficulty = 'Medium';
-
-    try {
-      final saved = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setLocal) => AlertDialog(
-            title: Text(
-                'Add ${ctx.trululu.subjectShortLabel(_selectedSubjectId)} topic'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: titleCtrl,
-                    autofocus: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Topic or chapter title',
-                      hintText: 'e.g. 2.4 Circular Motion',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  if (parents.isNotEmpty) ...[
-                    DropdownButtonFormField<String?>(
-                      initialValue: parentId,
-                      isExpanded: true,
-                      decoration:
-                          const InputDecoration(labelText: 'Parent chapter'),
-                      items: [
-                        const DropdownMenuItem(
-                            value: null, child: Text('Top-level chapter')),
-                        for (final ch in parents)
-                          DropdownMenuItem(
-                            value: ch.id,
-                            child: Text(ch.title ?? 'Chapter',
-                                overflow: TextOverflow.ellipsis),
-                          ),
-                      ],
-                      onChanged: (v) => setLocal(() => parentId = v),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  DropdownButtonFormField<String>(
-                    initialValue: difficulty,
-                    decoration: const InputDecoration(labelText: 'Difficulty'),
-                    items: const [
-                      DropdownMenuItem(value: 'Easy', child: Text('Easy')),
-                      DropdownMenuItem(value: 'Medium', child: Text('Medium')),
-                      DropdownMenuItem(value: 'Hard', child: Text('Hard')),
-                    ],
-                    onChanged: (v) =>
-                        setLocal(() => difficulty = v ?? 'Medium'),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: refCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Practice reference (optional)',
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('Cancel')),
-              FilledButton(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text('Add')),
-            ],
-          ),
-        ),
-      );
-      if (saved == true &&
-          titleCtrl.text.trim().isNotEmpty &&
-          context.mounted) {
-        final created = await ctrl.addTopic(
-          subjectId: _selectedSubjectId,
-          title: titleCtrl.text.trim(),
-          parentId: parentId,
-          difficulty: difficulty,
-        );
-        if (refCtrl.text.trim().isNotEmpty) {
-          await ctrl.updateTopicMeta(created,
-              practiceReference: refCtrl.text.trim());
-        }
-        if (parentId != null) {
-          setState(() => _expandedIds.add(parentId!));
-        }
-      }
-    } finally {
-      titleCtrl.dispose();
-      refCtrl.dispose();
+    final result = await showDialog<
+        ({String title, String? parentId, String difficulty, String ref})>(
+      context: context,
+      builder: (_) => _AddTopicDialog(
+        subjectLabel: context.trululu.subjectShortLabel(_selectedSubjectId),
+        parents: parents,
+      ),
+    );
+    if (result == null || result.title.isEmpty || !context.mounted) return;
+    final created = await ctrl.addTopic(
+      subjectId: _selectedSubjectId,
+      title: result.title,
+      parentId: result.parentId,
+      difficulty: result.difficulty,
+    );
+    if (result.ref.isNotEmpty) {
+      await ctrl.updateTopicMeta(created, practiceReference: result.ref);
+    }
+    if (result.parentId != null && mounted) {
+      setState(() => _expandedIds.add(result.parentId!));
     }
   }
 
   Future<void> _showExamDialog(BuildContext context,
       {StudyRecord? existing}) async {
     final ctrl = WorkspaceScope.of(context);
-    final titleCtrl = TextEditingController(text: existing?.title ?? '');
-    final dateCtrl = TextEditingController(text: existing?.date ?? '');
-    final seriesCtrl =
-        TextEditingController(text: existing?.data['series']?.toString() ?? '');
-    final notesCtrl = TextEditingController(text: existing?.notes ?? '');
-    var scopeStatus = existing?.scopeStatus ?? 'tentative';
-    var dateStatus = existing?.dateStatus ?? 'tentative';
-    String? errorMsg;
-
-    try {
-      final saved = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setLocal) => AlertDialog(
-            title: Text(existing == null ? 'New exam' : 'Exam details'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (errorMsg != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(errorMsg!,
-                          style: TextStyle(color: ctx.trululu.error)),
-                    ),
-                  TextField(
-                    controller: titleCtrl,
-                    autofocus: existing == null,
-                    decoration: const InputDecoration(
-                      labelText: 'Exam title',
-                      hintText: 'e.g. Term 2 Physics Paper',
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: dateCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Date (YYYY-MM-DD, optional)',
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    initialValue: dateStatus,
-                    decoration:
-                        const InputDecoration(labelText: 'Date certainty'),
-                    items: const [
-                      DropdownMenuItem(
-                          value: 'tentative', child: Text('Tentative')),
-                      DropdownMenuItem(
-                          value: 'confirmed', child: Text('Confirmed')),
-                    ],
-                    onChanged: (v) =>
-                        setLocal(() => dateStatus = v ?? 'tentative'),
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    initialValue: scopeStatus,
-                    decoration:
-                        const InputDecoration(labelText: 'Scope certainty'),
-                    items: const [
-                      DropdownMenuItem(
-                          value: 'unknown', child: Text('Unknown (clears topics)')),
-                      DropdownMenuItem(
-                          value: 'tentative', child: Text('Tentative')),
-                      DropdownMenuItem(
-                          value: 'confirmed', child: Text('Confirmed')),
-                    ],
-                    onChanged: (v) =>
-                        setLocal(() => scopeStatus = v ?? 'tentative'),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: seriesCtrl,
-                    decoration:
-                        const InputDecoration(labelText: 'Series (optional)'),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: notesCtrl,
-                    maxLines: 2,
-                    decoration:
-                        const InputDecoration(labelText: 'Notes (optional)'),
-                  ),
-                  if (existing != null && scopeStatus == 'unknown' && existing.topicIds.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        'Warning: Unknown scope clears ${existing.topicIds.length} linked topic(s).',
-                        style: TrululuTypography.labelSm(ctx,
-                            color: ctx.trululu.error),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            actions: [
-              if (existing != null)
-                TextButton(
-                  onPressed: () async {
-                    await ctrl.archiveExam(existing, true);
-                    if (ctx.mounted) Navigator.pop(ctx, false);
-                  },
-                  child: Text('Archive',
-                      style: TextStyle(color: ctx.trululu.error)),
-                ),
-              TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('Cancel')),
-              FilledButton(
-                onPressed: () {
-                  if (titleCtrl.text.trim().isEmpty) {
-                    setLocal(() => errorMsg = 'Enter an exam title.');
-                    return;
-                  }
-                  final d = dateCtrl.text.trim();
-                  if (d.isNotEmpty && !_datePattern.hasMatch(d)) {
-                    setLocal(() => errorMsg = 'Use YYYY-MM-DD date format.');
-                    return;
-                  }
-                  Navigator.pop(ctx, true);
-                },
-                child: const Text('Save exam'),
-              ),
-            ],
-          ),
-        ),
-      );
-      if (saved == true && context.mounted) {
-        final topicIds = existing != null
-            ? existing.topicIds
-            : _selectedTopicIds.toList();
-        await ctrl.saveExam(
-          id: existing?.id,
-          subjectId: existing?.subject ?? _selectedSubjectId,
-          title: titleCtrl.text.trim(),
-          date: dateCtrl.text.trim().isEmpty ? null : dateCtrl.text.trim(),
-          time: existing?.time,
-          durationMinutes: existing?.durationMinutes,
-          dateStatus: dateStatus,
-          scopeStatus: topicIds.isEmpty ? 'unknown' : scopeStatus,
-          series: seriesCtrl.text.trim(),
-          notes: notesCtrl.text.trim(),
-          topicIds: topicIds,
-        );
+    final result = await showDialog<_ExamDialogResult>(
+      context: context,
+      builder: (_) => _ExamDialog(existing: existing),
+    );
+    if (result == null || !context.mounted) return;
+    if (result.archive && existing != null) {
+      await ctrl.archiveExam(existing, true);
+      if (mounted && _selectedExamId == existing.id) {
+        setState(() => _selectedExamId = null);
       }
-    } finally {
-      titleCtrl.dispose();
-      dateCtrl.dispose();
-      seriesCtrl.dispose();
-      notesCtrl.dispose();
+      return;
     }
+    if (!result.save) return;
+    final topicIds = existing != null
+        ? existing.topicIds
+        : _selectedTopicIds.toList();
+    await ctrl.saveExam(
+      id: existing?.id,
+      subjectId: existing?.subject ?? _selectedSubjectId,
+      title: result.title,
+      date: result.date.isEmpty ? null : result.date,
+      time: existing?.time,
+      durationMinutes: existing?.durationMinutes,
+      dateStatus: result.dateStatus,
+      scopeStatus: topicIds.isEmpty ? 'unknown' : result.scopeStatus,
+      series: result.series,
+      notes: result.notes,
+      topicIds: topicIds,
+    );
   }
 
   Future<void> _showLessonDialog(
@@ -395,123 +193,38 @@ class _StudiesScreenState extends State<StudiesScreen> {
       );
       return;
     }
-    var source = existing?.source ?? initialSource;
-    var attendance = existing?.attendance ?? initialAttendance;
-    final dateCtrl =
-        TextEditingController(text: existing?.date ?? ctrl.today);
-    final notesCtrl = TextEditingController(text: existing?.notes ?? '');
-    String? errorMsg;
-
-    try {
-      final saved = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setLocal) => AlertDialog(
-            title: Text(existing == null
-                ? 'Record lesson · $titleLabel'
-                : 'Edit lesson'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (errorMsg != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(errorMsg!,
-                          style: TextStyle(color: ctx.trululu.error)),
-                    ),
-                  DropdownButtonFormField<String>(
-                    initialValue: source,
-                    decoration: const InputDecoration(labelText: 'Source'),
-                    items: const [
-                      DropdownMenuItem(value: 'school', child: Text('School')),
-                      DropdownMenuItem(value: 'tuition', child: Text('Class')),
-                    ],
-                    onChanged: (v) => setLocal(() => source = v ?? 'school'),
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    initialValue: attendance,
-                    decoration: const InputDecoration(labelText: 'Attendance'),
-                    items: const [
-                      DropdownMenuItem(
-                          value: 'attended', child: Text('Attended')),
-                      DropdownMenuItem(value: 'missed', child: Text('Missed')),
-                      DropdownMenuItem(
-                          value: 'unknown', child: Text('Unknown')),
-                    ],
-                    onChanged: (v) =>
-                        setLocal(() => attendance = v ?? 'attended'),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: dateCtrl,
-                    decoration:
-                        const InputDecoration(labelText: 'Date (YYYY-MM-DD)'),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: notesCtrl,
-                    maxLines: 2,
-                    decoration:
-                        const InputDecoration(labelText: 'Notes (optional)'),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '${ids.length} topic(s) included (max 300).',
-                    style: TrululuTypography.labelSm(ctx),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('Cancel')),
-              FilledButton(
-                onPressed: () {
-                  final d = dateCtrl.text.trim();
-                  if (!_datePattern.hasMatch(d)) {
-                    setLocal(() => errorMsg = 'Use YYYY-MM-DD date format.');
-                    return;
-                  }
-                  if (ids.isEmpty && attendance == 'attended') {
-                    setLocal(() => errorMsg = 'Select at least one topic.');
-                    return;
-                  }
-                  Navigator.pop(ctx, true);
-                },
-                child: const Text('Save lesson'),
-              ),
-            ],
-          ),
-        ),
+    final result = await showDialog<
+        ({String source, String attendance, String date, String notes})>(
+      context: context,
+      builder: (_) => _LessonDialog(
+        existing: existing,
+        titleLabel: titleLabel,
+        initialSource: existing?.source ?? initialSource,
+        initialAttendance: existing?.attendance ?? initialAttendance,
+        initialDate: existing?.date ?? ctrl.today,
+        topicCount: ids.length,
+      ),
+    );
+    if (result == null || !context.mounted) return;
+    if (existing != null) {
+      await ctrl.updateLesson(
+        existing,
+        source: result.source,
+        date: result.date,
+        attendance: result.attendance,
+        topicIds: ids,
+        notes: result.notes,
       );
-      if (saved == true && context.mounted) {
-        if (existing != null) {
-          await ctrl.updateLesson(
-            existing,
-            source: source,
-            date: dateCtrl.text.trim(),
-            attendance: attendance,
-            topicIds: ids,
-            notes: notesCtrl.text.trim(),
-          );
-        } else {
-          await ctrl.addLesson(
-            subjectId: _selectedSubjectId,
-            source: source,
-            date: dateCtrl.text.trim(),
-            attendance: attendance,
-            topicIds: ids,
-            notes: notesCtrl.text.trim(),
-          );
-          setState(() => _selectedTopicIds.clear());
-        }
-      }
-    } finally {
-      dateCtrl.dispose();
-      notesCtrl.dispose();
+    } else {
+      await ctrl.addLesson(
+        subjectId: _selectedSubjectId,
+        source: result.source,
+        date: result.date,
+        attendance: result.attendance,
+        topicIds: ids,
+        notes: result.notes,
+      );
+      if (mounted) setState(() => _selectedTopicIds.clear());
     }
   }
 
@@ -733,7 +446,7 @@ class _StudiesScreenState extends State<StudiesScreen> {
                       child: TextField(
                         onChanged: (v) => setState(() => _query = v),
                         decoration: InputDecoration(
-                          hintText: 'Search topic, lesson or concept...',
+                          hintText: 'Search topics...',
                           prefixIcon: Icon(Icons.search,
                               size: 18, color: c.onSurfaceVariant),
                           fillColor: c.surfaceContainerLow,
@@ -2253,6 +1966,482 @@ class _CovIconBadge extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ExamDialogResult {
+  const _ExamDialogResult({
+    this.save = false,
+    this.archive = false,
+    this.title = '',
+    this.date = '',
+    this.dateStatus = 'tentative',
+    this.scopeStatus = 'tentative',
+    this.series = '',
+    this.notes = '',
+  });
+
+  final bool save;
+  final bool archive;
+  final String title;
+  final String date;
+  final String dateStatus;
+  final String scopeStatus;
+  final String series;
+  final String notes;
+}
+
+/// Stateful dialog widget so TextEditingControllers are always disposed in
+/// `State.dispose()` AFTER the exit animation completes (prevents
+/// `_dependents.isEmpty` assertion crashes on Cancel/Save).
+class _AddTopicDialog extends StatefulWidget {
+  const _AddTopicDialog({
+    required this.subjectLabel,
+    required this.parents,
+  });
+
+  final String subjectLabel;
+  final List<StudyRecord> parents;
+
+  @override
+  State<_AddTopicDialog> createState() => _AddTopicDialogState();
+}
+
+class _AddTopicDialogState extends State<_AddTopicDialog> {
+  late final TextEditingController _titleCtrl;
+  late final TextEditingController _refCtrl;
+  String? _parentId;
+  String _difficulty = 'Medium';
+
+  @override
+  void initState() {
+    super.initState();
+    _titleCtrl = TextEditingController();
+    _refCtrl = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _refCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Add ${widget.subjectLabel} topic'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _titleCtrl,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'Topic or chapter title',
+                hintText: 'e.g. 2.4 Circular Motion',
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (widget.parents.isNotEmpty) ...[
+              DropdownButtonFormField<String?>(
+                initialValue: _parentId,
+                isExpanded: true,
+                decoration:
+                    const InputDecoration(labelText: 'Parent chapter'),
+                items: [
+                  const DropdownMenuItem(
+                      value: null, child: Text('Top-level chapter')),
+                  for (final ch in widget.parents)
+                    DropdownMenuItem(
+                      value: ch.id,
+                      child: Text(ch.title ?? 'Chapter',
+                          overflow: TextOverflow.ellipsis),
+                    ),
+                ],
+                onChanged: (v) => setState(() => _parentId = v),
+              ),
+              const SizedBox(height: 12),
+            ],
+            DropdownButtonFormField<String>(
+              initialValue: _difficulty,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Difficulty'),
+              items: const [
+                DropdownMenuItem(value: 'Easy', child: Text('Easy')),
+                DropdownMenuItem(value: 'Medium', child: Text('Medium')),
+                DropdownMenuItem(value: 'Hard', child: Text('Hard')),
+              ],
+              onChanged: (v) =>
+                  setState(() => _difficulty = v ?? 'Medium'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _refCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Practice reference (optional)',
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, (
+            title: _titleCtrl.text.trim(),
+            parentId: _parentId,
+            difficulty: _difficulty,
+            ref: _refCtrl.text.trim(),
+          )),
+          child: const Text('Add'),
+        ),
+      ],
+    );
+  }
+}
+
+class _ExamDialog extends StatefulWidget {
+  const _ExamDialog({this.existing});
+
+  final StudyRecord? existing;
+
+  @override
+  State<_ExamDialog> createState() => _ExamDialogState();
+}
+
+class _ExamDialogState extends State<_ExamDialog> {
+  static final _datePattern = RegExp(r'^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+
+  late final TextEditingController _titleCtrl;
+  late final TextEditingController _dateCtrl;
+  late final TextEditingController _seriesCtrl;
+  late final TextEditingController _notesCtrl;
+  late String _scopeStatus;
+  late String _dateStatus;
+  String? _errorMsg;
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.existing;
+    _titleCtrl = TextEditingController(text: e?.title ?? '');
+    _dateCtrl = TextEditingController(text: e?.date ?? '');
+    _seriesCtrl =
+        TextEditingController(text: e?.data['series']?.toString() ?? '');
+    _notesCtrl = TextEditingController(text: e?.notes ?? '');
+    _scopeStatus = e?.scopeStatus ?? 'tentative';
+    _dateStatus = e?.dateStatus ?? 'tentative';
+  }
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _dateCtrl.dispose();
+    _seriesCtrl.dispose();
+    _notesCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _confirmArchive() async {
+    final existing = widget.existing;
+    if (existing == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Archive exam?'),
+        content: Text(
+          'Hide "${existing.title ?? 'Exam'}" from the active exam list? You can keep all study records intact.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Keep exam'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: ctx.trululu.error,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Archive'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      Navigator.pop(context, const _ExamDialogResult(archive: true));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.trululu;
+    final existing = widget.existing;
+    return AlertDialog(
+      title: Text(existing == null ? 'New exam' : 'Exam details'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (_errorMsg != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(_errorMsg!, style: TextStyle(color: c.error)),
+              ),
+            TextField(
+              controller: _titleCtrl,
+              autofocus: existing == null,
+              decoration: const InputDecoration(
+                labelText: 'Exam title',
+                hintText: 'e.g. Term 2 Physics Paper',
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _dateCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Date (YYYY-MM-DD, optional)',
+              ),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              initialValue: _dateStatus,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Date certainty'),
+              items: const [
+                DropdownMenuItem(value: 'tentative', child: Text('Tentative')),
+                DropdownMenuItem(value: 'confirmed', child: Text('Confirmed')),
+              ],
+              onChanged: (v) =>
+                  setState(() => _dateStatus = v ?? 'tentative'),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              initialValue: _scopeStatus,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Scope certainty'),
+              items: const [
+                DropdownMenuItem(
+                  value: 'unknown',
+                  child: Text('Unknown (clears topics)',
+                      overflow: TextOverflow.ellipsis),
+                ),
+                DropdownMenuItem(value: 'tentative', child: Text('Tentative')),
+                DropdownMenuItem(value: 'confirmed', child: Text('Confirmed')),
+              ],
+              onChanged: (v) =>
+                  setState(() => _scopeStatus = v ?? 'tentative'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _seriesCtrl,
+              decoration: const InputDecoration(labelText: 'Series (optional)'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _notesCtrl,
+              maxLines: 2,
+              decoration: const InputDecoration(labelText: 'Notes (optional)'),
+            ),
+            if (existing != null &&
+                _scopeStatus == 'unknown' &&
+                existing.topicIds.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  'Warning: Unknown scope clears ${existing.topicIds.length} linked topic(s).',
+                  style: TrululuTypography.labelSm(context, color: c.error),
+                ),
+              ),
+            if (existing != null) ...[
+              const SizedBox(height: 14),
+              Divider(color: c.outlineVariant),
+              const SizedBox(height: 4),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(foregroundColor: c.error),
+                  onPressed: _confirmArchive,
+                  icon: const Icon(Icons.archive_outlined, size: 17),
+                  label: const Text('Archive exam'),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final title = _titleCtrl.text.trim();
+            if (title.isEmpty) {
+              setState(() => _errorMsg = 'Enter an exam title.');
+              return;
+            }
+            final date = _dateCtrl.text.trim();
+            if (date.isNotEmpty && !_datePattern.hasMatch(date)) {
+              setState(() => _errorMsg = 'Use YYYY-MM-DD date format.');
+              return;
+            }
+            Navigator.pop(
+              context,
+              _ExamDialogResult(
+                save: true,
+                title: title,
+                date: date,
+                dateStatus: _dateStatus,
+                scopeStatus: _scopeStatus,
+                series: _seriesCtrl.text.trim(),
+                notes: _notesCtrl.text.trim(),
+              ),
+            );
+          },
+          child: const Text('Save exam'),
+        ),
+      ],
+    );
+  }
+}
+
+class _LessonDialog extends StatefulWidget {
+  const _LessonDialog({
+    this.existing,
+    required this.titleLabel,
+    required this.initialSource,
+    required this.initialAttendance,
+    required this.initialDate,
+    required this.topicCount,
+  });
+
+  final StudyRecord? existing;
+  final String titleLabel;
+  final String initialSource;
+  final String initialAttendance;
+  final String initialDate;
+  final int topicCount;
+
+  @override
+  State<_LessonDialog> createState() => _LessonDialogState();
+}
+
+class _LessonDialogState extends State<_LessonDialog> {
+  static final _datePattern = RegExp(r'^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+
+  late final TextEditingController _dateCtrl;
+  late final TextEditingController _notesCtrl;
+  late String _source;
+  late String _attendance;
+  String? _errorMsg;
+
+  @override
+  void initState() {
+    super.initState();
+    _source = widget.initialSource;
+    _attendance = widget.initialAttendance;
+    _dateCtrl = TextEditingController(text: widget.initialDate);
+    _notesCtrl = TextEditingController(text: widget.existing?.notes ?? '');
+  }
+
+  @override
+  void dispose() {
+    _dateCtrl.dispose();
+    _notesCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.trululu;
+    return AlertDialog(
+      title: Text(widget.existing == null
+          ? 'Record lesson · ${widget.titleLabel}'
+          : 'Edit lesson'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_errorMsg != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(_errorMsg!, style: TextStyle(color: c.error)),
+              ),
+            DropdownButtonFormField<String>(
+              initialValue: _source,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Source'),
+              items: const [
+                DropdownMenuItem(value: 'school', child: Text('School')),
+                DropdownMenuItem(value: 'tuition', child: Text('Class')),
+              ],
+              onChanged: (v) => setState(() => _source = v ?? 'school'),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              initialValue: _attendance,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Attendance'),
+              items: const [
+                DropdownMenuItem(value: 'attended', child: Text('Attended')),
+                DropdownMenuItem(value: 'missed', child: Text('Missed')),
+                DropdownMenuItem(value: 'unknown', child: Text('Unknown')),
+              ],
+              onChanged: (v) => setState(() => _attendance = v ?? 'attended'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _dateCtrl,
+              decoration: const InputDecoration(labelText: 'Date (YYYY-MM-DD)'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _notesCtrl,
+              maxLines: 2,
+              decoration: const InputDecoration(labelText: 'Notes (optional)'),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '${widget.topicCount} topic(s) included (max 300).',
+              style: TrululuTypography.labelSm(context),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final d = _dateCtrl.text.trim();
+            if (!_datePattern.hasMatch(d)) {
+              setState(() => _errorMsg = 'Use YYYY-MM-DD date format.');
+              return;
+            }
+            if (widget.topicCount == 0 && _attendance == 'attended') {
+              setState(() => _errorMsg = 'Select at least one topic.');
+              return;
+            }
+            Navigator.pop(context, (
+              source: _source,
+              attendance: _attendance,
+              date: d,
+              notes: _notesCtrl.text.trim(),
+            ));
+          },
+          child: const Text('Save lesson'),
+        ),
+      ],
     );
   }
 }

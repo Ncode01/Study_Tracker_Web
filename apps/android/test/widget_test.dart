@@ -78,4 +78,93 @@ void main() {
     expect(find.text('My Notebook'), findsOneWidget);
     expect(find.text('Journal'), findsOneWidget);
   });
+
+  testWidgets('Exam details and New exam Cancel never crash or delete data',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    SharedPreferences.setMockInitialValues({});
+    final tmpDir = Directory.systemTemp.createTempSync('trululu_exam_test_');
+    addTearDown(() => tmpDir.deleteSync(recursive: true));
+
+    final repo = LocalRecordRepository(
+      workspaceKey: 'exam-test',
+      overrideFile: File('${tmpDir.path}/records.json'),
+    );
+    final controller = WorkspaceController(
+      firebaseReady: false,
+      initialLocalRepository: repo,
+    );
+    await controller.init();
+
+    // Seed a synthetic test exam inside the isolated temp test directory
+    final topic = (await tester.runAsync(
+      () => controller.addTopic(
+        subjectId: 'al-2028-subject-2',
+        title: '1.1 Units',
+      ),
+    ))!;
+    await tester.runAsync(
+      () => controller.saveExam(
+        subjectId: 'al-2028-subject-2',
+        title: 'Term Test',
+        dateStatus: 'tentative',
+        scopeStatus: 'tentative',
+        topicIds: [topic.id],
+      ),
+    );
+
+    await tester.pumpWidget(TrululuApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    // Open Studies → Syllabus
+    await tester.tap(find.text('Studies').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Syllabus'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Exam details'), findsOneWidget);
+    expect(controller.exams.length, 1);
+    expect(controller.exams.first.archived, isFalse);
+    expect(controller.exams.first.topicIds, [topic.id]);
+
+    // Open Exam details and tap Cancel
+    await tester.tap(find.text('Exam details'));
+    await tester.pumpAndSettle();
+    expect(find.text('Archive exam'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(controller.exams.length, 1);
+    expect(controller.exams.first.archived, isFalse);
+    expect(controller.exams.first.topicIds, [topic.id]);
+
+    // Open New exam and tap Cancel
+    await tester.tap(find.text('New exam'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(controller.exams.length, 1);
+
+    // Open Exam details → Archive exam → Keep exam (cancels confirmation)
+    await tester.tap(find.text('Exam details'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Archive exam'));
+    await tester.tap(find.text('Archive exam'));
+    await tester.pumpAndSettle();
+    expect(find.text('Archive exam?'), findsOneWidget);
+    await tester.tap(find.text('Keep exam'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(controller.exams.first.archived, isFalse);
+    expect(controller.exams.first.topicIds, [topic.id]);
+  });
 }

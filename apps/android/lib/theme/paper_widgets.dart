@@ -101,7 +101,12 @@ class PaperCard extends StatelessWidget {
               ]
             : null,
       ),
-      child: Padding(padding: padding, child: child),
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(radius),
+        clipBehavior: clip ? Clip.antiAlias : Clip.none,
+        child: Padding(padding: padding, child: child),
+      ),
     );
   }
 }
