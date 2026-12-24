@@ -295,9 +295,9 @@ describe("Academic Journey catalog", () => {
       edge.prerequisite === "pure/9.5/general-solutions" &&
       edge.dependent === "pure/9.5/solutions-on-a-restricted-interval",
     )?.kind).toBe("helpful");
-    expect(defaultRelationships).toHaveLength(554);
-    expect(required).toHaveLength(354);
-    expect(defaultRelationships.filter((edge) => edge.kind === "helpful")).toHaveLength(195);
+    expect(defaultRelationships).toHaveLength(654);
+    expect(required).toHaveLength(367);
+    expect(defaultRelationships.filter((edge) => edge.kind === "helpful")).toHaveLength(282);
     expect(defaultRelationships.filter((edge) => edge.kind === "related")).toHaveLength(5);
     expect(defaultRelationships.find((edge) =>
       edge.prerequisite === "applied/3.7/time-of-flight" &&
@@ -349,6 +349,26 @@ describe("Academic Journey catalog", () => {
       .toBe("helpful");
     expect(strength("physics/2.7/density-and-relative-density", "physics/2.7/weighted-test-tube-density-practical"))
       .toBe("helpful");
+    expect(strength("applied/4.1–4.2/sample-spaces", "applied/4.1–4.2/classical-and-frequency-probability-models"))
+      .toBe("helpful");
+    expect(strength("pure/23.1–23.6/conjugation", "pure/23.1–23.6/properties-of-complex-modulus-and-conjugate"))
+      .toBe("helpful");
+    expect(strength("pure/23.1–23.6/modulus-and-argument", "pure/23.1–23.6/principal-argument"))
+      .toBe("helpful");
+    expect(strength("chemistry/13.2/electrode-potentials", "chemistry/13.3/electrochemical-series-and-metal-extraction"))
+      .toBe("helpful");
+    expect(strength("physics/8.8/ac-peak-and-rms-values", "physics/8.8/average-power-in-resistive-ac"))
+      .toBe("helpful");
+    expect(strength("physics/9.1/intrinsic-and-doped-semiconductors", "physics/9.1/pn-junction"))
+      .toBe("helpful");
+    expect(strength("physics/9.4/boolean-expressions", "physics/9.4/logic-circuit-design"))
+      .toBe("helpful");
+    expect(strength("chemistry/7.3/iupac-parent-chains", "chemistry/7.3/substituents-and-locants"))
+      .toBe("required");
+    expect(strength("physics/8.8/alternating-current", "physics/8.8/ac-peak-and-rms-values"))
+      .toBe("required");
+    expect(strength("applied/5.1–5.9/frequency-distributions", "applied/5.1–5.9/histograms-and-cumulative-frequency"))
+      .toBe("required");
     expect(defaultRelationships.find((edge) =>
       edge.prerequisite === "physics/2.8/continuity-equation" &&
       edge.dependent === "physics/2.8/bernoulli-s-equation",
