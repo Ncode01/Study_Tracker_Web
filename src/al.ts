@@ -375,6 +375,7 @@ export function planReviewBudget(
 export const gapLabels = {
   "prerequisite": "Required for a current lesson or exam topic",
   "current-lesson": "Needed for your current or next lesson",
+  "target-gap": "Behind the saved catch-up target",
   "exam-unready": "Exam scope needs study",
   "exam-review": "Exam scope review due",
   "school-backlog": "School coverage needs study",

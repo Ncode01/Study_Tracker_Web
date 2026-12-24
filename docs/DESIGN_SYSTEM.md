@@ -47,3 +47,7 @@ Keep the product warm, authored, and recognizably a learner's notebook. Paper te
 ## Verification limits
 
 Dark and light theme values and responsive/accessibility rules are present in CSS, but broad dark-mode, screen-reader, forced-colors, and mobile release validation has not been completed. See [EXECUTION_LEDGER.md](EXECUTION_LEDGER.md) for current candidate verification status and remaining risks.
+
+## Notebook Intelligence views
+
+Notebook uses compact internal navigation, URL-backed filters, shared paper tokens and a handwriting accent for analytical panels. Related charts form two columns on desktop and stack at narrower widths. Recharts animations are disabled. Legends toggle series and disclosure tables expose exact chart values to keyboard and touch users. Overlapping coverage uses separate tracks or grouped bars. Stacks represent disjoint time or work categories. The Journal retains the established study-square print layout.

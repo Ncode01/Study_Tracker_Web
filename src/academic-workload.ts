@@ -30,6 +30,7 @@ import {
 import { academicGraph, readyForStudy } from "./academic-graph";
 import { creditedSessions, occurrenceExecution } from "./study-time";
 import { commitmentOccurrences, type ScheduledActivity } from "./schedule";
+import { targetLearningSignal } from "./notebook-recommendation";
 import { recordingFocusEvidence } from "./recording-focus-status";
 
 type RankedRecommendations = ReturnType<typeof recommendations>;
@@ -58,6 +59,16 @@ export function rankAcademicWork(
       ? work.occurrence?.occurrence.change?.topicIds ?? [] : []),
   ]);
   const priorities = new Map(ranked.map((entry) => [entry.topic.id, entry]));
+  const targetGap = targetLearningSignal(items, topics, date);
+  if (targetGap) {
+    const { topic } = targetGap;
+    const previous = priorities.get(topic.id);
+    if (!previous || previous.tier >= 3)
+      priorities.set(topic.id, { topic, purpose: "Learning", tier: 3, reason: "target-gap",
+        reasons: ["target-gap", ...(previous?.reasons ?? [])], exam: previous?.exam,
+        examDays: previous?.examDays ?? Infinity, order: topic.order,
+        learning: learningOf(topic) === "Not started" ? 0 : 1 });
+  }
   for (const topic of topics.leaves) {
     if (
       ready(topic) ||

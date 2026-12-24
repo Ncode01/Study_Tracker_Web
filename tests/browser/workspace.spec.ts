@@ -3290,6 +3290,10 @@ test("MVP learning saves one actual session and one approved first revision", as
   expect(sessions).toHaveLength(1);
   expect(reviews).toMatchObject([{ topic: topic.id, outcome: "Learned", sessionId: sessions[0].id, approvedDue: approved }]);
   expect(sessions[0].reviewId).toBe(reviews[0].id);
+  expect(backup.records.filter((item) => item.kind === "learningEvidence")).toMatchObject([{
+    topicIdentity: topic.id, source: "enrollment", sessionId: sessions[0].id,
+    previous: "Not started", resulting: "Practicing",
+  }]);
 });
 
 test("MVP manual history changes update Planner and independent study", async ({ page }) => {
@@ -3393,4 +3397,70 @@ test("Focus timer ownership protects a frozen draft across tabs", async ({ page,
     await environment.cleanup();
   }
   await expect(secondary.getByRole("button", { name: "Save session", exact: true })).toHaveCount(0);
+});
+
+test("Notebook Intelligence saves a weighted target, records learning atomically and preserves tab filters", async ({ page }, info) => {
+  const topic = {
+    ...baseTopic("notebook-weighted-concept", "Classifying real numbers"),
+    curriculumKey: "nie-al-2017/pure/1.1–1.2/classifying-real-numbers",
+  };
+  const nextConcept = { ...baseTopic("notebook-next-concept", "Recurring decimals"),
+    curriculumKey: "nie-al-2017/pure/1.1\u20131.2/recurring-decimals" };
+  const deadline = shiftDay(today, 14);
+  await fixture([...defaultSubjects(), topic, nextConcept, {
+    kind: "plannerDay", id: "planner-day-" + deadline, track, created, date: deadline,
+    startMinute: 900, endMinute: 1140, focusBudgetMinutes: 120, blockMinutes: 30, breakMinutes: 5,
+  }]);
+  await openWorkspace(page, "/progress?tab=coverage&range=14");
+  const tabs = page.getByRole("navigation", { name: "Notebook views" });
+  await expect(page.getByRole("heading", { name: "Coverage timeline" })).toBeVisible();
+  await page.getByRole("button", { name: "Record baseline", exact: true }).click();
+  await expect(page.getByText("Learning baseline observed " + today)).toBeVisible();
+  await page.evaluate(async ({ uid, topic }) => {
+    const { cloudRepository } = await import("/src/store.ts");
+    const repo = cloudRepository(uid);
+    const ready = { ...topic, status: "Practicing", learning: "Practicing" };
+    await repo.put(ready, topic);
+    await repo.put(ready, topic);
+  }, { uid, topic });
+  await tabs.getByRole("link", { name: "Catch-up" }).click();
+  await expect(page.getByRole("combobox", { name: "History", exact: true })).toHaveValue("14");
+  await page.getByRole("button", { name: "New target", exact: true }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Term revision checkpoint");
+  await page.getByLabel("Deadline", { exact: true }).fill(deadline);
+  await page.getByRole("combobox", { name: "Subjects", exact: true }).selectOption(pure);
+  await page.getByRole("button", { name: "Save target", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Term revision checkpoint" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Target trajectory" })).toBeVisible();
+  await page.getByLabel("Extra minutes per eligible day").fill("60");
+  await page.locator("summary").filter({ hasText: "Review proposed study allocation" }).click();
+  await page.getByRole("checkbox", { name: /Recurring decimals/ }).check();
+  await page.getByRole("button", { name: "Preview selected work" }).click();
+  await expect(page.getByText(/1 entries to add or date/)).toBeVisible();
+  await page.getByRole("button", { name: "Apply to Planner" }).click();
+  await expect(page.getByText(/Study entries added to Planner/)).toBeVisible();
+  await page.getByRole("button", { name: "Edit selected target" }).click();
+  await page.getByLabel("Archive target").check();
+  await page.getByRole("button", { name: "Save target" }).click();
+  await expect(page.getByRole("heading", { name: "Target history" })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("notebook-catch-up.png"), fullPage: true });
+  await tabs.getByRole("link", { name: "Revision" }).click();
+  await expect(page.getByRole("heading", { name: "Revision rounds", exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Term revision checkpoint" })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.screenshot({ path: info.outputPath("notebook-mobile.png"), fullPage: true });
+  await page.goto("/settings");
+  const { backup } = await exportBackup(page);
+  expect(backup.records.filter((item) => item.kind === "learningEvidence")).toMatchObject([{
+    topicIdentity: topic.id, previous: "Not started", resulting: "Practicing",
+  }]);
+  expect(backup.records.filter((item) => item.kind === "academicTarget")).toMatchObject([
+    { title: "Term revision checkpoint", baselinePeriods: 0.5, deadline, archived: false },
+    { title: "Term revision checkpoint", baselinePeriods: 0.5, deadline, archived: true },
+  ]);
+  expect(backup.records.filter((item) => item.kind === "task")).toMatchObject([
+    { title: "Recurring decimals", topic: nextConcept.id, date: deadline },
+  ]);
 });

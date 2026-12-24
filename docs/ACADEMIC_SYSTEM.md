@@ -57,3 +57,7 @@ Journey and Today use same-subject prerequisite paths with Practicing and Confid
 Focus preserves a frozen session ID, intervals and context across save retries. Revision and enrollment retry the frozen session and outcome through the existing atomic review transaction. A newer cycle rejects stale completion. For missed class and recording completion, the write checks current canonical state before crediting recovered scope or resolution. Losing the outcome race leaves an explicit measured-time save available. Formal recording time follows the established classification.
 
 The intermittent Studies synchronization issue (R16) remains open. Manual catch-up writes now share the agenda guard used by academic completion. This preserves transaction ordering where those writes contend. Cross-device active timer ownership still requires separate work.
+
+## Notebook measurement
+
+Notebook reads the canonical Journey catalog and the same Studies, Focus, review and Planner records as the other academic views. Independent readiness, teaching coverage, successful revision rounds and due review obligations have distinct denominators and sources. Lesson absence does not negate taught scope. Curriculum periods and estimated independent hours remain separate. See [Notebook Intelligence](NOTEBOOK_INTELLIGENCE.md) for the weighted scope, target pace and attribution policies.

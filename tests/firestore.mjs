@@ -205,6 +205,36 @@ test("planning ranges, owner, fixed IDs and commitments", async () => {
     setDoc(target(env.unauthenticatedContext().firestore()), block),
   );
 });
+test("Notebook evidence and target definitions are owner-only and immutable", async () => {
+  const owner = env.authenticatedContext("owner-test", password).firestore();
+  const other = env.authenticatedContext("second-test", password).firestore();
+  const ref = (db, record) => doc(db, "users", "owner-test", "records", record.id);
+  const evidence = {
+    kind: "learningEvidence", id: "learning-test", track: "al-2028", created: value.created,
+    subject: "physics", topicIdentity: "motion", previous: "Learning", resulting: "Practicing", source: "studies",
+  };
+  const baseline = {
+    kind: "learningBaseline", id: "learning-baseline", track: "al-2028", created: value.created,
+    ready: ["nie-al-2017/physics/2.1/acceleration"],
+  };
+  const definition = {
+    kind: "academicTarget", id: "target-test-1", target: "test", track: "al-2028", title: "Review physics",
+    created: value.created, start: "2026-12-24", deadline: "2027-02-15",
+    subjectScope: "physics", curriculumScope: "t1", curriculumVersion: "nie-al-2017", weightVersion: "nie-2017-periods-1",
+    scope: [{ key: "nie-al-2017/physics/2.1/acceleration", periods: 2, subject: "physics" }],
+    coverage: 100, rounds: 1, baselinePeriods: 0, learningHours: .75, revisionHours: .25, buffer: 10,
+    observationDays: 28, overrides: false, archived: false,
+  };
+  for (const record of [evidence, baseline, definition]) {
+    await assertSucceeds(setDoc(ref(owner, record), record));
+    await assertSucceeds(getDoc(ref(owner, record)));
+    await assertFails(getDoc(ref(other, record)));
+    await assertFails(setDoc(ref(other, record), record));
+    await assertFails(setDoc(ref(owner, record), { ...record, created: "2026-12-24T00:00:00Z" }));
+  }
+  await assertFails(setDoc(ref(owner, { id: "target-invalid" }), { ...definition, id: "target-invalid", rounds: 100 }));
+});
+
 test("unconfigured rules deny even the placeholder account", async () => {
   const unconfigured = await initializeTestEnvironment({
     projectId: "demo-studyforge",

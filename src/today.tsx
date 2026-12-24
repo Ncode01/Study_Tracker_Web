@@ -198,6 +198,7 @@ export function Today() {
                     " · " +
                     exam.title}
               </p>
+              {reason === "target-gap" && <Link to="/progress?tab=catch-up">Open catch-up target</Link>}
               {dueIds.has(topic.id) && <small>Also in the review queue</small>}
               {reasons.some(
                 (gap) => gap !== reason && gap !== "review-due",

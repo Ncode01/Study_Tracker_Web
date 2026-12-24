@@ -1,9 +1,7 @@
-import { AcademicJourney } from "./academic-journey";
-import { Results } from "./assessments";
+﻿import { AcademicJourney } from "./academic-journey";
 import { Planner } from "./planner";
-import { Notebook } from "./notebook";
 import { Masthead } from "./notebook-ui";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BrowserRouter,
@@ -50,6 +48,10 @@ import "./studies.css";
 import { Binding } from "./notebook-ui";
 import { profileFor, recall, remember } from "./pilot";
 
+const NotebookIntelligence = lazy(async () => ({
+  default: (await import("./notebook-intelligence")).NotebookIntelligence,
+}));
+
 const navigation = [
   ["/", "Today", LayoutGrid],
   ["/syllabus", "Syllabus", BookOpen],
@@ -71,33 +73,24 @@ function OldSyllabus() {
 function Progress() {
   const pilot = profileFor(useWorkspace().username);
   const tab = new URLSearchParams(useLocation().search).get("tab");
-  return (
-    <>
-      {pilot && (
-        <Masthead title="My Notebook" note="The record of the journey." />
-      )}
-      <nav className="sf-tabs" aria-label="Progress views">
-        <Link to="/progress">{pilot ? "Month" : "Overview"}</Link>
-        {pilot && <Link to="/progress?tab=insights">Insights</Link>}
-        <Link to="/progress?tab=history">Study history</Link>
-        <Link to="/progress?tab=assessments">Assessments</Link>
-      </nav>
-      {tab === "history" ? (
-        <Records kind="session" />
-      ) : tab === "assessments" ? (
-        pilot ? (
-          <Results />
-        ) : (
-          <Records kind="assessment" />
-        )
-      ) : pilot && tab !== "insights" ? (
-        <Notebook />
-      ) : (
-        <Analytics />
-      )}
-    </>
-  );
+  if (pilot && tab !== "history") return <>
+    <Masthead title="My Notebook" note="Study, progress and the road ahead." />
+    <Suspense fallback={<p role="status">Opening Notebook</p>}>
+      <NotebookIntelligence />
+    </Suspense>
+  </>;
+  return <>
+    <nav className="sf-tabs" aria-label="Progress views">
+      <Link to="/progress">{pilot ? "Journal" : "Overview"}</Link>
+      <Link to="/progress?tab=history">Study history</Link>
+      <Link to="/progress?tab=assessments">Assessments</Link>
+    </nav>
+    {tab === "history" ? <Records kind="session" />
+      : tab === "assessments" ? <Records kind="assessment" />
+      : <Analytics />}
+  </>;
 }
+
 function Shell() {
   const { username } = useWorkspace();
   const [choice, setChoice] = useState<Theme | null>(() => {

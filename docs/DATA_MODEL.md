@@ -38,3 +38,13 @@ The browser tests use a separate Firebase demo project in disposable local emula
 An existing `lesson` may have an empty `topicIds` array when a standalone class was marked missed or attendance is unknown. Such a record cannot have recovered topics or a recovery dismissal. Adding taught topics updates that same lesson and exposes any outstanding recovery under the existing lesson identity. Linked tuition occurrences continue to store attendance on the occurrence and scope on the associated lesson. The owner-only rules accept the additional standalone state.
 
 The optional `reviewSave` field exists only in the workspace's local timer draft. It keeps the expected sequence, recall or enrollment outcome and exact session for a retry. Firestore stores the existing session, revision event and topic schedule atomically. Existing backup records and persisted identifiers use the existing shapes.
+
+## Notebook Intelligence records
+
+| Record | Facts retained |
+| --- | --- |
+| Learning evidence | A transactionally recorded learning-state transition with topic identity, observed timestamp, before/after states, source, and optional curriculum and Focus references. |
+| Learning baseline | One owner-scoped observation of curriculum readiness when historical tracking begins. |
+| Academic target | An immutable revision with the exact weighted leaf scope, required progress, observed starting state, capacity trajectory inputs and assumptions. |
+
+These records round-trip in version 3 backups. The workspace derives analytics from existing evidence. See [Notebook Intelligence](NOTEBOOK_INTELLIGENCE.md) for formulas and recovery behavior.
