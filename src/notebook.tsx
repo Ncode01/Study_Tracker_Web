@@ -1,11 +1,17 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Printer } from "lucide-react";
 import { itemsOf } from "./domain";
 import { useToday } from "./study-ui";
 import { useWorkspace } from "./workspace";
 import { formatDuration } from "./calculations";
 import { occurrenceStudyCredits } from "./study-time";
+import {
+  clearDateSearch,
+  dateSearch,
+  isNotebookDate,
+  notebookDayEvidence,
+} from "./notebook-day-detail";
 import {
   groups,
   monthStudyData,
@@ -75,8 +81,34 @@ export function Notebook() {
     ...itemsOf(allRecords, "session"),
   ];
   const today = useToday();
-  const [month, setMonth] = useState(today.slice(0, 7)),
-    [unit, setUnit] = useState(30);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const searchParams = new URLSearchParams(location.search);
+  const hasDate = searchParams.has("date");
+  const rawDate = searchParams.get("date");
+  const selectedDate = isNotebookDate(rawDate) ? rawDate : undefined;
+  const [month, setMonth] = useState(
+    selectedDate?.slice(0, 7) ?? today.slice(0, 7),
+  );
+  const [unit, setUnit] = useState(30);
+  useEffect(() => {
+    if (hasDate && !selectedDate) {
+      const search = clearDateSearch(location.search);
+      navigate(
+        { pathname: location.pathname, search: search ? `?${search}` : "" },
+        { replace: true },
+      );
+    } else if (selectedDate) {
+      setMonth(selectedDate.slice(0, 7));
+    }
+  }, [
+    hasDate,
+    location.pathname,
+    location.search,
+    navigate,
+    rawDate,
+    selectedDate,
+  ]);
   const data = monthStudyData(
     itemsOf(items, "session"),
     month,
@@ -93,11 +125,43 @@ export function Notebook() {
     timeZone: "UTC",
   });
   const marks = itemsOf(items, "assessment")
-    .filter((a) => a.date.startsWith(month))
+    .filter((a) => a.track === "al-2028" && a.date.startsWith(month))
     .sort((a, b) => b.date.localeCompare(a.date));
   const goals = itemsOf(items, "milestone").filter((g) =>
     g.date.startsWith(month),
   );
+  const evidence = selectedDate
+    ? notebookDayEvidence(items, selectedDate, today)
+    : undefined;
+  const dateHref = (date: string) => {
+    const search = dateSearch(location.search, date);
+    return `${location.pathname}${search ? `?${search}` : ""}${location.hash}`;
+  };
+  const chooseMonth = (value: string) => {
+    if (!/^\d{4}-(0[1-9]|1[012])$/.test(value)) return;
+    setMonth(value);
+    if (selectedDate && selectedDate.slice(0, 7) !== value) {
+      const search = clearDateSearch(location.search);
+      navigate(
+        { pathname: location.pathname, search: search ? `?${search}` : "" },
+        { replace: false },
+      );
+    }
+  };
+  const stamp = (value: string) =>
+    new Date(value).toLocaleString("en-GB", {
+      timeZone: "Asia/Colombo",
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  const className = (value: string) =>
+    value === "independent-study"
+      ? "Independent study"
+      : value === "formal-class"
+        ? "Formal instruction"
+        : value === "supervised-paper"
+          ? "Supervised paper"
+          : "Logistics";
   return (
     <div className="notebook">
       <div className="sf-row tools">
@@ -106,10 +170,7 @@ export function Notebook() {
           <input
             type="month"
             value={month}
-            onChange={(e) => {
-              if (/^\d{4}-(0[1-9]|1[012])$/.test(e.target.value))
-                setMonth(e.target.value);
-            }}
+            onChange={(e) => chooseMonth(e.target.value)}
           />
         </label>
         <div className="switcher">
@@ -155,12 +216,24 @@ export function Notebook() {
                       ? " future"
                       : row.date === today
                         ? " current"
-                        : "")
+                        : "") +
+                    (row.date === selectedDate ? " selected" : "")
                   }
                 >
-                  <span aria-current={row.date === today ? "date" : undefined}>
+                  <Link
+                    className="graphDay"
+                    to={dateHref(row.date)}
+                    aria-label={`Show recorded evidence for ${stamp(row.date + "T12:00:00Z").replace(/,.*$/, "")}`}
+                    aria-current={
+                      row.date === selectedDate
+                        ? "location"
+                        : row.date === today
+                          ? "date"
+                          : undefined
+                    }
+                  >
                     {Number(row.date.slice(-2))}
-                  </span>
+                  </Link>
                   <Squares row={row} count={count} unit={unit} />
                 </div>
               ))}
@@ -176,12 +249,165 @@ export function Notebook() {
             split proportionally. Times display whole minutes, or seconds below
             one minute.
           </small>
-          <details className="tools">
-            <summary>Daily breakdown</summary>
-            {data.rows.map((r) => (
-              <p key={r.date}>{describe(r)}</p>
-            ))}
-          </details>
+          <section className="dayEvidence" aria-live="polite">
+            <h2>Daily evidence</h2>
+            {evidence ? (
+              evidence.future ? (
+                <p>
+                  No completed study evidence is available for this future date.
+                </p>
+              ) : (
+                <>
+                  <p className="dayEvidenceTotals">
+                    <b>{evidence.date}</b>
+                    <span>
+                      Independent study:{" "}
+                      {timeText(
+                        evidence.row.byClassification["independent-study"],
+                      )}
+                    </span>
+                    <span>
+                      Formal instruction:{" "}
+                      {timeText(evidence.row.byClassification["formal-class"])}
+                    </span>
+                    <span>
+                      Supervised papers:{" "}
+                      {timeText(
+                        evidence.row.byClassification["supervised-paper"],
+                      )}
+                    </span>
+                    {groups.map((g) => (
+                      <span key={g}>
+                        {g === "Maths" ? "Combined Maths" : g}:{" "}
+                        {timeText(evidence.row.values[g])}
+                      </span>
+                    ))}
+                  </p>
+                  {evidence.sessionCredits.length ? (
+                    <div>
+                      <h3>Recorded sessions credited to this day</h3>
+                      {evidence.sessionCredits.map(
+                        ({ session, classification, seconds }) => {
+                          const subject = evidence.subjects.find(
+                            (item) => item.id === session.subject,
+                          );
+                          const topicIds = [
+                            ...new Set([
+                              ...(session.topic ? [session.topic] : []),
+                              ...(session.topicIds ?? []),
+                            ]),
+                          ];
+                          const topics = topicIds.flatMap((id) => {
+                            const topic = evidence.topics.find(
+                              (item) => item.id === id,
+                            );
+                            return topic ? [topic.title] : [];
+                          });
+                          return (
+                            <article
+                              className="dayEvidenceSession"
+                              key={session.id}
+                            >
+                              <div className="sf-row">
+                                <b>{className(classification)}</b>
+                                <b>{timeText(seconds)} credited</b>
+                              </div>
+                              <p>
+                                {subject?.title ?? session.subject}
+                                {topics.length ? ` · ${topics.join(", ")}` : ""}
+                              </p>
+                              <small>
+                                Recorded interval: {stamp(session.started)} –{" "}
+                                {stamp(session.ended)}.
+                                {session.intervals
+                                  ? ` ${session.intervals.length} saved active interval${session.intervals.length === 1 ? "" : "s"}.`
+                                  : " Estimated day allocation: no active intervals were saved."}
+                              </small>
+                            </article>
+                          );
+                        },
+                      )}
+                    </div>
+                  ) : null}
+                  {Object.entries(evidence.occurrenceBalanceByClassification).some(
+                    ([, seconds]) => seconds > 0,
+                  ) ? (
+                    <div className="dayEvidenceCredits">
+                      <h3>Occurrence balance outside linked session records</h3>
+                      {Object.entries(evidence.occurrenceBalanceByClassification).map(
+                        ([classification, seconds]) =>
+                          seconds > 0 ? (
+                            <p className="sf-row" key={classification}>
+                              {className(classification)}{" "}
+                              <b>{timeText(seconds)}</b>
+                            </p>
+                          ) : null,
+                      )}
+                      <small>
+                        These remaining credits are included in the daily total;
+                        no individual timed session is inferred.
+                      </small>
+                    </div>
+                  ) : null}
+                  <div>
+                    <h3>Dated topic reviews</h3>
+                    {evidence.topicReviews.length ? (
+                      evidence.topicReviews.map((task) => {
+                        const topic = evidence.topics.find(
+                          (item) => item.id === task.topic,
+                        );
+                        return (
+                          <p className="sf-row" key={task.id}>
+                            <span>
+                              {topic?.title ?? task.title}
+                              {task.completed ? " · Completed" : " · Planned"}
+                            </span>
+                            <b>{task.date}</b>
+                          </p>
+                        );
+                      })
+                    ) : (
+                      <p>No dated topic-review tasks recorded.</p>
+                    )}
+                  </div>
+                  <div>
+                    <h3>Assessments on this date</h3>
+                    {evidence.assessments.length ? (
+                      evidence.assessments.map((assessment) => (
+                        <p className="sf-row" key={assessment.id}>
+                          <span>
+                            <Link
+                              to={`/progress?tab=assessments#assessment-${assessment.id}`}
+                            >
+                              {assessment.title}
+                            </Link>
+                            {assessment.score === undefined ||
+                            assessment.maximum === undefined
+                              ? " · Marks pending"
+                              : ` · ${assessment.score}/${assessment.maximum}`}
+                          </span>
+                          <b>{assessment.date}</b>
+                        </p>
+                      ))
+                    ) : (
+                      <p>No assessment recorded for this date.</p>
+                    )}
+                  </div>
+                  <Link
+                    className="secondary dayPlannerLink"
+                    to={`/planner?date=${evidence.date}`}
+                  >
+                    Open this date in Planner
+                  </Link>
+                </>
+              )
+            ) : (
+              <p>
+                Select a calendar day to inspect its recorded totals and related
+                dated evidence.
+              </p>
+            )}
+          </section>
         </section>
         <aside>
           <h2>Monthly summary</h2>
@@ -222,8 +448,15 @@ export function Notebook() {
             {marks.length ? (
               marks.slice(0, 4).map((a) => (
                 <p key={a.id}>
-                  <b>{a.title}</b> · {a.score === undefined || a.maximum === undefined
-                    ? "Marks pending" : a.score + "/" + a.maximum + " (" + Math.round(100 * a.score / a.maximum) + "%)"}
+                  <b>{a.title}</b> ·{" "}
+                  {a.score === undefined || a.maximum === undefined
+                    ? "Marks pending"
+                    : a.score +
+                      "/" +
+                      a.maximum +
+                      " (" +
+                      Math.round((100 * a.score) / a.maximum) +
+                      "%)"}
                   <br />
                   {a.date} ·{" "}
                   {itemsOf(items, "subject").find((s) => s.id === a.subject)

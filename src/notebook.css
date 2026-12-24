@@ -726,6 +726,25 @@
   font-size: 11px;
   text-align: center;
 }
+.graphRow .graphDay {
+  display: grid;
+  place-items: center;
+  min-height: 16px;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 3px;
+}
+.graphRow .graphDay:hover,
+.graphRow .graphDay[aria-current="location"] {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  text-decoration: underline;
+}
+.graphRow .graphDay:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 .graphRow .squares {
   box-shadow: none;
   border-right: 1px solid #76849b66;
@@ -740,6 +759,51 @@
 .graphRow.future {
   background: #8995a912;
   color: var(--muted);
+}
+.dayEvidence {
+  margin-top: 20px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--bg) 92%, var(--accent));
+  min-width: 0;
+}
+.dayEvidence h2 {
+  margin: 0 0 8px;
+  font: 600 20px var(--hand);
+}
+.dayEvidence h3 {
+  margin: 14px 0 5px;
+  font-size: 14px;
+}
+.dayEvidence p {
+  margin: 5px 0;
+}
+.dayEvidenceTotals span {
+  display: inline-block;
+  margin-left: 10px;
+}
+.dayEvidenceSession {
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.dayEvidenceSession .sf-row,
+.dayEvidence .sf-row {
+  gap: 12px;
+}
+.dayEvidenceSession small,
+.dayEvidenceCredits small {
+  color: var(--muted);
+}
+.dayPlannerLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  margin-top: 12px;
+  padding: 6px 12px;
+  text-decoration: none;
 }
 .scale {
   margin-left: 26px;
