@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { Play } from "lucide-react";
-import { type Item, itemsOf } from "./domain";
+import { revisionCycleOf, type Item, itemsOf } from "./domain";
 import { gapLabels, learningOf, type recommendations } from "./al";
 import { useWorkspace } from "./workspace";
 import { useFocusLink } from "./study-ui";
@@ -17,6 +17,7 @@ import { Masthead } from "./notebook-ui";
 import { weekStart, shiftDay, independentSecondsForDay } from "./calculations";
 import { classifyStudyTime, occurrenceStudyCredits } from "./study-time";
 import { palette, profileFor } from "./pilot";
+import { planMatchesRecommendation } from "./today-plan-match";
 export function TodayLead({
   date,
   ranked,
@@ -70,17 +71,18 @@ export function TodayLead({
     rec?.topic ?? ((currentCapacity ?? Infinity) >= 25 ? latest : undefined);
   const match =
     rec &&
-    startable.find((r) => focusPlan(r.item, items).topic === rec.topic.id);
+    startable.find((r) =>
+      planMatchesRecommendation(r.item, items, rec.topic, rec.purpose),
+    );
   const planned = rec ? match : task;
   const action = planned
-    ? {
-        ...focusPlan(planned.item, items),
-        ...(rec ? { purpose: rec.purpose } : {}),
-      }
+    ? focusPlan(planned.item, items)
     : topic
       ? {
           subject: topic.subject,
           topic: topic.id,
+          reviewCycle:
+            rec?.purpose === "Revising" ? revisionCycleOf(topic) : undefined,
           purpose:
             rec?.purpose ??
             (learningOf(topic) === "Practicing"
