@@ -29,6 +29,12 @@ import { isPopulationPackage, preparePopulation } from "./population";
 import { download } from "./records";
 import { PageHeader } from "./dashboard";
 import { useWorkspace } from "./workspace";
+import {
+  mergeTuitionChoices,
+  samePersonalRoutine,
+  sameStudyPreferenceGroup,
+  type TuitionChoice,
+} from "./settings-preference-conflicts";
 
 export type Theme = "dark" | "light" | "system";
 const legacyKinds = new Set<Item["kind"]>([
@@ -436,7 +442,9 @@ function StudyPreferences() {
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
   const created = useRef<string | undefined>(undefined);
-  const initial = useRef(prefs).current;
+  const [baseline, setBaseline] = useState(prefs);
+  const [resetToken, setResetToken] = useState(0);
+  const [conflict, setConflict] = useState(false);
   const subjects = itemsOf(items, "subject").sort((a, b) =>
     a.id.localeCompare(b.id),
   );
@@ -448,15 +456,25 @@ function StudyPreferences() {
     setMessage("");
     try {
       const tuitionEnabled = Object.fromEntries(
-        subjects.flatMap(({ id }) => {
+        subjects.map(({ id }) => {
           const value = data.get(id);
-          return value === "unknown" ? [] : [[id, value === "on"]];
+          return [id, value === "unknown" ? "unknown" : value] as const;
         }),
-      );
+      ) as Record<string, TuitionChoice>;
       const current = itemsOf(items, "preferences")[0];
+      const effectiveCurrent = current ?? prefs;
+      if (!sameStudyPreferenceGroup(baseline, effectiveCurrent)) {
+        setConflict(true);
+        setMessage("These study preferences changed elsewhere. Reload current preferences before saving this draft.");
+        return;
+      }
       const updated = {
-        ...(current ?? initial),
-        tuitionEnabled,
+        ...(current ?? baseline),
+        tuitionEnabled: mergeTuitionChoices(
+          effectiveCurrent.tuitionEnabled,
+          baseline.tuitionEnabled,
+          tuitionEnabled,
+        ),
         created:
           current?.created ??
           (created.current ??= new Date().toISOString()),
@@ -468,17 +486,30 @@ function StudyPreferences() {
         ),
       };
       await savePreferences(updated, current ?? null);
+      setBaseline(updated);
+      setConflict(false);
       setMessage("Preferences saved.");
     } catch (error) {
-      setMessage(String(error));
+      const text = String(error);
+      if (text.includes("This record changed on another device")) {
+        setConflict(true);
+        setMessage("These study preferences changed while saving. Reload current preferences before continuing.");
+      } else setMessage(text);
     } finally {
       setBusy(false);
     }
   }
+  function reloadCurrent() {
+    const latest = itemsOf(items, "preferences")[0] ?? prefs;
+    setBaseline(latest);
+    setConflict(false);
+    setResetToken((value) => value + 1);
+    setMessage("Current preferences loaded. The previous draft was discarded.");
+  }
   return (
     <section className="panel inset sf-stack">
       <h2>Study preferences</h2>
-      <form className="sf-form" onSubmit={submit}>
+      <form className="sf-form" key={resetToken} onSubmit={submit}>
         <div className="sf-fields">
           <label>
             Daily study target (minutes)
@@ -488,7 +519,7 @@ function StudyPreferences() {
               min={0}
               max={1440}
               required
-              defaultValue={initial.dailyTargetMinutes}
+              defaultValue={baseline.dailyTargetMinutes}
             />
             <small>0 leaves the target unset.</small>
           </label>
@@ -500,7 +531,7 @@ function StudyPreferences() {
               min={0}
               max={240}
               required
-              defaultValue={initial.reviewBudgetMinutes}
+              defaultValue={baseline.reviewBudgetMinutes}
             />
           </label>
           <label>
@@ -511,7 +542,7 @@ function StudyPreferences() {
               min={1}
               max={120}
               required
-              defaultValue={initial.reviewEstimateMinutes}
+              defaultValue={baseline.reviewEstimateMinutes}
             />
           </label>
         </div>
@@ -523,9 +554,9 @@ function StudyPreferences() {
               <select
                 name={id}
                 defaultValue={
-                  initial.tuitionEnabled[id] === undefined
+                  baseline.tuitionEnabled[id] === undefined
                     ? "unknown"
-                    : initial.tuitionEnabled[id]
+                    : baseline.tuitionEnabled[id]
                       ? "on"
                       : "off"
                 }
@@ -544,7 +575,7 @@ function StudyPreferences() {
             changes apply to future reviews.
           </p>
           <div className="sf-fields">
-            {initial.intervals.map((day, index) => (
+            {baseline.intervals.map((day, index) => (
               <label key={index}>
                 Stage {index + 1} (days)
                 <input
@@ -562,6 +593,11 @@ function StudyPreferences() {
         <button className="primary" disabled={busy}>
           Save preferences
         </button>
+        {conflict && (
+          <button type="button" className="secondary" onClick={reloadCurrent} disabled={busy}>
+            Reload current preferences / discard draft
+          </button>
+        )}
         {message && <p role="status">{message}</p>}
       </form>
     </section>
@@ -590,15 +626,27 @@ function PersonalRoutineSettings() {
   const current = itemsOf(items, "preferences")[0];
   const saved = current?.personalRoutine ?? DEFAULT_PERSONAL_ROUTINE;
   const [routine, setRoutine] = useState<PersonalRoutine>(saved);
+  const [baseline, setBaseline] = useState<PersonalRoutine>(saved);
+  const [dirty, setDirty] = useState(false);
+  const [conflict, setConflict] = useState(false);
+  const [acceptedRoutine, setAcceptedRoutine] = useState<PersonalRoutine>();
   const [nonSchoolEnabled, setNonSchoolEnabled] = useState(
     saved.nonSchoolStudyStartMinute !== undefined,
   );
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   useEffect(() => {
+    if (dirty) return;
+    if (acceptedRoutine) {
+      if (samePersonalRoutine(saved, acceptedRoutine))
+        setAcceptedRoutine(undefined);
+      return;
+    }
+    if (samePersonalRoutine(saved, baseline)) return;
+    setBaseline(saved);
     setRoutine(saved);
     setNonSchoolEnabled(saved.nonSchoolStudyStartMinute !== undefined);
-  }, [saved]);
+  }, [saved, baseline, dirty, acceptedRoutine]);
   function setTime(
     field:
       | "wakeMinute"
@@ -611,6 +659,7 @@ function PersonalRoutineSettings() {
       | "nonSchoolStudyEndMinute",
     value: string,
   ) {
+    setDirty(true);
     setRoutine((previous) => ({
       ...previous,
       [field]: value ? routineMinute(value) : undefined,
@@ -627,6 +676,13 @@ function PersonalRoutineSettings() {
     setBusy(true);
     setMessage("");
     const latest = itemsOf(items, "preferences")[0];
+    const latestRoutine = latest?.personalRoutine ?? DEFAULT_PERSONAL_ROUTINE;
+    if (!samePersonalRoutine(baseline, latestRoutine)) {
+      setConflict(true);
+      setMessage("The personal routine changed elsewhere. Reload the current routine before saving this draft.");
+      setBusy(false);
+      return;
+    }
     try {
       await savePreferences(
         {
@@ -636,12 +692,32 @@ function PersonalRoutineSettings() {
         },
         latest ?? null,
       );
+      setBaseline(parsed.data);
+      setRoutine(parsed.data);
+      setDirty(false);
+      setAcceptedRoutine(parsed.data);
+      setConflict(false);
       setMessage("Personal routine saved. Confirmed Planner dates were left unchanged.");
     } catch (failure) {
-      setMessage(failure instanceof Error ? failure.message : String(failure));
+      const text = failure instanceof Error ? failure.message : String(failure);
+      if (text.includes("This record changed on another device")) {
+        setConflict(true);
+        setMessage("The personal routine changed while saving. Reload the current routine before continuing.");
+      } else setMessage(text);
     } finally {
       setBusy(false);
     }
+  }
+  function reloadCurrentRoutine() {
+    const latest = itemsOf(items, "preferences")[0]?.personalRoutine ??
+      DEFAULT_PERSONAL_ROUTINE;
+    setBaseline(latest);
+    setRoutine(latest);
+    setNonSchoolEnabled(latest.nonSchoolStudyStartMinute !== undefined);
+    setDirty(false);
+    setConflict(false);
+    setAcceptedRoutine(undefined);
+    setMessage("Current routine loaded. The previous draft was discarded.");
   }
   const timeField = (
     label: string,
@@ -676,14 +752,15 @@ function PersonalRoutineSettings() {
                 type="checkbox"
                 checked={routine.schoolWeekdays.includes(weekday)}
                 disabled={busy}
-                onChange={(event) =>
+                onChange={(event) => {
+                  setDirty(true);
                   setRoutine((previous) => ({
                     ...previous,
                     schoolWeekdays: event.target.checked
                       ? [...previous.schoolWeekdays, weekday].sort((a, b) => a - b)
                       : previous.schoolWeekdays.filter((day) => day !== weekday),
-                  }))
-                }
+                  }));
+                }}
               />
               {label}
             </label>
@@ -711,6 +788,7 @@ function PersonalRoutineSettings() {
             checked={nonSchoolEnabled}
             disabled={busy}
             onChange={(event) => {
+              setDirty(true);
               setNonSchoolEnabled(event.target.checked);
               if (!event.target.checked)
                 setRoutine((previous) => ({
@@ -740,6 +818,16 @@ function PersonalRoutineSettings() {
           <button className="primary" disabled={busy}>
             {busy ? "Saving…" : "Save personal routine"}
           </button>
+          {conflict && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={reloadCurrentRoutine}
+              disabled={busy}
+            >
+              Reload current routine / discard draft
+            </button>
+          )}
           {message && <span role="status">{message}</span>}
         </div>
       </form>
