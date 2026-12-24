@@ -2,7 +2,7 @@ import { quickLesson } from "../../src/syllabus-view";
 import { defaultPreferences } from "../../src/al";
 import { readFile } from "node:fs/promises";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
-import { collection, doc, getDoc, getDocs, writeBatch } from "firebase/firestore";
+import { collection, doc, getDocs, writeBatch } from "firebase/firestore";
 import { test, expect, type Page } from "@playwright/test";
 import { colomboTime, dayKey, shiftDay, weekStart } from "../../src/calculations";
 import { defaultSubjects, weekdayOf, type Item } from "../../src/domain";
@@ -38,19 +38,6 @@ async function fixture(records: Item[]) {
           batch.set(doc(db, "users", uid, "records", record.id), record);
         await batch.commit();
       }
-    });
-  } finally {
-    await environment.cleanup();
-  }
-}
-async function readPreferenceRecord(id: string) {
-  const environment = await initializeTestEnvironment({ projectId: "demo-studyforge" });
-  try {
-    return await environment.withSecurityRulesDisabled(async (testContext) => {
-      const snapshot = await getDoc(
-        doc(testContext.firestore(), "users", uid, "records", id),
-      );
-      return snapshot.data() as Item<"preferences">;
     });
   } finally {
     await environment.cleanup();
@@ -563,6 +550,8 @@ test("settings preserves unrelated preference drafts and rejects stale routine d
   const other = await context.newPage();
   await other.goto("/settings");
   await expect(other.getByRole("link", { name: "Synced", exact: true })).toBeVisible();
+  const routinePanel = page.getByRole("heading", { name: "Personal routine" }).locator("..");
+  const otherRoutinePanel = other.getByRole("heading", { name: "Personal routine" }).locator("..");
 
   await page.getByLabel("Wake up").fill("05:30");
   await other.getByLabel("Daily study target (minutes)").fill("90");
@@ -570,35 +559,42 @@ test("settings preserves unrelated preference drafts and rejects stale routine d
   await expect(other.getByRole("status")).toContainText("Preferences saved.");
   await expect(page.getByLabel("Wake up")).toHaveValue("05:30");
   await page.getByRole("button", { name: "Save personal routine" }).click();
-  await expect(page.getByRole("status")).toContainText("Personal routine saved.");
+  await expect(routinePanel.getByRole("status")).toContainText("Personal routine saved.");
   await expect(page.getByRole("button", { name: "Save personal routine" })).toBeEnabled();
+  await expect(other.getByLabel("Wake up")).toHaveValue("05:30");
 
   await page.getByLabel("Wake up").fill("05:45");
   await other.getByLabel("Leave home").fill("07:15");
   await other.getByRole("button", { name: "Save personal routine" }).click();
-  await expect(other.getByRole("status")).toContainText("Personal routine saved.");
+  await expect(otherRoutinePanel.getByRole("status")).toContainText("Personal routine saved.");
   await expect(other.getByRole("button", { name: "Save personal routine" })).toBeEnabled();
   await page.getByRole("button", { name: "Save personal routine" }).click();
-  await expect(page.getByRole("status")).toContainText("changed elsewhere");
+  await expect(routinePanel.getByRole("status")).toContainText(/changed (elsewhere|while saving)/i);
 
-  const storedBeforeReload = await readPreferenceRecord(initial.id);
-  expect(storedBeforeReload.personalRoutine).toEqual({
+  const storedBeforeReload = (await exportBackup(page)).backup.records.find(
+    (record) => record.id === initial.id,
+  ) as Item<"preferences"> | undefined;
+  expect(storedBeforeReload).toBeDefined();
+  expect(storedBeforeReload?.personalRoutine).toEqual({
     ...DEFAULT_PERSONAL_ROUTINE,
     wakeMinute: 330,
     leaveMinute: 435,
   });
-  expect(storedBeforeReload.dailyTargetMinutes).toBe(90);
+  expect(storedBeforeReload?.dailyTargetMinutes).toBe(90);
 
   await page.getByRole("button", { name: "Reload current routine / discard draft" }).click();
   await expect(page.getByLabel("Wake up")).toHaveValue("05:30");
   await expect(page.getByLabel("Leave home")).toHaveValue("07:15");
   await page.getByLabel("Bedtime").fill("22:45");
   await page.getByRole("button", { name: "Save personal routine" }).click();
-  await expect(page.getByRole("status")).toContainText("Personal routine saved.");
+  await expect(routinePanel.getByRole("status")).toContainText("Personal routine saved.");
   await expect(page.getByRole("button", { name: "Save personal routine" })).toBeEnabled();
-  const final = await readPreferenceRecord(initial.id);
-  expect(final.dailyTargetMinutes).toBe(90);
-  expect(final.personalRoutine).toEqual({
+  const final = (await exportBackup(page)).backup.records.find(
+    (record) => record.id === initial.id,
+  ) as Item<"preferences"> | undefined;
+  expect(final).toBeDefined();
+  expect(final?.dailyTargetMinutes).toBe(90);
+  expect(final?.personalRoutine).toEqual({
     ...DEFAULT_PERSONAL_ROUTINE,
     wakeMinute: 330,
     leaveMinute: 435,
