@@ -295,9 +295,9 @@ describe("Academic Journey catalog", () => {
       edge.prerequisite === "pure/9.5/general-solutions" &&
       edge.dependent === "pure/9.5/solutions-on-a-restricted-interval",
     )?.kind).toBe("helpful");
-    expect(defaultRelationships).toHaveLength(455);
-    expect(required).toHaveLength(317);
-    expect(defaultRelationships.filter((edge) => edge.kind === "helpful")).toHaveLength(133);
+    expect(defaultRelationships).toHaveLength(554);
+    expect(required).toHaveLength(355);
+    expect(defaultRelationships.filter((edge) => edge.kind === "helpful")).toHaveLength(194);
     expect(defaultRelationships.filter((edge) => edge.kind === "related")).toHaveLength(5);
     expect(defaultRelationships.find((edge) =>
       edge.prerequisite === "applied/3.7/time-of-flight" &&
@@ -323,6 +323,42 @@ describe("Academic Journey catalog", () => {
       edge.prerequisite === "physics/8.1/ohm-s-law" &&
       edge.dependent === "physics/8.3/terminal-voltage",
     )?.kind).toBe("helpful");
+    const strength = (prerequisite: string, dependent: string) =>
+      defaultRelationships.find((edge) =>
+        edge.prerequisite === prerequisite && edge.dependent === dependent,
+      )?.kind;
+    expect(strength("physics/3.9/snell-s-law", "physics/3.9/total-internal-reflection"))
+      .toBe("helpful");
+    expect(strength("applied/3.9–3.10/work-energy-principle", "applied/3.14–3.16/vertical-circles"))
+      .toBe("helpful");
+    expect(strength("applied/3.8/newton-s-three-laws", "applied/3.14–3.16/horizontal-circles-and-conical-pendulums"))
+      .toBe("helpful");
+    expect(strength("applied/3.14–3.16/angular-speed-and-radial-acceleration", "applied/3.14–3.16/horizontal-circles-and-conical-pendulums"))
+      .toBe("helpful");
+    expect(strength("applied/3.17–3.19/horizontal-and-vertical-elastic-oscillations", "applied/3.17–3.19/combined-oscillation-and-free-fall"))
+      .toBe("helpful");
+    expect(strength("chemistry/11.1/average-and-instantaneous-rate", "chemistry/11.1/stoichiometrically-normalized-reaction-rate"))
+      .toBe("helpful");
+    expect(strength("chemistry/12.1/equilibrium-constant-and-reaction-quotient", "chemistry/12.1/kp-and-kc-relationship"))
+      .toBe("helpful");
+    expect(strength("chemistry/12.2/water-ion-product-and-ph", "chemistry/12.2/conjugate-acid-base-constant-relationship"))
+      .toBe("helpful");
+    expect(strength("physics/4.1/temperature-scales", "physics/4.3/volume-temperature-relationship"))
+      .toBe("helpful");
+    expect(strength("physics/2.7/density-and-relative-density", "physics/2.7/weighted-test-tube-density-practical"))
+      .toBe("helpful");
+    expect(defaultRelationships.find((edge) =>
+      edge.prerequisite === "physics/2.8/continuity-equation" &&
+      edge.dependent === "physics/2.8/bernoulli-s-equation",
+    )?.source).toContain("AL_Syl%20Physics2017.pdf#page=18");
+    for (const id of [
+      "applied/2.10/reaction-forces",
+      "pure/14.1–14.8/exponential-and-logarithmic-derivatives",
+      "chemistry/12.1/kp-and-kc-relationship",
+      "physics/4.7/dew-point",
+    ]) {
+      expect(byId.get(id)?.prerequisiteResearchStatus).toBe("unresolved");
+    }
     expect(defaultRelationships.find((edge) =>
       edge.prerequisite === "applied/2.1–2.3/equilibrium-at-a-point" &&
       edge.dependent === "applied/2.8/triangle-of-forces",
