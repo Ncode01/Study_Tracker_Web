@@ -66,12 +66,8 @@ export function notebookDayEvidence(
   const assessments = itemsOf(items, "assessment").filter(
     (item) => item.track === "al-2028" && item.date === date,
   );
-  const topicReviews = itemsOf(items, "task").filter(
-    (item) =>
-      item.track === "al-2028" &&
-      item.purpose === "Revising" &&
-      item.date === date &&
-      !!item.topic,
+  const topicReviewEvents = itemsOf(items, "topicReview").filter(
+    (item) => item.track === "al-2028" && item.date === date,
   );
 
   return {
@@ -81,7 +77,8 @@ export function notebookDayEvidence(
     sessionCredits,
     occurrenceBalanceByClassification,
     assessments,
-    topicReviews,
+    topicReviewEvents,
+    sessionRecords: sessions,
     subjects: itemsOf(items, "subject"),
     topics: itemsOf(items, "topic"),
   };

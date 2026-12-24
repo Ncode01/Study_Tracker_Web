@@ -245,17 +245,16 @@ export function Notebook() {
             longer days.{" "}
           </small>
           <small>
-            Independent study only. Focus sessions crossing Colombo midnight are
-            split proportionally. Times display whole minutes, or seconds below
-            one minute.
+            Independent study only. Saved active intervals are used when
+            available; legacy sessions without them are allocated proportionally
+            across their recorded start and end. Times display whole minutes, or
+            seconds below one minute.
           </small>
           <section className="dayEvidence" aria-live="polite">
             <h2>Daily evidence</h2>
             {evidence ? (
               evidence.future ? (
-                <p>
-                  No completed study evidence is available for this future date.
-                </p>
+                <p>No completed evidence shown for this future date.</p>
               ) : (
                 <>
                   <p className="dayEvidenceTotals">
@@ -329,19 +328,20 @@ export function Notebook() {
                       )}
                     </div>
                   ) : null}
-                  {Object.entries(evidence.occurrenceBalanceByClassification).some(
-                    ([, seconds]) => seconds > 0,
-                  ) ? (
+                  {Object.entries(
+                    evidence.occurrenceBalanceByClassification,
+                  ).some(([, seconds]) => seconds > 0) ? (
                     <div className="dayEvidenceCredits">
                       <h3>Occurrence balance outside linked session records</h3>
-                      {Object.entries(evidence.occurrenceBalanceByClassification).map(
-                        ([classification, seconds]) =>
-                          seconds > 0 ? (
-                            <p className="sf-row" key={classification}>
-                              {className(classification)}{" "}
-                              <b>{timeText(seconds)}</b>
-                            </p>
-                          ) : null,
+                      {Object.entries(
+                        evidence.occurrenceBalanceByClassification,
+                      ).map(([classification, seconds]) =>
+                        seconds > 0 ? (
+                          <p className="sf-row" key={classification}>
+                            {className(classification)}{" "}
+                            <b>{timeText(seconds)}</b>
+                          </p>
+                        ) : null,
                       )}
                       <small>
                         These remaining credits are included in the daily total;
@@ -350,24 +350,50 @@ export function Notebook() {
                     </div>
                   ) : null}
                   <div>
-                    <h3>Dated topic reviews</h3>
-                    {evidence.topicReviews.length ? (
-                      evidence.topicReviews.map((task) => {
+                    <h3>Recorded topic review outcomes</h3>
+                    {evidence.topicReviewEvents.length ? (
+                      evidence.topicReviewEvents.map((review) => {
                         const topic = evidence.topics.find(
-                          (item) => item.id === task.topic,
+                          (item) =>
+                            item.id === review.topic &&
+                            item.track === review.track &&
+                            item.subject === review.subject,
+                        );
+                        const linkedSession = review.sessionId
+                          ? evidence.sessionRecords.find(
+                              (item) =>
+                                item.id === review.sessionId &&
+                                item.reviewId === review.id,
+                            )
+                          : undefined;
+                        const subject = evidence.subjects.find(
+                          (item) =>
+                            item.id === review.subject &&
+                            item.track === review.track,
                         );
                         return (
-                          <p className="sf-row" key={task.id}>
+                          <p className="sf-row" key={review.id}>
                             <span>
-                              {topic?.title ?? task.title}
-                              {task.completed ? " · Completed" : " · Planned"}
+                              {topic ? (
+                                <Link
+                                  to={`/syllabus/${encodeURIComponent(review.subject)}?topic=${encodeURIComponent(review.topic)}`}
+                                >
+                                  {topic.title}
+                                </Link>
+                              ) : (
+                                review.topic
+                              )}
+                              {` · ${review.outcome} · Recorded ${review.date}`}
+                              {linkedSession
+                                ? ` · Linked session ${stamp(linkedSession.started)}`
+                                : ""}
                             </span>
-                            <b>{task.date}</b>
+                            <b>{subject?.title ?? review.subject}</b>
                           </p>
                         );
                       })
                     ) : (
-                      <p>No dated topic-review tasks recorded.</p>
+                      <p>No topic review outcome recorded on this date.</p>
                     )}
                   </div>
                   <div>
@@ -393,12 +419,6 @@ export function Notebook() {
                       <p>No assessment recorded for this date.</p>
                     )}
                   </div>
-                  <Link
-                    className="secondary dayPlannerLink"
-                    to={`/planner?date=${evidence.date}`}
-                  >
-                    Open this date in Planner
-                  </Link>
                 </>
               )
             ) : (
@@ -407,6 +427,20 @@ export function Notebook() {
                 dated evidence.
               </p>
             )}
+            {evidence ? (
+              <Link
+                className="secondary dayPlannerLink"
+                to={`/planner?date=${evidence.date}`}
+              >
+                Open this date in Planner
+              </Link>
+            ) : null}
+            <details className="tools dailyBreakdown">
+              <summary>Daily breakdown</summary>
+              {data.rows.map((row) => (
+                <p key={row.date}>{describe(row)}</p>
+              ))}
+            </details>
           </section>
         </section>
         <aside>

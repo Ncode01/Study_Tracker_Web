@@ -5,7 +5,11 @@ import {
   squareSegments,
   subjectGroup,
 } from "../src/notebook-data";
-import type { Item } from "../src/domain";
+import {
+  academicRelationshipIssues,
+  defaultSubjects,
+  type Item,
+} from "../src/domain";
 import {
   clearDateSearch,
   dateSearch,
@@ -189,64 +193,70 @@ it("drills into the same overlap-aware Colombo day credit used by the month char
   ).toBe(900);
 });
 
-it("shows occurrence balance separately and does not invent a session for it", () => {
-  const paper: Item<"commitment"> = {
+it("shows a valid recording occurrence balance separately without duplicating its session", () => {
+  const recording: Item<"commitment"> = {
     kind: "commitment",
-    id: "paper-series",
+    id: "recording-series",
     track: "al-2028",
     created: "2026-04-01T00:00:00Z",
-    title: "Practice paper",
+    title: "Required recording",
     subject: "al-2028-subject-0",
-    activity: "paper",
+    activity: "required-recording",
     rules: [
       {
         from: "2026-04-05",
         durationMinutes: 60,
         maximumMinutes: 60,
-        fixed: false,
+        weekday: 7,
+        fixed: true,
       },
     ],
   };
   const occurrence: Item<"occurrence"> = {
     kind: "occurrence",
-    id: "paper-run",
+    id: "recording-series-2026-04-05",
     track: "al-2028",
     created: "2026-04-01T00:00:00Z",
-    series: paper.id,
+    series: recording.id,
     originalDate: "2026-04-05",
-    outcome: "written",
+    outcome: "completed",
     outcomeOn: "2026-04-05",
-    actualMinutes: 60,
     execution: [{ date: "2026-04-05", minutes: 60 }],
   };
   const linkedSession: Item<"session"> = {
     ...session,
-    id: "paper-timed-part",
+    id: "recording-timed-part",
     started: "2026-04-05T01:30:00Z",
     ended: "2026-04-05T02:00:00Z",
     seconds: 1800,
-    classification: "supervised-paper",
+    classification: "formal-class",
     work: { kind: "recording", id: occurrence.id },
   };
   const detail = notebookDayEvidence(
-    [paper, occurrence, linkedSession],
+    [recording, occurrence, linkedSession],
     "2026-04-05",
     "2026-04-05",
   );
   expect(
-    detail && !detail.future
-      ? detail.row.byClassification["supervised-paper"]
-      : 0,
+    detail && !detail.future ? detail.row.byClassification["formal-class"] : 0,
   ).toBe(3600);
   expect(detail && !detail.future ? detail.sessionCredits : []).toHaveLength(1);
   expect(
     detail && !detail.future
-      ? detail.occurrenceBalanceByClassification["supervised-paper"]
+      ? detail.occurrenceBalanceByClassification["formal-class"]
       : 0,
   ).toBe(1800);
+  expect(
+    academicRelationshipIssues([
+      ...defaultSubjects(),
+      recording,
+      occurrence,
+      linkedSession,
+    ]),
+  ).toEqual(new Map());
 });
 
-it("filters dated reviews and assessments to the exact day and A/L pathway", () => {
+it("shows actual topic-review outcomes on their record date, not a task's planned date", () => {
   const assessment: Item<"assessment"> = {
     kind: "assessment",
     id: "paper-1",
@@ -261,7 +271,7 @@ it("filters dated reviews and assessments to the exact day and A/L pathway", () 
     id: "other-paper",
     track: "ai-olympiads" as const,
   };
-  const review: Item<"task"> = {
+  const plannedTask: Item<"task"> = {
     kind: "task",
     id: "review-1",
     track: "al-2028",
@@ -271,19 +281,59 @@ it("filters dated reviews and assessments to the exact day and A/L pathway", () 
     topic: "limits",
     purpose: "Revising",
     date: "2026-04-05",
+    completed: "2026-04-06T09:00:00Z",
     priority: "Normal",
   };
-  const detail = notebookDayEvidence(
-    [assessment, otherTrack, review],
-    "2026-04-05",
-    "2026-04-05",
-  );
+  const review: Item<"topicReview"> = {
+    kind: "topicReview",
+    id: "review-event-1",
+    track: "al-2028",
+    created: "2026-04-06T09:00:00Z",
+    subject: "al-2028-subject-0",
+    topic: "limits",
+    date: "2026-04-06",
+    outcome: "Struggled",
+    sequence: 1,
+    after: {
+      stage: 1,
+      due: "2026-04-07",
+      enrolled: "2026-04-01",
+      lastEventId: "review-event-1",
+    },
+    intervalDays: 1,
+    sessionId: "review-session",
+  };
+  const linkedSession: Item<"session"> = {
+    ...session,
+    id: "review-session",
+    started: "2026-04-06T03:00:00Z",
+    ended: "2026-04-06T03:30:00Z",
+    seconds: 1800,
+    topic: "limits",
+    reviewId: review.id,
+  };
+  const records = [assessment, otherTrack, plannedTask, review, linkedSession];
+  const scheduledDay = notebookDayEvidence(records, "2026-04-05", "2026-04-06");
   expect(
-    detail && !detail.future ? detail.assessments.map(({ id }) => id) : [],
+    scheduledDay && !scheduledDay.future ? scheduledDay.topicReviewEvents : [],
+  ).toEqual([]);
+  expect(
+    scheduledDay && !scheduledDay.future
+      ? scheduledDay.assessments.map(({ id }) => id)
+      : [],
   ).toEqual(["paper-1"]);
+  const detail = notebookDayEvidence(records, "2026-04-06", "2026-04-06");
+  expect(detail && !detail.future ? detail.assessments : []).toEqual([]);
   expect(
-    detail && !detail.future ? detail.topicReviews.map(({ id }) => id) : [],
-  ).toEqual(["review-1"]);
+    detail && !detail.future
+      ? detail.topicReviewEvents.map(({ id, outcome }) => ({ id, outcome }))
+      : [],
+  ).toEqual([{ id: "review-event-1", outcome: "Struggled" }]);
+  expect(
+    detail && !detail.future
+      ? detail.topicReviewEvents[0].sessionId
+      : undefined,
+  ).toBe("review-session");
 });
 
 it("rejects malformed dates and leaves future or empty days without fabricated evidence", () => {
