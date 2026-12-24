@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "lk.studyforge.trululu_studyforge"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
