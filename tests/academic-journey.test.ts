@@ -296,8 +296,8 @@ describe("Academic Journey catalog", () => {
       edge.dependent === "pure/9.5/solutions-on-a-restricted-interval",
     )?.kind).toBe("helpful");
     expect(defaultRelationships).toHaveLength(554);
-    expect(required).toHaveLength(355);
-    expect(defaultRelationships.filter((edge) => edge.kind === "helpful")).toHaveLength(194);
+    expect(required).toHaveLength(354);
+    expect(defaultRelationships.filter((edge) => edge.kind === "helpful")).toHaveLength(195);
     expect(defaultRelationships.filter((edge) => edge.kind === "related")).toHaveLength(5);
     expect(defaultRelationships.find((edge) =>
       edge.prerequisite === "applied/3.7/time-of-flight" &&
@@ -340,6 +340,8 @@ describe("Academic Journey catalog", () => {
     expect(strength("chemistry/11.1/average-and-instantaneous-rate", "chemistry/11.1/stoichiometrically-normalized-reaction-rate"))
       .toBe("helpful");
     expect(strength("chemistry/12.1/equilibrium-constant-and-reaction-quotient", "chemistry/12.1/kp-and-kc-relationship"))
+      .toBe("helpful");
+    expect(strength("chemistry/12.1/dynamic-equilibrium", "chemistry/12.1/equilibrium-constant-and-reaction-quotient"))
       .toBe("helpful");
     expect(strength("chemistry/12.2/water-ion-product-and-ph", "chemistry/12.2/conjugate-acid-base-constant-relationship"))
       .toBe("helpful");
