@@ -327,7 +327,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
                 TrululuSpacing.pageMargin,
                 TrululuSpacing.md,
                 TrululuSpacing.pageMargin,
-                160,
+                96,
               ),
               children: [
                 // 6-Tab Bar

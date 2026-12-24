@@ -46,10 +46,10 @@ void main() {
 
     expect(controller.mode, WorkspaceMode.local);
 
-    // Verify Today tab renders
+    // Verify Today tab renders and 5-tab nav is present
     expect(find.text('Today'), findsWidgets);
     expect(find.text('Studied today'), findsOneWidget);
-    expect(find.text('Start studying'), findsOneWidget);
+    expect(find.text('Focus'), findsOneWidget);
 
     // Switch to Studies and verify all 4 tabs render cleanly
     await tester.tap(find.text('Studies').last);

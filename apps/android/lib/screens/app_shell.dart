@@ -3,7 +3,6 @@ import 'dart:ui';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/workspace_controller.dart';
-import '../models/al_logic.dart';
 import '../theme/trululu_theme.dart';
 import 'focus_timer_screen.dart';
 import 'notebook_screen.dart';
@@ -11,8 +10,10 @@ import 'planner_screen.dart';
 import 'studies_screen.dart';
 import 'today_screen.dart';
 
-/// Root authenticated shell matching the shared 4-tab bottom nav + floating
-/// persistent mini Focus pill across Today, Studies, Planner, and Notebook.
+/// Root authenticated shell using the clean 5-tab bottom navigation bar
+/// (`Today`, `Studies`, `Focus`, `Planner`, `Notebook`) adopted from the
+/// Trululu v2/v3 redesign — eliminates floating-pill collisions with Studies'
+/// docked bulk action bar while surfacing a live indicator dot when a timer runs.
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
 
@@ -39,7 +40,7 @@ class AppShellState extends State<AppShell> {
     String purpose = 'Practicing',
   }) {
     final ctrl = WorkspaceScope.of(context);
-    if (ctrl.activeTimer == null || topicId != null || taskId != null) {
+    if (topicId != null || taskId != null) {
       ctrl.startFocus(
         subjectId: subjectId ?? 'al-2028-subject-2',
         topicId: topicId,
@@ -59,8 +60,9 @@ class AppShellState extends State<AppShell> {
     final ctrl = WorkspaceScope.of(context);
     final timer = ctrl.activeTimer;
     final isRunning = timer?.isRunning == true;
+    final hasTimer = timer != null;
 
-    final pages = const [
+    const pages = [
       TodayScreen(),
       StudiesScreen(),
       PlannerScreen(),
@@ -70,105 +72,64 @@ class AppShellState extends State<AppShell> {
     return Scaffold(
       extendBody: true,
       body: IndexedStack(index: _tabIndex, children: pages),
-      bottomNavigationBar: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Persistent Mini Focus Pill
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Material(
-              color: isRunning ? c.success : c.primary,
-              elevation: 4,
-              shadowColor: c.shadowColor,
-              shape: StadiumBorder(
-                side: BorderSide(color: isRunning ? c.success : c.primary),
-              ),
-              child: InkWell(
-                customBorder: const StadiumBorder(),
-                onTap: () => openFocus(),
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        timer == null
-                            ? Icons.timer_outlined
-                            : isRunning
-                                ? Icons.pause
-                                : Icons.play_arrow,
-                        size: 18,
-                        color: isRunning ? c.onSuccess : c.onPrimary,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        timer == null
-                            ? 'Start studying'
-                            : '${isRunning ? 'Studying' : 'Paused'} · ${ColomboTime.formatMS(timer.elapsedMs() ~/ 1000)}',
-                        style: TrululuTypography.labelLg(
-                          context,
-                          color: isRunning ? c.onSuccess : c.onPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+      bottomNavigationBar: ClipRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+          child: Container(
+            decoration: BoxDecoration(
+              color: c.surfaceContainer.withValues(alpha: 0.94),
+              border: Border(top: BorderSide(color: c.outline)),
             ),
-          ),
-
-          // Frosted-glass 4-tab navigation bar
-          ClipRect(
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: c.surfaceContainer.withValues(alpha: 0.92),
-                  border: Border(top: BorderSide(color: c.outline)),
-                ),
-                child: SafeArea(
-                  top: false,
-                  child: SizedBox(
-                    height: 60,
-                    child: Row(
-                      children: [
-                        _NavTab(
-                          icon: Icons.wb_sunny_outlined,
-                          selectedIcon: Icons.wb_sunny,
-                          label: 'Today',
-                          selected: _tabIndex == 0,
-                          onTap: () => selectTab(0),
-                        ),
-                        _NavTab(
-                          icon: Icons.menu_book_outlined,
-                          selectedIcon: Icons.menu_book,
-                          label: 'Studies',
-                          selected: _tabIndex == 1,
-                          onTap: () => selectTab(1),
-                        ),
-                        _NavTab(
-                          icon: Icons.calendar_today_outlined,
-                          selectedIcon: Icons.calendar_today,
-                          label: 'Planner',
-                          selected: _tabIndex == 2,
-                          onTap: () => selectTab(2),
-                        ),
-                        _NavTab(
-                          icon: Icons.edit_note_outlined,
-                          selectedIcon: Icons.edit_note,
-                          label: 'Notebook',
-                          selected: _tabIndex == 3,
-                          onTap: () => selectTab(3),
-                        ),
-                      ],
+            child: SafeArea(
+              top: false,
+              child: SizedBox(
+                height: 62,
+                child: Row(
+                  children: [
+                    _NavTab(
+                      icon: Icons.home_outlined,
+                      selectedIcon: Icons.home_rounded,
+                      label: 'Today',
+                      selected: _tabIndex == 0,
+                      onTap: () => selectTab(0),
                     ),
-                  ),
+                    _NavTab(
+                      icon: Icons.menu_book_outlined,
+                      selectedIcon: Icons.menu_book_rounded,
+                      label: 'Studies',
+                      selected: _tabIndex == 1,
+                      onTap: () => selectTab(1),
+                    ),
+                    _NavTab(
+                      icon: Icons.timer_outlined,
+                      selectedIcon: Icons.timer_rounded,
+                      label: hasTimer ? (isRunning ? 'Running' : 'Paused') : 'Focus',
+                      selected: false,
+                      dotColor: hasTimer
+                          ? (isRunning ? c.success : c.warning)
+                          : null,
+                      onTap: () => openFocus(),
+                    ),
+                    _NavTab(
+                      icon: Icons.calendar_today_outlined,
+                      selectedIcon: Icons.calendar_today_rounded,
+                      label: 'Planner',
+                      selected: _tabIndex == 2,
+                      onTap: () => selectTab(2),
+                    ),
+                    _NavTab(
+                      icon: Icons.bar_chart_outlined,
+                      selectedIcon: Icons.bar_chart_rounded,
+                      label: 'Notebook',
+                      selected: _tabIndex == 3,
+                      onTap: () => selectTab(3),
+                    ),
+                  ],
                 ),
               ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -181,6 +142,7 @@ class _NavTab extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.dotColor,
   });
 
   final IconData icon;
@@ -188,24 +150,55 @@ class _NavTab extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final Color? dotColor;
 
   @override
   Widget build(BuildContext context) {
     final c = context.trululu;
-    final color = selected ? c.primary : c.onSurfaceVariant;
+    final color = selected ? c.primary : (dotColor ?? c.onSurfaceVariant);
     return Expanded(
       child: InkWell(
         onTap: onTap,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(selected ? selectedIcon : icon, size: 22, color: color),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: TrululuTypography.labelSm(context, color: color),
-            ),
-          ],
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+          decoration: BoxDecoration(
+            color: selected ? c.plannerLavender : Colors.transparent,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Icon(selected ? selectedIcon : icon, size: 22, color: color),
+                  if (dotColor != null)
+                    Positioned(
+                      right: -4,
+                      top: -2,
+                      child: Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: dotColor,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: c.surfaceContainer,
+                            width: 1.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: TrululuTypography.labelSm(context, color: color),
+              ),
+            ],
+          ),
         ),
       ),
     );

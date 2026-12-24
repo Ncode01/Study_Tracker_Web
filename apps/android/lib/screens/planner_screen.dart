@@ -581,7 +581,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
                 TrululuSpacing.pageMargin,
                 TrululuSpacing.md,
                 TrululuSpacing.pageMargin,
-                160,
+                96,
               ),
               children: [
                 // View Switcher: Day | Week | Month | Long term

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/workspace_controller.dart';
@@ -721,7 +723,7 @@ class _StudiesScreenState extends State<StudiesScreen> {
                 TrululuSpacing.pageMargin,
                 TrululuSpacing.md,
                 TrululuSpacing.pageMargin,
-                _selectedTopicIds.isNotEmpty ? 20 : 148,
+                _selectedTopicIds.isNotEmpty ? 16 : 96,
               ),
               children: [
                 // Search + filter button
@@ -1390,37 +1392,53 @@ class _StudiesScreenState extends State<StudiesScreen> {
                         0,
                       ),
                 ] else if (_tab == 'classes') ...[
-                  // ── TAB 3: CLASSES (Full lesson history CRUD) ──
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
-                    children: [
-                      Wrap(
-                        spacing: 6,
-                        children: [
-                          for (final cf in ['All', 'school', 'tuition', 'missed'])
-                            ChoiceChip(
-                              label: Text(cf == 'tuition'
-                                  ? 'Class'
-                                  : '${cf[0].toUpperCase()}${cf.substring(1)}'),
-                              selected: _classFilter == cf,
-                              onSelected: (_) =>
-                                  setState(() => _classFilter = cf),
-                            ),
-                        ],
-                      ),
-                      FilledButton.icon(
-                        onPressed: () => _showLessonDialog(
-                          context,
-                          topicIds: leaves.take(1).map((t) => t.id).toList(),
-                          titleLabel: c.subjectShortLabel(_selectedSubjectId),
+                  // ── TAB 3: CLASSES (Icon filter counts + crisp v2 cards) ──
+                  Builder(builder: (_) {
+                    final schoolCnt = subjectLessons
+                        .where((l) => l.source == 'school')
+                        .length;
+                    final classCnt = subjectLessons
+                        .where((l) => l.source == 'tuition')
+                        .length;
+                    final missedCnt = subjectLessons
+                        .where((l) => l.attendance == 'missed')
+                        .length;
+                    return Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final cf in [
+                              ('All', 'All', subjectLessons.length),
+                              ('school', 'School', schoolCnt),
+                              ('tuition', 'Class', classCnt),
+                              ('missed', 'Missed', missedCnt),
+                            ])
+                              ChoiceChip(
+                                label: Text('${cf.$2} ${cf.$3}'),
+                                selected: _classFilter == cf.$1,
+                                onSelected: (_) =>
+                                    setState(() => _classFilter = cf.$1),
+                              ),
+                          ],
                         ),
-                        icon: const Icon(Icons.add, size: 16),
-                        label: const Text('Record'),
-                      ),
-                    ],
-                  ),
+                        FilledButton.icon(
+                          onPressed: () => _showLessonDialog(
+                            context,
+                            topicIds: leaves.take(1).map((t) => t.id).toList(),
+                            titleLabel: c.subjectShortLabel(_selectedSubjectId),
+                          ),
+                          icon: const Icon(Icons.add, size: 16),
+                          label: const Text('Record'),
+                        ),
+                      ],
+                    );
+                  }),
                   const SizedBox(height: TrululuSpacing.md),
                   Builder(builder: (_) {
                     final filtered = subjectLessons.where((l) {
@@ -1632,14 +1650,21 @@ class _StudiesScreenState extends State<StudiesScreen> {
             ),
           ),
 
-          // Bulk action bar docked safely above bottom nav (fixes P2-6!)
+          // Bulk action bar docked cleanly above 5-tab bottom bar (zero overlap)
           if (_selectedTopicIds.isNotEmpty)
             Container(
-              margin: const EdgeInsets.fromLTRB(12, 0, 12, 124),
+              margin: const EdgeInsets.fromLTRB(12, 0, 12, 74),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
                 color: c.onSurface,
                 borderRadius: BorderRadius.circular(14),
+                boxShadow: [
+                  BoxShadow(
+                    color: c.shadowColor,
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
               ),
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
@@ -1969,7 +1994,7 @@ class _CompactTopicRow extends StatelessWidget {
                 : 'In ${-delta}d';
 
     return InkWell(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(12),
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => TopicDetailScreen(topicId: topic.id),
@@ -1978,108 +2003,107 @@ class _CompactTopicRow extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
         decoration: BoxDecoration(
-          color: c.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(10),
+          color: selected
+              ? c.primaryContainer.withValues(alpha: 0.45)
+              : c.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(color: selected ? c.primary : c.outlineVariant),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
           children: [
-            Row(
-              children: [
-                Checkbox(value: selected, onChanged: (_) => onToggleSelect()),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            Checkbox(
+              visualDensity: VisualDensity.compact,
+              value: selected,
+              onChanged: (_) => onToggleSelect(),
+            ),
+            // v3 icon-first Learning progress ring (tappable to change 4 states)
+            PopupMenuButton<String>(
+              tooltip: 'My learning: ${topic.learning}',
+              initialValue: topic.learning,
+              onSelected: (s) => ctrl.setTopicLearning(topic, s),
+              itemBuilder: (_) => StudySchema.learningStates
+                  .map((s) => PopupMenuItem(value: s, child: Text(s)))
+                  .toList(),
+              child: _LearningRing(state: topic.learning),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    topic.title ?? 'Topic',
+                    style: TrululuTypography.titleMd(context),
+                  ),
+                  const SizedBox(height: 3),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text(
-                        topic.title ?? 'Topic',
-                        style: TrululuTypography.titleMd(context),
+                      _CovIconBadge(
+                        icon: Icons.school_outlined,
+                        label: schoolLbl,
+                        onSelected: (cmd) {
+                          if (cmd == 'cover') {
+                            onQuickCoverage('school', 'attended');
+                          } else if (cmd == 'missed') {
+                            onQuickCoverage('school', 'missed');
+                          } else if (cmd == 'record') {
+                            onLogLesson('school');
+                          }
+                        },
                       ),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 2,
-                        children: [
-                          _CovMenuChip(
-                            prefix: 'S',
-                            label: schoolLbl,
-                            isError: schoolLbl == 'Missed',
-                            onSelected: (cmd) {
-                              if (cmd == 'cover') {
-                                onQuickCoverage('school', 'attended');
-                              } else if (cmd == 'missed') {
-                                onQuickCoverage('school', 'missed');
-                              } else if (cmd == 'record') {
-                                onLogLesson('school');
-                              }
-                            },
+                      _CovIconBadge(
+                        icon: Icons.groups_outlined,
+                        label: classLbl,
+                        onSelected: (cmd) {
+                          if (cmd == 'cover') {
+                            onQuickCoverage('tuition', 'attended');
+                          } else if (cmd == 'missed') {
+                            onQuickCoverage('tuition', 'missed');
+                          } else if (cmd == 'record') {
+                            onLogLesson('tuition');
+                          }
+                        },
+                      ),
+                      if (revText.isNotEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: delta != null && delta > 0
+                                ? c.error.withValues(alpha: 0.14)
+                                : c.surfaceContainerHigh,
+                            borderRadius: BorderRadius.circular(999),
                           ),
-                          _CovMenuChip(
-                            prefix: 'C',
-                            label: classLbl,
-                            isError: classLbl == 'Missed',
-                            onSelected: (cmd) {
-                              if (cmd == 'cover') {
-                                onQuickCoverage('tuition', 'attended');
-                              } else if (cmd == 'missed') {
-                                onQuickCoverage('tuition', 'missed');
-                              } else if (cmd == 'record') {
-                                onLogLesson('tuition');
-                              }
-                            },
-                          ),
-                          if (revText.isNotEmpty)
-                            Text(
-                              revText,
-                              style: TrululuTypography.monoSm(
-                                context,
-                                color: delta != null && delta > 0
-                                    ? c.error
-                                    : c.onSurfaceVariant,
-                              ),
+                          child: Text(
+                            revText,
+                            style: TrululuTypography.monoSm(
+                              context,
+                              color: delta != null && delta > 0
+                                  ? c.error
+                                  : c.onSurfaceVariant,
                             ),
-                        ],
-                      ),
+                          ),
+                        ),
                     ],
                   ),
-                ),
-                if (activeExam != null)
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    tooltip: inExam ? 'Remove from exam' : 'Include in exam',
-                    icon: Icon(
-                      inExam ? Icons.flag : Icons.outlined_flag,
-                      size: 18,
-                      color: inExam ? c.primary : c.outline,
-                    ),
-                    onPressed: () =>
-                        ctrl.toggleExamTopic(activeExam!, topic.id),
-                  ),
-                PopupMenuButton<String>(
-                  initialValue: topic.learning,
-                  onSelected: (s) => ctrl.setTopicLearning(topic, s),
-                  itemBuilder: (_) => StudySchema.learningStates
-                      .map((s) => PopupMenuItem(value: s, child: Text(s)))
-                      .toList(),
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: topic.learning == 'Confident'
-                          ? c.success.withValues(alpha: 0.22)
-                          : c.surfaceContainerHigh,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: c.outline),
-                    ),
-                    child: Text(
-                      topic.learning,
-                      style: TrululuTypography.labelSm(context,
-                          color: c.onSurface),
-                    ),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
+            if (activeExam != null)
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: inExam ? 'Remove from exam' : 'Include in exam',
+                icon: Icon(
+                  inExam ? Icons.flag_rounded : Icons.outlined_flag,
+                  size: 18,
+                  color: inExam ? c.primary : c.outline,
+                ),
+                onPressed: () => ctrl.toggleExamTopic(activeExam!, topic.id),
+              ),
+            Icon(Icons.chevron_right, size: 18, color: c.onSurfaceVariant),
           ],
         ),
       ),
@@ -2087,23 +2111,125 @@ class _CompactTopicRow extends StatelessWidget {
   }
 }
 
-class _CovMenuChip extends StatelessWidget {
-  const _CovMenuChip({
-    required this.prefix,
+/// Tactile v3 quarter-ring learning indicator:
+/// Not started = empty | Learning = 1/4 | Practicing = 3/4 | Confident = full ✓
+class _LearningRing extends StatelessWidget {
+  const _LearningRing({required this.state});
+  final String state;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.trululu;
+    final (double fraction, String short, Color color, bool filled) =
+        switch (state) {
+      'Confident' => (1.0, '', c.success, true),
+      'Practicing' => (0.75, '3/4', c.warning, false),
+      'Learning' => (0.25, '1/4', c.primary, false),
+      _ => (0.0, '0/4', c.outline, false),
+    };
+    return SizedBox(
+      width: 34,
+      height: 34,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          CustomPaint(
+            size: const Size(34, 34),
+            painter: _RingPainter(
+              fraction: fraction,
+              trackColor: c.outlineVariant,
+              color: color,
+              filled: filled,
+            ),
+          ),
+          if (filled)
+            Icon(Icons.check, size: 17, color: c.onSuccess)
+          else
+            Text(
+              short,
+              style: TrululuTypography.monoSm(
+                context,
+                color: c.onSurfaceVariant,
+              ).copyWith(fontSize: 9),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RingPainter extends CustomPainter {
+  const _RingPainter({
+    required this.fraction,
+    required this.trackColor,
+    required this.color,
+    required this.filled,
+  });
+
+  final double fraction;
+  final Color trackColor;
+  final Color color;
+  final bool filled;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.width / 2 - 2.5;
+    if (filled) {
+      canvas.drawCircle(center, radius, Paint()..color = color);
+      return;
+    }
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = trackColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3,
+    );
+    if (fraction > 0) {
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: radius),
+        -math.pi / 2,
+        2 * math.pi * fraction,
+        false,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = 3,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RingPainter old) =>
+      old.fraction != fraction || old.color != color || old.filled != filled;
+}
+
+class _CovIconBadge extends StatelessWidget {
+  const _CovIconBadge({
+    required this.icon,
     required this.label,
-    required this.isError,
     required this.onSelected,
   });
 
-  final String prefix;
+  final IconData icon;
   final String label;
-  final bool isError;
   final void Function(String cmd) onSelected;
 
   @override
   Widget build(BuildContext context) {
     final c = context.trululu;
+    final (IconData statusIcon, Color color) = switch (label) {
+      'Covered' => (Icons.check, c.success),
+      'Caught up' => (Icons.done_all, c.primary),
+      'Missed' => (Icons.priority_high, c.error),
+      'N/A' => (Icons.remove, c.outline),
+      _ => (Icons.help_outline, c.onSurfaceVariant),
+    };
     return PopupMenuButton<String>(
+      tooltip: '$label — tap to mark',
       onSelected: onSelected,
       itemBuilder: (_) => const [
         PopupMenuItem(value: 'cover', child: Text('Mark covered')),
@@ -2111,19 +2237,20 @@ class _CovMenuChip extends StatelessWidget {
         PopupMenuItem(value: 'record', child: Text('Record lesson details')),
       ],
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: BoxDecoration(
-          color: isError
+          color: label == 'Missed'
               ? c.error.withValues(alpha: 0.12)
               : c.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(4),
+          borderRadius: BorderRadius.circular(6),
         ),
-        child: Text(
-          '$prefix: $label',
-          style: TrululuTypography.labelSm(
-            context,
-            color: isError ? c.error : c.onSurfaceVariant,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 13, color: c.onSurfaceVariant),
+            const SizedBox(width: 2),
+            Icon(statusIcon, size: 13, color: color),
+          ],
         ),
       ),
     );

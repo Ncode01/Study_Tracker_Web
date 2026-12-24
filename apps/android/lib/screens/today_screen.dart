@@ -274,7 +274,7 @@ class _TodayScreenState extends State<TodayScreen> {
                 TrululuSpacing.pageMargin,
                 TrululuSpacing.md,
                 TrululuSpacing.pageMargin,
-                160,
+                96,
               ),
               children: [
                 // Quick Academic Journey link

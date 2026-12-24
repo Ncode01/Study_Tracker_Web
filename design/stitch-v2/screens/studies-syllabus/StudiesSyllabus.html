@@ -1,0 +1,896 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Studies — Syllabus | Trululu</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="ccd4c4ebb6a3f53d===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'lavender-pill': '#EDE6F7',
+        'lavender-pill-text': '#4F337B',
+        'paper-border': '#E4D8C7',
+        'subject-physics': '#C08508',
+        'subject-physics-bg': '#FDF3DC',
+        'subject-chemistry': '#6C5099',
+        'subject-chemistry-bg': '#F1EBF9',
+        'subject-pure': '#C4633B',
+        'subject-pure-bg': '#FBECE5',
+        'subject-applied': '#4D7C42',
+        'subject-applied-bg': '#ECF4E8',
+        'warning': '#B85D19',
+        'warning-bg': '#FCEEE3',
+        'light-primary': '#4F337B',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#674B94',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#2C6A3F',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#DFF3E3',
+        'light-on-secondary-container': '#1E522E',
+        'light-tertiary': '#5A3C00',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#FDECCB',
+        'light-on-tertiary-container': '#5A3C00',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FFF8F3',
+        'light-on-background': '#211B11',
+        'light-surface': '#FFF8F3',
+        'light-surface-dim': '#E5D8C9',
+        'light-surface-bright': '#FFFDF9',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#FDF5EA',
+        'light-surface-container': '#F8EFE2',
+        'light-surface-container-high': '#F2E7D8',
+        'light-surface-container-highest': '#EDE1D1',
+        'light-on-surface': '#211B11',
+        'light-surface-variant': '#E8DFED',
+        'light-on-surface-variant': '#4A4550',
+        'light-outline': '#7B7581',
+        'light-outline-variant': '#DFD3C3',
+        'light-inverse-surface': '#362F25',
+        'light-inverse-on-surface': '#FCEFDF',
+        'light-inverse-primary': '#D6BAFF',
+        'light-shadow': '#211B11',
+        'light-scrim': '#211B11',
+        'dark-primary': '#D6BAFF',
+        'dark-on-primary': '#3C2067',
+        'dark-primary-container': '#674B94',
+        'dark-on-primary-container': '#DEC7FF',
+        'dark-secondary': '#94D5A1',
+        'dark-on-secondary': '#003919',
+        'dark-secondary-container': '#0E522A',
+        'dark-on-secondary-container': '#83C490',
+        'dark-tertiary': '#FDBA45',
+        'dark-on-tertiary': '#432C00',
+        'dark-tertiary-container': '#795200',
+        'dark-on-tertiary-container': '#FFC870',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#18130A',
+        'dark-on-background': '#EDE1D1',
+        'dark-surface': '#18130A',
+        'dark-surface-dim': '#18130A',
+        'dark-surface-bright': '#3F382D',
+        'dark-surface-container-lowest': '#130D06',
+        'dark-surface-container-low': '#211B11',
+        'dark-surface-container': '#251F15',
+        'dark-surface-container-high': '#30291F',
+        'dark-surface-container-highest': '#3B3429',
+        'dark-on-surface': '#EDE1D1',
+        'dark-surface-variant': '#4A4550',
+        'dark-on-surface-variant': '#CCC4D1',
+        'dark-outline': '#958E9B',
+        'dark-outline-variant': '#4A4550',
+        'dark-inverse-surface': '#EDE1D1',
+        'dark-inverse-on-surface': '#362F25',
+        'dark-inverse-primary': '#6C5099',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '20px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Kalam"', 'sans-serif'],
+        'headline': ['"Kalam"', 'sans-serif'],
+        'title': ['"Poppins"', 'sans-serif'],
+        'body': ['"Poppins"', 'sans-serif'],
+        'label': ['"Poppins"', 'sans-serif'],
+        'mono': ['"Red Hat Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.1px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-lg': ['17px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '17px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.15px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '14px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-screen w-full max-w-md mx-auto bg-light-surface flex flex-col relative">
+
+    <!-- Global App Header -->
+    <header class="sticky top-0 z-20 bg-light-surface border-b border-paper-border px-page-margin pt-gutter-md pb-gutter-sm">
+      <div class="flex items-center justify-between gap-gutter-sm mb-gutter-sm">
+        <div class="flex items-center gap-gutter-xs">
+          <span class="material-symbols-outlined text-headline-md text-light-secondary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">eco</span>
+          <span data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Trululu</span>
+        </div>
+
+        <div class="flex items-center gap-gutter-xs">
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Open Academic Journey" onclick="openModal(&#39;journey&#39;)" class="inline-flex items-center justify-center w-9 h-9 rounded-DEFAULT bg-light-surface-container-lowest text-light-on-surface border border-paper-border hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">account_tree</span>
+          </button>
+
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Add topic or chapter" onclick="openModal(&#39;add-topic&#39;)" class="inline-flex items-center justify-center w-9 h-9 rounded-DEFAULT bg-light-surface-container-lowest text-light-on-surface border border-paper-border hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">add</span>
+          </button>
+
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Open Settings" onclick="openModal(&#39;settings&#39;)" class="inline-flex items-center justify-center w-9 h-9 rounded-DEFAULT bg-light-surface-container-lowest text-light-on-surface border border-paper-border hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">settings</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="mb-gutter-sm">
+        <h1 data-design-text-token="display-lg-mobile" class="font-headline text-display-lg-mobile text-light-on-surface">Studies</h1>
+        <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Your syllabus, progress and next steps.</p>
+      </div>
+
+      <!-- Search + Filter Panel Toggle -->
+      <div class="flex items-center gap-gutter-sm mb-gutter-sm">
+        <form data-component-id="searchbar-standard" data-component-type="searchbar" data-component-variant="standard" role="search" onsubmit="event.preventDefault()" class="flex items-center gap-gutter-sm flex-1 px-gutter-md py-gutter-xs rounded-DEFAULT bg-light-surface-container-lowest border border-paper-border focus-within:ring-2 focus-within:ring-light-primary">
+          <span class="material-symbols-outlined text-title-lg text-light-on-surface-variant" aria-hidden="true">search</span>
+          <input id="syllabus-search" type="search" aria-label="Search topics, lessons, or concepts" placeholder="Search topics, lessons, or concepts..." oninput="handleSearch(this.value)" class="w-full border-0 bg-transparent p-0 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:ring-0">
+        </form>
+
+        <button id="filter-panel-toggle" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Toggle filter panel" aria-expanded="true" onclick="toggleFilterPanel()" class="inline-flex items-center justify-center w-9 h-9 rounded-DEFAULT bg-lavender-pill text-lavender-pill-text border border-light-outline-variant hover:bg-light-surface-variant focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">tune</span>
+        </button>
+      </div>
+
+      <!-- Studies 4-Tab Bar -->
+      <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal" class="w-full">
+        <div role="tablist" aria-label="Studies sections" class="grid grid-cols-4 gap-gutter-xs p-gutter-xs rounded-full bg-light-surface-container border border-paper-border">
+          <button role="tab" aria-selected="false" tabindex="-1" type="button" class="py-gutter-xs px-gutter-xs rounded-full text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-md" class="font-label text-label-md">Overview</span>
+          </button>
+          <button role="tab" aria-selected="true" tabindex="0" type="button" class="py-gutter-xs px-gutter-xs rounded-full bg-lavender-pill text-lavender-pill-text transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-md" class="font-label text-label-md">Syllabus</span>
+          </button>
+          <button role="tab" aria-selected="false" tabindex="-1" type="button" class="py-gutter-xs px-gutter-xs rounded-full text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-md" class="font-label text-label-md">Classes</span>
+          </button>
+          <button role="tab" aria-selected="false" tabindex="-1" type="button" class="py-gutter-xs px-gutter-xs rounded-full text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-md" class="font-label text-label-md">Recovery</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Syllabus Content -->
+    <main class="flex-1 px-page-margin pt-gutter-md pb-36 flex flex-col gap-gutter-md">
+
+      <!-- Subject Switcher -->
+      <section aria-label="Subject switcher" class="flex items-center gap-gutter-sm overflow-x-auto no-scrollbar pb-gutter-xs">
+        <button data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" type="button" onclick="switchSubject(&#39;Physics&#39;)" id="subj-Physics" class="subj-pill shrink-0 inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-subject-physics-bg text-light-on-surface border border-subject-physics transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-title-sm text-subject-physics" aria-hidden="true">wb_sunny</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Physics</span>
+        </button>
+
+        <button data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" type="button" onclick="switchSubject(&#39;Chemistry&#39;)" id="subj-Chemistry" class="subj-pill shrink-0 inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface-variant border border-paper-border hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-title-sm text-subject-chemistry" aria-hidden="true">science</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Chemistry</span>
+        </button>
+
+        <button data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" type="button" onclick="switchSubject(&#39;Pure Maths&#39;)" id="subj-Pure Maths" class="subj-pill shrink-0 inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface-variant border border-paper-border hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-title-sm text-subject-pure" aria-hidden="true">functions</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Pure Maths</span>
+        </button>
+
+        <button data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" type="button" onclick="switchSubject(&#39;Applied Maths&#39;)" id="subj-Applied Maths" class="subj-pill shrink-0 inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface-variant border border-paper-border hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-title-sm text-subject-applied" aria-hidden="true">architecture</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Applied Maths</span>
+        </button>
+      </section>
+
+      <!-- Class (Tuition) Tracking Off Banner (shown for subjects where Class tracking is disabled, e.g. Applied Maths) -->
+      <div id="tuition-off-banner" hidden class="rounded-md bg-light-surface-container-low border border-paper-border p-gutter-md flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="material-symbols-outlined text-title-lg text-light-primary" aria-hidden="true">school</span>
+          <div>
+            <p data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">Class (tuition) tracking is off</p>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Enable to log tuition coverage separately.</p>
+          </div>
+        </div>
+        <button type="button" onclick="enableClassTracking()" class="shrink-0 px-gutter-md py-gutter-xs rounded-full bg-light-primary text-light-on-primary">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Enable</span>
+        </button>
+      </div>
+
+      <!-- Active Exam Scope Bar -->
+      <section data-component-id="card-action" data-component-type="card" data-component-variant="action" aria-label="Exam scope" class="rounded-md bg-light-surface-container-lowest border border-paper-border p-gutter-md flex flex-col gap-gutter-sm">
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-xs flex-1 min-w-0">
+            <span class="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">event_note</span>
+            <label for="exam-scope-select" class="sr-only">Active exam scope</label>
+            <select id="exam-scope-select" onchange="switchExamScope(this.value)" class="w-full border-0 bg-transparent p-0 pr-6 font-title text-title-sm text-light-on-surface focus:ring-0 truncate">
+              <option value="term2">Term 2 · Feb 15 (53d)</option>
+              <option value="unit2">Unit 2 Quiz · Jan 18 (25d)</option>
+              <option value="all">All Syllabus Topics</option>
+            </select>
+          </div>
+
+          <div class="flex items-center gap-gutter-xs shrink-0">
+            <button type="button" onclick="openModal(&#39;edit-exam&#39;)" aria-label="Exam details" class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-light-surface-container text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-title-sm" aria-hidden="true">edit</span>
+            </button>
+            <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" onclick="openModal(&#39;new-exam&#39;)" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-lavender-pill text-lavender-pill-text border border-light-outline-variant hover:bg-light-surface-variant transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-label-lg" aria-hidden="true">add</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">New exam</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Filter Chips Panel (with live counts) -->
+      <section id="filter-panel" aria-label="Syllabus filters" class="flex flex-col gap-gutter-sm">
+        <div id="filter-chips-row" class="flex items-center gap-gutter-sm overflow-x-auto no-scrollbar pb-gutter-xs">
+          <!-- Populated dynamically by JS with live counts -->
+        </div>
+      </section>
+
+      <!-- Chapters Toolbar -->
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <p id="chapters-summary" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant tabular-nums">
+          4 units · 22 topics
+        </p>
+        <button type="button" id="expand-collapse-btn" onclick="toggleExpandAll()" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full text-lavender-pill-text hover:bg-lavender-pill transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-title-sm" aria-hidden="true">unfold_less</span>
+          <span id="expand-collapse-label" data-design-text-token="label-md" class="font-label text-label-md">Collapse all</span>
+        </button>
+      </div>
+
+      <!-- Chapters & Topics List -->
+      <section id="syllabus-chapters" aria-label="Syllabus chapters" class="flex flex-col gap-gutter-md">
+        <!-- Rendered by JS -->
+      </section>
+
+    </main>
+
+    <!-- Floating Bulk Actions Bar (visible when >= 1 topic is selected) -->
+    <div id="bulk-action-bar" class="fixed bottom-20 left-1/2 -translate-x-1/2 w-[calc(100%-24px)] max-w-[366px] z-30 rounded-md bg-light-inverse-surface text-light-inverse-on-surface px-gutter-sm py-gutter-xs shadow-lg flex items-center justify-between gap-gutter-xs">
+      <div class="flex items-center gap-gutter-xs shrink-0">
+        <span id="bulk-count-badge" data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums px-gutter-xs py-0.5 rounded-full bg-light-primary text-light-on-primary">2</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">sel</span>
+      </div>
+
+      <div class="flex items-center gap-gutter-xs">
+        <button type="button" onclick="openModal(&#39;bulk-lesson&#39;)" class="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container-highest text-light-on-surface shrink-0">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Lesson</span>
+        </button>
+        <button type="button" onclick="openModal(&#39;bulk-learning&#39;)" class="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container-highest text-light-on-surface shrink-0">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Learning</span>
+        </button>
+        <button type="button" onclick="bulkToggleExam(true)" class="px-gutter-sm py-gutter-xs rounded-full bg-lavender-pill text-lavender-pill-text shrink-0">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">+Exam</span>
+        </button>
+        <button type="button" onclick="bulkToggleExam(false)" class="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface shrink-0">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">-Exam</span>
+        </button>
+        <button type="button" onclick="clearSelection()" aria-label="Clear selection" class="inline-flex items-center justify-center w-6 h-6 rounded-full text-light-inverse-on-surface hover:bg-light-primary shrink-0">
+          <span class="material-symbols-outlined text-title-sm" aria-hidden="true">close</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Bottom App Navigation (Trululu Shell) -->
+    <nav aria-label="Primary navigation" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-20 bg-light-surface-bright border-t border-paper-border px-gutter-sm py-gutter-sm">
+      <ul class="grid grid-cols-5 items-center gap-gutter-xs">
+        <li>
+          <a href="#" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-light-on-surface-variant hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">home</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Today</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" aria-current="page" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md bg-lavender-pill text-lavender-pill-text">
+            <span class="material-symbols-outlined text-title-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">menu_book</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Studies</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-light-on-surface-variant hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">timer</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Focus</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-light-on-surface-variant hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">calendar_today</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Planner</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-light-on-surface-variant hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">analytics</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Notebook</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+    <!-- Interactive Modal / Bottom Sheet Container -->
+    <div id="sheet-backdrop" hidden class="fixed inset-0 z-40 bg-light-scrim/40 flex items-end justify-center" onclick="closeModal()">
+      <div role="dialog" aria-modal="true" aria-labelledby="sheet-title" onclick="event.stopPropagation()" class="w-full max-w-md rounded-t-xl bg-light-surface-container-lowest border-t border-paper-border p-gutter-lg pb-gutter-xl flex flex-col gap-gutter-md">
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <h2 id="sheet-title" data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Modal</h2>
+          <button type="button" onclick="closeModal()" aria-label="Close" class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-light-surface-container text-light-on-surface">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+          </button>
+        </div>
+        <div id="sheet-body" class="flex flex-col gap-gutter-md"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const syllabusData = {
+      'Physics': {
+        classTracking: true,
+        chapters: [
+          {
+            id: 'u1',
+            title: 'Unit 1 — Measurement & Kinematics',
+            expanded: false,
+            topics: [
+              { id: '1.1', title: '1.1 Physical quantities & SI units', exam: true, school: 'covered', tuition: 'covered', learning: 'Confident', rev: 'In 6d', selected: false },
+              { id: '1.2', title: '1.2 Dimensional analysis & errors', exam: true, school: 'covered', tuition: 'covered', learning: 'Confident', rev: 'In 9d', selected: false },
+              { id: '1.3', title: '1.3 Measuring instruments', exam: false, school: 'covered', tuition: 'covered', learning: 'Practicing', rev: 'In 2d', selected: false }
+            ]
+          },
+          {
+            id: 'u2',
+            title: 'Unit 2 — Mechanics',
+            expanded: true,
+            topics: [
+              { id: '2.1', title: '2.1 Motion in a straight line', exam: true, school: 'covered', tuition: 'covered', learning: 'Confident', rev: 'In 4d', selected: false },
+              { id: '2.2', title: '2.2 Newton’s Laws of Motion', exam: true, school: 'covered', tuition: 'covered', learning: 'Practicing', rev: 'Due', selected: false },
+              { id: '2.3', title: '2.3 Equilibrium of forces', exam: true, school: 'covered', tuition: 'missed', learning: 'Learning', rev: 'Overdue 2d', selected: true },
+              { id: '2.4', title: '2.4 Circular motion', exam: true, school: 'backlog', tuition: 'covered', learning: 'Learning', rev: null, selected: true },
+              { id: '2.5', title: '2.5 Impulse & momentum', exam: false, school: 'not_started', tuition: 'backlog', learning: 'Not started', rev: null, selected: false }
+            ]
+          },
+          {
+            id: 'u3',
+            title: 'Unit 3 — Work, Energy & Power',
+            expanded: false,
+            topics: [
+              { id: '3.1', title: '3.1 Work done by variable forces', exam: true, school: 'not_started', tuition: 'not_started', learning: 'Not started', rev: null, selected: false },
+              { id: '3.2', title: '3.2 Conservation of mechanical energy', exam: true, school: 'not_started', tuition: 'not_started', learning: 'Not started', rev: null, selected: false }
+            ]
+          }
+        ]
+      },
+      'Chemistry': {
+        classTracking: true,
+        chapters: [
+          {
+            id: 'c1',
+            title: 'Unit 2 — Structure & Bonding',
+            expanded: true,
+            topics: [
+              { id: '2.1', title: '2.1 Ionic & covalent bonding', exam: true, school: 'covered', tuition: 'covered', learning: 'Confident', rev: 'In 5d', selected: false },
+              { id: '2.2', title: '2.2 VSEPR & molecular shapes', exam: true, school: 'covered', tuition: 'missed', learning: 'Learning', rev: 'Due', selected: false }
+            ]
+          }
+        ]
+      },
+      'Pure Maths': {
+        classTracking: true,
+        chapters: [
+          {
+            id: 'p1',
+            title: 'Unit 1 — Quadratic Equations & Inequalities',
+            expanded: true,
+            topics: [
+              { id: '1.1', title: '1.1 Discriminant & nature of roots', exam: true, school: 'covered', tuition: 'covered', learning: 'Practicing', rev: 'In 3d', selected: false },
+              { id: '1.2', title: '1.2 Rational inequalities', exam: true, school: 'backlog', tuition: 'covered', learning: 'Not started', rev: null, selected: false }
+            ]
+          }
+        ]
+      },
+      'Applied Maths': {
+        classTracking: false,
+        chapters: [
+          {
+            id: 'a1',
+            title: 'Unit 1 — Vectors & Coplanar Forces',
+            expanded: true,
+            topics: [
+              { id: '1.1', title: '1.1 Vector resolution & dot product', exam: true, school: 'covered', tuition: 'none', learning: 'Confident', rev: 'In 7d', selected: false },
+              { id: '1.2', title: '1.2 Lami’s theorem applications', exam: true, school: 'not_started', tuition: 'none', learning: 'Not started', rev: null, selected: false }
+            ]
+          }
+        ]
+      }
+    };
+
+    let currentSubject = 'Physics';
+    let activeFilter = 'All';
+    let searchQuery = '';
+    let allExpanded = false;
+
+    const filterDefs = [
+      { id: 'All', fn: () => true },
+      { id: 'Exam', fn: t => t.exam },
+      { id: 'Gaps', fn: t => (t.school === 'covered' || t.tuition === 'covered') && t.learning === 'Not started' },
+      { id: 'Revision due', fn: t => t.rev && (t.rev === 'Due' || t.rev.startsWith('Overdue')) },
+      { id: 'Missed', fn: t => t.school === 'missed' || t.tuition === 'missed' },
+      { id: 'School backlog', fn: t => t.school === 'backlog' },
+      { id: 'Class backlog', fn: t => t.tuition === 'backlog' },
+      { id: 'Not started', fn: t => t.learning === 'Not started' },
+      { id: 'Confident', fn: t => t.learning === 'Confident' },
+      { id: 'Selected only', fn: t => t.selected }
+    ];
+
+    function getLearningClasses(state) {
+      if (state === 'Confident') return 'bg-light-secondary-container text-light-on-secondary-container';
+      if (state === 'Practicing') return 'bg-lavender-pill text-lavender-pill-text';
+      if (state === 'Learning') return 'bg-light-tertiary-container text-light-on-tertiary-container';
+      return 'bg-light-surface-container text-light-on-surface-variant';
+    }
+
+    function getCoverageBadge(label, status) {
+      if (status === 'covered') return { text: `${label} ✓`, cls: 'bg-light-secondary-container text-light-on-secondary-container' };
+      if (status === 'missed') return { text: `${label}: Missed`, cls: 'bg-light-error-container text-light-on-error-container' };
+      if (status === 'backlog') return { text: `${label}: Backlog`, cls: 'bg-light-tertiary-container text-light-on-tertiary-container' };
+      return { text: `${label}: —`, cls: 'bg-light-surface-container text-light-on-surface-variant' };
+    }
+
+    function renderAll() {
+      const subject = syllabusData[currentSubject];
+      const allTopics = subject.chapters.flatMap(c => c.topics);
+
+      // Tuition banner
+      const banner = document.getElementById('tuition-off-banner');
+      banner.hidden = subject.classTracking;
+
+      // Filter chips with live counts
+      const chipsRow = document.getElementById('filter-chips-row');
+      chipsRow.innerHTML = filterDefs.map(f => {
+        const count = allTopics.filter(f.fn).length;
+        const isActive = activeFilter === f.id;
+        return `
+          <button
+            data-component-id="chip-action"
+            data-component-type="chip"
+            data-component-variant="filter"
+            aria-pressed="${isActive}"
+            type="button"
+            onclick="setFilter('${f.id}')"
+            class="shrink-0 inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full transition-colors duration-state-change ease-state-change ${
+              isActive
+                ? 'bg-light-primary text-light-on-primary'
+                : 'bg-light-surface-container-lowest text-light-on-surface-variant border border-paper-border hover:bg-light-surface-container-low'
+            }"
+          >
+            <span data-design-text-token="label-md" class="font-label text-label-md">${f.id}</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums ${isActive ? 'opacity-90' : ''}">${count}</span>
+          </button>
+        `;
+      }).join('');
+
+      // Chapters summary
+      const filterFn = filterDefs.find(f => f.id === activeFilter).fn;
+      let visibleTotal = 0;
+
+      const chaptersContainer = document.getElementById('syllabus-chapters');
+      chaptersContainer.innerHTML = subject.chapters.map(ch => {
+        const visibleTopics = ch.topics.filter(t =>
+          filterFn(t) && (!searchQuery || t.title.toLowerCase().includes(searchQuery.toLowerCase()))
+        );
+        visibleTotal += visibleTopics.length;
+        if (visibleTopics.length === 0 && (searchQuery || activeFilter !== 'All')) return '';
+
+        const coveredCount = ch.topics.filter(t => t.learning === 'Confident' || t.learning === 'Practicing').length;
+        const pct = Math.round((coveredCount / Math.max(ch.topics.length, 1)) * 100);
+        const selectedVisible = visibleTopics.filter(t => t.selected).length;
+        const allSel = visibleTopics.length > 0 && selectedVisible === visibleTopics.length;
+        const someSel = selectedVisible > 0 && !allSel;
+
+        return `
+          <article
+            data-component-id="card-elevated"
+            data-component-type="card"
+            data-component-variant="outlined"
+            class="rounded-md bg-light-surface-container-lowest border border-paper-border overflow-hidden"
+          >
+            <div class="p-gutter-md flex items-center gap-gutter-sm">
+              <input
+                type="checkbox"
+                data-chapter-checkbox="${ch.id}"
+                aria-label="Select all visible topics in ${ch.title}"
+                ${allSel ? 'checked' : ''}
+                onchange="toggleChapterSelection('${ch.id}', this.checked)"
+                class="w-4 h-4 rounded-sm border-light-outline text-light-primary focus:ring-light-primary bg-light-surface-container-lowest shrink-0"
+              />
+              <button
+                type="button"
+                onclick="toggleChapter('${ch.id}')"
+                class="flex-1 flex items-center justify-between gap-gutter-sm text-left min-w-0"
+              >
+                <div class="min-w-0 flex-1">
+                  <h2 data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">${ch.title}</h2>
+                  <div class="flex items-center gap-gutter-sm mt-gutter-xs">
+                    <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">${coveredCount} / ${ch.topics.length} · ${pct}%</span>
+                    <div class="flex-1 h-1.5 rounded-full bg-light-surface-container-high overflow-hidden max-w-[120px]">
+                      <div class="h-full rounded-full bg-light-secondary" style="width: ${pct}%"></div>
+                    </div>
+                  </div>
+                </div>
+                <span class="material-symbols-outlined text-light-on-surface-variant shrink-0" aria-hidden="true">${ch.expanded ? 'expand_less' : 'expand_more'}</span>
+              </button>
+            </div>
+
+            ${ch.expanded ? `
+              <div class="border-t border-paper-border divide-y divide-paper-border">
+                ${visibleTopics.map(t => {
+                  const sch = getCoverageBadge('School', t.school);
+                  const cls = subject.classTracking ? getCoverageBadge('Class', t.tuition) : null;
+                  const revCls = t.rev
+                    ? (t.rev.startsWith('Overdue')
+                        ? 'bg-light-error-container text-light-on-error-container'
+                        : t.rev === 'Due'
+                          ? 'bg-light-tertiary-container text-light-on-tertiary-container'
+                          : 'bg-light-surface-container text-light-on-surface-variant')
+                    : '';
+
+                  return `
+                    <div class="p-gutter-md flex items-center gap-gutter-sm ${t.selected ? 'bg-lavender-pill/40' : ''}">
+                      <input
+                        type="checkbox"
+                        aria-label="Select ${t.title}"
+                        ${t.selected ? 'checked' : ''}
+                        onchange="toggleTopicSelection('${ch.id}', '${t.id}')"
+                        class="w-4 h-4 rounded-sm border-light-outline text-light-primary focus:ring-light-primary bg-light-surface-container-lowest shrink-0"
+                      />
+
+                      <div class="flex-1 min-w-0 flex flex-col gap-gutter-xs">
+                        <div class="flex items-start justify-between gap-gutter-xs">
+                          <button type="button" onclick="openTopicDetail('${ch.id}', '${t.id}')" class="text-left flex-1 min-w-0">
+                            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface font-medium">${t.title}</span>
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="${t.exam ? 'Remove from exam' : 'Include in exam'}"
+                            onclick="toggleExamFlag('${ch.id}', '${t.id}')"
+                            class="shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-full ${t.exam ? 'text-light-primary bg-lavender-pill' : 'text-light-on-surface-variant hover:bg-light-surface-container'}"
+                          >
+                            <span class="material-symbols-outlined text-title-sm" style="${t.exam ? "font-variation-settings: 'FILL' 1;" : ''}" aria-hidden="true">bookmark</span>
+                          </button>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-gutter-xs">
+                          <button
+                            type="button"
+                            onclick="cycleLearning('${ch.id}', '${t.id}')"
+                            class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full ${getLearningClasses(t.learning)}"
+                          >
+                            <span data-design-text-token="label-sm" class="font-label text-label-sm">${t.learning}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onclick="openQuickMark('${ch.id}', '${t.id}', 'School')"
+                            class="inline-flex items-center px-gutter-sm py-0.5 rounded-full ${sch.cls}"
+                          >
+                            <span data-design-text-token="label-sm" class="font-label text-label-sm">${sch.text}</span>
+                          </button>
+
+                          ${cls ? `
+                            <button
+                              type="button"
+                              onclick="openQuickMark('${ch.id}', '${t.id}', 'Class')"
+                              class="inline-flex items-center px-gutter-sm py-0.5 rounded-full ${cls.cls}"
+                            >
+                              <span data-design-text-token="label-sm" class="font-label text-label-sm">${cls.text}</span>
+                            </button>
+                          ` : ''}
+
+                          ${t.rev ? `
+                            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums px-gutter-sm py-0.5 rounded-full ${revCls}">${t.rev}</span>
+                          ` : ''}
+                        </div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            ` : ''}
+          </article>
+        `;
+      }).join('');
+
+      document.getElementById('chapters-summary').textContent = `${subject.chapters.length} units · ${visibleTotal} topics`;
+
+      // Set indeterminate state on chapter checkboxes
+      subject.chapters.forEach(ch => {
+        const el = document.querySelector(`[data-chapter-checkbox="${ch.id}"]`);
+        if (!el) return;
+        const visibleTopics = ch.topics.filter(t =>
+          filterFn(t) && (!searchQuery || t.title.toLowerCase().includes(searchQuery.toLowerCase()))
+        );
+        const selCount = visibleTopics.filter(t => t.selected).length;
+        el.indeterminate = selCount > 0 && selCount < visibleTopics.length;
+      });
+
+      // Bulk bar visibility
+      const selectedCount = allTopics.filter(t => t.selected).length;
+      const bulkBar = document.getElementById('bulk-action-bar');
+      bulkBar.hidden = selectedCount === 0;
+      document.getElementById('bulk-count-badge').textContent = selectedCount;
+    }
+
+    function switchSubject(subj) {
+      currentSubject = subj;
+      document.querySelectorAll('.subj-pill').forEach(btn => {
+        const isMe = btn.id === `subj-${subj}`;
+        btn.className = isMe
+          ? 'subj-pill shrink-0 inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-lavender-pill text-lavender-pill-text border border-light-primary transition-colors duration-state-change ease-state-change'
+          : 'subj-pill shrink-0 inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface-variant border border-paper-border hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change';
+      });
+      renderAll();
+    }
+
+    function setFilter(id) {
+      activeFilter = id;
+      renderAll();
+    }
+
+    function handleSearch(val) {
+      searchQuery = val.trim();
+      renderAll();
+    }
+
+    function toggleFilterPanel() {
+      const panel = document.getElementById('filter-panel');
+      const btn = document.getElementById('filter-panel-toggle');
+      panel.hidden = !panel.hidden;
+      btn.setAttribute('aria-expanded', String(!panel.hidden));
+    }
+
+    function toggleChapter(chId) {
+      const ch = syllabusData[currentSubject].chapters.find(c => c.id === chId);
+      if (ch) ch.expanded = !ch.expanded;
+      renderAll();
+    }
+
+    function toggleExpandAll() {
+      allExpanded = !allExpanded;
+      syllabusData[currentSubject].chapters.forEach(c => c.expanded = allExpanded);
+      document.getElementById('expand-collapse-label').textContent = allExpanded ? 'Collapse all' : 'Expand all';
+      renderAll();
+    }
+
+    function toggleChapterSelection(chId, checked) {
+      const ch = syllabusData[currentSubject].chapters.find(c => c.id === chId);
+      if (ch) ch.topics.forEach(t => t.selected = checked);
+      renderAll();
+    }
+
+    function toggleTopicSelection(chId, tId) {
+      const ch = syllabusData[currentSubject].chapters.find(c => c.id === chId);
+      const t = ch?.topics.find(x => x.id === tId);
+      if (t) t.selected = !t.selected;
+      renderAll();
+    }
+
+    function toggleExamFlag(chId, tId) {
+      const ch = syllabusData[currentSubject].chapters.find(c => c.id === chId);
+      const t = ch?.topics.find(x => x.id === tId);
+      if (t) t.exam = !t.exam;
+      renderAll();
+    }
+
+    function cycleLearning(chId, tId) {
+      const states = ['Not started', 'Learning', 'Practicing', 'Confident'];
+      const ch = syllabusData[currentSubject].chapters.find(c => c.id === chId);
+      const t = ch?.topics.find(x => x.id === tId);
+      if (t) {
+        const next = states[(states.indexOf(t.learning) + 1) % states.length];
+        t.learning = next;
+      }
+      renderAll();
+    }
+
+    function bulkToggleExam(include) {
+      syllabusData[currentSubject].chapters.forEach(c =>
+        c.topics.forEach(t => { if (t.selected) t.exam = include; })
+      );
+      renderAll();
+    }
+
+    function clearSelection() {
+      syllabusData[currentSubject].chapters.forEach(c =>
+        c.topics.forEach(t => t.selected = false)
+      );
+      renderAll();
+    }
+
+    function enableClassTracking() {
+      syllabusData[currentSubject].classTracking = true;
+      renderAll();
+    }
+
+    function switchExamScope(val) {
+      if (val === 'all') setFilter('All');
+      else setFilter('Exam');
+    }
+
+    function openQuickMark(chId, tId, source) {
+      const ch = syllabusData[currentSubject].chapters.find(c => c.id === chId);
+      const t = ch?.topics.find(x => x.id === tId);
+      if (!t) return;
+      document.getElementById('sheet-title').textContent = `${source} coverage`;
+      document.getElementById('sheet-body').innerHTML = `
+        <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">${t.title}</p>
+        <div class="flex flex-col gap-gutter-sm">
+          <button type="button" onclick="applyQuickMark('${chId}','${tId}','${source}','covered')" class="w-full py-gutter-sm px-gutter-md rounded-DEFAULT bg-light-secondary-container text-light-on-secondary-container text-left">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Mark covered</span>
+          </button>
+          <button type="button" onclick="applyQuickMark('${chId}','${tId}','${source}','missed')" class="w-full py-gutter-sm px-gutter-md rounded-DEFAULT bg-light-error-container text-light-on-error-container text-left">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Mark missed</span>
+          </button>
+          <button type="button" onclick="closeModal()" class="w-full py-gutter-sm px-gutter-md rounded-DEFAULT bg-light-surface-container text-light-on-surface text-left">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Record lesson details</span>
+          </button>
+        </div>
+      `;
+      document.getElementById('sheet-backdrop').hidden = false;
+    }
+
+    function applyQuickMark(chId, tId, source, status) {
+      const ch = syllabusData[currentSubject].chapters.find(c => c.id === chId);
+      const t = ch?.topics.find(x => x.id === tId);
+      if (t) {
+        if (source === 'School') t.school = status;
+        else t.tuition = status;
+      }
+      closeModal();
+      renderAll();
+    }
+
+    function openTopicDetail(chId, tId) {
+      const ch = syllabusData[currentSubject].chapters.find(c => c.id === chId);
+      const t = ch?.topics.find(x => x.id === tId);
+      if (!t) return;
+      document.getElementById('sheet-title').textContent = 'Topic Detail';
+      document.getElementById('sheet-body').innerHTML = `
+        <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">${t.title}</p>
+        <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">My learning: ${t.learning} · Revision: ${t.rev || 'Not enrolled'}</p>
+        <button type="button" onclick="closeModal()" class="w-full py-gutter-sm rounded-full bg-light-primary text-light-on-primary">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Open full Topic Detail</span>
+        </button>
+      `;
+      document.getElementById('sheet-backdrop').hidden = false;
+    }
+
+    function openModal(kind) {
+      const titles = {
+        'journey': 'Academic Journey',
+        'add-topic': 'Add Topic / Chapter',
+        'settings': 'Studies Settings',
+        'new-exam': 'New Exam Details',
+        'edit-exam': 'Edit Exam Details',
+        'bulk-lesson': 'Record Bulk Lesson',
+        'bulk-learning': 'Set Learning State'
+      };
+      document.getElementById('sheet-title').textContent = titles[kind] || 'Details';
+      if (kind === 'bulk-learning') {
+        document.getElementById('sheet-body').innerHTML = ['Not started', 'Learning', 'Practicing', 'Confident'].map(s => `
+          <button type="button" onclick="applyBulkLearning('${s}')" class="w-full py-gutter-sm px-gutter-md rounded-DEFAULT bg-light-surface-container text-light-on-surface text-left hover:bg-lavender-pill">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">${s}</span>
+          </button>
+        `).join('');
+      } else {
+        document.getElementById('sheet-body').innerHTML = `
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Interactive ${titles[kind] || kind} sheet ready for ${currentSubject}.</p>
+          <button type="button" onclick="closeModal()" class="w-full py-gutter-sm rounded-full bg-light-primary text-light-on-primary">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Done</span>
+          </button>
+        `;
+      }
+      document.getElementById('sheet-backdrop').hidden = false;
+    }
+
+    function applyBulkLearning(state) {
+      syllabusData[currentSubject].chapters.forEach(c =>
+        c.topics.forEach(t => { if (t.selected) t.learning = state; })
+      );
+      closeModal();
+      renderAll();
+    }
+
+    function closeModal() {
+      document.getElementById('sheet-backdrop').hidden = true;
+    }
+
+    renderAll();
+  </script>
+
+
+</body></html>
