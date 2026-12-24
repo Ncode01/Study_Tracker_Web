@@ -70,6 +70,7 @@ import {
 import { assessmentMistakeContext, CorrectionEditor } from "./assessments";
 import type { ScheduledActivity } from "./schedule";
 import { PendingMarksPanel } from "./pending-marks-panel";
+import { recordingFocusEvidence } from "./recording-focus-status";
 
 type Entry = Item<"task" | "block" | "milestone" | "plannerDay">;
 type Draft = {
@@ -1160,6 +1161,14 @@ export function Agenda({
         rows.some((r) => r.item !== item && r.slot && overlaps(slot, r.slot)));
     if (item.kind === "scheduled") {
       const occurrence = item.occurrence;
+      const focusEvidence = occurrence && recordingFocusEvidence(
+        item.id,
+        occurrence.change,
+        occurrence.series,
+        itemsOf(items, "session"),
+        itemsOf(items, "subject"),
+        itemsOf(items, "topic"),
+      );
       const recording = item.activity.endsWith("-recording") ? workload.find((entry) => entry.id === item.id) : undefined;
       const assessment = assessments.find(
         (entry) => entry.occurrence === item.id,
@@ -1191,7 +1200,7 @@ export function Agenda({
               <strong>{activityLabels[item.activity]}</strong>
               <p>{item.title}</p>
               {occurrence && (
-                <small>{occurrenceStatus(item, assessment)}</small>
+                <small>{occurrenceStatus(item, assessment, focusEvidence)}</small>
               )}
               {item.hint && (
                 <p>

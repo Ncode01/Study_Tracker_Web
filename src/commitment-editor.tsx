@@ -8,6 +8,10 @@ import { StudyDialog, TopicPicker, useToday } from "./study-ui";
 import { useWorkspace } from "./workspace";
 import { CoverageForm } from "./coverage";
 import { replaceSubjectTopicIds } from "./recording-topic-selection";
+import {
+  recordingFocusEvidence,
+  type RecordingFocusEvidence,
+} from "./recording-focus-status";
 
 type Series = Item<"commitment">;
 type Rule = Series["rules"][number];
@@ -331,14 +335,26 @@ export function SeriesEditor({
 export function occurrenceStatus(
   activity: ScheduledActivity,
   assessment?: Item<"assessment">,
+  focusEvidence?: RecordingFocusEvidence,
+  effectiveChange = activity.occurrence?.change,
 ) {
-  const occurrence = activity.occurrence?.change;
+  const occurrence = effectiveChange;
+  if (focusEvidence?.status === "conflict")
+    return occurrence?.cancelled
+      ? "Focus completion conflicts with cancellation · review history"
+      : "Focus completion conflicts with skipped outcome · review history";
+  if (focusEvidence?.status === "manual-completed-needs-review")
+    return "Completed manually · linked Focus evidence needs review";
+  if (focusEvidence?.status === "needs-review")
+    return "Linked Focus evidence needs review";
   if (occurrence?.cancelled) return "Cancelled";
   if (assessment) return [
     assessment.score === undefined ? "Written · marks pending" : "Marks recorded",
     assessment.correction?.completedOn ? "Corrections completed" : assessment.correction ? "Corrections pending" : undefined,
   ].filter(Boolean).join(" · ");
   if (occurrence?.outcome === "written") return "Written · marks pending";
+  if (focusEvidence?.status === "focus-completed") return "Completed in Focus";
+  if (focusEvidence?.status === "focus-viewing") return "Viewing recorded in Focus";
   if (occurrence?.outcome) return outcomeLabels[occurrence.outcome];
   if (activity.activity === "tuition" && activity.date <= dayKey()) return "Attendance unreported";
   if (activity.startMinute !== undefined)
@@ -360,6 +376,14 @@ export function OccurrenceEditor({
   const { series, originalDate } = activity.occurrence;
   const [savedOccurrence, setSavedOccurrence] = useState<Item<"occurrence">>();
   const change = savedOccurrence ?? activity.occurrence.change;
+  const focusEvidence = recordingFocusEvidence(
+    activity.id,
+    change,
+    series,
+    itemsOf(items, "session"),
+    subjects,
+    itemsOf(items, "topic"),
+  );
   const [base] = useState(makeBase);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -507,9 +531,25 @@ export function OccurrenceEditor({
   return (
     <StudyDialog title={activity.title} close={close} busy={busy}>
       <div className="sf-stack">
-        <p>{occurrenceStatus(activity, result)}</p>
+        <p>{occurrenceStatus(activity, result, focusEvidence, change)}</p>
+        {focusEvidence.status === "focus-completed" && (
+          <p role="status">
+            Focus saved this completion and its linked evidence. Recording the viewing again is optional history only.
+          </p>
+        )}
+        {focusEvidence.status === "needs-review" && (
+          <p role="status">
+            The linked Focus record is preserved and needs review because its historical metadata is missing or incompatible.
+          </p>
+        )}
+        {focusEvidence.status === "manual-completed-needs-review" && (
+          <p role="status">
+            The manual completion remains recorded. The linked Focus record is preserved and needs review because its historical metadata is missing or incompatible.
+          </p>
+        )}
         {(!change?.outcome || change.outcome === "partial") &&
-          !change?.cancelled && (
+          !change?.cancelled &&
+          !focusEvidence.hasResolvedLinkedSession && (
             <form className="sf-form" onSubmit={submit}>
               <div className="sf-fields">
                 <label>
@@ -664,8 +704,11 @@ export function OccurrenceEditor({
           </details>
         )}
         {recording &&
-          change?.outcome === "completed" &&
-          change.topicIds?.map((id) => {
+          (focusEvidence.status === "manual-completed" ||
+            focusEvidence.status === "manual-completed-needs-review" ||
+            focusEvidence.status === "focus-completed" ||
+            focusEvidence.status === "conflict") &&
+          focusEvidence.reviewTopicIds.map((id) => {
             const topic = topics.byId.get(id);
             return topic && !topic.archived ? (
               <Link key={id} to={"/syllabus/" + topic.subject + "?topic=" + id}>
@@ -711,7 +754,8 @@ export function OccurrenceEditor({
               </button>
             )
           )}
-          {!change?.outcome && (
+          {(!change?.outcome &&
+            (!focusEvidence.hasResolvedLinkedSession || change?.cancelled)) && (
             <button
               type="button"
               className="secondary"
