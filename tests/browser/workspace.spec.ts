@@ -390,6 +390,33 @@ test("configured accounts have isolated workspaces", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Personal routine" })).toHaveCount(0);
 });
 
+test("academic setup review is lazy, read-only, and owner-only", async ({ page }) => {
+  await fixture(defaultSubjects());
+  await openWorkspace(page, "/settings");
+  const review = page.getByText("Review academic setup", { exact: true });
+  await expect(review).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Subjects and recorded evidence" })).toHaveCount(0);
+  const before = (await exportBackup(page)).backup.records;
+
+  await review.click();
+  await expect(page.getByRole("heading", { name: "Subjects and recorded evidence" })).toBeVisible();
+  await expect(page.getByText("No personal routine is saved.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open this week in Planner" })).toHaveAttribute(
+    "href",
+    new RegExp("^/planner\\?view=week&date=" + today + "$"),
+  );
+  await page.getByRole("link", { name: "Open study preferences" }).click();
+  await expect(page).toHaveURL(/\/settings#study-preferences$/);
+  await expect(page.getByRole("heading", { name: "Study preferences" })).toBeVisible();
+  expect((await exportBackup(page)).backup.records).toEqual(before);
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await signIn(page, "hesara");
+  await expect(page.getByRole("link", { name: "Synced", exact: true })).toBeVisible();
+  await page.goto("/settings");
+  await expect(page.getByText("Review academic setup", { exact: true })).toHaveCount(0);
+});
+
 test("Nadula routine and date overrides persist without fabricating academic records", async ({ page }) => {
   const date = shiftDay(weekStart(today), 7);
   const firstCommitment: Item<"block"> = {

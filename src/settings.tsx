@@ -29,6 +29,7 @@ import { isPopulationPackage, preparePopulation } from "./population";
 import { download } from "./records";
 import { PageHeader } from "./dashboard";
 import { useWorkspace } from "./workspace";
+import { academicSetupReview } from "./academic-setup-review";
 import {
   mergeTuitionChoices,
   preferenceAckState,
@@ -139,7 +140,9 @@ export function Settings({
               !["deck", "card", "review", "goal"].includes(item.kind)),
   );
   useEffect(() => {
-    if (hash === "#legacy") document.getElementById("legacy")?.scrollIntoView();
+    const id = hash.slice(1);
+    if (["legacy", "study-preferences", "timetable", "routine"].includes(id))
+      document.getElementById(id)?.scrollIntoView({ block: "start" });
   }, [hash]);
   return (
     <>
@@ -188,12 +191,13 @@ export function Settings({
       </div>
       <StudyPreferences />
       {username === "nadula" && <>
-        <section className="panel inset sf-stack">
+        <section id="timetable" className="panel inset sf-stack">
           <h2>Recurring timetable</h2>
           <button className="secondary" onClick={() => setAddingCommitment(true)}>Add recurring commitment</button>
           <Link to="/planner">Manage dates and occurrence changes in Planner</Link>
         </section>
         <PersonalRoutineSettings />
+        <AcademicSetupReview />
         {addingCommitment && <SeriesEditor date={dayKey()} close={() => setAddingCommitment(false)} />}
       </>}
       <section className="panel inset sf-stack">
@@ -430,6 +434,157 @@ export function Settings({
     </>
   );
 }
+
+function AcademicSetupReview() {
+  const { username, allRecords, topics, lessons, prefs, sync } = useWorkspace();
+  const [open, setOpen] = useState(false);
+  if (username !== "nadula") return null;
+  const today = dayKey();
+  return (
+    <details
+      className="panel inset sf-stack"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary>Review academic setup</summary>
+      {open && (
+        <AcademicSetupReviewContent
+          allRecords={allRecords}
+          topics={topics}
+          lessons={lessons}
+          today={today}
+          prefs={prefs}
+          sync={sync}
+        />
+      )}
+    </details>
+  );
+}
+
+function AcademicSetupReviewContent({
+  allRecords,
+  topics,
+  lessons,
+  today,
+  prefs,
+  sync,
+}: {
+  allRecords: Item[];
+  topics: ReturnType<typeof useWorkspace>["topics"];
+  lessons: ReturnType<typeof useWorkspace>["lessons"];
+  today: string;
+  prefs: ReturnType<typeof useWorkspace>["prefs"];
+  sync: string;
+}) {
+  const review = useMemo(
+    () => academicSetupReview(allRecords, topics, lessons, today, prefs),
+    [allRecords, topics, lessons, today, prefs],
+  );
+  const lessonSummary = (
+    label: string,
+    count: { total: number; attended: number; missed: number; unknown: number },
+  ) => count.total === 0
+    ? `No recorded ${label} lessons`
+    : `${count.total} recorded · ${count.attended} attended · ${count.missed} missed · ${count.unknown} attendance unknown`;
+  const tuitionLabel = (setting: "unconfigured" | "on" | "off") =>
+    setting === "unconfigured" ? "Not configured" : setting === "on" ? "On" : "Off";
+  const activityLabel = (activity: Item<"commitment">["activity"]) =>
+    activity === "required-recording"
+      ? "Required recording"
+      : activity === "optional-recording"
+        ? "Optional recording"
+        : activity[0].toUpperCase() + activity.slice(1);
+
+  return (
+    <div className="sf-stack">
+      <p>
+        Read-only overview of saved records and the current Planner projection. It does not add or change records.
+      </p>
+      {sync !== "Synced" && (
+        <p role="status">
+          Showing the available workspace snapshot · sync status: {sync}.
+        </p>
+      )}
+
+      <section className="sf-stack" aria-labelledby="setup-subjects-heading">
+        <h3 id="setup-subjects-heading">Subjects and recorded evidence</h3>
+        <p>
+          Catalog mapping is a label only; it does not mean mastery or imported progress. No lesson record is distinct from a lesson with unknown attendance.
+        </p>
+        <ul className="sf-stack">
+          {review.subjects.map((subject) => (
+            <li key={subject.id} className="sf-stack">
+              <strong>{subject.title}</strong>
+              <span>
+                {subject.activeLeaves} active topic leaves · {subject.mappedConcepts} mapped catalog concepts · {subject.scheduledReviews} active review schedules
+                {subject.scheduledReviews === 0 && " (no topics enrolled for review)"}
+              </span>
+              <span>
+                School: {lessonSummary("school", subject.schoolLessons)}. Tuition: {lessonSummary("tuition", subject.tuitionLessons)}. Class tracking: {tuitionLabel(subject.tuitionSetting)}.
+              </span>
+              <div className="actions">
+                <Link to={subject.syllabusPath}>Open syllabus</Link>
+                <Link to={subject.journeyPath}>Review Journey curriculum</Link>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="sf-stack" aria-labelledby="setup-routine-heading">
+        <h3 id="setup-routine-heading">Personal routine</h3>
+        {review.routine ? (
+          <p>
+            Saved routine · {review.routine.schoolWeekdays.length} school weekdays
+            {review.routine.schoolWeekdays.length
+              ? `: ${review.routine.schoolWeekdays.join(", ")}`
+              : " · no weekdays selected"}
+          </p>
+        ) : (
+          <p>No personal routine is saved. Planner defaults are not shown here as a saved setup.</p>
+        )}
+        <Link to="/settings#routine">Open personal routine settings</Link>
+      </section>
+
+      <section className="sf-stack" aria-labelledby="setup-series-heading">
+        <h3 id="setup-series-heading">Recurring timetable</h3>
+        {!review.series.length ? (
+          <p>No recurring commitments are saved.</p>
+        ) : (
+          <ul className="sf-stack">
+            {review.series.map((item) => (
+              <li key={item.id}>
+                <strong>{item.title}</strong> · {activityLabel(item.activity)} · {item.subjectLabel}
+                <br />
+                <small>
+                  {item.status}{item.date ? ` · ${item.date}` : ""} · {item.weekday} · {item.time}
+                </small>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Link to="/settings#timetable">Review timetable and add a commitment</Link>
+      </section>
+
+      <section className="sf-stack" aria-labelledby="setup-pending-heading">
+        <h3 id="setup-pending-heading">Pending papers and recordings</h3>
+        <p>
+          Canonical academic workload: {review.pending.papers} paper occurrences, {review.pending.requiredRecordings} required recordings, and {review.pending.optionalRecordings} optional recordings pending.
+        </p>
+        <p>
+          This projection includes saved occurrences and rule-derived dates, including explicit historical rule dates and virtual dates through the next six days. Past outcomes remain unrecorded until entered; projected work does not create evidence.
+        </p>
+        <p>
+          Pending paper marks: {review.pending.marks}. This results queue is separate from study workload.
+        </p>
+        <div className="actions">
+          <Link to={review.routes.planner}>Open this week in Planner</Link>
+          <Link to={review.routes.assessments}>Review assessments and marks</Link>
+          <Link to="/settings#study-preferences">Open study preferences</Link>
+        </div>
+      </section>
+    </div>
+  );
+}
 function BackupIssues({ issues, label }: { issues: BackupIssue[]; label: string }) {
   if (!issues.length) return null;
   return (
@@ -549,7 +704,7 @@ function StudyPreferences() {
     setMessage("Current preferences loaded. The previous draft was discarded.");
   }
   return (
-    <section className="panel inset sf-stack">
+    <section id="study-preferences" className="panel inset sf-stack">
       <h2>Study preferences</h2>
       <form className="sf-form" key={resetToken} aria-busy={busy} onSubmit={submit}>
         <div className="sf-fields">
@@ -823,7 +978,7 @@ function PersonalRoutineSettings() {
     </label>
   );
   return (
-    <section className="panel inset sf-stack">
+    <section id="routine" className="panel inset sf-stack">
       <h2>Personal routine</h2>
       <p>
         These are editable defaults for your A/L Planner. They never create
