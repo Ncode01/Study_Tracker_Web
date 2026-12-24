@@ -9,3 +9,4 @@ firebase-debug*.log
 firestore-debug*.log
 test-results/
 playwright-report/
+apps/android/dart_defines*.json

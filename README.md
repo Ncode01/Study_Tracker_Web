@@ -32,3 +32,7 @@ Set `STUDYFORGE_CHROMIUM` to the executable path to use system Chromium. Browser
 See [Firebase setup](docs/FIREBASE_SETUP.md), [deployment](docs/DEPLOYMENT.md), [architecture](docs/ARCHITECTURE.md), and the [implementation status](docs/IMPLEMENTATION.md).
 
 For a detailed guide to current workflows and their limits, see the [feature guide](docs/FEATURES.md).
+
+## Android app (Trululu / Flutter)
+
+The repository also includes the Flutter Android app in [`apps/android/`](apps/android/), the shared cross-platform schema contract in [`shared/schema/`](shared/schema/), and the 9 extracted Stitch UI references in [`design/stitch/`](design/stitch/). See [mobile architecture and build instructions](docs/MOBILE_ARCHITECTURE.md).

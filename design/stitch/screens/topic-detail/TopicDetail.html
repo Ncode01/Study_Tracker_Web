@@ -1,0 +1,393 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Topic Detail — Trululu</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="40d1f617d2d5974c===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'subject-maths': '#E99C49',
+        'subject-physics': '#E8D34F',
+        'subject-chemistry': '#C68DBB',
+        'subject-other': '#91AB91',
+        'highlighter': '#E8D34F',
+        'success': '#72A984',
+        'on-success': '#181F2B',
+        'warning': '#D8A15D',
+        'on-warning': '#181F2B',
+        'error': '#A72D2D',
+        'on-error': '#FFFFFF',
+        'planner-paper': '#FCF9F5',
+        'planner-lavender': '#E9EAFA',
+        'planner-note': '#FFF6DF',
+        'light-primary': '#344C83',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#E4EAF1',
+        'light-on-primary-container': '#2D416B',
+        'light-surface': '#F9F6ED',
+        'light-on-surface': '#2D416B',
+        'light-surface-container-low': '#FFFDF6',
+        'light-surface-container': '#F3EFE5',
+        'light-surface-container-high': '#F0EADD',
+        'light-on-surface-variant': '#566276',
+        'light-outline': '#DEDBD2',
+        'light-outline-variant': '#E6E2D8',
+        'dark-primary': '#B8C5DA',
+        'dark-on-primary': '#181F2B',
+        'dark-primary-container': '#344052',
+        'dark-on-primary-container': '#E7E1D6',
+        'dark-surface': '#181F2B',
+        'dark-on-surface': '#E7E1D6',
+        'dark-surface-container-low': '#222B39',
+        'dark-surface-container': '#1C2431',
+        'dark-surface-container-high': '#293343',
+        'dark-on-surface-variant': '#B8C5DA',
+        'dark-outline': '#394354',
+        'dark-outline-variant': '#2E3746',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Lora"', 'sans-serif'],
+        'headline': ['"DM Sans"', 'sans-serif'],
+        'title': ['"DM Sans"', 'sans-serif'],
+        'body': ['"DM Sans"', 'sans-serif'],
+        'label': ['"DM Sans"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.035em', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.035em', fontWeight: '600' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.025em', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.015em', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.01em', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.02em', fontWeight: '500' }],
+        'mono-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.02em', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,600;1,600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    .notebook-grid {
+      background-image:
+        linear-gradient(to right, rgba(45, 65, 107, 0.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(45, 65, 107, 0.06) 1px, transparent 1px);
+      background-size: 18px 18px;
+    }
+    .paper-shadow {
+      box-shadow: 0 2px 6px rgba(45, 65, 107, 0.05), 0 1px 0 rgba(45, 65, 107, 0.07);
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface antialiased">
+  <div class="min-h-screen notebook-grid flex flex-col justify-between pb-[96px]">
+    <!-- Contextual Detail Header -->
+    <header class="sticky top-0 z-20 bg-light-surface-container/90 backdrop-blur-md border-b border-light-outline px-page-margin py-gutter-sm flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-xs min-w-0">
+        <a href="#studies" aria-label="Back to Studies" class="inline-flex items-center justify-center w-[44px] h-[44px] rounded-full text-light-on-surface hover:bg-light-surface-container-high shrink-0">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+        </a>
+        <div class="min-w-0">
+          <div class="flex items-center gap-gutter-xs">
+            <span class="w-2 h-2 rounded-full bg-subject-physics shrink-0" aria-hidden="true"></span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Physics › 2. Mechanics</span>
+          </div>
+          <h1 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">2.4 Projectile Motion &amp; Impulse</h1>
+        </div>
+      </div>
+
+      <button type="button" id="open-focus-purpose" class="inline-flex items-center justify-center min-h-[40px] px-gutter-md rounded bg-light-primary text-light-on-primary font-label text-label-sm shrink-0">
+        <span data-design-text-token="label-sm">Start Focus</span>
+      </button>
+    </header>
+
+    <main class="px-page-margin pt-gutter-lg flex flex-col gap-section max-w-md mx-auto w-full">
+
+      <!-- 1. My Learning 4-State Selector -->
+      <section class="bg-light-surface-container-low border border-light-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-sm paper-shadow">
+        <header class="flex items-baseline justify-between gap-gutter-sm">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">My learning state</h2>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Never auto-enrolls review</span>
+        </header>
+
+        <div class="grid grid-cols-2 gap-gutter-sm" id="learning-state-grid">
+          <button type="button" class="min-h-[44px] px-gutter-md py-gutter-sm rounded-sm border border-light-outline bg-light-surface text-light-on-surface-variant font-label text-label-sm">Not started</button>
+          <button type="button" class="min-h-[44px] px-gutter-md py-gutter-sm rounded-sm border border-light-outline bg-light-surface text-light-on-surface-variant font-label text-label-sm">Learning</button>
+          <button type="button" class="min-h-[44px] px-gutter-md py-gutter-sm rounded-sm border border-light-primary bg-light-primary-container text-light-on-primary-container font-label text-label-sm">Practicing</button>
+          <button type="button" class="min-h-[44px] px-gutter-md py-gutter-sm rounded-sm border border-light-outline bg-light-surface text-light-on-surface-variant font-label text-label-sm">Confident</button>
+        </div>
+      </section>
+
+      <!-- 2. Spaced Revision Card (Enrolled + Unenrolled toggleable) -->
+      <section class="bg-light-surface-container-low border border-light-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-md paper-shadow">
+        <header class="flex items-baseline justify-between gap-gutter-sm">
+          <div>
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Spaced revision</h2>
+            <p id="rev-stage-meta" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">Stage 2 of 6 · Next: Sat 26 Dec</p>
+          </div>
+          <button type="button" id="toggle-enroll-demo" data-design-text-token="label-sm" class="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container-high border border-light-outline text-light-on-surface font-label text-label-sm">Enrolled</button>
+        </header>
+
+        <div id="rev-enrolled-body" class="flex flex-col gap-gutter-md">
+          <div class="grid grid-cols-3 gap-gutter-sm" id="rev-outcome-btns">
+            <button type="button" class="min-h-[44px] px-gutter-sm py-gutter-xs rounded-sm border border-light-outline bg-light-surface text-error font-label text-label-sm">Forgot</button>
+            <button type="button" class="min-h-[44px] px-gutter-sm py-gutter-xs rounded-sm border border-light-outline bg-light-surface text-light-on-surface font-label text-label-sm">Struggled</button>
+            <button type="button" class="min-h-[44px] px-gutter-sm py-gutter-xs rounded-sm bg-light-primary text-light-on-primary font-label text-label-sm">Confident</button>
+          </div>
+
+          <div class="flex items-center justify-between gap-gutter-sm pt-gutter-xs border-t border-light-outline-variant">
+            <label class="flex items-center gap-gutter-xs">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Due date:</span>
+              <input type="date" value="2026-12-26" class="min-h-[36px] px-gutter-sm rounded-sm bg-light-surface border border-light-outline font-mono text-mono-sm text-light-on-surface">
+            </label>
+            <button type="button" data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary hover:underline min-h-[36px]">Correct last</button>
+          </div>
+        </div>
+
+        <div id="rev-unenrolled-body" hidden class="flex flex-col gap-gutter-sm">
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Not enrolled in spaced revision yet. Enrolling starts at Stage 0.</p>
+          <button type="button" id="enroll-btn" class="w-full min-h-[44px] rounded bg-light-primary text-light-on-primary font-label text-label-lg">Start revision schedule (Learned)</button>
+        </div>
+      </section>
+
+      <!-- 3. Class Coverage (School vs Tuition) -->
+      <section class="bg-light-surface-container-low border border-light-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-md paper-shadow">
+        <header class="flex items-baseline justify-between gap-gutter-sm">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Class coverage</h2>
+          <button type="button" data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary hover:underline min-h-[36px]">+ Record lesson</button>
+        </header>
+
+        <div class="divide-y divide-light-outline-variant">
+          <div class="py-gutter-sm flex items-center justify-between gap-gutter-sm">
+            <div>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">School · Thu 17 Dec</p>
+              <span id="school-status" data-design-text-token="label-sm" class="font-label text-label-sm text-error">Missed lesson</span>
+            </div>
+            <button type="button" id="catchup-btn" class="min-h-[36px] px-gutter-md rounded-full bg-light-primary-container text-light-on-primary-container border border-light-outline font-label text-label-sm">Mark caught up</button>
+          </div>
+
+          <div class="py-gutter-sm flex items-center justify-between gap-gutter-sm">
+            <div>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Tuition · Sat 19 Dec</p>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Attended</span>
+            </div>
+            <span class="inline-flex items-center gap-gutter-xs">
+              <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface">Verified</span>
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Quick Note & Practice Reference -->
+      <section class="bg-light-surface-container-low border border-light-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-sm paper-shadow">
+        <header class="flex items-baseline justify-between gap-gutter-sm">
+          <label for="topic-note" data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Quick note</label>
+          <span id="note-save-state" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Saved</span>
+        </header>
+        <textarea id="topic-note" rows="3" class="w-full rounded-sm bg-light-surface border border-light-outline font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-light-primary">Remember: resolve velocity into u cos θ and u sin θ before applying impulse-momentum on oblique bounce.</textarea>
+        <div class="flex flex-col gap-gutter-xs pt-gutter-xs">
+          <label for="practice-ref" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Practice reference</label>
+          <input id="practice-ref" type="text" value="2022 Past Paper Q4(b) · Mechanics Ex 2D" class="w-full min-h-[40px] px-gutter-md rounded-sm bg-light-surface border border-light-outline font-body text-body-md text-light-on-surface">
+        </div>
+      </section>
+
+      <!-- 5. Linked Exams & Mistakes -->
+      <section class="bg-light-surface-container-low border border-light-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-sm paper-shadow">
+        <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Linked exams &amp; mistakes</h2>
+        <div class="flex items-center justify-between gap-gutter-sm py-gutter-xs border-b border-light-outline-variant">
+          <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Term 2 Physics Paper</span>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">In 12 days</span>
+        </div>
+        <div class="flex items-center justify-between gap-gutter-sm py-gutter-xs">
+          <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">2022 Past Paper Q4(b)</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-error">Correction pending</span>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Focus Purpose Sheet -->
+    <div id="focus-purpose-sheet" hidden class="fixed inset-0 z-40 bg-light-on-surface/30 flex items-end justify-center">
+      <div role="dialog" aria-modal="true" aria-labelledby="purpose-title" class="w-full max-w-md bg-light-surface-container-low border-t border-light-outline rounded-t-xl p-gutter-xl flex flex-col gap-gutter-md">
+        <div class="flex items-center justify-between">
+          <h3 id="purpose-title" data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Choose focus purpose</h3>
+          <button type="button" id="close-purpose-sheet" aria-label="Close" class="w-[40px] h-[40px] inline-flex items-center justify-center rounded-full hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+        <div class="grid grid-cols-3 gap-gutter-sm">
+          <button type="button" class="min-h-[44px] rounded border border-light-outline bg-light-surface font-label text-label-sm text-light-on-surface">Learning</button>
+          <button type="button" class="min-h-[44px] rounded border border-light-primary bg-light-primary-container font-label text-label-sm text-light-on-primary-container">Practicing</button>
+          <button type="button" class="min-h-[44px] rounded border border-light-outline bg-light-surface font-label text-label-sm text-light-on-surface">Revising</button>
+        </div>
+        <button type="button" id="confirm-purpose" class="w-full min-h-[48px] rounded bg-light-primary text-light-on-primary font-label text-label-lg">Start 45m timer</button>
+      </div>
+    </div>
+
+    <!-- Shared Bottom Nav -->
+    <nav aria-label="Primary navigation" class="fixed bottom-0 inset-x-0 z-30 w-full bg-light-surface-container/90 backdrop-blur-md border-t border-light-outline">
+      <ul class="max-w-md mx-auto grid grid-cols-4">
+        <li>
+          <a href="#today" class="flex flex-col items-center justify-center min-h-[56px] py-gutter-xs gap-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">wb_sunny</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Today</span>
+          </a>
+        </li>
+        <li>
+          <a href="#studies" aria-current="page" class="flex flex-col items-center justify-center min-h-[56px] py-gutter-xs gap-gutter-xs text-light-primary">
+            <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">menu_book</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Studies</span>
+          </a>
+        </li>
+        <li>
+          <a href="#planner" class="flex flex-col items-center justify-center min-h-[56px] py-gutter-xs gap-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">calendar_today</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Planner</span>
+          </a>
+        </li>
+        <li>
+          <a href="#notebook" class="flex flex-col items-center justify-center min-h-[56px] py-gutter-xs gap-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">edit_note</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Notebook</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+  </div>
+
+  <script>
+    (function () {
+      const stateBtns = document.querySelectorAll('#learning-state-grid button');
+      stateBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          stateBtns.forEach(function (b) {
+            const active = b === btn;
+            b.className = active
+              ? 'min-h-[44px] px-gutter-md py-gutter-sm rounded-sm border border-light-primary bg-light-primary-container text-light-on-primary-container font-label text-label-sm'
+              : 'min-h-[44px] px-gutter-md py-gutter-sm rounded-sm border border-light-outline bg-light-surface text-light-on-surface-variant font-label text-label-sm';
+          });
+        });
+      });
+
+      const enrollToggle = document.getElementById('toggle-enroll-demo');
+      const enrolledBody = document.getElementById('rev-enrolled-body');
+      const unenrolledBody = document.getElementById('rev-unenrolled-body');
+      const enrollBtn = document.getElementById('enroll-btn');
+      const revSub = document.getElementById('rev-stage-meta');
+      if (enrollToggle && enrolledBody && unenrolledBody) {
+        enrollToggle.addEventListener('click', function () {
+          const isEnrolled = !enrolledBody.hidden;
+          enrolledBody.hidden = isEnrolled;
+          unenrolledBody.hidden = !isEnrolled;
+          enrollToggle.textContent = isEnrolled ? 'Not enrolled' : 'Enrolled';
+          if (revSub) revSub.textContent = isEnrolled ? 'Not in spaced review' : 'Stage 2 of 6 · Next: Sat 26 Dec';
+        });
+      }
+      if (enrollBtn && enrolledBody && unenrolledBody && enrollToggle) {
+        enrollBtn.addEventListener('click', function () {
+          enrolledBody.hidden = false;
+          unenrolledBody.hidden = true;
+          enrollToggle.textContent = 'Enrolled';
+          if (revSub) revSub.textContent = 'Stage 0 of 6 · Next: Fri 25 Dec';
+        });
+      }
+
+      document.querySelectorAll('#rev-outcome-btns button').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const label = btn.textContent.trim();
+          if (revSub) {
+            if (label === 'Confident') revSub.textContent = 'Stage 3 of 6 · Next: Sat 2 Jan';
+            else if (label === 'Struggled') revSub.textContent = 'Stage 2 of 6 · Next: Fri 25 Dec';
+            else revSub.textContent = 'Stage 1 of 6 · Next: Thu 24 Dec';
+          }
+        });
+      });
+
+      const catchupBtn = document.getElementById('catchup-btn');
+      const schoolStatus = document.getElementById('school-status');
+      if (catchupBtn && schoolStatus) {
+        catchupBtn.addEventListener('click', function () {
+          schoolStatus.textContent = 'Caught up ✓';
+          schoolStatus.className = 'font-label text-label-sm text-light-primary';
+          catchupBtn.textContent = 'Verified';
+          catchupBtn.disabled = true;
+        });
+      }
+
+      const noteInput = document.getElementById('topic-note');
+      const noteState = document.getElementById('note-save-state');
+      let saveTimeout = null;
+      if (noteInput && noteState) {
+        noteInput.addEventListener('input', function () {
+          noteState.textContent = 'Saving…';
+          clearTimeout(saveTimeout);
+          saveTimeout = setTimeout(function () {
+            noteState.textContent = 'Saved';
+          }, 500);
+        });
+      }
+
+      const purposeSheet = document.getElementById('focus-purpose-sheet');
+      const openPurpose = document.getElementById('open-focus-purpose');
+      const closePurpose = document.getElementById('close-purpose-sheet');
+      const confirmPurpose = document.getElementById('confirm-purpose');
+      if (openPurpose && purposeSheet) {
+        openPurpose.addEventListener('click', function () { purposeSheet.hidden = false; });
+      }
+      if (closePurpose && purposeSheet) {
+        closePurpose.addEventListener('click', function () { purposeSheet.hidden = true; });
+      }
+      if (confirmPurpose && purposeSheet) {
+        confirmPurpose.addEventListener('click', function () { purposeSheet.hidden = true; });
+      }
+    })();
+  </script>
+
+
+</body></html>

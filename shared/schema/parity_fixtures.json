@@ -1,0 +1,164 @@
+{
+  "description": "Synthetic schema-contract fixtures for cross-platform parser parity tests ONLY. Never loaded into the app as study records.",
+  "version": 3,
+  "records": [
+    {
+      "id": "al-2028-subject-0",
+      "kind": "subject",
+      "track": "al-2028",
+      "title": "Pure Mathematics",
+      "created": "2000-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "al-2028-subject-2",
+      "kind": "subject",
+      "track": "al-2028",
+      "title": "Physics",
+      "created": "2000-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "al-preferences",
+      "kind": "preferences",
+      "track": "al-2028",
+      "created": "2026-01-01T00:00:00.000Z",
+      "dailyTargetMinutes": 180,
+      "reviewBudgetMinutes": 60,
+      "reviewEstimateMinutes": 10,
+      "intervals": [1, 3, 7, 14, 30, 60, 90],
+      "tuitionEnabled": {
+        "al-2028-subject-2": true
+      },
+      "personalRoutine": {
+        "schoolWeekdays": [1, 2, 3, 4, 5],
+        "wakeMinute": 300,
+        "leaveMinute": 360,
+        "returnMinute": 900,
+        "schoolStudyStartMinute": 960,
+        "schoolStudyEndMinute": 1320,
+        "bedtimeMinute": 1320
+      }
+    },
+    {
+      "id": "fixture-topic-1",
+      "kind": "topic",
+      "track": "al-2028",
+      "subject": "al-2028-subject-2",
+      "title": "Kinematics",
+      "status": "Practicing",
+      "mastery": "Developing",
+      "difficulty": "Medium",
+      "order": 0,
+      "learning": "Practicing",
+      "revisionSeq": 1,
+      "schedule": {
+        "stage": 0,
+        "due": "2026-12-25",
+        "enrolled": "2026-12-24",
+        "lastEventId": "fixture-review-1"
+      },
+      "created": "2026-12-24T00:00:00.000Z"
+    },
+    {
+      "id": "fixture-review-1",
+      "kind": "topicReview",
+      "track": "al-2028",
+      "subject": "al-2028-subject-2",
+      "topic": "fixture-topic-1",
+      "date": "2026-12-24",
+      "outcome": "Learned",
+      "sequence": 1,
+      "after": {
+        "stage": 0,
+        "due": "2026-12-25",
+        "enrolled": "2026-12-24",
+        "lastEventId": "fixture-review-1"
+      },
+      "intervalDays": 1,
+      "intervalsUsed": [1, 3, 7, 14, 30, 60, 90],
+      "created": "2026-12-24T00:00:00.000Z"
+    },
+    {
+      "id": "fixture-session-1",
+      "kind": "session",
+      "track": "al-2028",
+      "subject": "al-2028-subject-2",
+      "topic": "fixture-topic-1",
+      "started": "2026-12-24T10:30:00.000Z",
+      "ended": "2026-12-24T11:15:00.000Z",
+      "seconds": 2700,
+      "paused": 0,
+      "mode": "Stopwatch",
+      "purpose": "Practicing",
+      "classification": "independent-study",
+      "intervals": [
+        {
+          "start": "2026-12-24T10:30:00.000Z",
+          "end": "2026-12-24T11:15:00.000Z"
+        }
+      ],
+      "created": "2026-12-24T11:15:00.000Z"
+    },
+    {
+      "id": "fixture-lesson-1",
+      "kind": "lesson",
+      "track": "al-2028",
+      "subject": "al-2028-subject-2",
+      "source": "school",
+      "date": "2026-12-24",
+      "topicIds": ["fixture-topic-1"],
+      "attendance": "missed",
+      "caughtUpTopicIds": [],
+      "created": "2026-12-24T09:00:00.000Z"
+    },
+    {
+      "id": "fixture-exam-1",
+      "kind": "exam",
+      "track": "al-2028",
+      "subject": "al-2028-subject-2",
+      "title": "Unit Test",
+      "date": "2027-01-05",
+      "scopeStatus": "confirmed",
+      "dateStatus": "confirmed",
+      "topicIds": ["fixture-topic-1"],
+      "created": "2026-12-24T09:00:00.000Z"
+    },
+    {
+      "id": "fixture-task-1",
+      "kind": "task",
+      "track": "al-2028",
+      "subject": "al-2028-subject-2",
+      "topic": "fixture-topic-1",
+      "title": "Solve motion problems",
+      "date": "2026-12-24",
+      "startMinute": 960,
+      "slotMinutes": 60,
+      "purpose": "Practicing",
+      "priority": "High",
+      "created": "2026-12-24T09:00:00.000Z"
+    },
+    {
+      "id": "fixture-assessment-1",
+      "kind": "assessment",
+      "track": "al-2028",
+      "subject": "al-2028-subject-2",
+      "title": "Weekly Paper",
+      "paper": "Class weekly paper",
+      "date": "2026-12-20",
+      "topicIds": ["fixture-topic-1"],
+      "correction": {},
+      "created": "2026-12-20T09:00:00.000Z"
+    },
+    {
+      "id": "planner-day-2026-12-24",
+      "kind": "plannerDay",
+      "track": "al-2028",
+      "date": "2026-12-24",
+      "startMinute": 960,
+      "endMinute": 1320,
+      "focusBudgetMinutes": 180,
+      "blockMinutes": 45,
+      "breakMinutes": 10,
+      "created": "2026-12-24T00:00:00.000Z"
+    }
+  ]
+}

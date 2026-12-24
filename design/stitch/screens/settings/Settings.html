@@ -1,0 +1,251 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Settings — Trululu</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="40d1f617d2d5974c===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'subject-maths': '#E99C49',
+        'subject-physics': '#E8D34F',
+        'subject-chemistry': '#C68DBB',
+        'subject-other': '#91AB91',
+        'highlighter': '#E8D34F',
+        'success': '#72A984',
+        'on-success': '#181F2B',
+        'warning': '#D8A15D',
+        'on-warning': '#181F2B',
+        'error': '#A72D2D',
+        'on-error': '#FFFFFF',
+        'planner-paper': '#FCF9F5',
+        'planner-lavender': '#E9EAFA',
+        'planner-note': '#FFF6DF',
+        'light-primary': '#344C83',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#E4EAF1',
+        'light-on-primary-container': '#2D416B',
+        'light-surface': '#F9F6ED',
+        'light-on-surface': '#2D416B',
+        'light-surface-container-low': '#FFFDF6',
+        'light-surface-container': '#F3EFE5',
+        'light-surface-container-high': '#F0EADD',
+        'light-on-surface-variant': '#566276',
+        'light-outline': '#DEDBD2',
+        'light-outline-variant': '#E6E2D8',
+        'dark-primary': '#B8C5DA',
+        'dark-on-primary': '#181F2B',
+        'dark-primary-container': '#344052',
+        'dark-on-primary-container': '#E7E1D6',
+        'dark-surface': '#181F2B',
+        'dark-on-surface': '#E7E1D6',
+        'dark-surface-container-low': '#222B39',
+        'dark-surface-container': '#1C2431',
+        'dark-surface-container-high': '#293343',
+        'dark-on-surface-variant': '#B8C5DA',
+        'dark-outline': '#394354',
+        'dark-outline-variant': '#2E3746',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Lora"', 'sans-serif'],
+        'headline': ['"DM Sans"', 'sans-serif'],
+        'title': ['"DM Sans"', 'sans-serif'],
+        'body': ['"DM Sans"', 'sans-serif'],
+        'label': ['"DM Sans"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.035em', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.035em', fontWeight: '600' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.025em', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.015em', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.01em', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.02em', fontWeight: '500' }],
+        'mono-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.02em', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,600;1,600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    .notebook-grid {
+      background-image:
+        linear-gradient(to right, rgba(45, 65, 107, 0.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(45, 65, 107, 0.06) 1px, transparent 1px);
+      background-size: 18px 18px;
+    }
+    .paper-shadow {
+      box-shadow: 0 2px 6px rgba(45, 65, 107, 0.05), 0 1px 0 rgba(45, 65, 107, 0.07);
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface antialiased">
+  <div class="min-h-screen notebook-grid flex flex-col pb-gutter-xl">
+    <!-- Top Bar -->
+    <header class="sticky top-0 z-20 bg-light-surface-container/90 backdrop-blur-md border-b border-light-outline px-page-margin py-gutter-md flex items-center gap-gutter-sm">
+      <a href="#today" aria-label="Back" class="inline-flex items-center justify-center w-[44px] h-[44px] rounded-full text-light-on-surface hover:bg-light-surface-container-high shrink-0">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+      </a>
+      <h1 data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="display-lg-mobile" class="font-display italic text-display-lg-mobile text-light-on-surface">Settings</h1>
+    </header>
+
+    <main class="px-page-margin pt-gutter-lg flex flex-col gap-section max-w-md mx-auto w-full">
+
+      <!-- 1. Workspace & Sync -->
+      <section class="flex flex-col gap-gutter-sm">
+        <h2 data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant px-gutter-xs">Workspace &amp; sync</h2>
+        <div class="bg-light-surface-container-low border border-light-outline rounded-lg divide-y divide-light-outline-variant paper-shadow">
+          <div class="p-gutter-md flex items-center justify-between gap-gutter-sm min-h-[52px]">
+            <div>
+              <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">nadula · Private cloud</p>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">Asia/Colombo (+05:30)</span>
+            </div>
+            <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container border border-light-outline font-label text-label-sm text-light-on-surface">
+              <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+              <span>Synced</span>
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Appearance -->
+      <section class="flex flex-col gap-gutter-sm">
+        <h2 data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant px-gutter-xs">Appearance</h2>
+        <div class="bg-light-surface-container-low border border-light-outline rounded-lg p-gutter-md flex flex-col gap-gutter-sm paper-shadow">
+          <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Notebook theme</span>
+          <div class="bg-light-surface-container-high p-gutter-xs rounded-full grid grid-cols-3 border border-light-outline" id="theme-switcher">
+            <button type="button" class="min-h-[36px] rounded-full bg-light-surface-container-low text-light-primary border border-light-outline font-label text-label-sm">Light</button>
+            <button type="button" class="min-h-[36px] rounded-full text-light-on-surface-variant font-label text-label-sm">Dark</button>
+            <button type="button" class="min-h-[36px] rounded-full text-light-on-surface-variant font-label text-label-sm">System</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Study & Review Rules -->
+      <section class="flex flex-col gap-gutter-sm">
+        <h2 data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant px-gutter-xs">Study &amp; review rules</h2>
+        <div class="bg-light-surface-container-low border border-light-outline rounded-lg divide-y divide-light-outline-variant paper-shadow">
+          <div class="p-gutter-md flex items-center justify-between gap-gutter-sm min-h-[48px]">
+            <label for="target-input" data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Daily independent target</label>
+            <div class="flex items-center gap-gutter-xs">
+              <input id="target-input" type="number" value="180" class="w-20 min-h-[36px] px-gutter-sm rounded-sm bg-light-surface border border-light-outline font-mono text-mono-sm text-light-primary text-right tabular-nums">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">m</span>
+            </div>
+          </div>
+          <div class="p-gutter-md flex items-center justify-between gap-gutter-sm min-h-[48px]">
+            <label for="budget-input" data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Daily review budget</label>
+            <div class="flex items-center gap-gutter-xs">
+              <input id="budget-input" type="number" value="60" class="w-20 min-h-[36px] px-gutter-sm rounded-sm bg-light-surface border border-light-outline font-mono text-mono-sm text-light-primary text-right tabular-nums">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">m</span>
+            </div>
+          </div>
+          <div class="p-gutter-md flex items-center justify-between gap-gutter-sm min-h-[48px]">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Spaced intervals (days)</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">1, 3, 7, 14, 30, 60, 90</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Personal Routine -->
+      <section class="flex flex-col gap-gutter-sm">
+        <h2 data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant px-gutter-xs">Personal routine (Nadula)</h2>
+        <div class="bg-light-surface-container-low border border-light-outline rounded-lg divide-y divide-light-outline-variant paper-shadow">
+          <div class="p-gutter-md flex items-center justify-between gap-gutter-sm min-h-[48px]">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">School window</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">07:30–13:30</span>
+          </div>
+          <div class="p-gutter-md flex items-center justify-between gap-gutter-sm min-h-[48px]">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Evening study window</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">16:00–21:30</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Backups & Sign out -->
+      <section class="flex flex-col gap-gutter-sm">
+        <div class="bg-light-surface-container-low border border-light-outline rounded-lg divide-y divide-light-outline-variant paper-shadow">
+          <button type="button" id="backup-btn" class="w-full p-gutter-md flex items-center justify-between gap-gutter-sm min-h-[48px] text-left hover:bg-light-surface-container">
+            <span id="backup-label" data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Export JSON backup (v3)</span>
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant" aria-hidden="true">chevron_right</span>
+          </button>
+          <button type="button" class="w-full p-gutter-md flex items-center justify-between gap-gutter-sm min-h-[48px] text-left hover:bg-light-surface-container">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-error">Sign out</span>
+            <span class="material-symbols-outlined text-[18px] text-error" aria-hidden="true">logout</span>
+          </button>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const themeBtns = document.querySelectorAll('#theme-switcher button');
+      themeBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          themeBtns.forEach(function (b) {
+            const active = b === btn;
+            b.className = active
+              ? 'min-h-[36px] rounded-full bg-light-surface-container-low text-light-primary border border-light-outline font-label text-label-sm'
+              : 'min-h-[36px] rounded-full text-light-on-surface-variant font-label text-label-sm';
+          });
+        });
+      });
+
+      const backupBtn = document.getElementById('backup-btn');
+      const backupLabel = document.getElementById('backup-label');
+      if (backupBtn && backupLabel) {
+        backupBtn.addEventListener('click', function () {
+          backupLabel.textContent = 'Backup prepared (v3 JSON)';
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>

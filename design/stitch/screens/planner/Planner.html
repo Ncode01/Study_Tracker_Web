@@ -1,0 +1,540 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Planner — Trululu</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="40d1f617d2d5974c===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'subject-maths': '#E99C49',
+        'subject-physics': '#E8D34F',
+        'subject-chemistry': '#C68DBB',
+        'subject-other': '#91AB91',
+        'highlighter': '#E8D34F',
+        'success': '#72A984',
+        'on-success': '#181F2B',
+        'warning': '#D8A15D',
+        'on-warning': '#181F2B',
+        'error': '#A72D2D',
+        'on-error': '#FFFFFF',
+        'planner-paper': '#FCF9F5',
+        'planner-lavender': '#E9EAFA',
+        'planner-note': '#FFF6DF',
+        'light-primary': '#344C83',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#E4EAF1',
+        'light-on-primary-container': '#2D416B',
+        'light-surface': '#F9F6ED',
+        'light-on-surface': '#2D416B',
+        'light-surface-container-low': '#FFFDF6',
+        'light-surface-container': '#F3EFE5',
+        'light-surface-container-high': '#F0EADD',
+        'light-on-surface-variant': '#566276',
+        'light-outline': '#DEDBD2',
+        'light-outline-variant': '#E6E2D8',
+        'dark-primary': '#B8C5DA',
+        'dark-on-primary': '#181F2B',
+        'dark-primary-container': '#344052',
+        'dark-on-primary-container': '#E7E1D6',
+        'dark-surface': '#181F2B',
+        'dark-on-surface': '#E7E1D6',
+        'dark-surface-container-low': '#222B39',
+        'dark-surface-container': '#1C2431',
+        'dark-surface-container-high': '#293343',
+        'dark-on-surface-variant': '#B8C5DA',
+        'dark-outline': '#394354',
+        'dark-outline-variant': '#2E3746',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Lora"', 'sans-serif'],
+        'headline': ['"DM Sans"', 'sans-serif'],
+        'title': ['"DM Sans"', 'sans-serif'],
+        'body': ['"DM Sans"', 'sans-serif'],
+        'label': ['"DM Sans"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.035em', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.035em', fontWeight: '600' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.025em', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.015em', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.01em', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.02em', fontWeight: '500' }],
+        'mono-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.02em', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,600;1,600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    .notebook-grid {
+      background-image:
+        linear-gradient(to right, rgba(45, 65, 107, 0.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(45, 65, 107, 0.06) 1px, transparent 1px);
+      background-size: 18px 18px;
+    }
+    .paper-shadow {
+      box-shadow: 0 2px 6px rgba(45, 65, 107, 0.05), 0 1px 0 rgba(45, 65, 107, 0.07);
+    }
+  </style>
+</head>
+<body class="bg-planner-paper text-light-on-surface antialiased">
+  <div class="min-h-screen notebook-grid flex flex-col justify-between pb-[148px]">
+    <!-- Top App Bar -->
+    <header class="sticky top-0 z-20 bg-light-surface-container/90 backdrop-blur-md border-b border-light-outline px-page-margin py-gutter-md flex items-center justify-between gap-gutter-md">
+      <div class="flex items-baseline gap-gutter-sm">
+        <div class="relative inline-block">
+          <h1 data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="display-lg-mobile" class="font-display italic text-display-lg-mobile text-light-on-surface relative z-10">Planner</h1>
+          <span class="block h-1 w-full bg-highlighter -mt-1 rounded-sm" aria-hidden="true"></span>
+        </div>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Thu, 24 Dec</span>
+      </div>
+
+      <div class="flex items-center gap-gutter-xs">
+        <button type="button" class="inline-flex items-center gap-gutter-xs min-h-[36px] px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container-low border border-light-outline font-label text-label-sm text-light-on-surface">
+          <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+          <span data-design-text-token="label-sm">Synced</span>
+        </button>
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Settings" class="inline-flex items-center justify-center w-[44px] h-[44px] rounded-full text-light-on-surface hover:bg-light-surface-container-high">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">settings</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="px-page-margin pt-gutter-lg flex flex-col gap-gutter-lg max-w-md mx-auto w-full">
+
+      <!-- View Switcher Pill: Day | Week | Month | Long term -->
+      <div class="bg-light-surface-container-high p-gutter-xs rounded-full grid grid-cols-4 border border-light-outline paper-shadow" role="tablist" aria-label="Planner horizon">
+        <button type="button" role="tab" data-view-tab="day" aria-selected="true" class="min-h-[40px] rounded-full bg-light-surface-container-low text-light-primary border border-light-outline font-label text-label-sm transition-colors">Day</button>
+        <button type="button" role="tab" data-view-tab="week" aria-selected="false" class="min-h-[40px] rounded-full text-light-on-surface-variant font-label text-label-sm transition-colors">Week</button>
+        <button type="button" role="tab" data-view-tab="month" aria-selected="false" class="min-h-[40px] rounded-full text-light-on-surface-variant font-label text-label-sm transition-colors">Month</button>
+        <button type="button" role="tab" data-view-tab="longterm" aria-selected="false" class="min-h-[40px] rounded-full text-light-on-surface-variant font-label text-label-sm transition-colors">Long term</button>
+      </div>
+
+      <!-- Compact Week Strip -->
+      <div class="grid grid-cols-7 gap-gutter-xs text-center">
+        <button type="button" class="py-gutter-xs rounded-sm text-light-on-surface-variant font-label text-label-sm">Sun<span class="block font-mono text-mono-sm">21</span></button>
+        <button type="button" class="py-gutter-xs rounded-sm text-light-on-surface-variant font-label text-label-sm">Mon<span class="block font-mono text-mono-sm">22</span></button>
+        <button type="button" class="py-gutter-xs rounded-sm text-light-on-surface-variant font-label text-label-sm">Tue<span class="block font-mono text-mono-sm">23</span></button>
+        <button type="button" class="py-gutter-xs rounded-sm bg-light-primary text-light-on-primary font-label text-label-sm">Thu<span class="block font-mono text-mono-sm">24</span></button>
+        <button type="button" class="py-gutter-xs rounded-sm text-light-on-surface-variant font-label text-label-sm">Fri<span class="block font-mono text-mono-sm">25</span></button>
+        <button type="button" class="py-gutter-xs rounded-sm text-light-on-surface-variant font-label text-label-sm">Sat<span class="block font-mono text-mono-sm">26</span></button>
+        <button type="button" class="py-gutter-xs rounded-sm text-light-on-surface-variant font-label text-label-sm">Sun<span class="block font-mono text-mono-sm">27</span></button>
+      </div>
+
+      <!-- Availability & Routine Banner -->
+      <article class="bg-planner-note border border-light-outline rounded-lg p-gutter-md flex flex-col gap-gutter-xs paper-shadow">
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-[18px] text-light-primary" aria-hidden="true">schedule</span>
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">School day · Free 3h 15m</span>
+          </div>
+          <button type="button" id="toggle-availability" data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary hover:underline min-h-[36px] px-gutter-xs">Availability</button>
+        </div>
+        <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums text-balance">
+          Budget: 3h 15m · Planned: 1h 45m · Open: 1h 30m
+        </p>
+        <div id="availability-drawer" hidden class="pt-gutter-sm mt-gutter-xs border-t border-light-outline flex items-center justify-between gap-gutter-sm">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface">Tonight cap: 21:30 (excludes commute &amp; meals)</span>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-primary">2 slots</span>
+        </div>
+      </article>
+
+      <!-- DAY VIEW -->
+      <div data-view-panel="day" class="flex flex-col gap-gutter-md">
+        <section aria-label="Day timeline" class="flex flex-col gap-gutter-sm">
+
+          <!-- 14:00 Fixed Commitment (Lavender solid) -->
+          <div class="grid grid-cols-[52px_1fr] gap-gutter-sm items-start">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant pt-gutter-sm tabular-nums">14:00</span>
+            <div class="p-gutter-md rounded-lg border border-light-outline bg-planner-lavender flex items-center justify-between gap-gutter-sm paper-shadow">
+              <div>
+                <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Physics Tuition (Nugegoda)</p>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">14:00–15:30 · Fixed class</span>
+              </div>
+              <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">lock</span>
+            </div>
+          </div>
+
+          <!-- Current Time Marker -->
+          <div class="grid grid-cols-[52px_1fr] gap-gutter-sm items-center py-gutter-xs" aria-label="Current time 15:45">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-primary tabular-nums">15:45</span>
+            <div class="flex items-center gap-gutter-xs">
+              <span class="w-2.5 h-2.5 rounded-full bg-light-primary shrink-0" aria-hidden="true"></span>
+              <div class="h-1 flex-1 bg-light-primary rounded-full"></div>
+            </div>
+          </div>
+
+          <!-- 16:00 Flexible Study Task (Planned = dashed) -->
+          <div class="grid grid-cols-[52px_1fr] gap-gutter-sm items-start">
+            <span id="block-1-time" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant pt-gutter-sm tabular-nums">16:00</span>
+            <div class="p-gutter-md rounded-lg border border-dashed border-light-primary bg-light-surface-container-low flex flex-col gap-gutter-sm paper-shadow">
+              <div class="flex items-start justify-between gap-gutter-sm">
+                <div>
+                  <div class="flex items-center gap-gutter-xs pb-gutter-xs">
+                    <span class="w-2 h-2 rounded-full bg-subject-maths" aria-hidden="true"></span>
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-high text-light-on-surface">Recovery</span>
+                  </div>
+                  <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">3.2 Vectors &amp; Dot Product</p>
+                  <span id="block-1-meta" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">16:00–17:00 · 60m left</span>
+                </div>
+                <button type="button" id="start-block-btn" class="min-h-[40px] px-gutter-md rounded-full bg-light-primary text-light-on-primary font-label text-label-sm shrink-0 active:scale-[0.98] transition-transform">Start</button>
+              </div>
+              <div class="flex items-center gap-gutter-sm pt-gutter-xs border-t border-light-outline-variant">
+                <button type="button" id="shift-block-btn" class="min-h-[36px] px-gutter-sm rounded-sm bg-light-surface-container text-light-on-surface-variant font-label text-label-sm hover:text-light-on-surface">Shift +30m</button>
+                <span class="font-label text-label-sm text-light-on-surface-variant">Planned block</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 19:30 Revision Obligation (Planned = dashed) -->
+          <div class="grid grid-cols-[52px_1fr] gap-gutter-sm items-start">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant pt-gutter-sm tabular-nums">19:30</span>
+            <div class="p-gutter-md rounded-lg border border-dashed border-light-outline bg-light-surface-container-low flex items-center justify-between gap-gutter-sm paper-shadow">
+              <div>
+                <div class="flex items-center gap-gutter-xs pb-gutter-xs">
+                  <span class="w-2 h-2 rounded-full bg-subject-chemistry" aria-hidden="true"></span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-sm bg-light-primary-container text-light-on-primary-container">Revision</span>
+                </div>
+                <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Equilibrium Past Paper Qs</p>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">19:30–20:15 · 45m</span>
+              </div>
+              <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">drag_indicator</span>
+            </div>
+          </div>
+
+          <!-- Quick Add Study Drawer -->
+          <div id="add-study-drawer" hidden class="bg-light-surface-container-low border border-light-primary rounded-lg p-gutter-md flex flex-col gap-gutter-sm paper-shadow">
+            <div class="flex items-center justify-between">
+              <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Quick add block (20:30)</span>
+              <button type="button" id="close-add-study" class="min-h-[36px] px-gutter-sm text-light-on-surface-variant font-label text-label-sm">Cancel</button>
+            </div>
+            <div class="flex flex-wrap gap-gutter-xs">
+              <button type="button" data-quick-topic="Organic Mechanisms · 45m" class="min-h-[36px] px-gutter-md rounded-full bg-light-surface-container border border-light-outline font-label text-label-sm text-light-on-surface">Organic Mechanisms</button>
+              <button type="button" data-quick-topic="Circular Motion Qs · 45m" class="min-h-[36px] px-gutter-md rounded-full bg-light-surface-container border border-light-outline font-label text-label-sm text-light-on-surface">Circular Motion Qs</button>
+            </div>
+          </div>
+
+          <div id="added-study-slot" hidden class="grid grid-cols-[52px_1fr] gap-gutter-sm items-start">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant pt-gutter-sm tabular-nums">20:30</span>
+            <div class="p-gutter-md rounded-lg border border-dashed border-light-outline bg-light-surface-container-low flex items-center justify-between gap-gutter-sm paper-shadow">
+              <div>
+                <p id="added-study-title" data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface"></p>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">20:30–21:15 · Added</span>
+              </div>
+              <span class="px-gutter-sm py-gutter-xs rounded-sm bg-planner-note font-label text-label-sm text-light-on-surface">New</span>
+            </div>
+          </div>
+
+        </section>
+
+        <!-- Replan Preview Card -->
+        <section id="replan-preview-card" hidden class="bg-light-primary-container border border-light-primary rounded-lg p-gutter-md flex flex-col gap-gutter-sm paper-shadow">
+          <div class="flex items-center justify-between gap-gutter-sm">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-primary-container">Replan preview ready</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-primary-container">0 conflicts</span>
+          </div>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-primary-container">
+            Moves 1 overdue revision (Kinematics) to 20:30–21:15 without cutting into sleep.
+          </p>
+          <div class="flex items-center gap-gutter-sm">
+            <button type="button" id="apply-replan-btn" class="min-h-[40px] px-gutter-md rounded bg-light-primary text-light-on-primary font-label text-label-sm">Apply plan</button>
+            <button type="button" id="dismiss-replan-btn" class="min-h-[40px] px-gutter-md rounded bg-light-surface-container-low text-light-on-surface border border-light-outline font-label text-label-sm">Keep current</button>
+          </div>
+        </section>
+
+        <!-- Action Row -->
+        <div class="grid grid-cols-2 gap-gutter-sm pt-gutter-xs">
+          <button type="button" id="open-add-study" class="min-h-[44px] px-gutter-md rounded-lg bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-gutter-xs paper-shadow">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+            <span data-design-text-token="label-lg">Add study</span>
+          </button>
+          <button type="button" id="toggle-replan-btn" class="min-h-[44px] px-gutter-md rounded-lg bg-light-primary-container text-light-on-primary-container border border-light-outline font-label text-label-lg paper-shadow">
+            <span data-design-text-token="label-lg">Replan preview</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- WEEK VIEW -->
+      <div data-view-panel="week" hidden class="flex flex-col gap-gutter-md">
+        <section class="bg-light-surface-container-low border border-light-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-md paper-shadow">
+          <header class="flex items-baseline justify-between">
+            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Week 52 · Dec 21–27</h2>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">14h planned</span>
+          </header>
+          <div class="divide-y divide-light-outline-variant">
+            <div class="py-gutter-sm flex items-center justify-between gap-gutter-sm">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface w-12">Mon</span>
+              <div class="flex-1 flex items-center gap-gutter-xs">
+                <span class="w-4 h-4 bg-subject-maths border border-light-on-surface"></span>
+                <span class="w-4 h-4 bg-subject-physics border border-light-on-surface"></span>
+              </div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">1h 00m</span>
+            </div>
+            <div class="py-gutter-sm flex items-center justify-between gap-gutter-sm">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface w-12">Tue</span>
+              <div class="flex-1 flex items-center gap-gutter-xs">
+                <span class="w-4 h-4 bg-subject-physics border border-light-on-surface"></span>
+                <span class="w-4 h-4 bg-subject-physics border border-light-on-surface"></span>
+                <span class="w-4 h-4 bg-subject-maths border border-light-on-surface"></span>
+              </div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">1h 30m</span>
+            </div>
+            <div class="py-gutter-sm flex items-center justify-between gap-gutter-sm">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface w-12">Wed</span>
+              <div class="flex-1 flex items-center gap-gutter-xs">
+                <span class="w-4 h-4 bg-subject-chemistry border border-light-on-surface"></span>
+                <span class="w-4 h-4 bg-subject-maths border border-light-on-surface"></span>
+              </div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">1h 00m</span>
+            </div>
+            <div class="py-gutter-sm flex items-center justify-between gap-gutter-sm bg-planner-note px-gutter-sm -mx-gutter-sm rounded-sm">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary w-12">Thu</span>
+              <div class="flex-1 flex items-center gap-gutter-xs">
+                <span class="w-4 h-4 border border-dashed border-light-primary bg-light-surface-container-low"></span>
+                <span class="w-4 h-4 border border-dashed border-light-primary bg-light-surface-container-low"></span>
+                <span class="w-4 h-4 border border-dashed border-light-primary bg-light-surface-container-low"></span>
+              </div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-primary">1h 45m left</span>
+            </div>
+            <div class="py-gutter-sm flex items-center justify-between gap-gutter-sm">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface-variant w-12">Fri</span>
+              <div class="flex-1 flex items-center gap-gutter-xs">
+                <span class="w-4 h-4 border border-dashed border-light-outline"></span>
+                <span class="w-4 h-4 border border-dashed border-light-outline"></span>
+              </div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">2h 00m</span>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- MONTH VIEW -->
+      <div data-view-panel="month" hidden class="flex flex-col gap-gutter-md">
+        <section class="bg-light-surface-container-low border border-light-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-md paper-shadow">
+          <header class="flex items-baseline justify-between">
+            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">December 2026</h2>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Term 2 Finals</span>
+          </header>
+          <div class="grid grid-cols-7 gap-gutter-xs text-center font-mono text-mono-sm text-light-on-surface-variant">
+            <span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span>
+          </div>
+          <div class="grid grid-cols-7 gap-gutter-xs text-center font-mono text-mono-sm">
+            <span class="py-gutter-sm text-light-on-surface-variant">21</span>
+            <span class="py-gutter-sm text-light-on-surface-variant">22</span>
+            <span class="py-gutter-sm text-light-on-surface-variant">23</span>
+            <span class="py-gutter-sm rounded-sm bg-highlighter text-light-on-surface">24</span>
+            <span class="py-gutter-sm rounded-sm border border-dashed border-light-outline">25</span>
+            <span class="py-gutter-sm rounded-sm border border-dashed border-light-outline">26</span>
+            <span class="py-gutter-sm rounded-sm bg-planner-lavender text-light-on-surface">27</span>
+          </div>
+          <p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">
+            Sun 27 Dec: Combined Maths Past Paper (Timed 3h).
+          </p>
+        </section>
+      </div>
+
+      <!-- LONG TERM VIEW -->
+      <div data-view-panel="longterm" hidden class="flex flex-col gap-gutter-md">
+        <section class="bg-light-surface-container-low border border-light-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-md paper-shadow">
+          <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Road to A/L 2028</h2>
+          <div class="divide-y divide-light-outline-variant">
+            <div class="py-gutter-sm flex items-center justify-between gap-gutter-sm">
+              <div>
+                <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Term 2 Evaluation</p>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Units 1–3 across Maths, Physics, Chem</span>
+              </div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-primary shrink-0">Mar 2027</span>
+            </div>
+            <div class="py-gutter-sm flex items-center justify-between gap-gutter-sm">
+              <div>
+                <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Full Past Paper Cycle</p>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">2015–2027 timed papers</span>
+              </div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant shrink-0">Jan 2028</span>
+            </div>
+            <div class="py-gutter-sm flex items-center justify-between gap-gutter-sm">
+              <div>
+                <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">G.C.E. A/L Examination</p>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Physical Science Stream</span>
+              </div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant shrink-0">Aug 2028</span>
+            </div>
+          </div>
+        </section>
+      </div>
+
+    </main>
+
+    <!-- Bottom Dock (frosted glass) -->
+    <div class="fixed bottom-0 inset-x-0 z-30 flex flex-col items-center pointer-events-none">
+      <div class="px-page-margin pb-gutter-sm w-full max-w-md flex justify-center pointer-events-auto">
+        <button type="button" id="mini-focus-pill" class="inline-flex items-center gap-gutter-sm min-h-[44px] px-gutter-lg py-gutter-sm rounded-full bg-light-primary text-light-on-primary border border-light-primary font-label text-label-lg shadow-md active:scale-[0.98] transition-transform">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">timer</span>
+          <span data-design-text-token="label-lg">Start studying</span>
+        </button>
+      </div>
+
+      <nav aria-label="Primary navigation" class="w-full bg-light-surface-container/90 backdrop-blur-md border-t border-light-outline pointer-events-auto">
+        <ul class="max-w-md mx-auto grid grid-cols-4">
+          <li>
+            <a href="#today" class="flex flex-col items-center justify-center min-h-[56px] py-gutter-xs gap-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+              <span class="material-symbols-outlined text-[22px]" aria-hidden="true">wb_sunny</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Today</span>
+            </a>
+          </li>
+          <li>
+            <a href="#studies" class="flex flex-col items-center justify-center min-h-[56px] py-gutter-xs gap-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+              <span class="material-symbols-outlined text-[22px]" aria-hidden="true">menu_book</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Studies</span>
+            </a>
+          </li>
+          <li>
+            <a href="#planner" aria-current="page" class="flex flex-col items-center justify-center min-h-[56px] py-gutter-xs gap-gutter-xs text-light-primary">
+              <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">calendar_today</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Planner</span>
+            </a>
+          </li>
+          <li>
+            <a href="#notebook" class="flex flex-col items-center justify-center min-h-[56px] py-gutter-xs gap-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+              <span class="material-symbols-outlined text-[22px]" aria-hidden="true">edit_note</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Notebook</span>
+            </a>
+          </li>
+        </ul>
+      </nav>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const tabs = document.querySelectorAll('[data-view-tab]');
+      const panels = document.querySelectorAll('[data-view-panel]');
+      tabs.forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          const target = tab.getAttribute('data-view-tab');
+          tabs.forEach(function (t) {
+            const active = t === tab;
+            t.setAttribute('aria-selected', String(active));
+            t.classList.toggle('bg-light-surface-container-low', active);
+            t.classList.toggle('text-light-primary', active);
+            t.classList.toggle('border', active);
+            t.classList.toggle('border-light-outline', active);
+            t.classList.toggle('text-light-on-surface-variant', !active);
+          });
+          panels.forEach(function (p) {
+            p.hidden = p.getAttribute('data-view-panel') !== target;
+          });
+        });
+      });
+
+      const availBtn = document.getElementById('toggle-availability');
+      const availDrawer = document.getElementById('availability-drawer');
+      if (availBtn && availDrawer) {
+        availBtn.addEventListener('click', function () {
+          availDrawer.hidden = !availDrawer.hidden;
+        });
+      }
+
+      const shiftBtn = document.getElementById('shift-block-btn');
+      const block1Time = document.getElementById('block-1-time');
+      const block1Meta = document.getElementById('block-1-meta');
+      let shifted = false;
+      if (shiftBtn && block1Time && block1Meta) {
+        shiftBtn.addEventListener('click', function () {
+          shifted = !shifted;
+          block1Time.textContent = shifted ? '16:30' : '16:00';
+          block1Meta.textContent = shifted ? '16:30–17:30 · 60m left' : '16:00–17:00 · 60m left';
+          shiftBtn.textContent = shifted ? 'Reset 16:00' : 'Shift +30m';
+        });
+      }
+
+      const openAddBtn = document.getElementById('open-add-study');
+      const closeAddBtn = document.getElementById('close-add-study');
+      const addDrawer = document.getElementById('add-study-drawer');
+      const addedSlot = document.getElementById('added-study-slot');
+      const addedTitle = document.getElementById('added-study-title');
+      if (openAddBtn && addDrawer) {
+        openAddBtn.addEventListener('click', function () { addDrawer.hidden = false; });
+      }
+      if (closeAddBtn && addDrawer) {
+        closeAddBtn.addEventListener('click', function () { addDrawer.hidden = true; });
+      }
+      document.querySelectorAll('[data-quick-topic]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          if (addedSlot && addedTitle && addDrawer) {
+            addedTitle.textContent = btn.getAttribute('data-quick-topic');
+            addedSlot.hidden = false;
+            addDrawer.hidden = true;
+          }
+        });
+      });
+
+      const toggleReplan = document.getElementById('toggle-replan-btn');
+      const replanCard = document.getElementById('replan-preview-card');
+      const applyReplan = document.getElementById('apply-replan-btn');
+      const dismissReplan = document.getElementById('dismiss-replan-btn');
+      if (toggleReplan && replanCard) {
+        toggleReplan.addEventListener('click', function () { replanCard.hidden = !replanCard.hidden; });
+      }
+      if (dismissReplan && replanCard) {
+        dismissReplan.addEventListener('click', function () { replanCard.hidden = true; });
+      }
+      if (applyReplan && replanCard && addedSlot && addedTitle) {
+        applyReplan.addEventListener('click', function () {
+          addedTitle.textContent = '1.2 Kinematics Revision · 45m';
+          addedSlot.hidden = false;
+          replanCard.hidden = true;
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>
