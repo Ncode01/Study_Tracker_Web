@@ -501,7 +501,7 @@ function AcademicSetupReviewContent({
       </p>
       {sync !== "Synced" && (
         <p role="status">
-          Showing the current cached workspace snapshot · sync status: {sync}.
+          Showing the available workspace snapshot · sync status: {sync}.
         </p>
       )}
 

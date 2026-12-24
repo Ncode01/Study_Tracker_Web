@@ -47,7 +47,7 @@ export type AcademicSetupSeries = {
   title: string;
   activity: Item<"commitment">["activity"];
   subjectLabel: string;
-  status: "Current" | "Future" | "Ended" | "No current rule";
+  status: "Current from" | "Starts" | "Ended" | "No current rule";
   date?: string;
   weekday: string;
   time: string;
@@ -98,9 +98,9 @@ function seriesStatus(
     .at(-1);
   const rule = current ?? future ?? historical;
   const status = current
-    ? "Current"
+    ? "Current from"
     : future
-      ? "Future"
+      ? "Starts"
       : historical?.until && historical.until < today
         ? "Ended"
         : "No current rule";
@@ -110,11 +110,13 @@ function seriesStatus(
       ? "Monday (default)"
       : "Day not set";
   const time = rule?.startMinute === undefined
-    ? "Time not set"
+    ? rule?.durationMinutes === undefined
+      ? "Time not set"
+      : `Time not set · ${rule.durationMinutes} min estimated`
     : `${String(Math.floor(rule.startMinute / 60)).padStart(2, "0")}:${String(rule.startMinute % 60).padStart(2, "0")}${rule.durationMinutes ? ` · ${rule.durationMinutes} min` : ""}`;
   return {
     status,
-    date: status === "Future" ? future?.from : status === "Ended" ? historical?.until : undefined,
+    date: current?.from ?? (future ? future.from : historical?.until),
     weekday: day,
     time,
   };

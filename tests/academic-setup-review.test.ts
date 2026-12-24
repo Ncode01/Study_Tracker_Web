@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import { defaultPreferences } from "../src/al";
 import { LessonIndex, TopicIndex } from "../src/al";
 import { academicSetupReview, academicSetupRoutes } from "../src/academic-setup-review";
-import { defaultSubjects, weekdayOf, type Item } from "../src/domain";
+import {
+  academicRelationshipIssues,
+  defaultSubjects,
+  itemSchema,
+  weekdayOf,
+  type Item,
+} from "../src/domain";
 import { journeyCatalog } from "../src/journey-catalog";
 import { topicDraft } from "../src/journey-evidence";
 import { shiftDay } from "../src/calculations";
@@ -20,6 +26,7 @@ const lesson = (
   subject: string,
   source: Item<"lesson">["source"],
   attendance: Item<"lesson">["attendance"],
+  topicId: string,
 ): Item<"lesson"> => ({
   id,
   kind: "lesson",
@@ -28,7 +35,7 @@ const lesson = (
   subject,
   source,
   date: today,
-  topicIds: [],
+  topicIds: [topicId],
   attendance,
   caughtUpTopicIds: [],
 });
@@ -109,16 +116,20 @@ describe("academic setup review snapshot", () => {
       curriculumKey: undefined,
     };
     const mapped = topic("chemistry/3.2/mole-and-avogadro-constant");
+    const physicsTopic = topic("physics/1.2/significant-figures");
     const archived = { ...topic("chemistry/4.2/gas-density-and-molar-mass"), archived: true };
-    const topicIndex = new TopicIndex([unit, first, second, mapped, archived]);
+    const topicIndex = new TopicIndex([unit, first, second, mapped, physicsTopic, archived]);
     const lessonRecords = [
-      lesson("school-unknown", chemistry.id, "school", "unknown"),
-      lesson("tuition-missed", chemistry.id, "tuition", "missed"),
-      lesson("physics-school", physics.id, "school", "attended"),
+      lesson("school-unknown", chemistry.id, "school", "unknown", mapped.id),
+      lesson("tuition-missed", chemistry.id, "tuition", "missed", mapped.id),
+      lesson("physics-school", physics.id, "school", "attended", physicsTopic.id),
     ];
     const lessons = new LessonIndex(lessonRecords);
+    const records = [...subjects, unit, first, second, mapped, physicsTopic, archived, ...lessonRecords];
+    expect(records.every((record) => itemSchema.safeParse(record).success)).toBe(true);
+    expect(academicRelationshipIssues(records)).toEqual(new Map());
     const result = academicSetupReview(
-      [...subjects, unit, first, second, mapped, archived, ...lessonRecords],
+      records,
       topicIndex,
       lessons,
       today,
@@ -133,30 +144,37 @@ describe("academic setup review snapshot", () => {
   it("reports current, future and ended rules, unknown times, and Combined Mathematics once", () => {
     const current = series("current-tuition", "tuition", shiftDay(today, -7), shiftDay(today, 2), {
       subject: physics.id,
+      rules: [{ from: shiftDay(today, -7), until: shiftDay(today, 2), weekday: weekdayOf(shiftDay(today, -7)), fixed: true, durationMinutes: 75 }],
     });
     const futureCombined = series("future-combined-paper", "paper", shiftDay(today, 7), undefined, {
-      subject: subjects.find((item) => item.title === "Pure Mathematics")!.id,
       subjectGroup: "combined-maths",
       rules: [{ from: shiftDay(today, 7), weekday: weekdayOf(shiftDay(today, 7)), fixed: true, startMinute: 900, durationMinutes: 120 }],
     });
-    const ended = series("ended-recording", "required-recording", shiftDay(today, -14), shiftDay(today, -1));
+    const ended = series("ended-recording", "required-recording", shiftDay(today, -14), shiftDay(today, -1), {
+      subject: chemistry.id,
+    });
+    const records = [...subjects, current, futureCombined, ended];
+    expect(records.every((record) => itemSchema.safeParse(record).success)).toBe(true);
+    expect(academicRelationshipIssues(records)).toEqual(new Map());
     const review = academicSetupReview(
-      [...subjects, current, futureCombined, ended],
+      records,
       new TopicIndex([]),
       new LessonIndex([]),
       today,
     );
     expect(review.series).toMatchObject([
-      { id: "current-tuition", status: "Current", weekday: weekdayLabels(shiftDay(today, -7)), time: "Time not set" },
-      { id: "ended-recording", status: "Ended" },
-      { id: "future-combined-paper", status: "Future", subjectLabel: "Combined Mathematics", time: "15:00 · 120 min" },
+      { id: "current-tuition", status: "Current from", date: shiftDay(today, -7), weekday: weekdayLabels(shiftDay(today, -7)), time: "Time not set · 75 min estimated" },
+      { id: "ended-recording", status: "Ended", date: shiftDay(today, -1) },
+      { id: "future-combined-paper", status: "Starts", date: shiftDay(today, 7), subjectLabel: "Combined Mathematics", time: "15:00 · 120 min" },
     ]);
     expect(review.series.filter((item) => item.subjectLabel === "Combined Mathematics")).toHaveLength(1);
   });
 
   it("keeps projected paper and recording obligations separate from pending marks without changing records", () => {
     const paper = series("paper-series", "paper", today, today);
-    const recording = series("recording-series", "required-recording", today, today);
+    const recording = series("recording-series", "required-recording", today, today, {
+      subject: chemistry.id,
+    });
     const unmarked: Item<"assessment"> = {
       id: "unmarked-paper",
       kind: "assessment",
