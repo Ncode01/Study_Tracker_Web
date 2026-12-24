@@ -800,6 +800,29 @@ class WorkspaceController extends ChangeNotifier {
     await _repo?.put(rec);
   }
 
+  /// Reverts accidental school or class coverage for [topicId] by removing it
+  /// from matching lessons (deleting any quick-coverage lesson that becomes empty).
+  Future<void> undoQuickCoverage({
+    required String subjectId,
+    required String source,
+    required String topicId,
+  }) async {
+    final matching = lessons
+        .where((l) =>
+            l.subject == subjectId &&
+            l.source == source &&
+            l.topicIds.contains(topicId))
+        .toList();
+    for (final l in matching) {
+      final remaining = l.topicIds.where((id) => id != topicId).toList();
+      if (remaining.isEmpty && l.data['quickCoverage'] == true) {
+        await deleteRecord(l.id);
+      } else {
+        await updateLesson(l, topicIds: remaining);
+      }
+    }
+  }
+
   /// Imports top-level units & lessons from the bundled real NIE A/L 2028
   /// curriculum catalog for a subject, skipping duplicates already present.
   Future<int> importStarterOutlineFromCatalog(String subjectId) async {

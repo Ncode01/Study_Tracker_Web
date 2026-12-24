@@ -10,7 +10,6 @@ import '../theme/paper_widgets.dart';
 import '../theme/trululu_theme.dart';
 import 'app_shell.dart';
 import 'class_checkin_sheet.dart';
-import 'journey_screen.dart';
 import 'settings_screen.dart';
 import 'topic_detail_screen.dart';
 
@@ -37,12 +36,12 @@ class _StudiesScreenState extends State<StudiesScreen> {
   String _query = '';
   String _filter = 'All'; // All | Exam | To revise
   String _classFilter = 'All'; // All | school | tuition
-  bool _showJourney = false;
   bool _allExpanded = false;
   bool _editingExamScope = false;
   String? _selectedExamId;
   final Set<String> _selectedTopicIds = {};
   final Set<String> _expandedIds = {};
+  final Map<String, GlobalKey> _topicKeys = {};
 
   static const _learningDescriptions = {
     'Not started': "I haven't studied this yet.",
@@ -436,13 +435,6 @@ class _StudiesScreenState extends State<StudiesScreen> {
     final c = context.trululu;
     final ctrl = WorkspaceScope.of(context);
 
-    if (_showJourney) {
-      return JourneyScreen(
-        initialSubjectId: _selectedSubjectId,
-        onBackToOutline: () => setState(() => _showJourney = false),
-      );
-    }
-
     final subjectExams = _sortedExamsFor(ctrl);
     final activeExam = subjectExams
             .where((e) => e.id == _selectedExamId)
@@ -541,13 +533,6 @@ class _StudiesScreenState extends State<StudiesScreen> {
                       ),
                     ],
                   ),
-                ),
-                IconButton(
-                  tooltip: 'Academic Journey',
-                  visualDensity: VisualDensity.compact,
-                  icon: Icon(Icons.explore_outlined,
-                      size: 21, color: c.primary),
-                  onPressed: () => setState(() => _showJourney = true),
                 ),
                 IconButton(
                   tooltip: 'Add topic',
@@ -829,6 +814,7 @@ class _StudiesScreenState extends State<StudiesScreen> {
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 6,
+                    runSpacing: 6,
                     children: [
                       for (final f in const ['All', 'Exam', 'To revise'])
                         ChoiceChip(
@@ -836,6 +822,20 @@ class _StudiesScreenState extends State<StudiesScreen> {
                           selected: _filter == f,
                           onSelected: (_) => setState(() => _filter = f),
                         ),
+                      if (leaves.isNotEmpty) ...[
+                        ActionChip(
+                          avatar: const Icon(Icons.school_outlined, size: 15),
+                          label: const Text('School'),
+                          onPressed: () =>
+                              _jumpToSourceLesson(ctrl, leaves, 'school'),
+                        ),
+                        ActionChip(
+                          avatar: const Icon(Icons.groups_outlined, size: 15),
+                          label: const Text('Class'),
+                          onPressed: () =>
+                              _jumpToSourceLesson(ctrl, leaves, 'tuition'),
+                        ),
+                      ],
                     ],
                   ),
 
@@ -1142,6 +1142,49 @@ class _StudiesScreenState extends State<StudiesScreen> {
     );
   }
 
+  void _jumpToSourceLesson(
+    WorkspaceController ctrl,
+    List<StudyRecord> leaves,
+    String source,
+  ) {
+    // Find the latest covered topic for [source], or the first uncovered one.
+    StudyRecord? target;
+    for (final t in leaves.reversed) {
+      final cov = ctrl.lessonIndex.coverageFor(t, ctrl.preferences);
+      final obs = source == 'school'
+          ? cov.school.observations
+          : cov.tuition.observations;
+      if (obs.isNotEmpty) {
+        target = t;
+        break;
+      }
+    }
+    target ??= leaves.firstOrNull;
+    if (target == null) return;
+
+    // Expand all ancestor chapters so the target node is mounted.
+    var parentId = target.parent;
+    setState(() {
+      while (parentId != null) {
+        _expandedIds.add(parentId!);
+        parentId = ctrl.topicIndex.byId[parentId]?.parent;
+      }
+    });
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final key = _topicKeys[target!.id];
+      final ctx = key?.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(
+          ctx,
+          duration: const Duration(milliseconds: 350),
+          curve: Curves.easeOutCubic,
+          alignment: 0.25,
+        );
+      }
+    });
+  }
+
   Widget _buildRecursiveNode(
     BuildContext context,
     WorkspaceController ctrl,
@@ -1159,25 +1202,69 @@ class _StudiesScreenState extends State<StudiesScreen> {
 
     if (children.isEmpty) {
       if (!matchesLeaf(node)) return const SizedBox.shrink();
+      final nodeKey = _topicKeys.putIfAbsent(node.id, () => GlobalKey());
       return Padding(
-        padding: EdgeInsets.only(left: depth * 10.0, bottom: 6),
-        child: _LeanTopicRow(
-          topic: node,
-          ctrl: ctrl,
-          activeExam: activeExam,
-          inExam: examTopicSet.contains(node.id),
-          selected: _selectedTopicIds.contains(node.id),
-          selectionActive: selectionActive,
-          showExamFlag: _editingExamScope && activeExam != null,
-          onCycleLearning: () => ctrl.setTopicLearning(
-            node,
-            _nextLearningState(node.learning),
+        key: nodeKey,
+        padding: EdgeInsets.only(left: depth * 10.0, bottom: 8),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Vertical timeline spine + milestone dot
+              SizedBox(
+                width: 22,
+                child: Column(
+                  children: [
+                    Container(
+                      width: 2,
+                      height: 14,
+                      color: c.outlineVariant,
+                    ),
+                    Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: node.learning == 'Confident'
+                            ? c.success
+                            : node.learning == 'Practicing'
+                                ? c.warning
+                                : c.surfaceContainerHigh,
+                        border: Border.all(color: c.outline, width: 1.5),
+                      ),
+                    ),
+                    Expanded(
+                      child: Container(
+                        width: 2,
+                        color: c.outlineVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: _LeanTopicRow(
+                  topic: node,
+                  ctrl: ctrl,
+                  activeExam: activeExam,
+                  inExam: examTopicSet.contains(node.id),
+                  selected: _selectedTopicIds.contains(node.id),
+                  selectionActive: selectionActive,
+                  showExamFlag: _editingExamScope && activeExam != null,
+                  onCycleLearning: () => ctrl.setTopicLearning(
+                    node,
+                    _nextLearningState(node.learning),
+                  ),
+                  onToggleSelect: () => setState(() {
+                    if (!_selectedTopicIds.remove(node.id)) {
+                      _selectedTopicIds.add(node.id);
+                    }
+                  }),
+                ),
+              ),
+            ],
           ),
-          onToggleSelect: () => setState(() {
-            if (!_selectedTopicIds.remove(node.id)) {
-              _selectedTopicIds.add(node.id);
-            }
-          }),
         ),
       );
     }
@@ -1363,17 +1450,63 @@ class _LeanTopicRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 6),
-            // Passive School & Class coverage dots (no popup clutter)
-            if (schoolCovered)
-              Padding(
-                padding: const EdgeInsets.only(right: 4),
-                child: Icon(Icons.school_outlined, size: 15, color: c.success),
+            // Tappable School & Class coverage badges (tap to mark, tap again to revert)
+            InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () async {
+                final subj = topic.subject ?? 'al-2028-subject-2';
+                if (schoolCovered) {
+                  await ctrl.undoQuickCoverage(
+                    subjectId: subj,
+                    source: 'school',
+                    topicId: topic.id,
+                  );
+                } else {
+                  await ctrl.quickMarkCoverage(
+                    subjectId: subj,
+                    source: 'school',
+                    topicIds: [topic.id],
+                    attendance: 'attended',
+                  );
+                }
+              },
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Icon(
+                  Icons.school_outlined,
+                  size: 16,
+                  color: schoolCovered ? c.success : c.outlineVariant,
+                ),
               ),
-            if (classCovered)
-              Padding(
-                padding: const EdgeInsets.only(right: 4),
-                child: Icon(Icons.groups_outlined, size: 15, color: c.primary),
+            ),
+            InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () async {
+                final subj = topic.subject ?? 'al-2028-subject-2';
+                if (classCovered) {
+                  await ctrl.undoQuickCoverage(
+                    subjectId: subj,
+                    source: 'tuition',
+                    topicId: topic.id,
+                  );
+                } else {
+                  await ctrl.quickMarkCoverage(
+                    subjectId: subj,
+                    source: 'tuition',
+                    topicIds: [topic.id],
+                    attendance: 'attended',
+                  );
+                }
+              },
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Icon(
+                  Icons.groups_outlined,
+                  size: 16,
+                  color: classCovered ? c.primary : c.outlineVariant,
+                ),
               ),
+            ),
             if (showExamFlag)
               IconButton(
                 visualDensity: VisualDensity.compact,

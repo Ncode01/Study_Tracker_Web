@@ -79,6 +79,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
               children: [
                 DropdownButtonFormField<String>(
                   initialValue: subjectId,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Subject'),
                   items: const [
                     DropdownMenuItem(
@@ -97,6 +98,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   initialValue: paper,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Paper type'),
                   items: StudySchema.papers
                       .map((p) => DropdownMenuItem(value: p, child: Text(p)))
@@ -110,6 +112,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
                     initialValue: term ?? 'Term 1',
+                    isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Term'),
                     items: StudySchema.terms
                         .map((t) => DropdownMenuItem(value: t, child: Text(t)))
@@ -209,8 +212,8 @@ class _NotebookScreenState extends State<NotebookScreen> {
             ? 30
             : 8;
     final days = List.generate(
-      dayCount.clamp(7, 8),
-      (i) => ColomboTime.shiftDay(today, i - (dayCount.clamp(7, 8) - 1)),
+      dayCount,
+      (i) => ColomboTime.shiftDay(today, i - (dayCount - 1)),
     );
 
     final indSecs = AlCalculations.secondsForDay(filteredSessions, activeDay,
@@ -244,7 +247,9 @@ class _NotebookScreenState extends State<NotebookScreen> {
       String topicTitle,
     })>[];
     for (final lesson in ctrl.lessons) {
-      if (lesson.attendance != 'missed' || lesson.recoveryDismissedOn != null) {
+      if (lesson.source != 'tuition' ||
+          lesson.attendance != 'missed' ||
+          lesson.recoveryDismissedOn != null) {
         continue;
       }
       if (!_matchesSubject(lesson.subject)) continue;
