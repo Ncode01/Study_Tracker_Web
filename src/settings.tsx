@@ -441,6 +441,19 @@ function BackupIssues({ issues, label }: { issues: BackupIssue[]; label: string 
     </details>
   );
 }
+function refreshSettingsPage() {
+  if (document.querySelector('form[aria-busy="true"]')) {
+    window.alert("A settings save is still in progress. Wait for it to finish before refreshing.");
+    return;
+  }
+  if (
+    window.confirm(
+      "Refreshing Settings will discard all unsaved changes on this page, including drafts in other settings sections. Refresh now?",
+    )
+  ) {
+    window.location.reload();
+  }
+}
 function StudyPreferences() {
   const { items, prefs, savePreferences } = useWorkspace();
   const [busy, setBusy] = useState(false),
@@ -477,7 +490,7 @@ function StudyPreferences() {
   );
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || pendingAck) return;
     const data = new FormData(event.currentTarget);
     setBusy(true);
     setMessage("");
@@ -538,7 +551,7 @@ function StudyPreferences() {
   return (
     <section className="panel inset sf-stack">
       <h2>Study preferences</h2>
-      <form className="sf-form" key={resetToken} onSubmit={submit}>
+      <form className="sf-form" key={resetToken} aria-busy={busy} onSubmit={submit}>
         <div className="sf-fields">
           <label>
             Daily study target (minutes)
@@ -638,7 +651,8 @@ function StudyPreferences() {
             <button
               type="button"
               className="secondary"
-              onClick={() => window.location.reload()}
+              onClick={refreshSettingsPage}
+              disabled={busy}
             >
               Refresh settings
             </button>
@@ -737,7 +751,7 @@ function PersonalRoutineSettings() {
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || pendingAck) return;
     const parsed = personalRoutineSchema.safeParse(routine);
     if (!parsed.success) {
       setMessage(parsed.error.issues.map((issue) => issue.message).join(" "));
@@ -815,7 +829,7 @@ function PersonalRoutineSettings() {
         These are editable defaults for your A/L Planner. They never create
         attendance or study records, and past availability is not inferred.
       </p>
-      <form className="sf-form" onSubmit={(event) => void submit(event)}>
+      <form className="sf-form" aria-busy={busy} onSubmit={(event) => void submit(event)}>
         <fieldset className="sf-fields">
           <legend>Normal school days</legend>
           {routineWeekdays.map(([weekday, label]) => (
@@ -906,7 +920,8 @@ function PersonalRoutineSettings() {
               <button
                 type="button"
                 className="secondary"
-                onClick={() => window.location.reload()}
+                onClick={refreshSettingsPage}
+                disabled={busy}
               >
                 Refresh settings
               </button>
