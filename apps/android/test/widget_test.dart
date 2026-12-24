@@ -51,20 +51,17 @@ void main() {
     expect(find.text('Studied today'), findsOneWidget);
     expect(find.text('Focus'), findsOneWidget);
 
-    // Switch to Studies and verify all 4 tabs render cleanly
+    // Switch to Studies and verify lean 2-tab layout (Syllabus + Classes)
     await tester.tap(find.text('Studies').last);
     await tester.pumpAndSettle();
-    expect(find.text('Overview'), findsOneWidget);
     expect(find.text('Syllabus'), findsOneWidget);
     expect(find.text('Classes'), findsOneWidget);
-    expect(find.text('Recovery'), findsOneWidget);
+    expect(find.text('Overview'), findsNothing);
+    expect(find.text('Recovery'), findsNothing);
 
-    await tester.tap(find.text('Syllabus'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Classes'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Recovery'));
-    await tester.pumpAndSettle();
+    expect(find.text('Weekly classes (Sri Lanka)'), findsOneWidget);
 
     // Switch to Planner
     await tester.tap(find.text('Planner').last);
@@ -122,19 +119,19 @@ void main() {
     await tester.pumpWidget(TrululuApp(controller: controller));
     await tester.pumpAndSettle();
 
-    // Open Studies → Syllabus
+    // Open Studies → Syllabus → compact exam bar sheet
     await tester.tap(find.text('Studies').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Syllabus'));
-    await tester.pumpAndSettle();
 
-    expect(find.text('Exam details'), findsOneWidget);
+    expect(find.text('Term Test · 1 topics'), findsOneWidget);
     expect(controller.exams.length, 1);
     expect(controller.exams.first.archived, isFalse);
     expect(controller.exams.first.topicIds, [topic.id]);
 
-    // Open Exam details and tap Cancel
-    await tester.tap(find.text('Exam details'));
+    // Open Exam sheet → Exam details → Cancel
+    await tester.tap(find.text('Term Test · 1 topics'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Exam details'));
     await tester.pumpAndSettle();
     expect(find.text('Archive exam'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
@@ -144,7 +141,9 @@ void main() {
     expect(controller.exams.first.archived, isFalse);
     expect(controller.exams.first.topicIds, [topic.id]);
 
-    // Open New exam and tap Cancel
+    // Open Exam sheet → New exam → Cancel
+    await tester.tap(find.text('Term Test · 1 topics'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('New exam'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel'));
@@ -152,8 +151,10 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(controller.exams.length, 1);
 
-    // Open Exam details → Archive exam → Keep exam (cancels confirmation)
-    await tester.tap(find.text('Exam details'));
+    // Open Exam sheet → Exam details → Archive exam → Keep exam
+    await tester.tap(find.text('Term Test · 1 topics'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Exam details'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Archive exam'));
     await tester.tap(find.text('Archive exam'));

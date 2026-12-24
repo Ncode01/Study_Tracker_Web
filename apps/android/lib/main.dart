@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'data/class_notification_service.dart';
 import 'data/firebase_config.dart';
 import 'data/workspace_controller.dart';
 import 'screens/app_shell.dart';
@@ -10,6 +11,7 @@ import 'theme/trululu_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await ClassNotificationService.instance.init();
 
   var firebaseReady = false;
   if (StudyForgeFirebaseConfig.isConfigured) {

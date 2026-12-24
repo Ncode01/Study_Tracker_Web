@@ -2,19 +2,28 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../data/class_notification_service.dart';
 import '../data/workspace_controller.dart';
 import '../models/al_logic.dart';
 import '../models/record_models.dart';
 import '../theme/paper_widgets.dart';
 import '../theme/trululu_theme.dart';
 import 'app_shell.dart';
+import 'class_checkin_sheet.dart';
 import 'journey_screen.dart';
 import 'settings_screen.dart';
 import 'topic_detail_screen.dart';
 
-/// Studies screen — 4-tab notebook workspace (`Overview`, `Syllabus`, `Classes`,
-/// `Recovery`) combining the Trululu visual hierarchy with full web parity
-/// (`src/syllabus.tsx`, `src/pilot-map.tsx`, `src/study-row.tsx`, `src/ink-lessons.tsx`).
+/// Studies screen — lean 2-tab mobile workspace (`Syllabus`, `Classes`).
+///
+/// Design rules:
+/// - **No `Overview` or `Recovery` nagging tabs**: progress & Continue sit cleanly
+///   at the top of `Syllabus`.
+/// - **School coverage stays visible**, but school absences **never** trigger
+///   catch-up or recovery reminders.
+/// - **Future tuition classes** use Sri Lanka (`Asia/Colombo`) post-class
+///   check-in notifications to log attendance and immediately schedule recording
+///   watch time when missed.
 class StudiesScreen extends StatefulWidget {
   const StudiesScreen({super.key});
 
@@ -23,14 +32,14 @@ class StudiesScreen extends StatefulWidget {
 }
 
 class _StudiesScreenState extends State<StudiesScreen> {
-  String _tab = 'overview'; // overview | syllabus | classes | recovery
+  String _tab = 'syllabus'; // syllabus | classes
   String _selectedSubjectId = 'al-2028-subject-2';
   String _query = '';
-  String _filter = 'All';
-  String _classFilter = 'All'; // All | school | tuition | missed
+  String _filter = 'All'; // All | Exam | To revise
+  String _classFilter = 'All'; // All | school | tuition
   bool _showJourney = false;
-  bool _showFilters = false;
   bool _allExpanded = false;
+  bool _editingExamScope = false;
   String? _selectedExamId;
   final Set<String> _selectedTopicIds = {};
   final Set<String> _expandedIds = {};
@@ -41,6 +50,17 @@ class _StudiesScreenState extends State<StudiesScreen> {
     'Practicing': 'I understand it but need more practice.',
     'Confident': 'I can handle questions independently.',
   };
+
+  static const _weekdayNames = [
+    '',
+    'Mon',
+    'Tue',
+    'Wed',
+    'Thu',
+    'Fri',
+    'Sat',
+    'Sun',
+  ];
 
   String _shortPill(String title) {
     final lower = title.toLowerCase();
@@ -58,12 +78,28 @@ class _StudiesScreenState extends State<StudiesScreen> {
     return Icons.architecture_outlined;
   }
 
+  String _nextLearningState(String current) {
+    return switch (current) {
+      'Not started' => 'Learning',
+      'Learning' => 'Practicing',
+      'Practicing' => 'Confident',
+      _ => 'Not started',
+    };
+  }
+
+  String _formatMinute(int minute) {
+    final h24 = (minute ~/ 60) % 24;
+    final m = minute % 60;
+    final suffix = h24 >= 12 ? 'PM' : 'AM';
+    final h12 = h24 == 0 ? 12 : (h24 > 12 ? h24 - 12 : h24);
+    return '$h12:${m.toString().padLeft(2, '0')} $suffix';
+  }
+
   List<StudyRecord> _sortedExamsFor(WorkspaceController ctrl) {
     final today = ctrl.today;
     final list = ctrl.exams
         .where((e) => e.subject == _selectedSubjectId && !e.archived)
         .toList();
-    // Upcoming dated exams first, then undated, then past exams (matches web upcomingExams)
     list.sort((a, b) {
       int rank(StudyRecord e) {
         if (e.date == null) return 1;
@@ -85,15 +121,17 @@ class _StudiesScreenState extends State<StudiesScreen> {
       builder: (ctx) => AlertDialog(
         title: Text('Import $subjectName outline?'),
         content: const Text(
-          'Adds the official NIE A/L 2028 units and lessons from the bundled syllabus files. Existing topics with matching keys or titles are skipped. No study history or attendance is fabricated.',
+          'Adds the official NIE A/L 2028 units and lessons from the bundled syllabus files. Existing topics are skipped. No study history is fabricated.',
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Import outline')),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Import outline'),
+          ),
         ],
       ),
     );
@@ -139,8 +177,10 @@ class _StudiesScreenState extends State<StudiesScreen> {
     }
   }
 
-  Future<void> _showExamDialog(BuildContext context,
-      {StudyRecord? existing}) async {
+  Future<void> _showExamDialog(
+    BuildContext context, {
+    StudyRecord? existing,
+  }) async {
     final ctrl = WorkspaceScope.of(context);
     final result = await showDialog<_ExamDialogResult>(
       context: context,
@@ -150,7 +190,10 @@ class _StudiesScreenState extends State<StudiesScreen> {
     if (result.archive && existing != null) {
       await ctrl.archiveExam(existing, true);
       if (mounted && _selectedExamId == existing.id) {
-        setState(() => _selectedExamId = null);
+        setState(() {
+          _selectedExamId = null;
+          _editingExamScope = false;
+        });
       }
       return;
     }
@@ -173,12 +216,109 @@ class _StudiesScreenState extends State<StudiesScreen> {
     );
   }
 
+  Future<void> _showExamSheet(
+    BuildContext context,
+    List<StudyRecord> subjectExams,
+    StudyRecord? activeExam,
+  ) async {
+    final c = context.trululu;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Exam scope', style: TrululuTypography.headlineMd(ctx)),
+            const SizedBox(height: 8),
+            if (subjectExams.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Text(
+                  'No upcoming exams for ${c.subjectShortLabel(_selectedSubjectId)}.',
+                  style: TrululuTypography.labelSm(ctx),
+                ),
+              )
+            else
+              for (final exam in subjectExams)
+                ListTile(
+                  dense: true,
+                  leading: Icon(
+                    exam.id == activeExam?.id
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_off,
+                    color: exam.id == activeExam?.id ? c.primary : c.outline,
+                  ),
+                  title: Text(exam.title ?? 'Exam'),
+                  subtitle: Text(
+                    '${exam.topicIds.length} topics · ${exam.date ?? 'no date'}',
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'Exam details',
+                    icon: const Icon(Icons.edit_outlined, size: 19),
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _showExamDialog(context, existing: exam);
+                    },
+                  ),
+                  onTap: () {
+                    setState(() => _selectedExamId = exam.id);
+                    Navigator.pop(ctx);
+                  },
+                ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    _showExamDialog(context);
+                  },
+                  icon: const Icon(Icons.add, size: 17),
+                  label: const Text('New exam'),
+                ),
+                if (activeExam != null)
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      setState(
+                        () => _editingExamScope = !_editingExamScope,
+                      );
+                    },
+                    icon: Icon(
+                      _editingExamScope ? Icons.check : Icons.flag_outlined,
+                      size: 17,
+                    ),
+                    label: Text(
+                      _editingExamScope ? 'Done editing scope' : 'Edit scope',
+                    ),
+                  ),
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    setState(() => _allExpanded = !_allExpanded);
+                  },
+                  child: Text(_allExpanded ? 'Collapse all' : 'Expand all'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _showLessonDialog(
     BuildContext context, {
     StudyRecord? existing,
     List<String>? topicIds,
     String titleLabel = 'Lesson',
-    String initialSource = 'school',
+    String initialSource = 'tuition',
     String initialAttendance = 'attended',
   }) async {
     final ctrl = WorkspaceScope.of(context);
@@ -228,10 +368,43 @@ class _StudiesScreenState extends State<StudiesScreen> {
     }
   }
 
+  Future<void> _showAddClassDialog(BuildContext context) async {
+    final ctrl = WorkspaceScope.of(context);
+    final result = await showDialog<
+        ({String title, int weekday, int startMinute, int durationMinutes})>(
+      context: context,
+      builder: (_) => _AddClassDialog(
+        defaultTitle: '${context.trululu.subjectShortLabel(_selectedSubjectId)} class',
+      ),
+    );
+    if (result == null || !context.mounted) return;
+    await ClassNotificationService.instance.requestPermission();
+    await ctrl.saveCommitment(
+      title: result.title,
+      activity: 'tuition',
+      subjectId: _selectedSubjectId,
+      fromDate: ctrl.today,
+      weekday: result.weekday,
+      startMinute: result.startMinute,
+      durationMinutes: result.durationMinutes,
+      fixed: true,
+    );
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Class added — check-in notification scheduled (${_weekdayNames[result.weekday]} · Sri Lanka time).',
+          ),
+        ),
+      );
+    }
+  }
+
   Future<void> _showBulkLearningSheet(BuildContext context) async {
     final ctrl = WorkspaceScope.of(context);
     final chosen = await showModalBottomSheet<String>(
       context: context,
+      showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -254,7 +427,7 @@ class _StudiesScreenState extends State<StudiesScreen> {
       final targets =
           ctrl.topics.where((t) => _selectedTopicIds.contains(t.id));
       await ctrl.setBulkTopicLearning(targets, chosen);
-      setState(() => _selectedTopicIds.clear());
+      if (mounted) setState(() => _selectedTopicIds.clear());
     }
   }
 
@@ -283,13 +456,19 @@ class _StudiesScreenState extends State<StudiesScreen> {
         .toList()
       ..sort((a, b) => (b.date ?? '').compareTo(a.date ?? ''));
 
-    // Real metrics for Overview tab
+    final subjectCommitments = ctrl.commitments
+        .where((cm) =>
+            !cm.archived &&
+            cm.data['activity'] == 'tuition' &&
+            (cm.subject == _selectedSubjectId ||
+                cm.data['subjectGroup'] == 'combined-maths' &&
+                    (_selectedSubjectId == 'al-2028-subject-0' ||
+                        _selectedSubjectId == 'al-2028-subject-1')))
+        .toList();
+
     final coveredCount = leaves
-        .where((t) =>
-            t.learning == 'Practicing' || t.learning == 'Confident')
+        .where((t) => t.learning == 'Practicing' || t.learning == 'Confident')
         .length;
-    final confidentCount =
-        leaves.where((t) => t.learning == 'Confident').length;
     final enrolledCount = leaves.where((t) => t.schedule != null).length;
     final revisedOnceCount =
         leaves.where((t) => t.schedule?.lastReviewed != null).length;
@@ -311,61 +490,28 @@ class _StudiesScreenState extends State<StudiesScreen> {
         .length;
     final overallPct = leaves.isEmpty ? 0.0 : coveredCount / leaves.length;
 
-    // Filter predicate
+    // 3 lean filters: All | Exam | To revise
     final qLower = _query.trim().toLowerCase();
     bool matchesLeaf(StudyRecord t) {
       if (qLower.isNotEmpty &&
           !(t.title ?? '').toLowerCase().contains(qLower)) {
         return false;
       }
-      final cov = ctrl.lessonIndex.coverageFor(t, ctrl.preferences);
-      final missed =
-          cov.school.missed.isNotEmpty || cov.tuition.missed.isNotEmpty;
-      final due = t.schedule != null &&
-          t.schedule!.due.compareTo(ctrl.today) <= 0;
+      final due =
+          t.schedule != null && t.schedule!.due.compareTo(ctrl.today) <= 0;
       return switch (_filter) {
         'Exam' => examTopicSet.contains(t.id),
-        'Gaps' => missed || due || t.learning == 'Not started',
-        'Revision due' => due,
-        'Missed' => missed,
-        'School backlog' => cov.school.missed.isNotEmpty,
-        'Class backlog' => cov.tuition.missed.isNotEmpty,
-        'Not started' => t.learning == 'Not started',
-        'Confident' => t.learning == 'Confident',
-        'Selected only' => _selectedTopicIds.contains(t.id),
+        'To revise' => due,
         _ => true,
       };
     }
 
-    int countForFilter(String f) {
-      final old = _filter;
-      _filter = f;
-      final count = leaves.where(matchesLeaf).length;
-      _filter = old;
-      return count;
-    }
-
-    // Missed recovery groups
-    final missedLessons = subjectLessons
-        .where((l) =>
-            l.attendance == 'missed' &&
-            l.recoveryDismissedOn == null &&
-            l.topicIds.any((id) => !l.caughtUpTopicIds.contains(id)))
-        .toList();
-
-    // Next best action for Overview
     final dueInSubject = AlCalculations.prioritizeDueReviews(
       leaves,
       subjectExams,
       ctrl.today,
     );
     final nextTopic = dueInSubject.firstOrNull?.topic ??
-        missedLessons
-            .expand((l) => l.topicIds
-                .where((id) => !l.caughtUpTopicIds.contains(id))
-                .map((id) => ctrl.topicIndex.byId[id])
-                .whereType<StudyRecord>())
-            .firstOrNull ??
         leaves.where((t) => t.learning != 'Confident').firstOrNull;
 
     final topLevel = ctrl.topics
@@ -375,13 +521,6 @@ class _StudiesScreenState extends State<StudiesScreen> {
             !t.archived)
         .toList()
       ..sort((a, b) => a.order.compareTo(b.order));
-
-    final subjectTarget = ctrl.academicTargets
-        .where((t) =>
-            !t.archived &&
-            (t.data['subjectScope'] == _selectedSubjectId ||
-                t.data['subjectScope'] == 'all'))
-        .firstOrNull;
 
     return NotebookGridBackground(
       child: Column(
@@ -396,7 +535,7 @@ class _StudiesScreenState extends State<StudiesScreen> {
                       Text('Studies',
                           style: TrululuTypography.display(context)),
                       Text(
-                        'Your syllabus, progress and next steps.',
+                        'Your syllabus & class check-ins.',
                         overflow: TextOverflow.ellipsis,
                         style: TrululuTypography.labelSm(context),
                       ),
@@ -439,34 +578,7 @@ class _StudiesScreenState extends State<StudiesScreen> {
                 _selectedTopicIds.isNotEmpty ? 16 : 96,
               ),
               children: [
-                // Search + filter button
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        onChanged: (v) => setState(() => _query = v),
-                        decoration: InputDecoration(
-                          hintText: 'Search topics...',
-                          prefixIcon: Icon(Icons.search,
-                              size: 18, color: c.onSurfaceVariant),
-                          fillColor: c.surfaceContainerLow,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton.outlined(
-                      tooltip: 'Filters',
-                      isSelected: _showFilters || _filter != 'All',
-                      icon: Icon(Icons.tune, color: c.onSurface),
-                      onPressed: () =>
-                          setState(() => _showFilters = !_showFilters),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: TrululuSpacing.md),
-
-                // 4-tab pill bar: Overview | Syllabus | Classes | Recovery
+                // 2-tab pill bar: Syllabus | Classes
                 Container(
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
@@ -477,10 +589,8 @@ class _StudiesScreenState extends State<StudiesScreen> {
                   child: Row(
                     children: [
                       for (final t in [
-                        ('overview', 'Overview'),
                         ('syllabus', 'Syllabus'),
                         ('classes', 'Classes'),
-                        ('recovery', 'Recovery'),
                       ])
                         Expanded(
                           child: InkWell(
@@ -499,10 +609,7 @@ class _StudiesScreenState extends State<StudiesScreen> {
                                     : null,
                               ),
                               child: Text(
-                                t.$1 == 'recovery' && missedLessons.isNotEmpty
-                                    ? '${t.$2} (${missedLessons.length})'
-                                    : t.$2,
-                                overflow: TextOverflow.ellipsis,
+                                t.$2,
                                 style: TrululuTypography.labelSm(
                                   context,
                                   color: _tab == t.$1
@@ -519,7 +626,7 @@ class _StudiesScreenState extends State<StudiesScreen> {
 
                 const SizedBox(height: TrululuSpacing.md),
 
-                // Subject pills in canonical ctrl.subjects order
+                // Subject pills
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
@@ -532,10 +639,11 @@ class _StudiesScreenState extends State<StudiesScreen> {
                             onTap: () => setState(() {
                               _selectedSubjectId = subj.id;
                               _selectedExamId = null;
+                              _editingExamScope = false;
                               _selectedTopicIds.clear();
                             }),
                             child: Container(
-                              height: 38,
+                              height: 36,
                               padding:
                                   const EdgeInsets.symmetric(horizontal: 12),
                               decoration: BoxDecoration(
@@ -557,10 +665,10 @@ class _StudiesScreenState extends State<StudiesScreen> {
                                 children: [
                                   Icon(
                                     _subjectIcon(subj.id),
-                                    size: 16,
+                                    size: 15,
                                     color: c.onSurface,
                                   ),
-                                  const SizedBox(width: 6),
+                                  const SizedBox(width: 5),
                                   Text(
                                     _shortPill(subj.title ?? subj.id),
                                     style: TrululuTypography.labelSm(
@@ -579,97 +687,13 @@ class _StudiesScreenState extends State<StudiesScreen> {
 
                 const SizedBox(height: TrululuSpacing.md),
 
-                // Class tracking disabled notice
-                if (ctrl.preferences.tuitionEnabled[_selectedSubjectId] ==
-                    false) ...[
+                if (_tab == 'syllabus') ...[
+                  // Slim Summary + Continue Learning header card
                   PaperCard(
-                    color: c.plannerNote,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 8),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Class tracking is off for ${c.subjectShortLabel(_selectedSubjectId)}.',
-                            style: TrululuTypography.labelSm(context),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () =>
-                              ctrl.setTuitionEnabled(_selectedSubjectId, true),
-                          child: const Text('Enable'),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: TrululuSpacing.md),
-                ],
-
-                if (_tab == 'overview') ...[
-                  // ── TAB 1: OVERVIEW (Reference-inspired, 100% real data) ──
-                  PaperCard(
+                    padding: const EdgeInsets.all(14),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 44,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                color: c.subjectColor(_selectedSubjectId)
-                                    .withValues(alpha: 0.2),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Icon(_subjectIcon(_selectedSubjectId),
-                                  color: c.onSurface),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    c.subjectShortLabel(_selectedSubjectId),
-                                    style:
-                                        TrululuTypography.headlineMd(context),
-                                  ),
-                                  Text(
-                                    leaves.isEmpty
-                                        ? 'Empty syllabus'
-                                        : '${leaves.length} topics · $confidentCount confident',
-                                    style: TrululuTypography.labelSm(context),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: leaves.isEmpty
-                                    ? c.surfaceContainerHigh
-                                    : missedLessons.isEmpty
-                                        ? c.success.withValues(alpha: 0.22)
-                                        : c.plannerNote,
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(color: c.outline),
-                              ),
-                              child: Text(
-                                leaves.isEmpty
-                                    ? 'Setup'
-                                    : missedLessons.isEmpty
-                                        ? 'On Track'
-                                        : '${missedLessons.length} missed',
-                                style: TrululuTypography.labelSm(
-                                  context,
-                                  color: c.onSurface,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
                         Row(
                           children: [
                             Expanded(
@@ -677,7 +701,7 @@ class _StudiesScreenState extends State<StudiesScreen> {
                                 borderRadius: BorderRadius.circular(999),
                                 child: LinearProgressIndicator(
                                   value: overallPct,
-                                  minHeight: 10,
+                                  minHeight: 8,
                                   backgroundColor: c.surfaceContainerHigh,
                                   valueColor: AlwaysStoppedAnimation(c.success),
                                 ),
@@ -686,34 +710,28 @@ class _StudiesScreenState extends State<StudiesScreen> {
                             const SizedBox(width: 10),
                             Text(
                               '${(overallPct * 100).round()}%',
-                              style: TrululuTypography.monoLg(context, size: 18),
+                              style: TrululuTypography.monoLg(context, size: 16),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 12),
-                        Divider(color: c.outlineVariant),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 8),
                         Row(
                           children: [
-                            _OverviewKpi(
-                              icon: Icons.menu_book_outlined,
-                              label: 'Covered',
-                              value: '$coveredCount / ${leaves.length}',
+                            _MiniStat(
+                              label: 'Done',
+                              value: '$coveredCount/${leaves.length}',
                             ),
-                            _OverviewKpi(
-                              icon: Icons.refresh,
-                              label: 'Revision R1',
-                              value: '$revisedOnceCount / $enrolledCount',
+                            _MiniStat(
+                              label: 'Revised',
+                              value: '$revisedOnceCount/$enrolledCount',
                             ),
-                            _OverviewKpi(
-                              icon: Icons.school_outlined,
+                            _MiniStat(
                               label: 'School',
                               value: leaves.isEmpty
                                   ? '—'
                                   : '${((schoolCoveredCount / leaves.length) * 100).round()}%',
                             ),
-                            _OverviewKpi(
-                              icon: Icons.groups_outlined,
+                            _MiniStat(
                               label: 'Class',
                               value: leaves.isEmpty
                                   ? '—'
@@ -721,347 +739,105 @@ class _StudiesScreenState extends State<StudiesScreen> {
                             ),
                           ],
                         ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: TrululuSpacing.lg),
-
-                  // Starter outline prompt when subject is empty
-                  if (leaves.isEmpty) ...[
-                    PaperCard(
-                      color: c.plannerNote,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Import the official A/L 2028 syllabus',
-                              style: TrululuTypography.titleMd(context)),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Populate real units & lessons from the bundled NIE 2017-based curriculum files (no fabricated study progress).',
-                            style: TrululuTypography.labelSm(context),
-                          ),
+                        if (nextTopic != null) ...[
                           const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
+                          Divider(color: c.outlineVariant, height: 1),
+                          const SizedBox(height: 10),
+                          Row(
                             children: [
-                              FilledButton.icon(
-                                onPressed: () => _importStarterOutline(context),
-                                icon: const Icon(Icons.download_outlined,
-                                    size: 18),
-                                label: const Text('Preview & import outline'),
-                              ),
-                              OutlinedButton.icon(
-                                onPressed: () => _showAddTopicDialog(context),
-                                icon: const Icon(Icons.add, size: 18),
-                                label: const Text('Add manually'),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: TrululuSpacing.lg),
-                  ],
-
-                  // Continue Learning (Next Best Action)
-                  if (nextTopic != null) ...[
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text('Continue Learning',
-                              style: TrululuTypography.headlineMd(context)),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: c.plannerNote,
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: c.outline),
-                          ),
-                          child: Text(
-                            dueInSubject.isNotEmpty
-                                ? 'Review due'
-                                : 'Next Best Action',
-                            style: TrululuTypography.labelSm(context,
-                                color: c.onSurface),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    PaperCard(
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
+                              Expanded(
+                                child: Text(
                                   nextTopic.title ?? 'Topic',
+                                  overflow: TextOverflow.ellipsis,
                                   style: TrululuTypography.titleMd(context),
                                 ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  '${nextTopic.learning} · Est. ${AlCalculations.reviewEstimate(nextTopic, ctrl.preferences)}m',
-                                  style: TrululuTypography.labelSm(context),
+                              ),
+                              const SizedBox(width: 8),
+                              FilledButton.icon(
+                                onPressed: () =>
+                                    AppShell.maybeOf(context)?.openFocus(
+                                  subjectId: nextTopic.subject,
+                                  topicId: nextTopic.id,
+                                  topicTitle: nextTopic.title,
+                                  purpose: dueInSubject.isNotEmpty
+                                      ? 'Revising'
+                                      : 'Learning',
                                 ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          FilledButton.icon(
-                            onPressed: () =>
-                                AppShell.maybeOf(context)?.openFocus(
-                              subjectId: nextTopic.subject,
-                              topicId: nextTopic.id,
-                              topicTitle: nextTopic.title,
-                              purpose: dueInSubject.isNotEmpty
-                                  ? 'Revising'
-                                  : 'Learning',
-                            ),
-                            icon: const Icon(Icons.play_arrow, size: 18),
-                            label: const Text('Study'),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: TrululuSpacing.lg),
-                  ],
-
-                  // Syllabus Progress unit list
-                  if (topLevel.isNotEmpty) ...[
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text('Syllabus Progress',
-                              style: TrululuTypography.headlineMd(context)),
-                        ),
-                        TextButton(
-                          onPressed: () => setState(() {
-                            _tab = 'syllabus';
-                            _allExpanded = true;
-                          }),
-                          child: const Text('Expand all'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    for (final unit in topLevel) ...[
-                      Builder(builder: (_) {
-                        final uLeaves = ctrl.topicIndex.under(unit.id);
-                        final done = uLeaves
-                            .where((l) =>
-                                l.learning == 'Practicing' ||
-                                l.learning == 'Confident')
-                            .length;
-                        final pct =
-                            uLeaves.isEmpty ? 0.0 : done / uLeaves.length;
-                        final statusText = done == uLeaves.length && uLeaves.isNotEmpty
-                            ? 'Completed'
-                            : done > 0
-                                ? 'In progress'
-                                : 'Not started';
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: PaperCard(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 12),
-                            child: InkWell(
-                              onTap: () => setState(() {
-                                _tab = 'syllabus';
-                                _expandedIds.add(unit.id);
-                              }),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    pct >= 1.0 && uLeaves.isNotEmpty
-                                        ? Icons.check_circle
-                                        : done > 0
-                                            ? Icons.play_circle_fill
-                                            : Icons.radio_button_unchecked,
-                                    color: pct >= 1.0 && uLeaves.isNotEmpty
-                                        ? c.success
-                                        : done > 0
-                                            ? c.warning
-                                            : c.outline,
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          unit.title ?? 'Unit',
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TrululuTypography.titleMd(
-                                              context),
-                                        ),
-                                        Text(
-                                          '$done / ${uLeaves.length} lessons · $statusText',
-                                          style: TrululuTypography.labelSm(
-                                              context),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  SizedBox(
-                                    width: 64,
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.end,
-                                      children: [
-                                        Text(
-                                          '${(pct * 100).round()}%',
-                                          style: TrululuTypography.monoSm(
-                                              context),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        ClipRRect(
-                                          borderRadius:
-                                              BorderRadius.circular(999),
-                                          child: LinearProgressIndicator(
-                                            value: pct,
-                                            minHeight: 6,
-                                            backgroundColor:
-                                                c.surfaceContainerHigh,
-                                            valueColor: AlwaysStoppedAnimation(
-                                                c.success),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Icon(Icons.chevron_right,
-                                      color: c.onSurfaceVariant),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      }),
-                    ],
-                  ],
-
-                  // Active Target Banner (real record or clean CTA)
-                  const SizedBox(height: TrululuSpacing.sm),
-                  PaperCard(
-                    color: c.success.withValues(alpha: 0.14),
-                    child: Row(
-                      children: [
-                        Icon(Icons.flag_outlined, color: c.onSurface),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                subjectTarget?.title ?? 'No active target',
-                                style: TrululuTypography.titleMd(context),
-                              ),
-                              Text(
-                                subjectTarget != null
-                                    ? 'Deadline: ${subjectTarget.data['deadline']}'
-                                    : 'Set a target in Notebook → Catch-up to track pace.',
-                                style: TrululuTypography.labelSm(context),
+                                icon: const Icon(Icons.play_arrow, size: 17),
+                                label: const Text('Study'),
                               ),
                             ],
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ] else if (_tab == 'syllabus') ...[
-                  // ── TAB 2: SYLLABUS (Recursive N-level tree + full CRUD) ──
-                  PaperCard(
-                    padding: const EdgeInsets.all(TrululuSpacing.md),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (activeExam != null)
-                          DropdownButton<String>(
-                            isExpanded: true,
-                            value: activeExam.id,
-                            underline: const SizedBox.shrink(),
-                            items: subjectExams
-                                .map((e) => DropdownMenuItem(
-                                      value: e.id,
-                                      child: Text(
-                                        '${e.title} · ${e.scopeStatus} (${e.topicIds.length})',
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ))
-                                .toList(),
-                            onChanged: (v) =>
-                                setState(() => _selectedExamId = v),
-                          )
-                        else
-                          Text(
-                            'No upcoming exam scope for ${c.subjectShortLabel(_selectedSubjectId)}',
-                            style: TrululuTypography.labelSm(context),
-                          ),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 4,
-                          children: [
-                            if (activeExam != null)
-                              OutlinedButton(
-                                onPressed: () => _showExamDialog(context,
-                                    existing: activeExam),
-                                child: const Text('Exam details'),
-                              ),
-                            OutlinedButton.icon(
-                              onPressed: () => _showExamDialog(context),
-                              icon: const Icon(Icons.add, size: 16),
-                              label: const Text('New exam'),
-                            ),
-                            TextButton(
-                              onPressed: () =>
-                                  setState(() => _allExpanded = !_allExpanded),
-                              child: Text(_allExpanded
-                                  ? 'Collapse all'
-                                  : 'Expand all'),
-                            ),
-                          ],
-                        ),
+                        ],
                       ],
                     ),
                   ),
 
-                  if (_showFilters || _filter != 'All') ...[
-                    const SizedBox(height: TrululuSpacing.sm),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
+                  const SizedBox(height: TrululuSpacing.sm),
+
+                  // Single compact exam bar + search row
+                  PaperCard(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    child: InkWell(
+                      onTap: () =>
+                          _showExamSheet(context, subjectExams, activeExam),
                       child: Row(
                         children: [
-                          for (final f in [
-                            'All',
-                            'Exam',
-                            'Gaps',
-                            'Revision due',
-                            'Missed',
-                            'School backlog',
-                            'Class backlog',
-                            'Not started',
-                            'Confident',
-                            'Selected only',
-                          ])
-                            Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: ChoiceChip(
-                                label: Text('$f (${countForFilter(f)})'),
-                                selected: _filter == f,
-                                onSelected: (_) => setState(() => _filter = f),
-                              ),
+                          Icon(
+                            Icons.flag_outlined,
+                            size: 18,
+                            color: _editingExamScope
+                                ? c.primary
+                                : c.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              activeExam != null
+                                  ? '${activeExam.title} · ${activeExam.topicIds.length} topics'
+                                  : 'Add exam scope',
+                              overflow: TextOverflow.ellipsis,
+                              style: TrululuTypography.titleMd(context),
                             ),
+                          ),
+                          if (_editingExamScope)
+                            Text(
+                              'Editing',
+                              style: TrululuTypography.labelSm(context,
+                                  color: c.primary),
+                            ),
+                          Icon(Icons.expand_more,
+                              size: 20, color: c.onSurfaceVariant),
                         ],
                       ),
                     ),
-                  ],
+                  ),
+
+                  const SizedBox(height: TrululuSpacing.sm),
+
+                  // Search + 3 lean filter chips
+                  TextField(
+                    onChanged: (v) => setState(() => _query = v),
+                    decoration: InputDecoration(
+                      hintText: 'Search topics...',
+                      prefixIcon: Icon(Icons.search,
+                          size: 18, color: c.onSurfaceVariant),
+                      fillColor: c.surfaceContainerLow,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final f in const ['All', 'Exam', 'To revise'])
+                        ChoiceChip(
+                          label: Text(f),
+                          selected: _filter == f,
+                          onSelected: (_) => setState(() => _filter = f),
+                        ),
+                    ],
+                  ),
 
                   const SizedBox(height: TrululuSpacing.md),
 
@@ -1104,60 +880,132 @@ class _StudiesScreenState extends State<StudiesScreen> {
                         examTopicSet,
                         0,
                       ),
-                ] else if (_tab == 'classes') ...[
-                  // ── TAB 3: CLASSES (Icon filter counts + crisp v2 cards) ──
-                  Builder(builder: (_) {
-                    final schoolCnt = subjectLessons
-                        .where((l) => l.source == 'school')
-                        .length;
-                    final classCnt = subjectLessons
-                        .where((l) => l.source == 'tuition')
-                        .length;
-                    final missedCnt = subjectLessons
-                        .where((l) => l.attendance == 'missed')
-                        .length;
-                    return Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            for (final cf in [
-                              ('All', 'All', subjectLessons.length),
-                              ('school', 'School', schoolCnt),
-                              ('tuition', 'Class', classCnt),
-                              ('missed', 'Missed', missedCnt),
-                            ])
-                              ChoiceChip(
-                                label: Text('${cf.$2} ${cf.$3}'),
-                                selected: _classFilter == cf.$1,
-                                onSelected: (_) =>
-                                    setState(() => _classFilter = cf.$1),
-                              ),
-                          ],
+                ] else ...[
+                  // ── TAB 2: CLASSES (Weekly schedule + check-ins + history) ──
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Weekly classes (Sri Lanka)',
+                          style: TrululuTypography.headlineMd(context),
                         ),
-                        FilledButton.icon(
-                          onPressed: () => _showLessonDialog(
-                            context,
-                            topicIds: leaves.take(1).map((t) => t.id).toList(),
-                            titleLabel: c.subjectShortLabel(_selectedSubjectId),
+                      ),
+                      FilledButton.icon(
+                        onPressed: () => _showAddClassDialog(context),
+                        icon: const Icon(Icons.add, size: 16),
+                        label: const Text('Add class'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (subjectCommitments.isEmpty)
+                    PaperCard(
+                      child: Text(
+                        'Add your weekly ${c.subjectShortLabel(_selectedSubjectId)} class to get an automatic check-in notification right when it finishes.',
+                        style: TrululuTypography.bodyMd(
+                          context,
+                          color: c.onSurfaceVariant,
+                        ),
+                      ),
+                    )
+                  else
+                    for (final cm in subjectCommitments) ...[
+                      Builder(builder: (_) {
+                        final rules = cm.data['rules'];
+                        final rule = rules is List && rules.isNotEmpty && rules.first is Map
+                            ? rules.first as Map
+                            : null;
+                        final weekday = (rule?['weekday'] as num?)?.toInt() ?? 1;
+                        final startMin =
+                            (rule?['startMinute'] as num?)?.toInt() ?? 15 * 60;
+                        final duration =
+                            (rule?['durationMinutes'] as num?)?.toInt() ?? 120;
+                        final endMin = (startMin + duration).clamp(0, 23 * 60 + 59);
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: PaperCard(
+                            padding: const EdgeInsets.all(12),
+                            child: Row(
+                              children: [
+                                Icon(Icons.notifications_active_outlined,
+                                    color: c.primary, size: 20),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        cm.title ?? 'Class',
+                                        style:
+                                            TrululuTypography.titleMd(context),
+                                      ),
+                                      Text(
+                                        '${_weekdayNames[weekday.clamp(1, 7)]} · ${_formatMinute(startMin)}–${_formatMinute(endMin)}',
+                                        style:
+                                            TrululuTypography.labelSm(context),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                FilledButton.tonal(
+                                  onPressed: () => showClassCheckInSheet(
+                                    context,
+                                    payload: ClassCheckInPayload(
+                                      commitmentId: cm.id,
+                                      subjectId: _selectedSubjectId,
+                                      title: cm.title ?? 'Class',
+                                      durationMinutes: duration,
+                                    ),
+                                  ),
+                                  child: const Text('Check in'),
+                                ),
+                              ],
+                            ),
                           ),
-                          icon: const Icon(Icons.add, size: 16),
-                          label: const Text('Record'),
-                        ),
-                      ],
-                    );
-                  }),
+                        );
+                      }),
+                    ],
+
                   const SizedBox(height: TrululuSpacing.md),
+
+                  // Quick manual history section (All | School | Class)
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      Wrap(
+                        spacing: 6,
+                        children: [
+                          for (final cf in const [
+                            ('All', 'All'),
+                            ('school', 'School'),
+                            ('tuition', 'Class'),
+                          ])
+                            ChoiceChip(
+                              label: Text(cf.$2),
+                              selected: _classFilter == cf.$1,
+                              onSelected: (_) =>
+                                  setState(() => _classFilter = cf.$1),
+                            ),
+                        ],
+                      ),
+                      TextButton.icon(
+                        onPressed: () => _showLessonDialog(
+                          context,
+                          topicIds: leaves.take(1).map((t) => t.id).toList(),
+                          titleLabel: c.subjectShortLabel(_selectedSubjectId),
+                        ),
+                        icon: const Icon(Icons.add, size: 16),
+                        label: const Text('Log lesson'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
                   Builder(builder: (_) {
                     final filtered = subjectLessons.where((l) {
-                      if (_classFilter == 'missed') {
-                        return l.attendance == 'missed';
-                      }
                       if (_classFilter != 'All') {
                         return l.source == _classFilter;
                       }
@@ -1166,9 +1014,11 @@ class _StudiesScreenState extends State<StudiesScreen> {
                     if (filtered.isEmpty) {
                       return PaperCard(
                         child: Text(
-                          'No lessons recorded for this filter.',
-                          style: TrululuTypography.bodyMd(context,
-                              color: c.onSurfaceVariant),
+                          'No lessons logged yet for this filter.',
+                          style: TrululuTypography.bodyMd(
+                            context,
+                            color: c.onSurfaceVariant,
+                          ),
                         ),
                       );
                     }
@@ -1176,93 +1026,48 @@ class _StudiesScreenState extends State<StudiesScreen> {
                       children: [
                         for (final l in filtered)
                           Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.only(bottom: 8),
                             child: PaperCard(
-                              padding: const EdgeInsets.all(TrululuSpacing.md),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              child: Row(
                                 children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
+                                  Icon(
+                                    l.source == 'school'
+                                        ? Icons.school_outlined
+                                        : Icons.groups_outlined,
+                                    size: 18,
+                                    color: c.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
                                           '${l.source == 'school' ? 'School' : 'Class'} · ${l.date ?? ''}',
                                           style: TrululuTypography.titleMd(
                                               context),
                                         ),
-                                      ),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 8, vertical: 2),
-                                        decoration: BoxDecoration(
-                                          color: l.attendance == 'missed'
-                                              ? c.error.withValues(alpha: 0.14)
-                                              : c.surfaceContainerHigh,
-                                          borderRadius:
-                                              BorderRadius.circular(999),
-                                        ),
-                                        child: Text(
-                                          l.attendance,
+                                        Text(
+                                          '${l.topicIds.length} topic(s) · ${l.attendance}',
                                           style: TrululuTypography.labelSm(
-                                            context,
-                                            color: l.attendance == 'missed'
-                                                ? c.error
-                                                : c.onSurfaceVariant,
-                                          ),
+                                              context),
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '${l.topicIds.length} topic(s)${l.caughtUpTopicIds.isNotEmpty ? ' · ${l.caughtUpTopicIds.length} caught up' : ''}',
-                                    style: TrululuTypography.monoSm(context),
-                                  ),
-                                  if ((l.notes ?? '').isNotEmpty)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 4),
-                                      child: Text(l.notes!,
-                                          style: TrululuTypography.labelSm(
-                                              context)),
+                                      ],
                                     ),
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.end,
-                                    children: [
-                                      TextButton(
-                                        onPressed: () => _showLessonDialog(
-                                            context,
-                                            existing: l),
-                                        child: const Text('Edit'),
-                                      ),
-                                      TextButton(
-                                        onPressed: () async {
-                                          final ok = await showDialog<bool>(
-                                            context: context,
-                                            builder: (ctx) => AlertDialog(
-                                              title:
-                                                  const Text('Delete lesson?'),
-                                              actions: [
-                                                TextButton(
-                                                  onPressed: () =>
-                                                      Navigator.pop(ctx, false),
-                                                  child: const Text('Cancel'),
-                                                ),
-                                                FilledButton(
-                                                  onPressed: () =>
-                                                      Navigator.pop(ctx, true),
-                                                  child: const Text('Delete'),
-                                                ),
-                                              ],
-                                            ),
-                                          );
-                                          if (ok == true) {
-                                            await ctrl.deleteRecord(l.id);
-                                          }
-                                        },
-                                        child: Text('Delete',
-                                            style: TextStyle(color: c.error)),
-                                      ),
-                                    ],
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Edit lesson',
+                                    icon: const Icon(Icons.edit_outlined,
+                                        size: 18),
+                                    onPressed: () => _showLessonDialog(
+                                      context,
+                                      existing: l,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -1271,99 +1076,12 @@ class _StudiesScreenState extends State<StudiesScreen> {
                       ],
                     );
                   }),
-                ] else ...[
-                  // ── TAB 4: RECOVERY (Missed lessons catch-up queue) ──
-                  if (missedLessons.isEmpty)
-                    PaperCard(
-                      child: Text(
-                        'All missed school and class topics in ${c.subjectShortLabel(_selectedSubjectId)} are caught up!',
-                        style: TrululuTypography.bodyMd(context,
-                            color: c.onSurfaceVariant),
-                      ),
-                    )
-                  else
-                    for (final lesson in missedLessons)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: PaperCard(
-                          padding: const EdgeInsets.all(TrululuSpacing.md),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      'Missed ${lesson.source == 'school' ? 'School' : 'Class'} · ${lesson.date ?? ''}',
-                                      style:
-                                          TrululuTypography.titleMd(context),
-                                    ),
-                                  ),
-                                  TextButton(
-                                    onPressed: () => ctrl.dismissLessonRecovery(
-                                        lesson, 'Dismissed from Recovery'),
-                                    child: const Text('Dismiss'),
-                                  ),
-                                ],
-                              ),
-                              for (final tid in lesson.topicIds)
-                                Builder(builder: (_) {
-                                  final topic = ctrl.topicIndex.byId[tid];
-                                  if (topic == null) {
-                                    return const SizedBox.shrink();
-                                  }
-                                  final caught =
-                                      lesson.caughtUpTopicIds.contains(tid);
-                                  return ListTile(
-                                    contentPadding: EdgeInsets.zero,
-                                    leading: Checkbox(
-                                      value: caught,
-                                      onChanged: (v) => ctrl.markTopicCaughtUp(
-                                          lesson, tid, v == true),
-                                    ),
-                                    title: Text(topic.title ?? 'Topic'),
-                                    trailing: Wrap(
-                                      spacing: 4,
-                                      children: [
-                                        IconButton(
-                                          tooltip: 'Send to Planner',
-                                          icon: const Icon(
-                                              Icons.calendar_today_outlined,
-                                              size: 18),
-                                          onPressed: () => ctrl.addTask(
-                                            title: 'Catch up: ${topic.title}',
-                                            subjectId: topic.subject,
-                                            topicId: topic.id,
-                                            date: ctrl.today,
-                                            purpose: 'Learning',
-                                          ),
-                                        ),
-                                        IconButton(
-                                          tooltip: 'Start focus',
-                                          icon: const Icon(Icons.play_arrow,
-                                              size: 20),
-                                          onPressed: () =>
-                                              AppShell.maybeOf(context)
-                                                  ?.openFocus(
-                                            subjectId: topic.subject,
-                                            topicId: topic.id,
-                                            topicTitle: topic.title,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                }),
-                            ],
-                          ),
-                        ),
-                      ),
                 ],
               ],
             ),
           ),
 
-          // Bulk action bar docked cleanly above 5-tab bottom bar (zero overlap)
+          // Bulk action bar shown only during long-press selection mode
           if (_selectedTopicIds.isNotEmpty)
             Container(
               margin: const EdgeInsets.fromLTRB(12, 0, 12, 74),
@@ -1410,60 +1128,6 @@ class _StudiesScreenState extends State<StudiesScreen> {
                       onPressed: () => _showBulkLearningSheet(context),
                       child: const Text('Learning'),
                     ),
-                    if (activeExam != null) ...[
-                      const SizedBox(width: 6),
-                      TextButton(
-                        style: TextButton.styleFrom(foregroundColor: c.surface),
-                        onPressed: () async {
-                          final merged = {
-                            ...activeExam.topicIds,
-                            ..._selectedTopicIds,
-                          }.toList();
-                          await ctrl.saveExam(
-                            id: activeExam.id,
-                            subjectId: activeExam.subject!,
-                            title: activeExam.title ?? 'Exam',
-                            date: activeExam.date,
-                            time: activeExam.time,
-                            durationMinutes: activeExam.durationMinutes,
-                            dateStatus: activeExam.dateStatus,
-                            scopeStatus: activeExam.scopeStatus == 'unknown'
-                                ? 'tentative'
-                                : activeExam.scopeStatus,
-                            series: activeExam.data['series']?.toString(),
-                            notes: activeExam.notes,
-                            topicIds: merged,
-                          );
-                          setState(() => _selectedTopicIds.clear());
-                        },
-                        child: const Text('+ Exam'),
-                      ),
-                      TextButton(
-                        style: TextButton.styleFrom(foregroundColor: c.surface),
-                        onPressed: () async {
-                          final remaining = activeExam.topicIds
-                              .where((id) => !_selectedTopicIds.contains(id))
-                              .toList();
-                          await ctrl.saveExam(
-                            id: activeExam.id,
-                            subjectId: activeExam.subject!,
-                            title: activeExam.title ?? 'Exam',
-                            date: activeExam.date,
-                            time: activeExam.time,
-                            durationMinutes: activeExam.durationMinutes,
-                            dateStatus: activeExam.dateStatus,
-                            scopeStatus: remaining.isEmpty
-                                ? 'unknown'
-                                : activeExam.scopeStatus,
-                            series: activeExam.data['series']?.toString(),
-                            notes: activeExam.notes,
-                            topicIds: remaining,
-                          );
-                          setState(() => _selectedTopicIds.clear());
-                        },
-                        child: const Text('- Exam'),
-                      ),
-                    ],
                     IconButton(
                       icon: Icon(Icons.close, size: 18, color: c.surface),
                       onPressed: () =>
@@ -1478,7 +1142,6 @@ class _StudiesScreenState extends State<StudiesScreen> {
     );
   }
 
-  /// Recursive N-level chapter & topic builder (fixes P0-1 & P0-3!).
   Widget _buildRecursiveNode(
     BuildContext context,
     WorkspaceController ctrl,
@@ -1492,34 +1155,29 @@ class _StudiesScreenState extends State<StudiesScreen> {
     final children = (ctrl.topicIndex.children[node.id] ?? const [])
         .where((t) => !t.archived)
         .toList();
+    final selectionActive = _selectedTopicIds.isNotEmpty;
 
     if (children.isEmpty) {
       if (!matchesLeaf(node)) return const SizedBox.shrink();
       return Padding(
-        padding: EdgeInsets.only(left: depth * 12.0, bottom: 6),
-        child: _CompactTopicRow(
+        padding: EdgeInsets.only(left: depth * 10.0, bottom: 6),
+        child: _LeanTopicRow(
           topic: node,
           ctrl: ctrl,
           activeExam: activeExam,
           inExam: examTopicSet.contains(node.id),
           selected: _selectedTopicIds.contains(node.id),
+          selectionActive: selectionActive,
+          showExamFlag: _editingExamScope && activeExam != null,
+          onCycleLearning: () => ctrl.setTopicLearning(
+            node,
+            _nextLearningState(node.learning),
+          ),
           onToggleSelect: () => setState(() {
             if (!_selectedTopicIds.remove(node.id)) {
               _selectedTopicIds.add(node.id);
             }
           }),
-          onQuickCoverage: (source, attendance) => ctrl.quickMarkCoverage(
-            subjectId: node.subject ?? _selectedSubjectId,
-            source: source,
-            topicIds: [node.id],
-            attendance: attendance,
-          ),
-          onLogLesson: (source) => _showLessonDialog(
-            context,
-            topicIds: [node.id],
-            titleLabel: node.title ?? 'Topic',
-            initialSource: source,
-          ),
         ),
       );
     }
@@ -1531,20 +1189,15 @@ class _StudiesScreenState extends State<StudiesScreen> {
     }
 
     final ready = descendantLeaves
-        .where(
-            (l) => l.learning == 'Practicing' || l.learning == 'Confident')
+        .where((l) => l.learning == 'Practicing' || l.learning == 'Confident')
         .length;
-    final allSelected = descendantLeaves.isNotEmpty &&
-        descendantLeaves.every((l) => _selectedTopicIds.contains(l.id));
-    final someSelected =
-        descendantLeaves.any((l) => _selectedTopicIds.contains(l.id));
     final expanded = _allExpanded ||
         _expandedIds.contains(node.id) ||
         _query.isNotEmpty ||
         _filter != 'All';
 
     return Padding(
-      padding: EdgeInsets.only(left: depth * 10.0, bottom: 8),
+      padding: EdgeInsets.only(left: depth * 8.0, bottom: 8),
       child: PaperCard(
         padding: EdgeInsets.zero,
         clip: true,
@@ -1557,28 +1210,9 @@ class _StudiesScreenState extends State<StudiesScreen> {
               child: Container(
                 color: depth == 0 ? c.surfaceContainer : c.surfaceContainerLow,
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                 child: Row(
                   children: [
-                    Checkbox(
-                      tristate: true,
-                      value: allSelected
-                          ? true
-                          : someSelected
-                              ? null
-                              : false,
-                      onChanged: (_) => setState(() {
-                        if (allSelected) {
-                          for (final l in descendantLeaves) {
-                            _selectedTopicIds.remove(l.id);
-                          }
-                        } else {
-                          for (final l in matchingLeaves) {
-                            _selectedTopicIds.add(l.id);
-                          }
-                        }
-                      }),
-                    ),
                     Icon(
                       expanded ? Icons.expand_more : Icons.chevron_right,
                       size: 18,
@@ -1595,13 +1229,12 @@ class _StudiesScreenState extends State<StudiesScreen> {
                       '$ready / ${descendantLeaves.length}',
                       style: TrululuTypography.monoSm(context),
                     ),
-                    const SizedBox(width: 6),
                   ],
                 ),
               ),
             ),
             if (expanded) ...[
-              Divider(color: c.outlineVariant),
+              Divider(color: c.outlineVariant, height: 1),
               Padding(
                 padding: const EdgeInsets.all(6),
                 child: Column(
@@ -1627,14 +1260,8 @@ class _StudiesScreenState extends State<StudiesScreen> {
   }
 }
 
-class _OverviewKpi extends StatelessWidget {
-  const _OverviewKpi({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  final IconData icon;
+class _MiniStat extends StatelessWidget {
+  const _MiniStat({required this.label, required this.value});
   final String label;
   final String value;
 
@@ -1644,30 +1271,38 @@ class _OverviewKpi extends StatelessWidget {
     return Expanded(
       child: Column(
         children: [
-          Icon(icon, size: 17, color: c.onSurfaceVariant),
-          const SizedBox(height: 2),
-          Text(label,
-              overflow: TextOverflow.ellipsis,
-              style: TrululuTypography.labelSm(context)),
-          Text(value,
-              overflow: TextOverflow.ellipsis,
-              style: TrululuTypography.monoSm(context, color: c.onSurface)),
+          Text(
+            label,
+            overflow: TextOverflow.ellipsis,
+            style: TrululuTypography.labelSm(context),
+          ),
+          Text(
+            value,
+            overflow: TextOverflow.ellipsis,
+            style: TrululuTypography.monoSm(context, color: c.onSurface),
+          ),
         ],
       ),
     );
   }
 }
 
-class _CompactTopicRow extends StatelessWidget {
-  const _CompactTopicRow({
+/// Lean topic row:
+/// - Tap left ring → cycles `Not started → Learning → Practicing → Confident`
+/// - Tap row → opens `TopicDetailScreen`
+/// - Long-press row → toggles bulk selection mode
+/// - School & Class coverage shown passively (zero popup clutter)
+class _LeanTopicRow extends StatelessWidget {
+  const _LeanTopicRow({
     required this.topic,
     required this.ctrl,
     required this.activeExam,
     required this.inExam,
     required this.selected,
+    required this.selectionActive,
+    required this.showExamFlag,
+    required this.onCycleLearning,
     required this.onToggleSelect,
-    required this.onQuickCoverage,
-    required this.onLogLesson,
   });
 
   final StudyRecord topic;
@@ -1675,46 +1310,30 @@ class _CompactTopicRow extends StatelessWidget {
   final StudyRecord? activeExam;
   final bool inExam;
   final bool selected;
+  final bool selectionActive;
+  final bool showExamFlag;
+  final VoidCallback onCycleLearning;
   final VoidCallback onToggleSelect;
-  final void Function(String source, String attendance) onQuickCoverage;
-  final void Function(String source) onLogLesson;
-
-  String _covLabel(SourceCoverage cov, String topicId) {
-    if (cov.status == 'not-applicable') return 'N/A';
-    if (cov.missed.isNotEmpty) return 'Missed';
-    final caughtUp = cov.observations.any(
-        (l) => l.attendance == 'missed' && l.caughtUpTopicIds.contains(topicId));
-    if (caughtUp) return 'Caught up';
-    if (cov.observations.isNotEmpty) return 'Covered';
-    if (cov.status == 'not-recorded') return 'Not rec.';
-    return 'Unknown';
-  }
 
   @override
   Widget build(BuildContext context) {
     final c = context.trululu;
     final cov = ctrl.lessonIndex.coverageFor(topic, ctrl.preferences);
-    final schoolLbl = _covLabel(cov.school, topic.id);
-    final classLbl = _covLabel(cov.tuition, topic.id);
-    final due = topic.schedule?.due;
-    final delta = due != null ? ColomboTime.dayDistance(due, ctrl.today) : null;
-    final revText = delta == null
-        ? ''
-        : delta > 0
-            ? 'Overdue ${delta}d'
-            : delta == 0
-                ? 'Due'
-                : 'In ${-delta}d';
+    final schoolCovered = cov.school.observations.isNotEmpty;
+    final classCovered = cov.tuition.observations.isNotEmpty;
 
     return InkWell(
       borderRadius: BorderRadius.circular(12),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => TopicDetailScreen(topicId: topic.id),
-        ),
-      ),
+      onLongPress: onToggleSelect,
+      onTap: selectionActive
+          ? onToggleSelect
+          : () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => TopicDetailScreen(topicId: topic.id),
+                ),
+              ),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
         decoration: BoxDecoration(
           color: selected
               ? c.primaryContainer.withValues(alpha: 0.45)
@@ -1724,99 +1343,49 @@ class _CompactTopicRow extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Checkbox(
-              visualDensity: VisualDensity.compact,
-              value: selected,
-              onChanged: (_) => onToggleSelect(),
-            ),
-            // v3 icon-first Learning progress ring (tappable to change 4 states)
-            PopupMenuButton<String>(
-              tooltip: 'My learning: ${topic.learning}',
-              initialValue: topic.learning,
-              onSelected: (s) => ctrl.setTopicLearning(topic, s),
-              itemBuilder: (_) => StudySchema.learningStates
-                  .map((s) => PopupMenuItem(value: s, child: Text(s)))
-                  .toList(),
-              child: _LearningRing(state: topic.learning),
-            ),
+            if (selectionActive)
+              Checkbox(
+                visualDensity: VisualDensity.compact,
+                value: selected,
+                onChanged: (_) => onToggleSelect(),
+              )
+            else
+              InkWell(
+                customBorder: const CircleBorder(),
+                onTap: onCycleLearning,
+                child: _LearningRing(state: topic.learning),
+              ),
             const SizedBox(width: 8),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    topic.title ?? 'Topic',
-                    style: TrululuTypography.titleMd(context),
-                  ),
-                  const SizedBox(height: 3),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      _CovIconBadge(
-                        icon: Icons.school_outlined,
-                        label: schoolLbl,
-                        onSelected: (cmd) {
-                          if (cmd == 'cover') {
-                            onQuickCoverage('school', 'attended');
-                          } else if (cmd == 'missed') {
-                            onQuickCoverage('school', 'missed');
-                          } else if (cmd == 'record') {
-                            onLogLesson('school');
-                          }
-                        },
-                      ),
-                      _CovIconBadge(
-                        icon: Icons.groups_outlined,
-                        label: classLbl,
-                        onSelected: (cmd) {
-                          if (cmd == 'cover') {
-                            onQuickCoverage('tuition', 'attended');
-                          } else if (cmd == 'missed') {
-                            onQuickCoverage('tuition', 'missed');
-                          } else if (cmd == 'record') {
-                            onLogLesson('tuition');
-                          }
-                        },
-                      ),
-                      if (revText.isNotEmpty)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 1),
-                          decoration: BoxDecoration(
-                            color: delta != null && delta > 0
-                                ? c.error.withValues(alpha: 0.14)
-                                : c.surfaceContainerHigh,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            revText,
-                            style: TrululuTypography.monoSm(
-                              context,
-                              color: delta != null && delta > 0
-                                  ? c.error
-                                  : c.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
+              child: Text(
+                topic.title ?? 'Topic',
+                style: TrululuTypography.titleMd(context),
               ),
             ),
-            if (activeExam != null)
+            const SizedBox(width: 6),
+            // Passive School & Class coverage dots (no popup clutter)
+            if (schoolCovered)
+              Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: Icon(Icons.school_outlined, size: 15, color: c.success),
+              ),
+            if (classCovered)
+              Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: Icon(Icons.groups_outlined, size: 15, color: c.primary),
+              ),
+            if (showExamFlag)
               IconButton(
                 visualDensity: VisualDensity.compact,
-                tooltip: inExam ? 'Remove from exam' : 'Include in exam',
                 icon: Icon(
                   inExam ? Icons.flag_rounded : Icons.outlined_flag,
                   size: 18,
                   color: inExam ? c.primary : c.outline,
                 ),
                 onPressed: () => ctrl.toggleExamTopic(activeExam!, topic.id),
-              ),
-            Icon(Icons.chevron_right, size: 18, color: c.onSurfaceVariant),
+              )
+            else
+              Icon(Icons.chevron_right, size: 18, color: c.onSurfaceVariant),
           ],
         ),
       ),
@@ -1824,8 +1393,6 @@ class _CompactTopicRow extends StatelessWidget {
   }
 }
 
-/// Tactile v3 quarter-ring learning indicator:
-/// Not started = empty | Learning = 1/4 | Practicing = 3/4 | Confident = full ✓
 class _LearningRing extends StatelessWidget {
   const _LearningRing({required this.state});
   final String state;
@@ -1841,13 +1408,13 @@ class _LearningRing extends StatelessWidget {
       _ => (0.0, '0/4', c.outline, false),
     };
     return SizedBox(
-      width: 34,
-      height: 34,
+      width: 32,
+      height: 32,
       child: Stack(
         alignment: Alignment.center,
         children: [
           CustomPaint(
-            size: const Size(34, 34),
+            size: const Size(32, 32),
             painter: _RingPainter(
               fraction: fraction,
               trackColor: c.outlineVariant,
@@ -1856,7 +1423,7 @@ class _LearningRing extends StatelessWidget {
             ),
           ),
           if (filled)
-            Icon(Icons.check, size: 17, color: c.onSuccess)
+            Icon(Icons.check, size: 16, color: c.onSuccess)
           else
             Text(
               short,
@@ -1920,56 +1487,6 @@ class _RingPainter extends CustomPainter {
       old.fraction != fraction || old.color != color || old.filled != filled;
 }
 
-class _CovIconBadge extends StatelessWidget {
-  const _CovIconBadge({
-    required this.icon,
-    required this.label,
-    required this.onSelected,
-  });
-
-  final IconData icon;
-  final String label;
-  final void Function(String cmd) onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.trululu;
-    final (IconData statusIcon, Color color) = switch (label) {
-      'Covered' => (Icons.check, c.success),
-      'Caught up' => (Icons.done_all, c.primary),
-      'Missed' => (Icons.priority_high, c.error),
-      'N/A' => (Icons.remove, c.outline),
-      _ => (Icons.help_outline, c.onSurfaceVariant),
-    };
-    return PopupMenuButton<String>(
-      tooltip: '$label — tap to mark',
-      onSelected: onSelected,
-      itemBuilder: (_) => const [
-        PopupMenuItem(value: 'cover', child: Text('Mark covered')),
-        PopupMenuItem(value: 'missed', child: Text('Mark missed')),
-        PopupMenuItem(value: 'record', child: Text('Record lesson details')),
-      ],
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        decoration: BoxDecoration(
-          color: label == 'Missed'
-              ? c.error.withValues(alpha: 0.12)
-              : c.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 13, color: c.onSurfaceVariant),
-            const SizedBox(width: 2),
-            Icon(statusIcon, size: 13, color: color),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _ExamDialogResult {
   const _ExamDialogResult({
     this.save = false,
@@ -1992,9 +1509,6 @@ class _ExamDialogResult {
   final String notes;
 }
 
-/// Stateful dialog widget so TextEditingControllers are always disposed in
-/// `State.dispose()` AFTER the exit animation completes (prevents
-/// `_dependents.isEmpty` assertion crashes on Cancel/Save).
 class _AddTopicDialog extends StatefulWidget {
   const _AddTopicDialog({
     required this.subjectLabel,
@@ -2049,8 +1563,7 @@ class _AddTopicDialogState extends State<_AddTopicDialog> {
               DropdownButtonFormField<String?>(
                 initialValue: _parentId,
                 isExpanded: true,
-                decoration:
-                    const InputDecoration(labelText: 'Parent chapter'),
+                decoration: const InputDecoration(labelText: 'Parent chapter'),
                 items: [
                   const DropdownMenuItem(
                       value: null, child: Text('Top-level chapter')),
@@ -2074,8 +1587,7 @@ class _AddTopicDialogState extends State<_AddTopicDialog> {
                 DropdownMenuItem(value: 'Medium', child: Text('Medium')),
                 DropdownMenuItem(value: 'Hard', child: Text('Hard')),
               ],
-              onChanged: (v) =>
-                  setState(() => _difficulty = v ?? 'Medium'),
+              onChanged: (v) => setState(() => _difficulty = v ?? 'Medium'),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -2108,7 +1620,6 @@ class _AddTopicDialogState extends State<_AddTopicDialog> {
 
 class _ExamDialog extends StatefulWidget {
   const _ExamDialog({this.existing});
-
   final StudyRecord? existing;
 
   @override
@@ -2156,7 +1667,7 @@ class _ExamDialogState extends State<_ExamDialog> {
       builder: (ctx) => AlertDialog(
         title: const Text('Archive exam?'),
         content: Text(
-          'Hide "${existing.title ?? 'Exam'}" from the active exam list? You can keep all study records intact.',
+          'Hide "${existing.title ?? 'Exam'}" from the active exam list?',
         ),
         actions: [
           TextButton(
@@ -2164,9 +1675,7 @@ class _ExamDialogState extends State<_ExamDialog> {
             child: const Text('Keep exam'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: ctx.trululu.error,
-            ),
+            style: FilledButton.styleFrom(backgroundColor: ctx.trululu.error),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Archive'),
           ),
@@ -2218,8 +1727,7 @@ class _ExamDialogState extends State<_ExamDialog> {
                 DropdownMenuItem(value: 'tentative', child: Text('Tentative')),
                 DropdownMenuItem(value: 'confirmed', child: Text('Confirmed')),
               ],
-              onChanged: (v) =>
-                  setState(() => _dateStatus = v ?? 'tentative'),
+              onChanged: (v) => setState(() => _dateStatus = v ?? 'tentative'),
             ),
             const SizedBox(height: 10),
             DropdownButtonFormField<String>(
@@ -2235,8 +1743,7 @@ class _ExamDialogState extends State<_ExamDialog> {
                 DropdownMenuItem(value: 'tentative', child: Text('Tentative')),
                 DropdownMenuItem(value: 'confirmed', child: Text('Confirmed')),
               ],
-              onChanged: (v) =>
-                  setState(() => _scopeStatus = v ?? 'tentative'),
+              onChanged: (v) => setState(() => _scopeStatus = v ?? 'tentative'),
             ),
             const SizedBox(height: 10),
             TextField(
@@ -2249,16 +1756,6 @@ class _ExamDialogState extends State<_ExamDialog> {
               maxLines: 2,
               decoration: const InputDecoration(labelText: 'Notes (optional)'),
             ),
-            if (existing != null &&
-                _scopeStatus == 'unknown' &&
-                existing.topicIds.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  'Warning: Unknown scope clears ${existing.topicIds.length} linked topic(s).',
-                  style: TrululuTypography.labelSm(context, color: c.error),
-                ),
-              ),
             if (existing != null) ...[
               const SizedBox(height: 14),
               Divider(color: c.outlineVariant),
@@ -2364,7 +1861,7 @@ class _LessonDialogState extends State<_LessonDialog> {
     final c = context.trululu;
     return AlertDialog(
       title: Text(widget.existing == null
-          ? 'Record lesson · ${widget.titleLabel}'
+          ? 'Log lesson · ${widget.titleLabel}'
           : 'Edit lesson'),
       content: SingleChildScrollView(
         child: Column(
@@ -2383,7 +1880,7 @@ class _LessonDialogState extends State<_LessonDialog> {
                 DropdownMenuItem(value: 'school', child: Text('School')),
                 DropdownMenuItem(value: 'tuition', child: Text('Class')),
               ],
-              onChanged: (v) => setState(() => _source = v ?? 'school'),
+              onChanged: (v) => setState(() => _source = v ?? 'tuition'),
             ),
             const SizedBox(height: 10),
             DropdownButtonFormField<String>(
@@ -2393,7 +1890,6 @@ class _LessonDialogState extends State<_LessonDialog> {
               items: const [
                 DropdownMenuItem(value: 'attended', child: Text('Attended')),
                 DropdownMenuItem(value: 'missed', child: Text('Missed')),
-                DropdownMenuItem(value: 'unknown', child: Text('Unknown')),
               ],
               onChanged: (v) => setState(() => _attendance = v ?? 'attended'),
             ),
@@ -2407,11 +1903,6 @@ class _LessonDialogState extends State<_LessonDialog> {
               controller: _notesCtrl,
               maxLines: 2,
               decoration: const InputDecoration(labelText: 'Notes (optional)'),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '${widget.topicCount} topic(s) included (max 300).',
-              style: TrululuTypography.labelSm(context),
             ),
           ],
         ),
@@ -2439,7 +1930,134 @@ class _LessonDialogState extends State<_LessonDialog> {
               notes: _notesCtrl.text.trim(),
             ));
           },
-          child: const Text('Save lesson'),
+          child: const Text('Save'),
+        ),
+      ],
+    );
+  }
+}
+
+class _AddClassDialog extends StatefulWidget {
+  const _AddClassDialog({required this.defaultTitle});
+  final String defaultTitle;
+
+  @override
+  State<_AddClassDialog> createState() => _AddClassDialogState();
+}
+
+class _AddClassDialogState extends State<_AddClassDialog> {
+  late final TextEditingController _titleCtrl;
+  int _weekday = DateTime.friday;
+  int _startMinute = 15 * 60; // 3:00 PM
+  int _durationMinutes = 120;
+
+  @override
+  void initState() {
+    super.initState();
+    _titleCtrl = TextEditingController(text: widget.defaultTitle);
+  }
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickStartTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(
+        hour: _startMinute ~/ 60,
+        minute: _startMinute % 60,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _startMinute = picked.hour * 60 + picked.minute);
+  }
+
+  String _fmt(int min) {
+    final h24 = (min ~/ 60) % 24;
+    final m = min % 60;
+    final s = h24 >= 12 ? 'PM' : 'AM';
+    final h12 = h24 == 0 ? 12 : (h24 > 12 ? h24 - 12 : h24);
+    return '$h12:${m.toString().padLeft(2, '0')} $s';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Add weekly class'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: _titleCtrl,
+              decoration: const InputDecoration(labelText: 'Class title'),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<int>(
+              initialValue: _weekday,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Day of week'),
+              items: const [
+                DropdownMenuItem(value: 1, child: Text('Monday')),
+                DropdownMenuItem(value: 2, child: Text('Tuesday')),
+                DropdownMenuItem(value: 3, child: Text('Wednesday')),
+                DropdownMenuItem(value: 4, child: Text('Thursday')),
+                DropdownMenuItem(value: 5, child: Text('Friday')),
+                DropdownMenuItem(value: 6, child: Text('Saturday')),
+                DropdownMenuItem(value: 7, child: Text('Sunday')),
+              ],
+              onChanged: (v) => setState(() => _weekday = v ?? 5),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: Text('Starts: ${_fmt(_startMinute)}'),
+                ),
+                TextButton(
+                  onPressed: _pickStartTime,
+                  child: const Text('Change'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<int>(
+              initialValue: _durationMinutes,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Duration'),
+              items: const [
+                DropdownMenuItem(value: 60, child: Text('1 hour')),
+                DropdownMenuItem(value: 90, child: Text('1.5 hours')),
+                DropdownMenuItem(value: 120, child: Text('2 hours')),
+                DropdownMenuItem(value: 150, child: Text('2.5 hours')),
+                DropdownMenuItem(value: 180, child: Text('3 hours')),
+              ],
+              onChanged: (v) => setState(() => _durationMinutes = v ?? 120),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final t = _titleCtrl.text.trim();
+            if (t.isEmpty) return;
+            Navigator.pop(context, (
+              title: t,
+              weekday: _weekday,
+              startMinute: _startMinute,
+              durationMinutes: _durationMinutes,
+            ));
+          },
+          child: const Text('Save class'),
         ),
       ],
     );

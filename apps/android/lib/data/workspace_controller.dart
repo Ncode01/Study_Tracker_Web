@@ -9,6 +9,7 @@ import '../models/al_logic.dart';
 import '../models/journey_catalog.dart';
 import '../models/record_models.dart';
 import '../models/timer_models.dart';
+import 'class_notification_service.dart';
 import 'firebase_config.dart';
 import 'record_repository.dart';
 
@@ -201,6 +202,7 @@ class WorkspaceController extends ChangeNotifier {
     preferences = AlCalculations.preferencesFrom(al);
     topicIndex = TopicIndex(topics);
     lessonIndex = LessonIndex(lessons);
+    unawaited(ClassNotificationService.instance.syncCommitments(commitments));
   }
 
   Future<bool> signInCloud(String rawUsername, String password) async {
@@ -507,6 +509,32 @@ class WorkspaceController extends ChangeNotifier {
   }
 
   /// Add a planner study task.
+  Future<StudyRecord> addBlock({
+    required String date,
+    required int startMinute,
+    required int durationMinutes,
+    required String title,
+    String category = 'study',
+    String? subjectId,
+    String? notes,
+  }) async {
+    final rec = StudyRecord({
+      'id': _newId(),
+      'kind': 'block',
+      'track': 'al-2028',
+      'date': date,
+      'startMinute': startMinute,
+      'durationMinutes': durationMinutes,
+      'title': title.trim(),
+      'category': category,
+      'subject': ?subjectId,
+      if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+      'created': _nowIso(),
+    });
+    await _repo?.put(rec);
+    return rec;
+  }
+
   Future<StudyRecord> addTask({
     required String title,
     String? subjectId,

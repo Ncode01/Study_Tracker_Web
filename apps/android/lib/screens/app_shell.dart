@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../data/class_notification_service.dart';
 import '../data/workspace_controller.dart';
 import '../theme/trululu_theme.dart';
+import 'class_checkin_sheet.dart';
 import 'focus_timer_screen.dart';
 import 'notebook_screen.dart';
 import 'planner_screen.dart';
@@ -26,6 +29,29 @@ class AppShell extends StatefulWidget {
 
 class AppShellState extends State<AppShell> {
   int _tabIndex = 0;
+  StreamSubscription<ClassCheckInPayload>? _notifSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _notifSub = ClassNotificationService.instance.onCheckInTap.listen((payload) {
+      if (!mounted) return;
+      showClassCheckInSheet(context, payload: payload);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final pending = ClassNotificationService.instance.pendingLaunchPayload;
+      if (pending != null && mounted) {
+        ClassNotificationService.instance.pendingLaunchPayload = null;
+        showClassCheckInSheet(context, payload: pending);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _notifSub?.cancel();
+    super.dispose();
+  }
 
   void selectTab(int index) {
     if (_tabIndex == index) return;
