@@ -31,6 +31,21 @@ const value = {
 const target = (db, uid = "owner-test") =>
   doc(db, "users", uid, "records", "sample");
 const password = { firebase: { sign_in_provider: "password" } };
+test("an owner can save standalone missed attendance before taught scope is known", async () => {
+  const owner = env.authenticatedContext("owner-test", password).firestore();
+  const other = env.authenticatedContext("second-test", password).firestore();
+  const lessonRef = (db) => doc(db, "users", "owner-test", "records", "lesson-unscoped");
+  const lesson = {
+    id: "lesson-unscoped", created: value.created, kind: "lesson", track: "al-2028",
+    subject: "subject-a", date: "2026-12-24", source: "school",
+    topicIds: [], caughtUpTopicIds: [], attendance: "missed",
+  };
+  await assertSucceeds(setDoc(lessonRef(owner), lesson));
+  await assertFails(setDoc(lessonRef(other), lesson));
+  await assertFails(setDoc(lessonRef(owner), { ...lesson, attendance: "attended" }));
+  await assertFails(setDoc(lessonRef(owner), { ...lesson, caughtUpTopicIds: ["topic-a"] }));
+  await assertSucceeds(setDoc(lessonRef(owner), { ...lesson, topicIds: ["topic-a"] }));
+});
 test("each configured owner can access only their own records", async () => {
   for (const [own, other] of [
     ["owner-test", "second-test"],

@@ -31,6 +31,7 @@ import {
   type ScheduledActivity,
 } from "./schedule";
 import { classifyStudyTime, creditedSessions } from "./study-time";
+import { recordingFocusEvidence } from "./recording-focus-status";
 
 type Task = Item<"task">;
 type Slot = { start: number; end: number };
@@ -377,7 +378,8 @@ export function recoveryRemaining(lesson: Item<"lesson">, items: Item[], include
   const recovered = new Set([
     ...lesson.caughtUpTopicIds,
     ...itemsOf(items, "session").flatMap((session) =>
-      session.work?.kind === "recovery" && session.work.id === lesson.id
+      session.work?.kind === "recovery" && session.work.id === lesson.id &&
+      session.track === lesson.track && session.subject === lesson.subject
         ? session.recoveredTopicIds ?? [] : []),
   ]);
   return lesson.topicIds.filter((id) => !recovered.has(id));
@@ -389,12 +391,15 @@ export function taskCompleted(task: Task, items: Item[]) {
   }
   if (task.work?.kind === "recovery") {
     const lesson = itemsOf(items, "lesson").find(({ id }) => id === task.work?.id);
+    if (lesson?.attendance === "missed" && !lesson.topicIds.length) return false;
     return !lesson || recoveryRemaining(lesson, items).length === 0;
   }
   if (task.work?.kind === "recording") {
     const change = itemsOf(items, "occurrence").find(({ id }) => id === task.work?.id);
-    return Boolean(change?.cancelled || change?.outcome === "completed" || change?.outcome === "skipped" ||
-      itemsOf(items, "session").some((session) => session.work?.id === task.work?.id && session.resolved));
+    if (change?.cancelled || change?.outcome === "completed" || change?.outcome === "skipped") return true;
+    const series = change && itemsOf(items, "commitment").find(({ id }) => id === change.series);
+    return !!series && recordingFocusEvidence(task.work.id, change, series, itemsOf(items, "session"),
+      itemsOf(items, "subject"), itemsOf(items, "topic")).status === "focus-completed";
   }
   if (!task.assessment) return Boolean(task.completed);
   return itemsOf(items, "assessment").some(

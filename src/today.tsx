@@ -372,12 +372,12 @@ export function Today() {
                     </p>
                   </div>
                   <div className="actions">
-                    {item.subject && !item.occurrence && !item.assessment &&
+                    {item.subject && !item.scopeLesson && !item.occurrence && !item.assessment &&
                       <button className="secondary" onClick={() => focus({
                         subject: item.subject, topic: item.topic, purpose: item.purpose,
                         task: item.task?.id, planId: item.task?.id, work: item.work, goal: item.title,
                       })}>Start</button>}
-                    <Link className="secondary" to={academicWorkLink(item, today)}>Plan</Link>
+                    <Link className="secondary" to={academicWorkLink(item, today)}>{item.scopeLesson || item.occurrence?.activity === "tuition" ? "Add taught scope" : item.work?.kind === "recording" ? "Open recording" : "Plan"}</Link>
                   </div>
                 </div>
               ))}

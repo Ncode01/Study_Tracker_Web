@@ -1,4 +1,5 @@
 import { SingleTopic } from "./topic-picker";
+import { CoverageForm } from "./coverage";
 import { useState, useEffect, useMemo, useRef, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -907,6 +908,7 @@ export function Agenda({
     orderPlan,
     topics,
     savePreferences,
+    prefs,
     useTimer,
     edit: editRecord,
   } = useWorkspace();
@@ -928,6 +930,7 @@ export function Agenda({
     };
     series: boolean;
   }>();
+  const [scopeLesson, setScopeLesson] = useState<Item<"lesson">>();
   const [showAllWork, setShowAllWork] = useState(false);
   const [finishCorrection, setFinishCorrection] =
     useState<Item<"assessment">>();
@@ -1087,7 +1090,8 @@ export function Agenda({
     0,
   );
   const actual = independentSecondsForDay(items, date);
-  const workload = useMemo(() => compact ? [] : pendingAcademicWork(items, today), [compact, items, today]);
+  const workload = useMemo(() => compact ? [] : pendingAcademicWork(items, today, prefs), [compact, items, today, prefs]);
+  const scopeSubject = scopeLesson && itemsOf(items, "subject").find(({ id }) => id === scopeLesson.subject);
   const outstanding = workload.filter((item) =>
     item.id === linkedWork || !item.placed || item.placed < date);
   const visibleWork = [
@@ -1112,6 +1116,10 @@ export function Agenda({
     }
   }
   function scheduleWork(item: AcademicWork) {
+    if (item.scopeLesson) {
+      setScopeLesson(item.scopeLesson);
+      return;
+    }
     if (item.occurrence) {
       editCommitment({ activity: item.occurrence, series: false });
       return;
@@ -1544,10 +1552,10 @@ export function Agenda({
             <strong>{item.title}</strong>
             <small>{item.reason} · {pretty(item.date, { month: "short", day: "numeric" })}{item.minutes > 0 ? " · " + duration(item.minutes) + " left" : ""}</small>
             <div className="actions">
-              {item.subject && (!item.occurrence || item.work?.kind === "recording") && (!item.assessment || item.task) &&
+              {item.subject && !item.scopeLesson && (!item.occurrence || item.work?.kind === "recording") && (!item.assessment || item.task) &&
                 <button className="secondary" onClick={() => void startWork(item)}>Start</button>}
               <button className="secondary" onClick={() => scheduleWork(item)}>
-                {item.occurrence?.activity === "paper" ? "Open paper" : item.occurrence?.activity === "tuition" ? "Add scope" : item.placed ? "Move" : "Schedule"}
+                {item.occurrence?.activity === "paper" ? "Open paper" : item.scopeLesson || item.occurrence?.activity === "tuition" ? "Add scope" : item.placed ? "Move" : "Schedule"}
               </button>
               {item.work?.kind === "recording" && recordingSubjects(item).map((subject) => (
                 <button className="secondary" key={subject.id} onClick={() => void startWork(item, subject.id)}>
@@ -1572,6 +1580,9 @@ export function Agenda({
           {showAllWork ? "Show fewer" : "Show all " + visibleWork.length}
         </button>}
       </aside>}
+      {scopeLesson && scopeSubject && <CoverageForm
+        lesson={scopeLesson} subject={scopeSubject} close={() => setScopeLesson(undefined)}
+      />}
       {!compact && (
         <details id="planner-day-controls" className="budget plannerAvailability"><summary>Availability and replan</summary>
           <div className="sf-stack">

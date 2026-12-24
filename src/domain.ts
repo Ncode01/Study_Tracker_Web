@@ -424,7 +424,7 @@ export const models = {
     subject: id,
     source: z.enum(["school", "tuition"]),
     date,
-    topicIds: topicIds(300, 1),
+    topicIds: topicIds(300),
     attendance: z.enum(["attended", "missed", "unknown"]),
     caughtUpTopicIds: topicIds(300),
     recoveryMinutes: minutes.optional(),
@@ -539,6 +539,9 @@ export const itemSchema = z
       ctx.addIssue({ code: "custom", message });
     if (item.kind === "session" && item.recoveredTopicIds && item.work?.kind !== "recovery")
       reject("Recovered scope must reference the missed lesson.");
+    if (item.kind === "lesson" && !item.topicIds.length &&
+        (item.attendance === "attended" || item.quickCoverage || item.occurrence || item.recoveryDismissedOn))
+      reject("Choose taught scope for this lesson.");
     if (item.kind === "task" && Number(Boolean(item.work)) + Number(Boolean(item.assessment)) + Number(Boolean(item.retestOf)) + Number(item.revisionCycle !== undefined) > 1)
       reject("A placement can reference one originating obligation.");
     if (item.kind === "session" && item.intervals) {

@@ -2999,7 +2999,7 @@ test("Studies shortcuts keep scope and save real revisions, notes and plans", as
 test("MVP Planner shows actual paused study, protects tuition on absence, and reloads", async ({ page }, info) => {
   await openWorkspace(page, "/planner");
   await expect(page.getByRole("heading", { name: "Planner" })).toBeVisible();
-  await expect(page.getByText("No outstanding work.")).toBeVisible();
+  await expect(page.getByText("No outstanding study work.", { exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath("planner-empty.png"), fullPage: true, animations: "disabled" });
 
   const tuition: Item<"commitment"> = {

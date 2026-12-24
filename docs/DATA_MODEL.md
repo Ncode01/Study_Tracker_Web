@@ -33,3 +33,8 @@ Recommendations preserve practicing or confident prerequisite readiness and use 
 From this worktree, run `npm.cmd ci` and `npm.cmd run dev` in PowerShell. For a configured workspace, provide the existing ignored `.env.local` Firebase settings and sign in with the configured account.
 
 The browser tests use a separate Firebase demo project in disposable local emulators. The browser cache uses IndexedDB. With Java and Chromium available, run `npm.cmd run test:e2e`. Set `INK_TEST_PATTERN` to `MVP` for the sprint journeys or set `STUDYFORGE_CHROMIUM` to your Chromium executable if Playwright's bundled browser is unavailable. The cases generate screenshots inside `test-results`.
+## Unknown lesson scope and Focus retry
+
+An existing `lesson` may have an empty `topicIds` array when a standalone class was marked missed or attendance is unknown. Such a record cannot have recovered topics or a recovery dismissal. Adding taught topics updates that same lesson and exposes any outstanding recovery under the existing lesson identity. Linked tuition occurrences continue to store attendance on the occurrence and scope on the associated lesson. The owner-only rules accept the additional standalone state.
+
+The optional `reviewSave` field exists only in the workspace's local timer draft. It keeps the expected sequence, recall or enrollment outcome and exact session for a retry. Firestore stores the existing session, revision event and topic schedule atomically. Existing backup records and persisted identifiers use the existing shapes.

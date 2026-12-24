@@ -62,6 +62,20 @@ export function focusSpans(active: Active, additionalMs: number) {
     ? [...spans.slice(0, -1), [previous[0], end] as [number, number]]
     : [...spans, [start, end] as [number, number]];
 }
+
+function pausedAt(active: Active, wall: number, mono: number): Active {
+  if (active.runMono === null) return active;
+  const additional = Math.max(0, mono - active.runMono);
+  return {
+    ...active,
+    spans: focusSpans(active, additional),
+    accumulated: active.phase === "focus" ? cap(active, elapsed(active, mono)) : active.accumulated,
+    paused: active.paused + (active.phase === "break" ? additional : 0),
+    runWall: null,
+    runMono: null,
+    pauseWall: wall,
+  };
+}
 export const recover = (
   active: Active,
   wall: number,
@@ -107,6 +121,11 @@ export type FinishDraft = {
   approvedDue?: string;
   intervals?: Item<"preferences">["intervals"];
   studyIntervals?: Item<"session">["intervals"];
+  reviewSave?: {
+    expected: number;
+    outcome: Item<"topicReview">["outcome"];
+    session: Item<"session">;
+  };
   commitBundle?: FinishCommitBundle;
 };
 export type FinishCommitBundle = {
@@ -240,9 +259,10 @@ export const createTimer = (
           if (requireOwnership && !canPersist) return;
           const { active, recovered, finish } = get();
           if (!active || recovered || finish) return;
-          const draft = freezeSession(active, Date.now(), performance.now());
-          get().pause();
-          set({ finish: draft });
+          const wall = Date.now();
+          const mono = performance.now();
+          const draft = freezeSession(active, wall, mono);
+          set({ active: pausedAt(active, wall, mono), finish: draft });
         },
         updateFinish: (patch) => {
           if (requireOwnership && !canPersist) return;
@@ -279,32 +299,14 @@ export const createTimer = (
         },
         pause: () => {
           if (requireOwnership && !canPersist) return;
-          const a = get().active;
-          if (!a || a.runMono === null) return;
-          const mono = performance.now();
-          set({
-            active: {
-              ...a,
-              spans: focusSpans(a, Math.max(0, mono - a.runMono)),
-              accumulated:
-                a.phase === "focus"
-                  ? cap(a, elapsed(a, mono))
-                  : a.accumulated,
-              paused:
-                a.paused +
-                (a.phase === "break"
-                  ? Math.max(0, performance.now() - a.runMono)
-                  : 0),
-              runWall: null,
-              runMono: null,
-              pauseWall: Date.now(),
-            },
-          });
+          const { active, recovered, finish } = get();
+          if (!active || recovered || finish || active.runMono === null) return;
+          set({ active: pausedAt(active, Date.now(), performance.now()) });
         },
         resume: () => {
           if (requireOwnership && !canPersist) return;
           const a = get().active;
-          if (!a || get().finish || a.runMono !== null) return;
+          if (!a || get().finish || get().recovered || a.runMono !== null) return;
           const now = Date.now();
           set({
             active: {
@@ -325,7 +327,7 @@ export const createTimer = (
         resolve: (accept) => {
           if (requireOwnership && !canPersist) return;
           const a = get().active;
-          if (a)
+          if (a && get().recovered && !get().finish)
             set({ active: recover(a, Date.now(), accept), recovered: false });
         },
         checkpoint: () => {
@@ -346,7 +348,7 @@ export const createTimer = (
                 spans: focusSpans(a, Math.max(0, mono - a.runMono)),
                 accumulated: cap(a, elapsed(a, mono)),
                 runMono: mono,
-                runWall: wall,
+                runWall: a.runWall + Math.max(0, mono - a.runMono),
               },
             });
         },
@@ -389,7 +391,7 @@ export const createTimer = (
                 ...a,
                 phase: "focus",
                 roundStart: a.accumulated,
-                paused: a.paused + a.rest * 60000,
+                paused: a.paused + Math.max(0, mono - a.runMono),
                 runWall: now,
                 runMono: mono,
               },
@@ -447,11 +449,14 @@ export const createTimer = (
                 !Number.isFinite(active.paused) ||
                 active.paused < 0 ||
                 !Number.isFinite(active.roundStart) ||
+                active.roundStart < 0 ||
+                active.roundStart > active.accumulated ||
                 !(active.phase === "focus" || active.phase === "break") ||
                 !["Stopwatch", "Countdown", "Pomodoro"].includes(active.mode) ||
                 !(active.runWall === null || Number.isFinite(active.runWall)) ||
                 !(active.runMono === null || Number.isFinite(active.runMono)) ||
                 !(active.pauseWall === null || Number.isFinite(active.pauseWall)) ||
+                ((active.runWall === null) !== (active.runMono === null)) ||
                 !Number.isFinite(active.focus) ||
                 active.focus < 1 ||
                 !Number.isFinite(active.rest) ||
@@ -459,12 +464,13 @@ export const createTimer = (
                 (active.spans !== undefined &&
                   (!Array.isArray(active.spans) ||
                     active.spans.some(
-                      (span) =>
+                      (span, index, spans) =>
                         !Array.isArray(span) ||
                         span.length !== 2 ||
                         !Number.isFinite(span[0]) ||
                         !Number.isFinite(span[1]) ||
-                        span[1] < span[0],
+                        span[1] < span[0] ||
+                        span[0] < (spans[index - 1]?.[1] ?? active.started),
                     )))
               )
                 throw new Error("The saved timer belongs to a different workspace or is malformed.");

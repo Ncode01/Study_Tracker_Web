@@ -11,6 +11,7 @@ import {
 import { useNavigate } from "react-router-dom";
 import { dayKey } from "./calculations";
 import { revisionCycleOf } from "./domain";
+import { focusWorkProblem } from "./focus-finish";
 import {
   breadcrumb,
   orderedTopicIds,
@@ -260,6 +261,8 @@ export function useStartFocus() {
     if (timer.active || timer.finish || timer.recovered)
       return "Resolve your current session first.";
     const leaf = config.topic ? topics.byId.get(config.topic) : undefined;
+    const workProblem = focusWorkProblem(config, items);
+    if (workProblem) return workProblem;
     if (!items.some((i) => i.kind === "subject" && i.id === config.subject))
       return "Choose a subject.";
     if (

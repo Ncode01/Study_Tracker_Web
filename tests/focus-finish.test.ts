@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Item } from "../src/domain";
-import { freezeOrdinaryFinish, inspectFrozenFinish, samePersistedItem } from "../src/focus-finish";
+import { focusWorkProblem, freezeOrdinaryFinish, inspectFrozenFinish, measuredFocusSession, samePersistedItem, validateFocusOutcome } from "../src/focus-finish";
 import type { Active, FinishDraft } from "../src/timer";
+import { taskCompleted } from "../src/planning";
 
 const topic: Item<"topic"> = {
   id: "topic-a", created: "2026-12-20T00:00:00.000Z", kind: "topic",
@@ -32,6 +33,31 @@ const finish: FinishDraft = {
 };
 
 describe("atomic Focus finish payload", () => {
+  it("blocks stale work and saves measured time separately from recovery scope", () => {
+    const lesson: Item<"lesson"> = {
+      id: "missed-a", kind: "lesson", track: "al-2028", subject: topic.subject,
+      created: topic.created, date: "2026-12-24", source: "school", attendance: "missed",
+      topicIds: [topic.id, "topic-b"], caughtUpTopicIds: [],
+    };
+    const work = { kind: "recovery" as const, id: lesson.id };
+    expect(taskCompleted({ ...task, assessment: undefined, work }, [{ ...lesson, topicIds: [] }]))
+      .toBe(false);
+    const selection = { ...active, work, purpose: "Learning" as const, task: undefined, planId: undefined };
+    const bundle = freezeOrdinaryFinish({
+      active: selection, draft: { ...finish, recoveredTopicIds: [topic.id], completePlan: false, learning: undefined },
+      goal: "", archived: false, leafTopicIds: new Set([topic.id]), allRecords: [lesson, topic],
+    });
+    expect(focusWorkProblem(selection, [lesson, topic])).toBeUndefined();
+    expect(() => validateFocusOutcome(bundle.session, [lesson, topic])).not.toThrow();
+    const updated = { ...lesson, caughtUpTopicIds: [topic.id] };
+    expect(focusWorkProblem(selection, [updated, topic])).toMatch(/scope has changed/);
+    expect(() => validateFocusOutcome(bundle.session, [updated, topic])).toThrow(/scope changed/);
+    const measured = measuredFocusSession(bundle.session);
+    expect(measured).toMatchObject({ id: active.id, work, seconds: finish.seconds });
+    expect(measured.recoveredTopicIds).toBeUndefined();
+    expect(inspectFrozenFinish(bundle, [measured])).toBe("session-saved-optional-diff");
+  });
+
   it("freezes measured evidence, placement, topic learning, and exact baselines together", () => {
     const bundle = freezeOrdinaryFinish({
       active, draft: finish, goal: active.goal, archived: false,

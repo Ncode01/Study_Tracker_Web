@@ -36,7 +36,9 @@ service cloud.firestore {
     function lesson(d) {
       return id(d.subject) && date(d.date) && d.source in ['school', 'tuition']
         && d.attendance in ['attended', 'missed', 'unknown']
-        && d.topicIds is list && d.topicIds.size() > 0 && d.topicIds.size() <= 300
+        && d.topicIds is list && d.topicIds.size() <= 300
+        && (d.topicIds.size() > 0 || (d.attendance != 'attended'
+          && !('quickCoverage' in d) && !('occurrence' in d) && !('recoveryDismissedOn' in d)))
         && d.topicIds.toSet().size() == d.topicIds.size()
         && d.caughtUpTopicIds is list && d.caughtUpTopicIds.size() <= 300
         && d.caughtUpTopicIds.toSet().size() == d.caughtUpTopicIds.size()

@@ -2,10 +2,10 @@ import { useLeaveGuard } from "./use-leave-guard";
 import { useStartFocus } from "./study-ui";
 import { useLocation } from "react-router-dom";
 import type { FinishDraft } from "./timer";
-import { freezeOrdinaryFinish, inspectFrozenFinish } from "./focus-finish";
+import { freezeOrdinaryFinish, inspectFrozenFinish, measuredFocusSession } from "./focus-finish";
 import { SingleTopic } from "./topic-picker";
 import { profileFor } from "./pilot";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "./dashboard";
 import {
   breadcrumb,
@@ -20,8 +20,8 @@ import {
   MAX_REVIEW_INTERVAL_DAYS,
   PURPOSES,
   REVIEW_OUTCOMES,
+  revisionCycleOf,
   validApprovedReviewDue,
-  type Item,
 } from "./domain";
 import { cap, elapsed } from "./timer";
 import { useWorkspace } from "./workspace";
@@ -74,6 +74,7 @@ export function Focus() {
     [busy, setBusy] = useState(false);
   const begin = useStartFocus();
   const [details, update] = useState<Partial<FinishDraft>>({});
+  const savingFinish = useRef(false);
   useLeaveGuard(
     !!pilot && !!active && !finish && Object.values(details).some(Boolean),
   );
@@ -150,7 +151,8 @@ export function Focus() {
       today <=
         (activeTopic.schedule.lastReviewed ?? activeTopic.schedule.enrolled) ||
       (active?.revisionExpected !== undefined &&
-        active.revisionExpected !== (activeTopic.revisionSeq ?? 0)));
+        active.revisionExpected !== (activeTopic.revisionSeq ?? 0)) ||
+      (active?.reviewCycle !== undefined && active.reviewCycle !== revisionCycleOf(activeTopic)));
   const plan = itemsOf(items, "task").find(
     (task) => task.id === (active?.planId ?? active?.task),
   );
@@ -189,13 +191,13 @@ export function Focus() {
       !active ||
       !finish ||
       finish.sessionId !== active.id ||
-      busy ||
+      busy || savingFinish.current ||
       (pilot && (sync === "Offline" || sync === "Cached"))
     )
       return;
     const reviewDate = finish.reviewDate ?? dayKey(new Date(finish.ended));
     if (
-      !finish.commitBundle &&
+      !finish.commitBundle && !finish.reviewSave &&
       (revising || enrolling) &&
       !finish.practice &&
       finish.approvedDue !== undefined &&
@@ -204,6 +206,7 @@ export function Focus() {
       setError(approvedDueError);
       return;
     }
+    savingFinish.current = true;
     setBusy(true);
     setError("");
     const draft = {
@@ -212,111 +215,64 @@ export function Focus() {
       reviewDate,
       intervals: finish.intervals ?? prefs.intervals,
     };
-    timer.updateFinish(draft);
     try {
       requireTimerOwner();
-      const legacySession = workspace.allRecords.find(
-        (item) => item.id === active.id && item.kind === "session",
-      );
-      if (
-        !draft.commitBundle &&
-        legacySession &&
-        sync === "Synced" &&
-        !revising
-      ) {
-        throw new Error(
-          "This session was already saved by an older timer draft. It was not changed. Use the separate topic action below if you still want to apply the selected learning status.",
+      let review = draft.reviewSave;
+      if (!review && !draft.commitBundle) {
+        if (sync !== "Synced")
+          throw new Error("Wait for records to sync before saving this session.");
+        const alreadySaved = workspace.allRecords.some(
+          (item) => item.id === active.id && item.kind === "session",
         );
-      }
-      const started = new Date(active.started).toISOString();
-      const session: Item<"session"> = {
-        id: active.id,
-        created: started,
-        kind: "session",
-        classification: recordingSeries?.activity === "required-recording" ? "formal-class" : "independent-study",
-        work: active.work,
-        paperStudy: plan?.assessment ? { assessment: plan.assessment, activity: "correction" }
-          : plan?.retestOf ? { assessment: plan.retestOf, activity: "retest" } : undefined,
-        recoveredTopicIds: draft.recoveredTopicIds,
-        topicIds: (lesson?.topicIds ?? recording?.topicIds)?.filter((id) =>
-          topics.leafIds.has(id) && topics.byId.get(id)?.subject === active.subject),
-        resolved: recording && draft.completePlan ? true : undefined,
-        revisionCycle: active.purpose === "Revising" && !draft.practice ? (active.reviewCycle ?? active.revisionExpected) : undefined,
-        track: active.track,
-        subject: active.subject,
-        topic: archived || activeTopic ? active.topic : undefined,
-        task: active.task,
-        block: active.block,
-        planId: active.planId,
-        purpose: archived
-          ? undefined
-          : draft.practice
-            ? "Practicing"
-            : active.purpose,
-        started,
-        ended: draft.ended,
-        seconds: draft.seconds,
-        paused: draft.paused,
-        intervals: draft.studyIntervals,
-        mode: active.mode,
-        notes:
-          [active.goal, draft.notes].filter(Boolean).join("\n") || undefined,
-      };
-      if (draft.commitBundle) {
-        if (draft.commitBundle.blockedOptional)
-          throw new Error(draft.commitBundle.blockedOptional + " Save measured time only to leave that optional choice unapplied.");
-        requireTimerOwner();
-        await saveAcademic(draft.commitBundle.changes, draft.commitBundle.baselines);
-        requireTimerOwner();
-      } else if (revising && !draft.practice) {
-        if (!draft.outcome || !active.topic)
-          throw new Error("Choose a review outcome or save as practice.");
-        requireTimerOwner();
-        await workspace.submitTopicReview({
-          topicId: active.topic,
-          eventId: active.id + "-review",
-          expected: active.revisionExpected ?? activeTopic?.revisionSeq ?? 0,
-          outcome: draft.outcome,
-          date: draft.reviewDate,
-          intervals: draft.intervals,
-          approvedDue: draft.approvedDue,
-          session,
-          note: draft.notes,
+        if (alreadySaved && !revising)
+          throw new Error("This older timer draft already has a saved session. Review your history before making another change.");
+
+        const bundle = freezeOrdinaryFinish({
+          active,
+          draft,
+          goal: active.goal,
+          archived,
+          leafTopicIds: topics.leafIds,
+          allRecords: workspace.allRecords,
         });
-        requireTimerOwner();
-      } else if (draft.learned && topicCanChange && !activeTopic.schedule && !archived) {
-        requireTimerOwner();
-        await workspace.enrollTopic({
-          topicId: activeTopic.id,
-          eventId: active.id + "-learned",
-          expected: active.revisionExpected ?? activeTopic.revisionSeq ?? 0,
-          date: draft.reviewDate,
-          intervals: draft.intervals,
-          approvedDue: draft.approvedDue,
-          session,
-        });
-        requireTimerOwner();
-      } else {
-        if (!draft.commitBundle) {
-          if (sync !== "Synced")
-            throw new Error("Wait for records to finish syncing before freezing this save.");
-          const bundle = freezeOrdinaryFinish({
-            active,
-            draft,
-            goal: active.goal,
-            archived,
-            leafTopicIds: topics.leafIds,
-            allRecords: workspace.allRecords,
-          });
-          timer.updateFinish({ commitBundle: bundle, saveStarted: true });
+        if (revising || enrolling) {
+          const outcome = enrolling ? "Learned" : draft.outcome;
+          if (!outcome || !bundle.session.topic || !activeTopic)
+            throw new Error("Choose an active topic and a review outcome.");
+          if (revising && reviewError && !finish.saveStarted)
+            throw new Error("This revision cycle has changed. Save the measured time as practice.");
+          review = {
+            expected: active.revisionExpected ?? activeTopic.revisionSeq ?? 0,
+            outcome,
+            session: bundle.session,
+          };
+          timer.updateFinish({ ...draft, reviewSave: review });
+        } else {
           draft.commitBundle = bundle;
-          if (bundle.blockedOptional)
-            throw new Error(bundle.blockedOptional + " Save measured time only to leave that optional choice unapplied.");
+          timer.updateFinish({ ...draft, commitBundle: bundle });
         }
-        requireTimerOwner();
-        await saveAcademic(draft.commitBundle.changes, draft.commitBundle.baselines);
-        requireTimerOwner();
       }
+
+      requireTimerOwner();
+      if (review) {
+        await workspace.submitTopicReview({
+          topicId: review.session.topic!,
+          eventId: active.id + (review.outcome === "Learned" ? "-learned" : "-review"),
+          expected: review.expected,
+          outcome: review.outcome,
+          date: draft.reviewDate,
+          intervals: draft.intervals,
+          approvedDue: draft.approvedDue,
+          session: review.session,
+          note: review.outcome === "Learned" ? undefined : draft.notes,
+        });
+      } else if (draft.commitBundle) {
+        const bundle = draft.commitBundle;
+        if (bundle.blockedOptional)
+          throw new Error(bundle.blockedOptional + " Review the measured-time option below.");
+        await saveAcademic(bundle.changes, bundle.baselines);
+      }
+      requireTimerOwner();
       update({});
       timer.clear();
       if (pilot)
@@ -346,13 +302,14 @@ export function Focus() {
     } catch (failure) {
       setError(String(failure));
     } finally {
+      savingFinish.current = false;
       setBusy(false);
     }
   }
   const values = finish ?? details;
   const legacySavedSession = Boolean(
     finish?.saveStarted &&
-    !finish.commitBundle &&
+    !finish.commitBundle && !finish.reviewSave &&
     sync === "Synced" &&
     workspace.allRecords.some((item) => item.id === active?.id && item.kind === "session") &&
     !revising,
@@ -409,7 +366,7 @@ export function Focus() {
         return;
       }
       requireTimerOwner();
-      await saveAcademic([bundle.session], []);
+      await saveAcademic([measuredFocusSession(bundle.session)], []);
       requireTimerOwner();
       update({});
       timer.clear();
@@ -941,6 +898,7 @@ export function Focus() {
                     timer.updateFinish({
                       practice: true,
                       saveStarted: false,
+                      reviewSave: undefined,
                       approvedDue: undefined,
                     });
                     if (pilot) void saveFinish();
@@ -992,7 +950,8 @@ export function Focus() {
                   enrolling ? "Save session and revision date" : "Save session"}
               </button>
             )}
-            {finish.commitBundle && (finish.commitBundle.changes.length > 1 || finish.commitBundle.blockedOptional) && (
+            {finish.commitBundle && (finish.commitBundle.changes.length > 1 || finish.commitBundle.blockedOptional ||
+              finish.commitBundle.session.resolved || finish.commitBundle.session.recoveredTopicIds?.length) && (
               <div className="sf-stack">
                 {finish.commitBundle.blockedOptional && <p role="alert">{finish.commitBundle.blockedOptional}</p>}
                 {measuredOnlyDisposition === "session-saved-optional-diff" && (

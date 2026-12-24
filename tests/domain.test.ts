@@ -189,4 +189,18 @@ describe("timer", () => {
     );
     expect(recover(active, active.started - 12000, true).accumulated).toBe(0);
   });
+  it("preserves a continuous active interval through a small wall-clock correction at checkpoint", () => {
+    vi.useFakeTimers({ now: new Date(created), toFake: ["Date", "performance"] });
+    const timer = useTimer.getState();
+    timer.start("local");
+    vi.advanceTimersByTime(2000);
+    vi.setSystemTime(new Date(Date.now() - 500));
+    timer.checkpoint();
+    vi.advanceTimersByTime(3000);
+    timer.freeze();
+    expect(useTimer.getState().finish).toMatchObject({
+      seconds: 5,
+      studyIntervals: [{ start: created, end: new Date(Date.parse(created) + 5000).toISOString() }],
+    });
+  });
 });

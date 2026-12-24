@@ -30,6 +30,7 @@ import {
   PAPERS,
   academicRelationshipIssues,
   validateCommitmentEdit,
+  revisionCycleOf,
   sameSchedule,
   validApprovedReviewDue,
   validateGraph,
@@ -45,6 +46,7 @@ import { recoveryRemaining, validatePlanChanges } from "./planning";
 import { preparePopulation } from "./population";
 import { shouldRevalidateJourneyFastPath, validateJourneyPlan, type JourneyWorkIntent } from "./journey-planning";
 import { canonicalPlannerTaskIdentity, currentPlannerRevisionCycle, samePlannerTaskIdentity } from "./planner-work-identity";
+import { validateFocusOutcome } from "./focus-finish";
 export type Snapshot = {
   records: Item[];
   invalid: { id: string; data: unknown }[];
@@ -282,6 +284,10 @@ export const cloudRepository = (uid: string): Repository => {
       const current = new SnapshotCache().apply(
         currentDocs.docs.map((snapshot) => ({ type: "added", doc: snapshot })),
       ).records;
+      for (const session of itemsOf(changes, "session")) {
+        if (!before.some(({ id }) => id === session.id))
+          validateFocusOutcome(session, current);
+      }
       if (guardPlannerPlacement) {
         const topicsNow = itemsOf(current, "topic");
         const topicParents = new Set(topicsNow.map((topic) => topic.parent).filter(Boolean));
@@ -832,6 +838,8 @@ export const cloudRepository = (uid: string): Repository => {
             ? transaction.get(ref(item.occurrence)).then((snapshot) => itemSchema.parse(snapshot.data()))
             : undefined,
         ));
+        if (lessons.length) await transaction.get(agendaVersion);
+        let changed = false;
         for (const [index, item] of lessons.entries()) {
           const occurrence = linked[index];
           if (
@@ -847,8 +855,12 @@ export const cloudRepository = (uid: string): Repository => {
           const caughtUpTopicIds = done
             ? [...new Set([...item.caughtUpTopicIds, topicId])]
             : item.caughtUpTopicIds.filter((id) => id !== topicId);
-          transaction.update(docs[index].ref, { caughtUpTopicIds });
+          if (!equal(caughtUpTopicIds, item.caughtUpTopicIds)) {
+            transaction.update(docs[index].ref, { caughtUpTopicIds });
+            changed = true;
+          }
         }
+        touchAgenda(transaction, changed);
       });
     },
     async commitReview(input) {
@@ -903,10 +915,12 @@ export const cloudRepository = (uid: string): Repository => {
             linked.subject !== topic.subject ||
             linked.topic !== topic.id ||
             (outcome === "Learned" ? linked.purpose === "Revising" : linked.purpose !== "Revising") ||
+            (outcome !== "Learned" && linked.revisionCycle !== undefined &&
+              linked.revisionCycle !== revisionCycleOf(topic)) ||
             (sessionDoc?.exists() && !equal(sessionDoc.data(), clean(linked))))
         )
           throw new Error("The focus session does not match this review.");
-        const agenda = linked?.work ? await coordinateAcademic(transaction, [linked], []) : false;
+        if (linked?.work) throw Error("Use the recovery or recording workflow for this session.");
         const { after, before, sequence, learning, intervalDays } =
           reviewChange(topic, date, outcome, eventId, intervals, approvedDue);
         const event: Item<"topicReview"> = {
@@ -937,7 +951,6 @@ export const cloudRepository = (uid: string): Repository => {
           learning,
           status: learningStatus(learning),
         });
-        touchAgenda(transaction, agenda);
         transaction.set(eventRef, clean(event));
         if (linked) transaction.set(ref(linked.id), clean(linked));
       });

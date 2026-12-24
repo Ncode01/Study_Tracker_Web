@@ -32,9 +32,7 @@ export function CoverageForm({
   const missingLinkedOccurrence = Boolean(
     rawLesson?.occurrence && (!linkedRecord || linked?.id !== rawLesson.occurrence),
   );
-  const [attendance, setAttendance] = useState(
-    lesson?.attendance ?? (username === "nadula" ? "unknown" : "attended"),
-  );
+  const [attendance, setAttendance] = useState(lesson?.attendance ?? "unknown");
   const [source, setSource] = useState<Source>(
     lesson?.source ?? (linked ? "tuition" : "school"),
   );
@@ -70,8 +68,8 @@ export function CoverageForm({
     const attendance = (
       linked ? "unknown" : String(data.get("attendance"))
     ) as Item<"lesson">["attendance"];
-    if (!ids.length) {
-      setError("Select at least one topic.");
+    if (!ids.length && (linked || attendance === "attended" || !data.has("unknownScope"))) {
+      setError("Choose the taught topics or explicitly save the attendance with scope unknown.");
       return;
     }
     if (
@@ -196,7 +194,8 @@ export function CoverageForm({
               ) : (
                 <select
                   name="attendance"
-                  defaultValue={lesson?.attendance ?? "attended"}
+                  value={attendance}
+                  onChange={(event) => setAttendance(event.target.value as typeof attendance)}
                 >
                   <option value="attended">Attended</option>
                   <option value="missed">Missed</option>
@@ -212,6 +211,12 @@ export function CoverageForm({
           selected={ids}
           setSelected={setIds}
         />
+        {!linked && !ids.length && attendance !== "attended" && (
+          <label className="sf-inline">
+            <input type="checkbox" name="unknownScope" defaultChecked={!!lesson && !lesson.topicIds.length} />
+            Taught scope unknown
+          </label>
+        )}
         {lesson?.recoveryDismissedOn && <label className="sf-inline">
           <input type="checkbox" name="reopenRecovery" /> Reopen dismissed recovery
         </label>}

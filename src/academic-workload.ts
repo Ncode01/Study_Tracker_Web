@@ -30,6 +30,7 @@ import {
 import { academicGraph, readyForStudy } from "./academic-graph";
 import { creditedSessions, occurrenceExecution } from "./study-time";
 import { commitmentOccurrences, type ScheduledActivity } from "./schedule";
+import { recordingFocusEvidence } from "./recording-focus-status";
 
 type RankedRecommendations = ReturnType<typeof recommendations>;
 
@@ -50,6 +51,12 @@ export function rankAcademicWork(
   const upcoming = shiftDay(date, 7);
   const ready = readyForStudy;
   const graph = academicGraph(topics);
+  const canonical = pendingAcademicWork(items, date, prefs);
+  const catchUpTopics = new Set([
+    ...itemsOf(items, "lesson").flatMap((lesson) => recoveryRemaining(lesson, items)),
+    ...canonical.flatMap((work) => work.work?.kind === "recording"
+      ? work.occurrence?.occurrence.change?.topicIds ?? [] : []),
+  ]);
   const priorities = new Map(ranked.map((entry) => [entry.topic.id, entry]));
   for (const topic of topics.leaves) {
     if (
@@ -109,17 +116,18 @@ export function rankAcademicWork(
       if (!needed) continue;
       const id = needed.id;
       if (
-        !needed ||
         !topics.leafIds.has(id) ||
         ready(needed) ||
+        catchUpTopics.has(id) ||
         introduced.has(id)
       )
         continue;
       introduced.add(id);
+      const dueReview = priorities.get(id);
       prioritized.push({
         ...parent,
         topic: needed,
-        purpose: "Learning",
+        purpose: dueReview?.purpose === "Revising" ? "Revising" : "Learning",
         reason: "prerequisite",
         reasons: ["prerequisite"],
         exam: undefined,
@@ -231,6 +239,7 @@ export type AcademicWork = {
   occurrence?: ScheduledActivity & { occurrence: NonNullable<ScheduledActivity["occurrence"]> };
   work?: Item<"task">["work"];
   resource?: string;
+  scopeLesson?: Item<"lesson">;
 };
 
 export function pendingAcademicWork(
@@ -257,8 +266,11 @@ export function pendingAcademicWork(
       reason: "Corrections pending", assessment: assessment.id,
     });
   }
-  for (const topic of itemsOf(items, "topic")) {
-    if (!topic.schedule || topic.archived) continue;
+  const topics = itemsOf(items, "topic");
+  const parentIds = new Set(topics.map(({ parent }) => parent));
+  const subjects = itemsOf(items, "subject");
+  for (const topic of topics) {
+    if (!topic.schedule || topic.archived || parentIds.has(topic.id)) continue;
     const task = tasks.find((item) => item.topic === topic.id &&
       item.revisionCycle === revisionCycleOf(topic) && !item.completed);
     const reviewed = creditedSessions(sessions.filter((session) =>
@@ -274,6 +286,13 @@ export function pendingAcademicWork(
     });
   }
   for (const lesson of itemsOf(items, "lesson")) {
+    if (lesson.attendance === "missed" && !lesson.topicIds.length) {
+      work.push({
+        id: lesson.id, date: lesson.date, title: "Missed class", subject: lesson.subject,
+        minutes: 0, reason: "Taught scope needed", scopeLesson: lesson,
+      });
+      continue;
+    }
     const remaining = recoveryRemaining(lesson, items);
     if (!remaining.length) continue;
     const task = tasks.find((entry) => entry.work?.kind === "recovery" && entry.work.id === lesson.id);
@@ -325,11 +344,12 @@ export function pendingAcademicWork(
       const occurrence = item.occurrence;
       if (!occurrence || !relevantSeriesIds.has(occurrence.series.id)) continue;
       const change = occurrence.change;
+      const viewing = recordingSessions.get(item.id) ?? [];
       if (change?.cancelled || change?.outcome === "completed" || change?.outcome === "written" ||
           change?.outcome === "skipped" ||
-          (item.activity === "optional-recording" && !change?.placement && change?.outcome !== "partial")) continue;
-      const viewing = recordingSessions.get(item.id) ?? [];
-      if (viewing.some(({ resolved }) => resolved)) continue;
+          (item.activity === "optional-recording" && !change?.placement && change?.outcome !== "partial" && !viewing.length)) continue;
+      if (viewing.length && recordingFocusEvidence(item.id, change, occurrence.series, viewing, subjects, topics).status === "focus-completed")
+        continue;
       const credited = creditedSessions(viewing);
       const timed = credited.reduce((sum, credit) => sum + credit.seconds, 0);
       const historical = change ? occurrenceExecution(change).reduce((sum, entry) => {
@@ -339,10 +359,12 @@ export function pendingAcademicWork(
         return sum + Math.max(0, entry.minutes * 60 - alreadyViewed);
       }, 0) : 0;
       const recorded = (timed + historical) / 60;
+      const task = tasks.find(({ work }) => work?.kind === "recording" && work.id === item.id);
       work.push({
-        id: item.id, date: occurrence.originalDate, placed: item.fixed && item.startMinute !== undefined && item.durationMinutes ? item.date : undefined,
+        id: item.id, date: occurrence.originalDate, task,
+        placed: item.fixed && item.startMinute !== undefined && item.durationMinutes ? item.date : linked(task),
         title: item.title, subject: item.subject, occurrence: { ...item, occurrence },
-        minutes: Math.max(0, Math.ceil((change?.placement?.durationMinutes ?? occurrence.rule.durationMinutes ?? 30) - recorded)),
+        minutes: Math.max(0, Math.ceil((change?.placement?.durationMinutes ?? task?.minutes ?? occurrence.rule.durationMinutes ?? 30) - recorded)),
         reason: !change && date < today && item.activity === "paper"
           ? "Outcome unrecorded · Paper"
           : !change && date < today && item.activity === "required-recording"
