@@ -29,6 +29,16 @@ import { isPopulationPackage, preparePopulation } from "./population";
 import { download } from "./records";
 import { PageHeader } from "./dashboard";
 import { useWorkspace } from "./workspace";
+import {
+  mergeTuitionChoices,
+  preferenceAckState,
+  preferenceDraftAction,
+  samePersonalRoutine,
+  sameStudyPreferenceGroup,
+  type PreferenceSaveAck,
+  type StudyPreferenceGroup,
+  type TuitionChoice,
+} from "./settings-preference-conflicts";
 
 export type Theme = "dark" | "light" | "system";
 const legacyKinds = new Set<Item["kind"]>([
@@ -431,32 +441,80 @@ function BackupIssues({ issues, label }: { issues: BackupIssue[]; label: string 
     </details>
   );
 }
+function refreshSettingsPage() {
+  if (document.querySelector('form[aria-busy="true"]')) {
+    window.alert("A settings save is still in progress. Wait for it to finish before refreshing.");
+    return;
+  }
+  if (
+    window.confirm(
+      "Refreshing Settings will discard all unsaved changes on this page, including drafts in other settings sections. Refresh now?",
+    )
+  ) {
+    window.location.reload();
+  }
+}
 function StudyPreferences() {
   const { items, prefs, savePreferences } = useWorkspace();
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
   const created = useRef<string | undefined>(undefined);
-  const initial = useRef(prefs).current;
+  const [baseline, setBaseline] = useState(prefs);
+  const [resetToken, setResetToken] = useState(0);
+  const [conflict, setConflict] = useState(false);
+  const [pendingAck, setPendingAck] =
+    useState<PreferenceSaveAck<StudyPreferenceGroup>>();
+  const [ackTimedOut, setAckTimedOut] = useState(false);
+  const observed = itemsOf(items, "preferences")[0] ?? prefs;
+  const ackState = pendingAck
+    ? preferenceAckState(pendingAck, observed, sameStudyPreferenceGroup)
+    : undefined;
+  useEffect(() => {
+    if (!pendingAck || !ackState || ackState === "awaiting") return;
+    const action = preferenceDraftAction(ackState, false);
+    setPendingAck(undefined);
+    setAckTimedOut(false);
+    if (action === "refresh") {
+      setBaseline(observed);
+      setResetToken((value) => value + 1);
+      setMessage("A newer preference update arrived after saving. Current values were loaded.");
+    } else setBaseline(observed);
+  }, [pendingAck, ackState, observed]);
+  useEffect(() => {
+    if (!pendingAck) return;
+    const timeout = window.setTimeout(() => setAckTimedOut(true), 5000);
+    return () => window.clearTimeout(timeout);
+  }, [pendingAck]);
   const subjects = itemsOf(items, "subject").sort((a, b) =>
     a.id.localeCompare(b.id),
   );
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || pendingAck) return;
     const data = new FormData(event.currentTarget);
     setBusy(true);
     setMessage("");
     try {
       const tuitionEnabled = Object.fromEntries(
-        subjects.flatMap(({ id }) => {
+        subjects.map(({ id }) => {
           const value = data.get(id);
-          return value === "unknown" ? [] : [[id, value === "on"]];
+          return [id, value === "unknown" ? "unknown" : value] as const;
         }),
-      );
+      ) as Record<string, TuitionChoice>;
       const current = itemsOf(items, "preferences")[0];
+      const effectiveCurrent = current ?? prefs;
+      if (!sameStudyPreferenceGroup(baseline, effectiveCurrent)) {
+        setConflict(true);
+        setMessage("These study preferences changed elsewhere. Reload current preferences before saving this draft.");
+        return;
+      }
       const updated = {
-        ...(current ?? initial),
-        tuitionEnabled,
+        ...(current ?? baseline),
+        tuitionEnabled: mergeTuitionChoices(
+          effectiveCurrent.tuitionEnabled,
+          baseline.tuitionEnabled,
+          tuitionEnabled,
+        ),
         created:
           current?.created ??
           (created.current ??= new Date().toISOString()),
@@ -468,17 +526,32 @@ function StudyPreferences() {
         ),
       };
       await savePreferences(updated, current ?? null);
+      setBaseline(updated);
+      setPendingAck({ before: baseline, after: updated });
+      setAckTimedOut(false);
+      setConflict(false);
       setMessage("Preferences saved.");
     } catch (error) {
-      setMessage(String(error));
+      const text = String(error);
+      if (text.includes("This record changed on another device")) {
+        setConflict(true);
+        setMessage("These study preferences changed while saving. Reload current preferences before continuing.");
+      } else setMessage(text);
     } finally {
       setBusy(false);
     }
   }
+  function reloadCurrent() {
+    const latest = itemsOf(items, "preferences")[0] ?? prefs;
+    setBaseline(latest);
+    setConflict(false);
+    setResetToken((value) => value + 1);
+    setMessage("Current preferences loaded. The previous draft was discarded.");
+  }
   return (
     <section className="panel inset sf-stack">
       <h2>Study preferences</h2>
-      <form className="sf-form" onSubmit={submit}>
+      <form className="sf-form" key={resetToken} aria-busy={busy} onSubmit={submit}>
         <div className="sf-fields">
           <label>
             Daily study target (minutes)
@@ -488,7 +561,8 @@ function StudyPreferences() {
               min={0}
               max={1440}
               required
-              defaultValue={initial.dailyTargetMinutes}
+              disabled={busy || !!pendingAck}
+              defaultValue={baseline.dailyTargetMinutes}
             />
             <small>0 leaves the target unset.</small>
           </label>
@@ -500,7 +574,8 @@ function StudyPreferences() {
               min={0}
               max={240}
               required
-              defaultValue={initial.reviewBudgetMinutes}
+              disabled={busy || !!pendingAck}
+              defaultValue={baseline.reviewBudgetMinutes}
             />
           </label>
           <label>
@@ -511,7 +586,8 @@ function StudyPreferences() {
               min={1}
               max={120}
               required
-              defaultValue={initial.reviewEstimateMinutes}
+              disabled={busy || !!pendingAck}
+              defaultValue={baseline.reviewEstimateMinutes}
             />
           </label>
         </div>
@@ -522,10 +598,11 @@ function StudyPreferences() {
               {title}
               <select
                 name={id}
+                disabled={busy || !!pendingAck}
                 defaultValue={
-                  initial.tuitionEnabled[id] === undefined
+                  baseline.tuitionEnabled[id] === undefined
                     ? "unknown"
-                    : initial.tuitionEnabled[id]
+                    : baseline.tuitionEnabled[id]
                       ? "on"
                       : "off"
                 }
@@ -544,7 +621,7 @@ function StudyPreferences() {
             changes apply to future reviews.
           </p>
           <div className="sf-fields">
-            {initial.intervals.map((day, index) => (
+            {baseline.intervals.map((day, index) => (
               <label key={index}>
                 Stage {index + 1} (days)
                 <input
@@ -553,15 +630,34 @@ function StudyPreferences() {
                   min={1}
                   max={365}
                   required
+                  disabled={busy || !!pendingAck}
                   defaultValue={day}
                 />
               </label>
             ))}
           </div>
         </details>
-        <button className="primary" disabled={busy}>
+        <button className="primary" disabled={busy || !!pendingAck}>
           Save preferences
         </button>
+        {conflict && (
+          <button type="button" className="secondary" onClick={reloadCurrent} disabled={busy || !!pendingAck}>
+            Reload current preferences / discard draft
+          </button>
+        )}
+        {ackTimedOut && pendingAck && (
+          <div role="status">
+            The save has not appeared in the latest workspace snapshot yet.
+            <button
+              type="button"
+              className="secondary"
+              onClick={refreshSettingsPage}
+              disabled={busy}
+            >
+              Refresh settings
+            </button>
+          </div>
+        )}
         {message && <p role="status">{message}</p>}
       </form>
     </section>
@@ -590,15 +686,51 @@ function PersonalRoutineSettings() {
   const current = itemsOf(items, "preferences")[0];
   const saved = current?.personalRoutine ?? DEFAULT_PERSONAL_ROUTINE;
   const [routine, setRoutine] = useState<PersonalRoutine>(saved);
+  const [baseline, setBaseline] = useState<PersonalRoutine>(saved);
+  const [dirty, setDirty] = useState(false);
+  const [conflict, setConflict] = useState(false);
+  const [pendingAck, setPendingAck] =
+    useState<PreferenceSaveAck<PersonalRoutine>>();
+  const [ackTimedOut, setAckTimedOut] = useState(false);
   const [nonSchoolEnabled, setNonSchoolEnabled] = useState(
     saved.nonSchoolStudyStartMinute !== undefined,
   );
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const ackState = pendingAck
+    ? preferenceAckState(pendingAck, saved, samePersonalRoutine)
+    : undefined;
   useEffect(() => {
+    if (pendingAck && ackState && ackState !== "awaiting") {
+      const action = preferenceDraftAction(ackState, dirty);
+      setPendingAck(undefined);
+      setAckTimedOut(false);
+      if (action === "accept") {
+        setBaseline(saved);
+      } else if (action === "refresh") {
+        setBaseline(saved);
+        setRoutine(saved);
+        setNonSchoolEnabled(saved.nonSchoolStudyStartMinute !== undefined);
+        setDirty(false);
+        setConflict(false);
+        setMessage("A newer routine update arrived after saving. Current values were loaded.");
+      } else {
+        setConflict(true);
+        setMessage("The routine changed again while your draft was open. Your draft is preserved; reload current routine to discard it.");
+      }
+      return;
+    }
+    if (pendingAck || dirty) return;
+    if (samePersonalRoutine(saved, baseline)) return;
+    setBaseline(saved);
     setRoutine(saved);
     setNonSchoolEnabled(saved.nonSchoolStudyStartMinute !== undefined);
-  }, [saved]);
+  }, [saved, baseline, dirty, pendingAck, ackState]);
+  useEffect(() => {
+    if (!pendingAck) return;
+    const timeout = window.setTimeout(() => setAckTimedOut(true), 5000);
+    return () => window.clearTimeout(timeout);
+  }, [pendingAck]);
   function setTime(
     field:
       | "wakeMinute"
@@ -611,6 +743,7 @@ function PersonalRoutineSettings() {
       | "nonSchoolStudyEndMinute",
     value: string,
   ) {
+    setDirty(true);
     setRoutine((previous) => ({
       ...previous,
       [field]: value ? routineMinute(value) : undefined,
@@ -618,7 +751,7 @@ function PersonalRoutineSettings() {
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || pendingAck) return;
     const parsed = personalRoutineSchema.safeParse(routine);
     if (!parsed.success) {
       setMessage(parsed.error.issues.map((issue) => issue.message).join(" "));
@@ -627,6 +760,13 @@ function PersonalRoutineSettings() {
     setBusy(true);
     setMessage("");
     const latest = itemsOf(items, "preferences")[0];
+    const latestRoutine = latest?.personalRoutine ?? DEFAULT_PERSONAL_ROUTINE;
+    if (!samePersonalRoutine(baseline, latestRoutine)) {
+      setConflict(true);
+      setMessage("The personal routine changed elsewhere. Reload the current routine before saving this draft.");
+      setBusy(false);
+      return;
+    }
     try {
       await savePreferences(
         {
@@ -636,12 +776,34 @@ function PersonalRoutineSettings() {
         },
         latest ?? null,
       );
+      setBaseline(parsed.data);
+      setRoutine(parsed.data);
+      setDirty(false);
+      setPendingAck({ before: baseline, after: parsed.data });
+      setAckTimedOut(false);
+      setConflict(false);
       setMessage("Personal routine saved. Confirmed Planner dates were left unchanged.");
     } catch (failure) {
-      setMessage(failure instanceof Error ? failure.message : String(failure));
+      const text = failure instanceof Error ? failure.message : String(failure);
+      if (text.includes("This record changed on another device")) {
+        setConflict(true);
+        setMessage("The personal routine changed while saving. Reload the current routine before continuing.");
+      } else setMessage(text);
     } finally {
       setBusy(false);
     }
+  }
+  function reloadCurrentRoutine() {
+    const latest = itemsOf(items, "preferences")[0]?.personalRoutine ??
+      DEFAULT_PERSONAL_ROUTINE;
+    setBaseline(latest);
+    setRoutine(latest);
+    setNonSchoolEnabled(latest.nonSchoolStudyStartMinute !== undefined);
+    setDirty(false);
+    setConflict(false);
+    setPendingAck(undefined);
+    setAckTimedOut(false);
+    setMessage("Current routine loaded. The previous draft was discarded.");
   }
   const timeField = (
     label: string,
@@ -655,7 +817,7 @@ function PersonalRoutineSettings() {
         type="time"
         value={routineClock(value)}
         required={required}
-        disabled={busy || (!required && !nonSchoolEnabled)}
+        disabled={busy || !!pendingAck || (!required && !nonSchoolEnabled)}
         onChange={(event) => setTime(field, event.target.value)}
       />
     </label>
@@ -667,7 +829,7 @@ function PersonalRoutineSettings() {
         These are editable defaults for your A/L Planner. They never create
         attendance or study records, and past availability is not inferred.
       </p>
-      <form className="sf-form" onSubmit={(event) => void submit(event)}>
+      <form className="sf-form" aria-busy={busy} onSubmit={(event) => void submit(event)}>
         <fieldset className="sf-fields">
           <legend>Normal school days</legend>
           {routineWeekdays.map(([weekday, label]) => (
@@ -675,15 +837,16 @@ function PersonalRoutineSettings() {
               <input
                 type="checkbox"
                 checked={routine.schoolWeekdays.includes(weekday)}
-                disabled={busy}
-                onChange={(event) =>
+                disabled={busy || !!pendingAck}
+                onChange={(event) => {
+                  setDirty(true);
                   setRoutine((previous) => ({
                     ...previous,
                     schoolWeekdays: event.target.checked
                       ? [...previous.schoolWeekdays, weekday].sort((a, b) => a - b)
                       : previous.schoolWeekdays.filter((day) => day !== weekday),
-                  }))
-                }
+                  }));
+                }}
               />
               {label}
             </label>
@@ -709,8 +872,9 @@ function PersonalRoutineSettings() {
           <input
             type="checkbox"
             checked={nonSchoolEnabled}
-            disabled={busy}
+            disabled={busy || !!pendingAck}
             onChange={(event) => {
+              setDirty(true);
               setNonSchoolEnabled(event.target.checked);
               if (!event.target.checked)
                 setRoutine((previous) => ({
@@ -737,9 +901,32 @@ function PersonalRoutineSettings() {
           </div>
         )}
         <div className="actions">
-          <button className="primary" disabled={busy}>
+          <button className="primary" disabled={busy || !!pendingAck}>
             {busy ? "Saving…" : "Save personal routine"}
           </button>
+          {conflict && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={reloadCurrentRoutine}
+              disabled={busy || !!pendingAck}
+            >
+              Reload current routine / discard draft
+            </button>
+          )}
+          {ackTimedOut && pendingAck && (
+            <span role="status">
+              The save has not appeared in the latest workspace snapshot yet.
+              <button
+                type="button"
+                className="secondary"
+                onClick={refreshSettingsPage}
+                disabled={busy}
+              >
+                Refresh settings
+              </button>
+            </span>
+          )}
           {message && <span role="status">{message}</span>}
         </div>
       </form>

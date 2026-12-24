@@ -6,6 +6,7 @@ import { collection, doc, getDocs, writeBatch } from "firebase/firestore";
 import { test, expect, type Page } from "@playwright/test";
 import { colomboTime, dayKey, shiftDay, weekStart } from "../../src/calculations";
 import { defaultSubjects, weekdayOf, type Item } from "../../src/domain";
+import { DEFAULT_PERSONAL_ROUTINE } from "../../src/planning";
 
 const uid = process.env.VITE_FIREBASE_NADULA_UID!;
 const pure = defaultSubjects()[0].id;
@@ -536,6 +537,70 @@ test("clearing a routine override uses newer preferences and preserves other dat
   });
   const saved = backup.records.find((record) => record.kind === "preferences");
   expect(saved?.dayOverrides).not.toHaveProperty(date);
+});
+
+test("settings preserves unrelated preference drafts and rejects stale routine drafts", async ({ page, context }) => {
+  const initial: Item<"preferences"> = {
+    ...defaultPreferences(defaultSubjects()),
+    created,
+    personalRoutine: { ...DEFAULT_PERSONAL_ROUTINE },
+  };
+  await fixture([...defaultSubjects(), initial]);
+  await openWorkspace(page, "/settings");
+  const other = await context.newPage();
+  await other.goto("/settings");
+  await expect(other.getByRole("link", { name: "Synced", exact: true })).toBeVisible();
+  const routinePanel = page.getByRole("heading", { name: "Personal routine" }).locator("..");
+  const otherRoutinePanel = other.getByRole("heading", { name: "Personal routine" }).locator("..");
+
+  await page.getByLabel("Wake up").fill("05:30");
+  await other.getByLabel("Daily study target (minutes)").fill("90");
+  await other.getByRole("button", { name: "Save preferences" }).click();
+  await expect(other.getByRole("status")).toContainText("Preferences saved.");
+  await expect(page.getByLabel("Wake up")).toHaveValue("05:30");
+  await page.getByRole("button", { name: "Save personal routine" }).click();
+  await expect(routinePanel.getByRole("status")).toContainText("Personal routine saved.");
+  await expect(page.getByRole("button", { name: "Save personal routine" })).toBeEnabled();
+  await expect(other.getByLabel("Wake up")).toHaveValue("05:30");
+
+  await page.getByLabel("Wake up").fill("05:45");
+  await other.getByLabel("Leave home").fill("07:15");
+  await other.getByRole("button", { name: "Save personal routine" }).click();
+  await expect(otherRoutinePanel.getByRole("status")).toContainText("Personal routine saved.");
+  await expect(other.getByRole("button", { name: "Save personal routine" })).toBeEnabled();
+  await page.getByRole("button", { name: "Save personal routine" }).click();
+  await expect(routinePanel.getByRole("status")).toContainText(/changed (elsewhere|while saving)/i);
+
+  const storedBeforeReload = (await exportBackup(page)).backup.records.find(
+    (record) => record.id === initial.id,
+  ) as Item<"preferences"> | undefined;
+  expect(storedBeforeReload).toBeDefined();
+  expect(storedBeforeReload?.personalRoutine).toEqual({
+    ...DEFAULT_PERSONAL_ROUTINE,
+    wakeMinute: 330,
+    leaveMinute: 435,
+  });
+  expect(storedBeforeReload?.dailyTargetMinutes).toBe(90);
+
+  await page.getByRole("button", { name: "Reload current routine / discard draft" }).click();
+  await expect(page.getByLabel("Wake up")).toHaveValue("05:30");
+  await expect(page.getByLabel("Leave home")).toHaveValue("07:15");
+  await page.getByLabel("Bedtime").fill("22:45");
+  await page.getByRole("button", { name: "Save personal routine" }).click();
+  await expect(routinePanel.getByRole("status")).toContainText("Personal routine saved.");
+  await expect(page.getByRole("button", { name: "Save personal routine" })).toBeEnabled();
+  const final = (await exportBackup(page)).backup.records.find(
+    (record) => record.id === initial.id,
+  ) as Item<"preferences"> | undefined;
+  expect(final).toBeDefined();
+  expect(final?.dailyTargetMinutes).toBe(90);
+  expect(final?.personalRoutine).toEqual({
+    ...DEFAULT_PERSONAL_ROUTINE,
+    wakeMinute: 330,
+    leaveMinute: 435,
+    bedtimeMinute: 1365,
+  });
+  await other.close();
 });
 
 test("creates syllabus, logs attendance and scope, and studies a topic", async ({
