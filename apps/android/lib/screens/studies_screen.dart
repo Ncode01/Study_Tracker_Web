@@ -870,16 +870,14 @@ class _StudiesScreenState extends State<StudiesScreen> {
                       ),
                     )
                   else
-                    for (final node in topLevel)
-                      _buildRecursiveNode(
-                        context,
-                        ctrl,
-                        node,
-                        matchesLeaf,
-                        activeExam,
-                        examTopicSet,
-                        0,
-                      ),
+                    ..._buildTimeline(
+                      context,
+                      ctrl,
+                      topLevel,
+                      matchesLeaf,
+                      activeExam,
+                      examTopicSet,
+                    ),
                 ] else ...[
                   // ── TAB 2: CLASSES (Weekly schedule + check-ins + history) ──
                   Row(
@@ -1185,165 +1183,256 @@ class _StudiesScreenState extends State<StudiesScreen> {
     });
   }
 
-  Widget _buildRecursiveNode(
+  /// Renders the entire syllabus as one continuous vertical 3D timeline:
+  /// - Grade / Term nodes → bold timeline era markers on the spine
+  /// - Unit / Chapter nodes → elevated 3D milestone cards on the spine
+  /// - Leaf topics → interactive milestone nodes along the same spine
+  List<Widget> _buildTimeline(
     BuildContext context,
     WorkspaceController ctrl,
-    StudyRecord node,
+    List<StudyRecord> topLevel,
     bool Function(StudyRecord) matchesLeaf,
     StudyRecord? activeExam,
     Set<String> examTopicSet,
-    int depth,
   ) {
     final c = context.trululu;
-    final children = (ctrl.topicIndex.children[node.id] ?? const [])
-        .where((t) => !t.archived)
-        .toList();
+    final items = <Widget>[];
     final selectionActive = _selectedTopicIds.isNotEmpty;
 
-    if (children.isEmpty) {
-      if (!matchesLeaf(node)) return const SizedBox.shrink();
-      final nodeKey = _topicKeys.putIfAbsent(node.id, () => GlobalKey());
-      return Padding(
-        key: nodeKey,
-        padding: EdgeInsets.only(left: depth * 10.0, bottom: 8),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Vertical timeline spine + milestone dot
-              SizedBox(
-                width: 22,
-                child: Column(
-                  children: [
-                    Container(
-                      width: 2,
-                      height: 14,
-                      color: c.outlineVariant,
+    void walk(StudyRecord node, int depth) {
+      final children = (ctrl.topicIndex.children[node.id] ?? const [])
+          .where((t) => !t.archived)
+          .toList();
+
+      if (children.isEmpty) {
+        if (!matchesLeaf(node)) return;
+        final nodeKey = _topicKeys.putIfAbsent(node.id, () => GlobalKey());
+        items.add(
+          Padding(
+            key: nodeKey,
+            padding: const EdgeInsets.only(bottom: 8),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: 28,
+                    child: Column(
+                      children: [
+                        Container(width: 2.5, height: 14, color: c.outline),
+                        Container(
+                          width: 11,
+                          height: 11,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: node.learning == 'Confident'
+                                ? c.success
+                                : node.learning == 'Practicing'
+                                    ? c.warning
+                                    : c.surfaceContainerHigh,
+                            border: Border.all(color: c.onSurface, width: 1.5),
+                          ),
+                        ),
+                        Expanded(
+                          child: Container(width: 2.5, color: c.outline),
+                        ),
+                      ],
                     ),
-                    Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: node.learning == 'Confident'
-                            ? c.success
-                            : node.learning == 'Practicing'
-                                ? c.warning
-                                : c.surfaceContainerHigh,
-                        border: Border.all(color: c.outline, width: 1.5),
-                      ),
-                    ),
-                    Expanded(
-                      child: Container(
-                        width: 2,
-                        color: c.outlineVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: _LeanTopicRow(
-                  topic: node,
-                  ctrl: ctrl,
-                  activeExam: activeExam,
-                  inExam: examTopicSet.contains(node.id),
-                  selected: _selectedTopicIds.contains(node.id),
-                  selectionActive: selectionActive,
-                  showExamFlag: _editingExamScope && activeExam != null,
-                  onCycleLearning: () => ctrl.setTopicLearning(
-                    node,
-                    _nextLearningState(node.learning),
                   ),
-                  onToggleSelect: () => setState(() {
-                    if (!_selectedTopicIds.remove(node.id)) {
-                      _selectedTopicIds.add(node.id);
-                    }
-                  }),
-                ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _LeanTopicRow(
+                      topic: node,
+                      ctrl: ctrl,
+                      activeExam: activeExam,
+                      inExam: examTopicSet.contains(node.id),
+                      selected: _selectedTopicIds.contains(node.id),
+                      selectionActive: selectionActive,
+                      showExamFlag: _editingExamScope && activeExam != null,
+                      onCycleLearning: () => ctrl.setTopicLearning(
+                        node,
+                        _nextLearningState(node.learning),
+                      ),
+                      onToggleSelect: () => setState(() {
+                        if (!_selectedTopicIds.remove(node.id)) {
+                          _selectedTopicIds.add(node.id);
+                        }
+                      }),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
+          ),
+        );
+        return;
+      }
+
+      final descendantLeaves = ctrl.topicIndex.under(node.id);
+      final matchingLeaves = descendantLeaves.where(matchesLeaf).toList();
+      if (matchingLeaves.isEmpty && (_query.isNotEmpty || _filter != 'All')) {
+        return;
+      }
+
+      final ready = descendantLeaves
+          .where((l) => l.learning == 'Practicing' || l.learning == 'Confident')
+          .length;
+      final isEra = depth <= 1; // Grade / Term markers
+
+      if (isEra) {
+        items.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 6, bottom: 8),
+            child: Row(
+              children: [
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: c.primary,
+                    boxShadow: [
+                      BoxShadow(
+                        color: c.primary.withValues(alpha: 0.35),
+                        blurRadius: 8,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: Icon(
+                    depth == 0 ? Icons.school : Icons.calendar_today,
+                    size: 14,
+                    color: c.onPrimary,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    (node.title ?? 'Section').toUpperCase(),
+                    style: TrululuTypography.labelSm(context, color: c.primary)
+                        .copyWith(letterSpacing: 0.9),
+                  ),
+                ),
+                Text(
+                  '$ready/${descendantLeaves.length}',
+                  style: TrululuTypography.monoSm(context),
+                ),
+              ],
+            ),
+          ),
+        );
+        for (final child in children) {
+          walk(child, depth + 1);
+        }
+        return;
+      }
+
+      // Unit / Chapter 3D milestone card on the timeline spine
+      final collapsed = _expandedIds.contains('collapsed:${node.id}') &&
+          _query.isEmpty &&
+          _filter == 'All';
+      items.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 8),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: 28,
+                  child: Column(
+                    children: [
+                      Container(width: 2.5, height: 10, color: c.outline),
+                      Container(
+                        width: 18,
+                        height: 18,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(6),
+                          color: c.plannerLavender,
+                          border: Border.all(color: c.primary, width: 1.8),
+                          boxShadow: [
+                            BoxShadow(
+                              color: c.shadowColor,
+                              blurRadius: 4,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: Container(width: 2.5, color: c.outline),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => setState(() {
+                      final key = 'collapsed:${node.id}';
+                      if (!_expandedIds.remove(key)) _expandedIds.add(key);
+                    }),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.surfaceContainer,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: c.outline, width: 1.2),
+                        boxShadow: [
+                          BoxShadow(
+                            color: c.shadowColor,
+                            blurRadius: 8,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              node.title ?? 'Unit',
+                              style: TrululuTypography.titleMd(context),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '$ready/${descendantLeaves.length}',
+                            style: TrululuTypography.monoSm(
+                              context,
+                              color: c.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            collapsed ? Icons.chevron_right : Icons.expand_more,
+                            size: 18,
+                            color: c.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );
+      if (!collapsed) {
+        for (final child in children) {
+          walk(child, depth + 1);
+        }
+      }
     }
 
-    final descendantLeaves = ctrl.topicIndex.under(node.id);
-    final matchingLeaves = descendantLeaves.where(matchesLeaf).toList();
-    if (matchingLeaves.isEmpty && (_query.isNotEmpty || _filter != 'All')) {
-      return const SizedBox.shrink();
+    for (final node in topLevel) {
+      walk(node, 0);
     }
-
-    final ready = descendantLeaves
-        .where((l) => l.learning == 'Practicing' || l.learning == 'Confident')
-        .length;
-    final expanded = _allExpanded ||
-        _expandedIds.contains(node.id) ||
-        _query.isNotEmpty ||
-        _filter != 'All';
-
-    return Padding(
-      padding: EdgeInsets.only(left: depth * 8.0, bottom: 8),
-      child: PaperCard(
-        padding: EdgeInsets.zero,
-        clip: true,
-        child: Column(
-          children: [
-            InkWell(
-              onTap: () => setState(() {
-                if (!_expandedIds.remove(node.id)) _expandedIds.add(node.id);
-              }),
-              child: Container(
-                color: depth == 0 ? c.surfaceContainer : c.surfaceContainerLow,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                child: Row(
-                  children: [
-                    Icon(
-                      expanded ? Icons.expand_more : Icons.chevron_right,
-                      size: 18,
-                      color: c.onSurface,
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        node.title ?? 'Chapter',
-                        style: TrululuTypography.titleMd(context),
-                      ),
-                    ),
-                    Text(
-                      '$ready / ${descendantLeaves.length}',
-                      style: TrululuTypography.monoSm(context),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            if (expanded) ...[
-              Divider(color: c.outlineVariant, height: 1),
-              Padding(
-                padding: const EdgeInsets.all(6),
-                child: Column(
-                  children: [
-                    for (final child in children)
-                      _buildRecursiveNode(
-                        context,
-                        ctrl,
-                        child,
-                        matchesLeaf,
-                        activeExam,
-                        examTopicSet,
-                        depth + 1,
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
+    return items;
   }
 }
 
