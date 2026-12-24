@@ -387,6 +387,7 @@ class _StudiesScreenState extends State<StudiesScreen> {
       startMinute: result.startMinute,
       durationMinutes: result.durationMinutes,
       fixed: true,
+      createdFromApp: true,
     );
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -452,6 +453,7 @@ class _StudiesScreenState extends State<StudiesScreen> {
         .where((cm) =>
             !cm.archived &&
             cm.data['activity'] == 'tuition' &&
+            cm.data['createdFromApp'] == true &&
             (cm.subject == _selectedSubjectId ||
                 cm.data['subjectGroup'] == 'combined-maths' &&
                     (_selectedSubjectId == 'al-2028-subject-0' ||

@@ -246,20 +246,26 @@ class _NotebookScreenState extends State<NotebookScreen> {
       String subjectId,
       String topicTitle,
     })>[];
+    final seenCatchupTopicIds = <String>{};
     for (final lesson in ctrl.lessons) {
-      if (lesson.source != 'tuition' ||
-          lesson.attendance != 'missed' ||
-          lesson.recoveryDismissedOn != null) {
+      if (lesson.attendance != 'missed' || lesson.recoveryDismissedOn != null) {
         continue;
       }
       if (!_matchesSubject(lesson.subject)) continue;
       for (final tid in lesson.topicIds) {
         if (lesson.caughtUpTopicIds.contains(tid)) continue;
+        if (seenCatchupTopicIds.contains(tid)) continue;
         final t = ctrl.topicIndex.byId[tid];
         if (t == null) continue;
+        // Self-study catch-up: if covered in EITHER school or class, remove it.
+        final cov = ctrl.lessonIndex.coverageFor(t, ctrl.preferences);
+        final coveredAnywhere =
+            cov.school.observations.any((l) => l.attendance == 'attended') ||
+                cov.tuition.observations.any((l) => l.attendance == 'attended');
+        if (coveredAnywhere) continue;
+        seenCatchupTopicIds.add(tid);
         catchupRows.add((
-          lessonTitle:
-              lesson.source == 'school' ? 'Missed school' : 'Missed class',
+          lessonTitle: 'Self-study catch-up',
           date: lesson.date ?? '',
           topicId: tid,
           subjectId: lesson.subject ?? 'al-2028-subject-2',
@@ -415,8 +421,9 @@ class _NotebookScreenState extends State<NotebookScreen> {
                         onChanged: (v) =>
                             setState(() => _subjectFilter = v ?? 'all'),
                       ),
-                      const SizedBox(width: 12),
-                      DropdownButton<String>(
+                      if (_tab == 'journal') ...[
+                        const SizedBox(width: 12),
+                        DropdownButton<String>(
                         value: _range,
                         underline: const SizedBox.shrink(),
                         items: const [
@@ -433,6 +440,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
                         ],
                         onChanged: (v) => setState(() => _range = v ?? '7'),
                       ),
+                      ],
                     ],
                   ),
                 ),

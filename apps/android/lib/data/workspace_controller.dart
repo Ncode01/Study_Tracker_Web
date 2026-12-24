@@ -1143,6 +1143,7 @@ class WorkspaceController extends ChangeNotifier {
     int? durationMinutes,
     bool fixed = true,
     String? hint,
+    bool createdFromApp = false,
   }) async {
     final rule = <String, dynamic>{
       'from': fromDate,
@@ -1164,6 +1165,7 @@ class WorkspaceController extends ChangeNotifier {
       else
         'subject': ?subjectId,
       'rules': [rule],
+      if (createdFromApp) 'createdFromApp': true,
       'created': _nowIso(),
     });
     await _repo?.put(rec);
