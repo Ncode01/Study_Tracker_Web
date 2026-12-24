@@ -295,9 +295,9 @@ describe("Academic Journey catalog", () => {
       edge.prerequisite === "pure/9.5/general-solutions" &&
       edge.dependent === "pure/9.5/solutions-on-a-restricted-interval",
     )?.kind).toBe("helpful");
-    expect(defaultRelationships).toHaveLength(654);
-    expect(required).toHaveLength(367);
-    expect(defaultRelationships.filter((edge) => edge.kind === "helpful")).toHaveLength(282);
+    expect(defaultRelationships).toHaveLength(758);
+    expect(required).toHaveLength(388);
+    expect(defaultRelationships.filter((edge) => edge.kind === "helpful")).toHaveLength(365);
     expect(defaultRelationships.filter((edge) => edge.kind === "related")).toHaveLength(5);
     expect(defaultRelationships.find((edge) =>
       edge.prerequisite === "applied/3.7/time-of-flight" &&
@@ -369,6 +369,22 @@ describe("Academic Journey catalog", () => {
       .toBe("required");
     expect(strength("applied/5.1–5.9/frequency-distributions", "applied/5.1–5.9/histograms-and-cumulative-frequency"))
       .toBe("required");
+    expect(strength("pure/9.1–9.4/unit-circle-definitions", "pure/9.1–9.4/graphs-of-sine-cosine-and-tangent"))
+      .toBe("helpful");
+    expect(strength("physics/1.5/vector-addition", "physics/1.5/parallelogram-and-polygon-laws"))
+      .toBe("helpful");
+    expect(strength("physics/2.2/resultant-forces", "physics/2.2/force-parallelogram-practical"))
+      .toBe("helpful");
+    expect(strength("physics/4.6/melting-and-boiling", "physics/4.6/cooling-curves"))
+      .toBe("helpful");
+    expect(strength("physics/4.9/thermal-conductivity", "physics/4.9/conduction-rate-and-rod-temperature-profiles"))
+      .toBe("helpful");
+    expect(strength("pure/12.1–12.3/restricted-domains", "pure/12.1–12.3/graphs-of-inverse-trigonometric-functions"))
+      .toBe("required");
+    expect(strength("chemistry/12.5/phase-and-vapour-pressure", "chemistry/12.5/boiling-under-changed-pressure"))
+      .toBe("required");
+    expect(strength("physics/1.4/least-count", "physics/1.4/vernier-caliper"))
+      .toBe("required");
     expect(defaultRelationships.find((edge) =>
       edge.prerequisite === "physics/2.8/continuity-equation" &&
       edge.dependent === "physics/2.8/bernoulli-s-equation",
@@ -378,6 +394,10 @@ describe("Academic Journey catalog", () => {
       "pure/14.1–14.8/exponential-and-logarithmic-derivatives",
       "chemistry/12.1/kp-and-kc-relationship",
       "physics/4.7/dew-point",
+      "applied/5.1–5.9/comparing-distributions",
+      "pure/12.1–12.3/graphs-of-inverse-trigonometric-functions",
+      "chemistry/12.7/partition-coefficient-measurement-practical",
+      "physics/4.9/searle-thermal-conductivity-practical",
     ]) {
       expect(byId.get(id)?.prerequisiteResearchStatus).toBe("unresolved");
     }
