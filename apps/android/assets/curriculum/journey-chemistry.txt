@@ -1,0 +1,85 @@
+@1 Atomic structure
+1.1 Atomic evidence;Atomic evidence:Subatomic particles|Isotopes|Relative atomic mass|Cathode rays|Atomic number and mass number|Nuclide notation|Rutherford scattering and nuclear model
+1.2 Wave models;Wave models:Electromagnetic radiation|Hydrogen line spectrum|De Broglie wavelength|Atomic orbitals|Atomic emission spectrum|Shapes of s and p orbitals
+1.3 Ionization;Ionization:First ionization energy|Successive ionization energies|Evidence for shells and subshells|Bohr quantization
+1.4 Electron configuration;Electron configuration:Quantum numbers|Orbital occupancy|Aufbau, Pauli and Hund rules|Electron configurations of ions|Aufbau exceptions|Neutral ground-state atomic configurations, Z = 1–54
+1.5 Periodicity;Periodicity:Periodic table blocks|Atomic and ionic radii|Electronegativity|Periodic ionization trends|Shielding and effective nuclear charge|Electron gain energy
+@2 Structure and bonding
+2.1 Primary bonds;Primary bonds:Ionic bonding|Covalent and coordinate bonds|Metallic bonding|Lewis structures|Ionic lattice structure|Polarizing power and polarizability
+2.2 Molecular structure;Molecular structure:Resonance structures|Formal charge|VSEPR geometry|Orbital hybridization|Bond polarity and molecular dipoles|Sigma and pi overlap|Electron-domain and molecular geometry|Relative bond angles|sp, sp2 and sp3 hybridization
+2.3 Intermolecular interactions;Intermolecular interactions:London dispersion|Dipole interactions|Hydrogen bonding|Intermolecular forces and physical properties
+@3 Chemical calculations
+3.1 Oxidation states;Oxidation states:Assigning oxidation numbers|Oxidation and reduction
+3.2 Quantities and equations;Quantities and equations:Equation balancing|Mole and Avogadro constant|Molar mass|Empirical and molecular formulae|Concentration units|Half-equation balancing|Oxidation-number balancing|Nuclear equations|Chemical naming and formula writing|Glassware and balance handling|Mass and volume fractions|Trace composition in ppm and ppb
+3.3 Quantitative reactions;Quantitative reactions:Mole ratios and limiting reactants|Percentage yield and purity|Acid–base and redox titration|Gravimetry|Standard solution practical|Dilution
+@4 Gaseous state
+4.1 States of matter;States of matter:Particle models of solids, liquids and gases|Compressibility and density
+4.2 Ideal gas model;Gas variables:Pressure measurement and units|Absolute temperature;Gas laws:Boyle’s law|Charles’s law|Avogadro’s law|Pressure–temperature relationship|Combined gas relationship;Ideal gas calculations:Ideal gas equation|Gas density and molar mass|Molar volume|Gas stoichiometry;Gas measurements:Molar volume of oxygen practical|Relative atomic mass of magnesium practical
+4.3 Molecular kinetics;Molecular kinetics:Assumptions of kinetic theory|Molecular speed distribution|Temperature and mean kinetic energy|Kinetic molecular equation|Mean and root mean square speed|Mean-square speed and molar mass|Maxwell-Boltzmann distribution changes
+4.4 Gas mixtures;Gas mixtures:Partial pressure|Mole fraction|Dalton’s law
+4.5 Real gases;Real gases:Deviation from ideality|Effects of pressure and temperature|Intermolecular attraction and molecular volume|Compressibility factor|Qualitative van der Waals corrections|Critical temperature
+@5 Energetics
+5.1 Thermochemical systems;Thermochemical systems:System and surroundings|State functions|Internal energy|Enthalpy|Standard states|Intensive and extensive properties|Enthalpy and heat distinction
+5.2 Enthalpy changes;Enthalpy changes:Standard enthalpy changes|Calorimetry|Hess cycles|Bond enthalpies|Enthalpy of neutralization|Hess law calorimetry practical|Formation and combustion enthalpies|Atomization and phase-change enthalpies
+5.3 Ionic energetics;Ionic energetics:Born–Haber cycles|Lattice enthalpy|Hydration and solution
+5.4 Feasibility;Feasibility:Entropy changes|Gibbs energy|Temperature dependence of feasibility
+@6 Chemistry of s, p and d blocks
+6.1 s-block elements;s-block elements:Occurrence and uses|Group 1 reactivity|Group 2 reactivity|Flame tests|Comparison of s-block metal reactivity practical|Flame-tests practical
+6.2 p-block elements;p-block elements:Group 13 to 18 trends|Oxides and hydrides|Halogen displacement|Characteristic reactions of p-block compounds|Aluminium amphoterism and electron deficiency|Carbon allotropes and oxide structures|Nitrogen oxides and oxoacids|Ammonia and ammonium salt chemistry|Sulfur oxoacids and redox chemistry|Halogen disproportionation and oxoacids|Noble gas fluorides|Anion identification practical|Nitrogen in air practical|Halide identification practical|Thiosulfate standardization practical|Ammonia and ammonium identification practical
+6.3 s-block compounds;s-block compounds:Solubility trends|Thermal stability|Reactions of carbonates and nitrates|Salt solubility comparison practical|Thermal stability comparison practical
+6.4 d-block elements;d-block elements:Transition element configurations|Variable oxidation states|Catalysis|Aqueous complex ion colours practical
+6.5 d-block compounds;d-block compounds:Acidic, basic and amphoteric oxides|Redox reactions of transition ions|Iron II redox titration practical|Permanganate standardization practical
+6.6 Complex ions;Complex ions:Ligands and coordination number|Complex ion geometry and colour|Qualitative cation tests|Complex colour changes practical|Manganese oxidation states practical|Naming monodentate complexes
+@7 Basic organic chemistry
+7.1 Carbon bonding;Carbon bonding:Carbon hybridization|Sigma and pi bonding
+7.2 Functional groups;Functional groups:Hydrocarbon and functional group classification|Homologous series
+7.3 Nomenclature;Nomenclature:IUPAC parent chains|Substituents and locants|Functional group priority
+7.4 Isomerism;Isomerism:Structural isomerism|Geometrical isomerism|Optical isomerism
+@8 Hydrocarbons and halohydrocarbons
+8.1 Hydrocarbon families;Hydrocarbon families:Alkanes, alkenes and alkynes|Physical property trends
+8.2 Aliphatic reactions;Aliphatic reactions:Radical substitution|Alkene addition|Regioselectivity|Alkyne reactions|Alkene and alkyne identification practical
+8.3 Benzene structure;Benzene structure:Aromatic delocalization|Evidence for equal bond lengths
+8.4 Benzene reactions;Benzene reactions:Electrophilic aromatic substitution|Nitration and halogenation|Friedel–Crafts reactions
+8.5 Substituted benzene;Substituted benzene:Ortho and para direction|Meta direction|Activation and deactivation
+8.6 Haloalkanes;Haloalkanes:Primary, secondary and tertiary halides|Substitution and elimination
+8.7 Substitution mechanisms;Substitution mechanisms:One-step substitution|Two-step substitution|Carbocation stability
+@9 Oxygen-containing organic compounds
+9.1 Alcohols;Alcohols:Alcohol classification|Oxidation of alcohols|Dehydration and esterification|Alcohol identification practical
+9.2 Phenol;Phenol:Phenoxide stabilization|Acidity of phenol
+9.3 Phenol reactions;Phenol reactions:Electrophilic substitution of phenol|Phenol identification
+9.4 Carbonyls;Carbonyls:Aldehydes and ketones|Nucleophilic addition|Oxidation and reduction|Carbonyl identification practical
+9.5 Carboxylic acids;Carboxylic acids:Carboxylic acidity|Salt formation|Ester preparation and hydrolysis|Carboxylic acid properties practical
+9.6 Acid derivatives;Acid derivatives:Acyl chlorides|Nucleophilic acyl substitution|Amide formation
+@10 Nitrogen-containing organic compounds
+10.1 Amines;Amines:Amines by substitution class|Preparation and reactions of amines
+10.2 Basicity;Basicity:Lone-pair availability|Aliphatic versus aromatic amines
+10.3 Diazonium chemistry;Diazonium chemistry:Diazotization|Azo coupling|Aromatic transformations|Aniline identification practical
+@11 Chemical kinetics
+11.1 Reaction rates;Reaction rates:Average and instantaneous rate|Rates from concentration–time curves|Stoichiometrically normalized reaction rate|Constant-change rate measurements
+11.2 Molecular explanation;Molecular explanation:Collision theory|Activation energy|Energy profiles
+11.3 Rate laws;Rate laws:Initial-rate method|Orders of reaction|Rate constant units|Arrhenius relationship|Rate experiments|Zero first and second order rate graphs|First-order half-life graph|Magnesium concentration-rate practical|Thiosulfate concentration-rate practical
+11.4 Rate factors;Rate factors:Surface area|Temperature and concentration|Catalysis
+11.5 Mechanisms;Mechanisms:Elementary reactions|Molecularity|Rate-determining step|Multistep energy profiles and transition states|Iron III iodide reaction order practical
+@12 Equilibrium
+12.1 Chemical equilibrium;Chemical equilibrium:Dynamic equilibrium|Equilibrium constant and reaction quotient|Le Châtelier’s principle|Homogeneous and heterogeneous equilibria|Kp and Kc relationship|Iron III thiocyanate equilibrium practical|Temperature and gas equilibrium practical
+12.2 Ionic equilibrium;Ionic equilibrium:Acid–base models|Water ion product and pH|Weak acid and base equilibria|Salt hydrolysis|Titration curves and indicators|Conjugate acid-base constant relationship|Ostwald dilution law|Indicator dissociation and selection|Salt solution pH practical|Carbonate titration practical
+12.3 Buffers;Buffers:Buffer action|Buffer pH calculations|Buffer preparation|Henderson relation for monoprotic buffers
+12.4 Solubility;Solubility:Solubility product|Ionic product and precipitation|Common-ion effect|Cation group separation by precipitation|Calcium hydroxide solubility-product practical
+12.5 Pure liquid systems;Pure liquid systems:Phase and vapour pressure|Boiling under changed pressure|Water phase diagram and triple point
+12.6 Liquid mixtures;Liquid mixtures:Raoult’s law|Vapour–liquid composition|Distillation|Ideal and nonideal binary solutions|Binary pressure and temperature composition diagrams
+12.7 Immiscible liquids;Immiscible liquids:Steam distillation|Partition coefficient|Solvent extraction|Partition coefficient measurement practical
+@13 Electrochemistry
+13.1 Conductance;Conductance:Electrolytic conduction|Specific and molar conductivity|Strong weak and non-electrolytes|Conductivity and cell geometry
+13.2 Electrodes;Electrodes:Metal–ion and gas electrodes|Standard hydrogen electrode|Electrode potentials|Insoluble-salt and redox electrodes
+13.3 Galvanic cells;Galvanic cells:Cell notation and salt bridge|Cell potential|Predicting redox direction|Concentration effects|Practical galvanic cells|Electrochemical series and metal extraction|Electrochemical-series practical|Silver silver-chloride reference-electrode practical
+13.4 Electrolysis;Electrolysis:Electrode product prediction|Faraday’s laws|Electrolytic applications|Aqueous and molten electrode-product prediction
+@14 Industrial chemistry and environmental pollution
+14.1 Industrial choices;Industrial choices:Raw materials and energy|Separation and safety|Process economics and sustainability|Industrial magnesium sodium hydroxide and sodium carbonate|Soap preparation practical
+14.2 Industrial inorganic products;Industrial inorganic products:Ammonia production|Sulfuric acid production|Industrial fertilizers|Nitric acid manufacture
+14.3 Mineral resources;Mineral resources:Titanium production|Sri Lankan mineral resources and applications|Titanium dioxide manufacture|Blast-furnace iron extraction
+14.4 Polymers;Polymers:Addition polymers|Condensation polymers|Polymer properties and recycling|Rubber latex and vulcanization
+14.5 Renewable raw materials;Renewable raw materials:Fermentation and ethanol|Plant oils and soap|Natural rubber|Vinegar fermentation and biodiesel|Essential-oil steam-distillation practical|Biodiesel preparation practical|Vinegar acidity practical
+14.6 Air quality;Air quality:Air pollutant indicators|Acid rain|Photochemical smog|Atmospheric ozone and greenhouse gases
+14.7 Water quality;Water quality:Dissolved oxygen and oxygen demand|Water treatment|Eutrophication|Water-quality measurement|Physical and chemical water-quality indicators|Winkler dissolved-oxygen practical
+
+

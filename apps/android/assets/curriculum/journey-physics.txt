@@ -1,0 +1,74 @@
+@1 Measurement
+1.1 Scientific investigation;Scientific investigation:Scientific models|Experimental controls|Scientific method
+1.2 Quantities and units;Quantities and units:SI base quantities|Derived units|Prefixes and conversions|Significant figures|Dimensionless quantities
+1.3 Dimensions;Dimensions:Dimensional formulae|Checking homogeneous equations|Deriving expressions by dimensions
+1.4 Practical measurement;Practical measurement:Least count|Vernier caliper|Micrometer screw gauge|Zero error|Reading uncertainty|Systematic and random error|Fractional and percentage error|Spherometer|Travelling microscope
+1.5 Vectors;Vectors:Scalars and vectors|Vector addition|Vector resolution|Vector subtraction|Parallelogram and polygon laws
+@2 Mechanics
+2.1 Kinematics;Kinematics:Displacement and velocity|Acceleration|Motion graphs|Constant acceleration equations|Projectiles|Relative velocity
+2.2 Force systems;Force systems:Coplanar forces|Resultant forces|Moments|Couples|Parallel-force resultant and line of action|Compound centre of gravity|Force-parallelogram practical
+2.3 Dynamics;Dynamics:Newton’s laws|Free-body diagrams|Linear momentum|Impulse and collisions|Friction|Inertial frames|Normal force and tension|Static and kinetic friction|Conservation of momentum
+2.4 Equilibrium;Equilibrium:Translational equilibrium|Rotational equilibrium|Centre of gravity|Stability of equilibrium|Principle of moments practical
+2.5 Energy;Energy:Work|Kinetic energy|Gravitational potential energy|Conservation of mechanical energy|Power
+2.6 Rotation;Rotation:Angular kinematics|Torque and moment of inertia|Angular momentum|Centripetal acceleration|Banked motion|Tangential and angular kinematics|Rotational work and energy|Conservation of angular momentum|Centripetal force
+2.7 Fluid statics;Fluid statics:Pressure in fluids|Pascal’s principle|Archimedes’ principle|Flotation|Density and relative density|Hydrometer|U-tube density practical|Hare-apparatus density practical|Weighted test-tube density practical
+2.8 Fluid dynamics;Fluid dynamics:Streamline flow|Continuity equation|Bernoulli’s equation|Bernoulli applications
+@3 Oscillations and waves
+3.1 Oscillations;Oscillations:Simple harmonic motion|Phase and amplitude|Pendulum period practical|Mass-spring system|Damping and resonance;Oscillations and SHM:SHM characteristic equation and graphs|SHM energy exchange|Circular projection of SHM|Mass-spring period practical
+3.2 Mechanical waves;Mechanical waves:Travelling waves|Wave speed|Transverse and longitudinal waves|Wave displacement graphs and wavelength
+3.3 Wave behaviour;Wave behaviour:Reflection and refraction|Diffraction|Superposition and interference|Fixed and free end reflection|Standing versus progressive waves|Wave polarization|Ripple tank demonstrations
+3.4 Strings;Strings:Stationary waves|String harmonics|Sonometer practical|Wave speed on stretched strings|Sonometer length-frequency practical|Seismic waves and Richter scale
+3.5 Gas columns;Gas columns:Open pipe harmonics|Closed pipe harmonics|Resonance tube practical|Beats|Factors affecting sound speed|Resonance tube end correction|Multiple-frequency resonance practical
+3.6 Doppler effect;Doppler effect:Moving source|Moving observer|Moving source and observer together|Sonic boom
+3.7 Sound;Sound:Intensity and decibels|Pitch and timbre|Hearing range|Loudness and hearing response|Ultrasound and infrasound
+3.8 Electromagnetic waves;Electromagnetic waves:Electromagnetic spectrum|Polarization|Laser principle and properties
+3.9 Geometrical optics;Geometrical optics:Snell’s law|Total internal reflection|Prism deviation|Thin lenses|Lens focal length practical|Spherical mirrors|Apparent depth and displacement|Refractive index microscope practical|Prism minimum-deviation practical|Prism critical-angle practical|Spectrometer prism-angle practical|Spectrometer refractive-index practical|Lens sign convention and magnification|Lens power and combinations|Concave lens focal-length practical
+3.10 Vision;Vision:Eye accommodation|Correction of vision defects|Visual angle and presbyopia|Myopia and hypermetropia calculations
+3.11 Optical instruments;Optical instruments:Simple microscope|Compound microscope|Astronomical telescope|Angular magnification and normal adjustment
+@4 Thermal physics
+4.1 Temperature;Temperature:Thermal equilibrium|Temperature scales|Thermometric properties|Zeroth law of thermodynamics|Thermistor and thermocouple|Fixed-point temperature scales
+4.2 Expansion;Expansion:Linear expansion|Area and volume expansion|Apparent expansion of liquids|Real liquid expansion and density change|Anomalous expansion of water
+4.3 Gas laws;Gas laws:Pressure–volume relationship|Volume–temperature relationship|Ideal gas equation|Pressure-temperature relationship|Dalton law for gas mixtures|Atmospheric pressure quill-tube practical|Constant-pressure gas practical|Constant-volume gas practical
+4.4 Kinetic theory;Kinetic theory:Molecular motion|Molecular pressure|Root mean square molecular speed|Mean translational kinetic energy|Molecular speed distribution|Kinetic theory assumptions
+4.5 Calorimetry;Calorimetry:Specific heat capacity|Energy balance in mixtures|Electrical heating practical|Molar heat capacity of gases|Newton law of cooling|Calorimetry of mixtures|Liquid heat capacity cooling practical
+4.6 Phase change;Phase change:Specific latent heat|Melting and boiling|Cooling curves|Pressure effects on phase change|Ice fusion latent-heat practical|Water vaporization latent-heat practical
+4.7 Vapour and humidity;Vapour and humidity:Saturated vapour pressure|Dew point|Relative humidity|Evaporation and boiling|Unsaturated vapour pressure and graphs|Absolute humidity|Relative humidity calorimeter practical
+4.8 Thermodynamics;Thermodynamics:Internal energy|First law of thermodynamics|Pressure–volume work|Thermodynamic processes|Pressure-volume process graphs|Isothermal and adiabatic processes|Constant-pressure and constant-volume processes
+4.9 Heat transfer;Heat transfer:Thermal conductivity|Convection|Thermal radiation|Conduction rate and rod temperature profiles|Searle thermal-conductivity practical
+@5 Gravitational field
+5.1 Gravity;Gravity:Gravitational force|Field strength|Gravitational potential and energy|Gravitational field and potential graphs|Total energy in a circular orbit
+5.2 Earth’s field;Earth’s field:Variation of gravitational acceleration|Satellite orbits|Escape speed|Geostationary satellites|Near-surface gravitational potential energy
+@6 Electric field
+6.1 Electrostatic force;Electrostatic force:Electric charge|Coulomb’s law|Electric field strength|Electric field-line diagrams and field graphs
+6.2 Flux;Flux:Electric flux|Gauss’s law|Gauss law for a conducting sphere|Gauss law for an infinite plate|Gauss law for a long wire
+6.3 Potential;Potential:Electric potential|Equipotentials|Energy of a charge|Potential from multiple charges|Potential gradient and field strength|Electronvolt and work across potentials
+6.4 Capacitance;Capacitance:Parallel-plate capacitor|Capacitor combinations|Energy stored in a capacitor|Dielectrics|Capacitance of a spherical conductor|Conductor charge distribution and corona discharge
+@7 Magnetic field
+7.1 Magnetic force;Magnetic force:Magnetic flux density|Force on a current|Force on a moving charge|Fleming left-hand rule|Hall effect and voltage
+7.2 Magnetic fields of currents;Magnetic fields of currents:Field around a wire|Field inside a solenoid|Field of a circular coil|Biot-Savart law and field direction|Force between parallel currents
+7.3 Current loops;Current loops:Torque on a coil|Moving-coil meter|Galvanometer sensitivity|Direct current motor principle
+@8 Current electricity
+8.1 Current and resistance;Current and resistance:Charge flow|Potential difference|Ohm’s law|Resistivity|Temperature dependence|Drift velocity and current density|Ohmic and non-ohmic I-V curves|Superconductivity|Potential divider
+8.2 Electrical energy;Electrical energy:Joule heating|Electric power
+8.3 Sources;Sources:Electromotive force|Internal resistance|Terminal voltage|Cell combinations and effective emf|Maximum power transfer|Dry-cell emf and internal-resistance practical
+8.4 Circuit laws;Circuit laws:Series and parallel resistances|Kirchhoff’s junction rule|Kirchhoff’s loop rule
+8.5 Meters;Meters:Ammeter shunt|Voltmeter multiplier|Meter loading|Ohmmeter and multimeter use
+8.6 Bridge circuits;Bridge circuits:Wheatstone bridge|Metre bridge practical
+8.7 Potentiometer;Potentiometer:Potential gradient|Comparing electromotive forces|Measuring internal resistance|Potentiometer calibration and comparison of resistances
+8.8 Induction;Induction:Magnetic flux linkage|Faraday’s law|Lenz’s law|Generators|Transformers|Alternating current|Motional emf in rods and discs|Rotating coil emf|Fleming right-hand rule|AC peak and RMS values|Average power in resistive AC|Eddy currents|Motor back emf|Transformer losses and power transmission
+@9 Electronics
+9.1 Semiconductors;Semiconductors:Intrinsic and doped semiconductors|PN junction|Diode characteristics|Rectification and smoothing|Zener regulation|Junction depletion and bias|Diode switching|Light-emitting and photodiodes|Solar cells|Diode forward I-V practical
+9.2 Transistors;Transistors:Bipolar transistor currents|Transistor switching|Transistor amplification|BJT circuit configurations|Common-emitter characteristics and bias|Transistor transfer-curve practical|JFET structure and characteristics
+9.3 Operational amplifiers;Operational amplifiers:Ideal amplifier assumptions|Inverting amplifier|Non-inverting amplifier|Comparator|Open-loop gain and negative feedback
+9.4 Digital electronics;Digital electronics:Logic gates|Truth tables|Boolean expressions|NAND NOR XOR and XNOR gates|Logic-circuit design|SR flip-flop memory|Logic-gate truth-table practical
+@10 Mechanical properties of matter
+10.1 Elasticity;Elasticity:Stress and strain|Young modulus|Elastic energy|Young modulus practical|Hooke law and load-extension graphs|Stress-strain graph interpretation
+10.2 Viscosity;Viscosity:Viscous drag|Stokes’ law|Terminal speed|Viscosity coefficient and velocity gradient|Poiseuille equation and validity|Capillary-flow viscosity practical
+10.3 Surface tension;Surface tension:Surface energy|Capillary rise|Pressure across curved surfaces|Contact angle and meniscus|Microscope-slide surface-tension practical|Capillary-rise surface-tension practical|Jaeger surface-tension practical
+@11 Matter and radiation
+11.1 Radiation quanta;Radiation quanta:Photon energy|Blackbody spectrum|Stefan law and emissivity|Wien displacement law|Planck quantization
+11.2 Photoelectric effect;Photoelectric effect:Threshold frequency|Einstein’s photoelectric equation|Stopping potential|Work function|Photoelectric characteristic graphs|Intensity and photoelectric current
+11.3 Matter waves;Matter waves:De Broglie wavelength|Electron diffraction|Electron microscope principle
+11.4 X-rays;X-rays:X-ray production|Continuous and characteristic spectra|Uses of X-rays|X-ray properties
+11.5 Radioactivity;Radioactivity:Nuclear radiation|Decay constant|Half-life|Activity|Radioactive decay graphs|Radiocarbon dating|Radiation dose and safety
+11.6 Nuclear energy;Nuclear energy:Mass defect|Binding energy|Fission and fusion|Nuclear stability and binding-energy curve|Unified atomic mass unit|Peaceful nuclear power and solar fusion
