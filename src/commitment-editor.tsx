@@ -338,11 +338,15 @@ export function occurrenceStatus(
   focusEvidence?: RecordingFocusEvidence,
   effectiveChange = activity.occurrence?.change,
 ) {
+  const occurrence = effectiveChange;
   if (focusEvidence?.status === "conflict")
-    return "Conflicting recorded outcome · review history";
+    return occurrence?.cancelled
+      ? "Focus completion conflicts with cancellation · review history"
+      : "Focus completion conflicts with skipped outcome · review history";
+  if (focusEvidence?.status === "manual-completed-needs-review")
+    return "Completed manually · linked Focus evidence needs review";
   if (focusEvidence?.status === "needs-review")
     return "Linked Focus evidence needs review";
-  const occurrence = effectiveChange;
   if (occurrence?.cancelled) return "Cancelled";
   if (assessment) return [
     assessment.score === undefined ? "Written · marks pending" : "Marks recorded",
@@ -534,12 +538,18 @@ export function OccurrenceEditor({
           </p>
         )}
         {focusEvidence.status === "needs-review" && (
-          <p role="status">The linked Focus record has incompatible or incomplete historical metadata. Its evidence was preserved and is not counted as a valid completion.</p>
+          <p role="status">
+            The linked Focus record is preserved and needs review because its historical metadata is missing or incompatible.
+          </p>
+        )}
+        {focusEvidence.status === "manual-completed-needs-review" && (
+          <p role="status">
+            The manual completion remains recorded. The linked Focus record is preserved and needs review because its historical metadata is missing or incompatible.
+          </p>
         )}
         {(!change?.outcome || change.outcome === "partial") &&
           !change?.cancelled &&
-          focusEvidence.status !== "focus-completed" &&
-          focusEvidence.status !== "needs-review" && (
+          !focusEvidence.hasResolvedLinkedSession && (
             <form className="sf-form" onSubmit={submit}>
               <div className="sf-fields">
                 <label>
@@ -695,7 +705,9 @@ export function OccurrenceEditor({
         )}
         {recording &&
           (focusEvidence.status === "manual-completed" ||
-            focusEvidence.status === "focus-completed") &&
+            focusEvidence.status === "manual-completed-needs-review" ||
+            focusEvidence.status === "focus-completed" ||
+            focusEvidence.status === "conflict") &&
           focusEvidence.reviewTopicIds.map((id) => {
             const topic = topics.byId.get(id);
             return topic && !topic.archived ? (
@@ -742,9 +754,8 @@ export function OccurrenceEditor({
               </button>
             )
           )}
-          {((!change?.outcome && focusEvidence.status !== "focus-completed" &&
-            focusEvidence.status !== "needs-review") ||
-          (change?.cancelled && focusEvidence.status === "conflict")) && (
+          {(!change?.outcome &&
+            (!focusEvidence.hasResolvedLinkedSession || change?.cancelled)) && (
             <button
               type="button"
               className="secondary"

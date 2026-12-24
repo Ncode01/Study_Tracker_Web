@@ -88,7 +88,7 @@ describe("recording Focus display evidence", () => {
 
   it("shows viewing evidence without treating estimates or partial work as completion", () => {
     expect(recordingFocusEvidence(occurrence.id, undefined, series, [session("viewing")], subjects, topics))
-      .toEqual({ status: "focus-viewing", reviewTopicIds: [] });
+      .toEqual({ status: "focus-viewing", reviewTopicIds: [], hasResolvedLinkedSession: false });
     expect(recordingFocusEvidence(
       occurrence.id,
       { ...occurrence, outcome: "partial" },
@@ -110,15 +110,21 @@ describe("recording Focus display evidence", () => {
       [resolved],
       subjects,
       topics,
-    )).toEqual({ status: "manual-completed", reviewTopicIds: ["manual-topic", "topic-a"] });
-    expect(recordingFocusEvidence(
+    )).toEqual({
+      status: "manual-completed",
+      reviewTopicIds: ["manual-topic", "topic-a"],
+      hasResolvedLinkedSession: true,
+    });
+    const cancelled = recordingFocusEvidence(
       occurrence.id,
       { ...occurrence, cancelled: true },
       series,
       [resolved],
       subjects,
       topics,
-    ).status).toBe("conflict");
+    );
+    expect(cancelled.status).toBe("conflict");
+    expect(cancelled.reviewTopicIds).toEqual(["topic-a"]);
     expect(recordingFocusEvidence(
       occurrence.id,
       { ...occurrence, outcome: "skipped" },
@@ -158,7 +164,30 @@ describe("recording Focus display evidence", () => {
       session("resolved", { resolved: true }),
     ], subjects, topics).status).toBe("needs-review");
     expect(recordingFocusEvidence(occurrence.id, undefined, series, invalid, subjects, topics))
-      .toEqual({ status: "needs-review", reviewTopicIds: [] });
+      .toEqual({ status: "needs-review", reviewTopicIds: [], hasResolvedLinkedSession: true });
+    const unresolved = recordingFocusEvidence(
+      occurrence.id,
+      undefined,
+      series,
+      [session("old-unresolved", { classification: undefined })],
+      subjects,
+      topics,
+    );
+    expect(unresolved).toEqual({
+      status: "needs-review",
+      reviewTopicIds: [],
+      hasResolvedLinkedSession: false,
+    });
+    const manual = recordingFocusEvidence(
+      occurrence.id,
+      { ...occurrence, outcome: "completed", topicIds: ["manual-topic"] },
+      series,
+      [session("old-resolved", { resolved: true, classification: undefined })],
+      subjects,
+      topics,
+    );
+    expect(manual.status).toBe("manual-completed-needs-review");
+    expect(manual.reviewTopicIds).toEqual(["manual-topic"]);
   });
 
   it("unions partial and resolved mixed Mathematics session scope without duplicates", () => {
