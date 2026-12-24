@@ -573,6 +573,8 @@ class WorkspaceController extends ChangeNotifier {
     Map<String, dynamic>? correction,
     List<String> topicIds = const [],
   }) async {
+    final existing =
+        id != null ? assessments.where((a) => a.id == id).firstOrNull : null;
     final rec = StudyRecord({
       'id': id ?? _newId(),
       'kind': 'assessment',
@@ -595,7 +597,7 @@ class WorkspaceController extends ChangeNotifier {
       if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
       'correction': ?correction,
       if (topicIds.isNotEmpty) 'topicIds': topicIds,
-      'created': _nowIso(),
+      'created': existing?.created ?? _nowIso(),
     });
     await _repo?.put(rec);
   }
@@ -624,6 +626,8 @@ class WorkspaceController extends ChangeNotifier {
     await _repo?.put(assessment.copyWith({'correction': next}));
   }
 
+  /// Save or edit an exam while preserving existing `created`, `time`,
+  /// `durationMinutes`, `series`, `notes` when omitted.
   Future<void> saveExam({
     String? id,
     required String subjectId,
@@ -638,30 +642,212 @@ class WorkspaceController extends ChangeNotifier {
     List<String> topicIds = const [],
     bool archived = false,
   }) async {
+    final existing = id != null
+        ? exams.where((e) => e.id == id).firstOrNull
+        : null;
     final cleanTopics = scopeStatus == 'unknown'
         ? const <String>[]
         : topicIds.toSet().take(500).toList();
     final effectiveScope = cleanTopics.isEmpty ? 'unknown' : scopeStatus;
+    final effDate = date ?? existing?.date;
+    final effTime = time ?? existing?.time;
+    final effDur = durationMinutes ?? existing?.durationMinutes;
+    final effSeries = series ?? existing?.data['series']?.toString();
+    final effNotes = notes ?? existing?.notes;
+    final effDateStatus = dateStatus ?? existing?.dateStatus;
+
     final rec = StudyRecord({
       'id': id ?? _newId(),
       'kind': 'exam',
       'track': 'al-2028',
       'subject': subjectId,
       'title': title.trim(),
-      if (date != null && date.isNotEmpty) 'date': date,
-      if (time != null && time.isNotEmpty) 'time': time,
-      if (time != null && time.isNotEmpty && durationMinutes != null)
-        'durationMinutes': durationMinutes,
+      if (effDate != null && effDate.isNotEmpty) 'date': effDate,
+      if (effTime != null && effTime.isNotEmpty) 'time': effTime,
+      if (effTime != null && effTime.isNotEmpty && effDur != null)
+        'durationMinutes': effDur,
       'scopeStatus': effectiveScope,
-      if (date != null && date.isNotEmpty && dateStatus != null)
-        'dateStatus': dateStatus,
-      if (series != null && series.trim().isNotEmpty) 'series': series.trim(),
-      if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+      if (effDate != null && effDate.isNotEmpty && effDateStatus != null)
+        'dateStatus': effDateStatus,
+      if (effSeries != null && effSeries.trim().isNotEmpty)
+        'series': effSeries.trim(),
+      if (effNotes != null && effNotes.trim().isNotEmpty)
+        'notes': effNotes.trim(),
       'topicIds': cleanTopics,
       if (archived) 'archived': true,
+      'created': existing?.created ?? _nowIso(),
+    });
+    await _repo?.put(rec);
+  }
+
+  Future<void> toggleExamTopic(StudyRecord exam, String topicId) async {
+    final next = exam.topicIds.toSet();
+    if (!next.remove(topicId)) {
+      if (next.length >= 500) {
+        throw StateError('An exam can include up to 500 topics.');
+      }
+      next.add(topicId);
+    }
+    await saveExam(
+      id: exam.id,
+      subjectId: exam.subject!,
+      title: exam.title ?? 'Exam',
+      date: exam.date,
+      time: exam.time,
+      durationMinutes: exam.durationMinutes,
+      dateStatus: exam.dateStatus,
+      scopeStatus: next.isEmpty
+          ? 'unknown'
+          : (exam.scopeStatus == 'unknown' ? 'tentative' : exam.scopeStatus),
+      series: exam.data['series']?.toString(),
+      notes: exam.notes,
+      topicIds: next.toList(),
+      archived: exam.archived,
+    );
+  }
+
+  Future<void> archiveExam(StudyRecord exam, bool archived) async {
+    await _repo?.put(
+      archived
+          ? exam.copyWith({'archived': true})
+          : exam.copyWith({}, remove: {'archived'}),
+    );
+  }
+
+  /// Update an existing lesson while preserving `created` & `caughtUpTopicIds`
+  /// subset valid for the updated `topicIds`.
+  Future<void> updateLesson(
+    StudyRecord lesson, {
+    String? source,
+    String? date,
+    String? attendance,
+    List<String>? topicIds,
+    String? notes,
+  }) async {
+    final nextTopics = (topicIds ?? lesson.topicIds).toSet().toList();
+    if (nextTopics.length > 300) {
+      throw StateError('A lesson can include up to 300 topics.');
+    }
+    final nextCaughtUp = lesson.caughtUpTopicIds
+        .where((id) => nextTopics.contains(id))
+        .toList();
+    final effAttendance = attendance ?? lesson.attendance;
+    await _repo?.put(lesson.copyWith({
+      'source': source ?? lesson.source,
+      'date': date ?? lesson.date,
+      'attendance': effAttendance,
+      'topicIds': nextTopics,
+      'caughtUpTopicIds': nextCaughtUp,
+      if (notes != null) 'notes': notes.trim().isEmpty ? null : notes.trim(),
+    }));
+  }
+
+  /// Quick single/multi-topic coverage mark matching web `quickChange`.
+  Future<void> quickMarkCoverage({
+    required String subjectId,
+    required String source, // school | tuition
+    required List<String> topicIds,
+    required String attendance, // attended | missed
+  }) async {
+    if (topicIds.isEmpty) return;
+    if (topicIds.length > 300) {
+      throw StateError('A lesson can include up to 300 topics.');
+    }
+    final rec = StudyRecord({
+      'id': _newId(),
+      'kind': 'lesson',
+      'track': 'al-2028',
+      'subject': subjectId,
+      'source': source,
+      'date': today,
+      'attendance': attendance,
+      'topicIds': topicIds.toSet().toList(),
+      'caughtUpTopicIds': const <String>[],
+      'quickCoverage': true,
       'created': _nowIso(),
     });
     await _repo?.put(rec);
+  }
+
+  /// Imports top-level units & lessons from the bundled real NIE A/L 2028
+  /// curriculum catalog for a subject, skipping duplicates already present.
+  Future<int> importStarterOutlineFromCatalog(String subjectId) async {
+    final cat = catalog;
+    if (cat == null) return 0;
+    final units = cat.unitsForSubject(subjectId);
+    if (units.isEmpty) return 0;
+    final existingKeys = topics
+        .where((t) => t.subject == subjectId)
+        .map((t) => t.curriculumKey ?? (t.title ?? '').toLowerCase())
+        .toSet();
+    final writes = <StudyRecord>[];
+    final now = _nowIso();
+    var unitOrder = topics
+        .where((t) => t.subject == subjectId && t.parent == null)
+        .length;
+    for (final unit in units) {
+      final unitKey = unit.id;
+      final existingUnit = topics
+          .where((t) =>
+              t.subject == subjectId &&
+              t.parent == null &&
+              (t.curriculumKey == unitKey ||
+                  (t.title ?? '').toLowerCase() == unit.title.toLowerCase()))
+          .firstOrNull;
+      final unitId = existingUnit?.id ?? _newId();
+      if (existingUnit == null) {
+        writes.add(StudyRecord({
+          'id': unitId,
+          'kind': 'topic',
+          'track': 'al-2028',
+          'subject': subjectId,
+          'title': unit.reference != null
+              ? 'Unit ${unit.reference} – ${unit.title}'
+              : unit.title,
+          'curriculumKey': unitKey,
+          'status': 'Not started',
+          'mastery': 'Untested',
+          'difficulty': 'Medium',
+          'learning': 'Not started',
+          'order': unitOrder++,
+          'created': now,
+        }));
+      }
+      final lessonsInUnit = cat.lessonsForUnit(unit.id);
+      var lessonOrder = 0;
+      for (final lesson in lessonsInUnit) {
+        if (existingKeys.contains(lesson.id) ||
+            existingKeys.contains(lesson.title.toLowerCase())) {
+          lessonOrder++;
+          continue;
+        }
+        writes.add(StudyRecord({
+          'id': _newId(),
+          'kind': 'topic',
+          'track': 'al-2028',
+          'subject': subjectId,
+          'parent': unitId,
+          'title': lesson.reference != null
+              ? '${lesson.reference} ${lesson.title}'
+              : lesson.title,
+          'curriculumKey': lesson.id,
+          'status': 'Not started',
+          'mastery': 'Untested',
+          'difficulty': 'Medium',
+          'learning': 'Not started',
+          'order': lessonOrder++,
+          'created': now,
+        }));
+      }
+    }
+    if (writes.isNotEmpty) {
+      const chunk = 400;
+      for (var i = 0; i < writes.length; i += chunk) {
+        final end = (i + chunk < writes.length) ? i + chunk : writes.length;
+        await _repo?.putBatch(writes.sublist(i, end));
+      }
+    }
+    return writes.length;
   }
 
   Future<void> saveNote({
@@ -673,6 +859,8 @@ class WorkspaceController extends ChangeNotifier {
     bool pinned = false,
     String? reference,
   }) async {
+    final existing =
+        id != null ? notes.where((n) => n.id == id).firstOrNull : null;
     final rec = StudyRecord({
       'id': id ?? _newId(),
       'kind': 'note',
@@ -684,7 +872,7 @@ class WorkspaceController extends ChangeNotifier {
       'pinned': pinned,
       if (reference != null && reference.trim().isNotEmpty)
         'reference': reference.trim(),
-      'created': _nowIso(),
+      'created': existing?.created ?? _nowIso(),
     });
     await _repo?.put(rec);
   }
@@ -703,6 +891,8 @@ class WorkspaceController extends ChangeNotifier {
     String? approach,
     String? date,
   }) async {
+    final existing =
+        id != null ? mistakes.where((m) => m.id == id).firstOrNull : null;
     final rec = StudyRecord({
       'id': id ?? _newId(),
       'kind': 'mistake',
@@ -721,7 +911,7 @@ class WorkspaceController extends ChangeNotifier {
       if (approach != null && approach.trim().isNotEmpty)
         'approach': approach.trim(),
       if (date != null && date.isNotEmpty) 'date': date,
-      'created': _nowIso(),
+      'created': existing?.created ?? _nowIso(),
     });
     await _repo?.put(rec);
   }

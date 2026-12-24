@@ -292,6 +292,13 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
       _noteCtrl.text = topic.studyNote ?? '';
       _practiceRefCtrl.text = topic.practiceReference ?? '';
       _initialized = true;
+    } else if (!_noteDirty) {
+      final incomingNote = topic.studyNote ?? '';
+      final incomingRef = topic.practiceReference ?? '';
+      if (_noteCtrl.text != incomingNote) _noteCtrl.text = incomingNote;
+      if (_practiceRefCtrl.text != incomingRef) {
+        _practiceRefCtrl.text = incomingRef;
+      }
     }
 
     final crumbs =
@@ -548,8 +555,20 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
                                 ),
                               if (canUndoEnroll)
                                 TextButton(
-                                  onPressed: () =>
-                                      ctrl.undoTopicEnrollment(topic),
+                                  onPressed: () async {
+                                    final ok =
+                                        await ctrl.undoTopicEnrollment(topic);
+                                    if (!ok && context.mounted) {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'Cannot undo enrollment after reviews have been logged.',
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  },
                                   child: Text('Undo enrollment',
                                       style: TextStyle(color: c.error)),
                                 ),
@@ -606,13 +625,27 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
                                           context,
                                           color: lesson.attendance == 'missed' &&
                                                   !lesson.caughtUpTopicIds
-                                                      .contains(topic.id)
+                                                      .contains(topic.id) &&
+                                                  lesson.recoveryDismissedOn ==
+                                                      null
                                               ? c.error
                                               : c.onSurfaceVariant,
                                         ),
                                       ),
                                     ],
                                   ),
+                                  if (lesson.attendance == 'missed' &&
+                                      lesson.caughtUpTopicIds
+                                          .contains(topic.id))
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: TextButton(
+                                        onPressed: () =>
+                                            ctrl.markTopicCaughtUp(
+                                                lesson, topic.id, false),
+                                        child: const Text('Undo catch-up'),
+                                      ),
+                                    ),
                                   if (lesson.attendance == 'missed' &&
                                       !lesson.caughtUpTopicIds
                                           .contains(topic.id) &&
@@ -724,7 +757,25 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
                             trailing: IconButton(
                               icon: Icon(Icons.delete_outline,
                                   size: 18, color: c.error),
-                              onPressed: () => ctrl.deleteRecord(n.id),
+                              onPressed: () async {
+                                final ok = await showDialog<bool>(
+                                  context: context,
+                                  builder: (ctx) => AlertDialog(
+                                    title: const Text('Delete note?'),
+                                    actions: [
+                                      TextButton(
+                                          onPressed: () =>
+                                              Navigator.pop(ctx, false),
+                                          child: const Text('Cancel')),
+                                      FilledButton(
+                                          onPressed: () =>
+                                              Navigator.pop(ctx, true),
+                                          child: const Text('Delete')),
+                                    ],
+                                  ),
+                                );
+                                if (ok == true) await ctrl.deleteRecord(n.id);
+                              },
                             ),
                           ),
                       ],
@@ -760,8 +811,11 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
                             final attempts = ctrl.retests
                                 .where((r) => r.data['mistake'] == m.id)
                                 .toList()
-                              ..sort((a, b) =>
-                                  (b.date ?? '').compareTo(a.date ?? ''));
+                              ..sort((a, b) {
+                                final d = (b.date ?? '').compareTo(a.date ?? '');
+                                if (d != 0) return d;
+                                return b.created.compareTo(a.created);
+                              });
                             final resolved = attempts.isNotEmpty &&
                                 attempts.first.outcome ==
                                     'Solved independently';

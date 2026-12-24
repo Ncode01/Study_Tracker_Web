@@ -51,11 +51,20 @@ void main() {
     expect(find.text('Studied today'), findsOneWidget);
     expect(find.text('Start studying'), findsOneWidget);
 
-    // Switch to Studies
+    // Switch to Studies and verify all 4 tabs render cleanly
     await tester.tap(find.text('Studies').last);
     await tester.pumpAndSettle();
+    expect(find.text('Overview'), findsOneWidget);
     expect(find.text('Syllabus'), findsOneWidget);
-    expect(find.text('Journey'), findsOneWidget);
+    expect(find.text('Classes'), findsOneWidget);
+    expect(find.text('Recovery'), findsOneWidget);
+
+    await tester.tap(find.text('Syllabus'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Classes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Recovery'));
+    await tester.pumpAndSettle();
 
     // Switch to Planner
     await tester.tap(find.text('Planner').last);
