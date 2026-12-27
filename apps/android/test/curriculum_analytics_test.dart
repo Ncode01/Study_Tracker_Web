@@ -1,0 +1,237 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:trululu_studyforge/models/al_logic.dart';
+import 'package:trululu_studyforge/models/curriculum_analytics.dart';
+import 'package:trululu_studyforge/models/record_models.dart';
+
+void main() {
+  test('CurriculumPeriods uses official NIE totals for Physics and Chemistry', () {
+    expect(CurriculumPeriods.physicsUnits.reduce((a, b) => a + b), 600);
+    expect(CurriculumPeriods.chemistryUnits.reduce((a, b) => a + b), 600);
+    // Reconciled Grade 12 Chemistry competency-level allocations (sum = 244)
+    expect(CurriculumPeriods.chemistryLessons[0], [6, 3, 8, 6, 12]);
+    expect(CurriculumPeriods.chemistryLessons[1], [14, 11, 10]);
+    expect(CurriculumPeriods.chemistryLessons[2], [9, 10, 18]);
+    expect(CurriculumPeriods.chemistryPools['chemistry/4.1']!.periods, 1);
+    expect(CurriculumPeriods.chemistryPools['chemistry/4.2']!.periods, 10);
+    expect(CurriculumPeriods.chemistryPools['chemistry/4.3']!.periods, 7);
+    expect(CurriculumPeriods.chemistryPools['chemistry/4.4']!.periods, 6);
+    expect(CurriculumPeriods.chemistryPools['chemistry/4.5']!.periods, 8);
+    expect(CurriculumPeriods.chemistryPools['chemistry/5.1']!.periods, 4);
+    expect(CurriculumPeriods.chemistryPools['chemistry/5.2']!.periods, 22);
+    expect(CurriculumPeriods.chemistryPools['chemistry/5.3']!.periods, 10);
+    expect(CurriculumPeriods.chemistryPools['chemistry/5.4']!.periods, 5);
+    expect(CurriculumPeriods.chemistryPools['chemistry/6.1']!.periods, 10);
+    expect(CurriculumPeriods.chemistryPools['chemistry/6.2']!.periods, 24);
+    expect(CurriculumPeriods.chemistryPools['chemistry/6.3']!.periods, 8);
+    expect(CurriculumPeriods.chemistryPools['chemistry/6.4']!.periods, 8);
+    expect(CurriculumPeriods.chemistryPools['chemistry/6.5']!.periods, 6);
+    expect(CurriculumPeriods.chemistryPools['chemistry/6.6']!.periods, 8);
+    expect(CurriculumPeriods.physicsLessons[1].reduce((a, b) => a + b), 110);
+    expect(CurriculumPeriods.mathsPeriods['pure/1.1–1.2'], 2);
+    expect(CurriculumPeriods.mathsPeriods['applied/5.1–5.9'], 18);
+  });
+
+  test('Chemistry Unit 1 CSV titles always allocate exact 35.0 periods', () {
+    final unit = StudyRecord({
+      'id': 'chem-u1',
+      'kind': 'topic',
+      'track': 'al-2028',
+      'subject': 'al-2028-subject-3',
+      'title': 'Unit 01 Atomic Structure',
+      'learning': 'Not started',
+      'created': '2026-12-01T00:00:00Z',
+    });
+    const titles = [
+      'Cathode and positive rays',
+      'Atomic particles and atomic models',
+      'Atomic number, mass number and nuclides',
+      'Isotopes and relative atomic mass',
+      'Electromagnetic radiation and photons',
+      'Wave-particle duality',
+      'Bohr model and hydrogen spectrum',
+      'Successive ionisation energies',
+      'Quantum numbers and atomic orbitals',
+      'Principles of electronic configuration (Aufbau/Pauli/Hund)',
+      'Ground-state electronic configurations (Z=1 to 54 and ions)',
+      'Periodic table blocks and periodic trends',
+    ];
+    final leaves = [
+      for (var i = 0; i < titles.length; i++)
+        StudyRecord({
+          'id': 'c1-$i',
+          'kind': 'topic',
+          'track': 'al-2028',
+          'subject': 'al-2028-subject-3',
+          'parent': 'chem-u1',
+          'title': titles[i],
+          'learning': 'Not started',
+          'created': '2026-12-01T00:00:00Z',
+        }),
+    ];
+    final index = TopicIndex([unit, ...leaves]);
+    final alloc = CurriculumPeriods.allocateAll(leaves, index, null);
+    final sum = alloc.values.reduce((a, b) => a + b);
+    expect(sum, closeTo(35.0, 0.001));
+    // Verify CL 1.5 specifically gets 12p (not 2.9p)
+    expect(alloc['c1-11'], closeTo(12.0, 0.001));
+  });
+
+  test('CatchUpAnalytics guarantees exact unit total even with custom title', () {
+    final unit = StudyRecord({
+      'id': 'chem-u1',
+      'kind': 'topic',
+      'track': 'al-2028',
+      'subject': 'al-2028-subject-3',
+      'title': 'Unit 1 Atomic Structure',
+      'learning': 'Not started',
+      'created': '2026-12-01T00:00:00Z',
+    });
+    final leaves = [
+      StudyRecord({
+        'id': 'u1-a',
+        'kind': 'topic',
+        'track': 'al-2028',
+        'subject': 'al-2028-subject-3',
+        'parent': 'chem-u1',
+        'title': 'Cathode and positive rays',
+        'learning': 'Not started',
+        'created': '2026-12-01T00:00:00Z',
+      }),
+      StudyRecord({
+        'id': 'u1-b',
+        'kind': 'topic',
+        'track': 'al-2028',
+        'subject': 'al-2028-subject-3',
+        'parent': 'chem-u1',
+        'title': 'Custom renamed sub-topic',
+        'learning': 'Not started',
+        'created': '2026-12-01T00:00:00Z',
+      }),
+    ];
+    final alloc =
+        CurriculumPeriods.allocateAll(leaves, TopicIndex([unit, ...leaves]), null);
+    expect(alloc.values.reduce((a, b) => a + b), closeTo(35.0, 0.001));
+  });
+
+  test('CatchUpAnalytics burndown tracks missed debt, not whole syllabus', () {
+    const today = '2026-12-24';
+    const deadline = '2027-01-23'; // 30 days left
+    final topics = [
+      StudyRecord({
+        'id': 't1',
+        'kind': 'topic',
+        'track': 'al-2028',
+        'subject': 'al-2028-subject-2',
+        'title': 'Measurement',
+        'learning': 'Confident',
+        'created': '2026-12-01T00:00:00Z',
+      }),
+      StudyRecord({
+        'id': 't2',
+        'kind': 'topic',
+        'track': 'al-2028',
+        'subject': 'al-2028-subject-2',
+        'title': 'Mechanics',
+        'learning': 'Not started',
+        'created': '2026-12-01T00:00:00Z',
+      }),
+      StudyRecord({
+        'id': 't3',
+        'kind': 'topic',
+        'track': 'al-2028',
+        'subject': 'al-2028-subject-2',
+        'title': 'Future untaught topic',
+        'learning': 'Not started',
+        'created': '2026-12-01T00:00:00Z',
+      }),
+    ];
+    final lessons = [
+      StudyRecord({
+        'id': 'l1',
+        'kind': 'lesson',
+        'track': 'al-2028',
+        'subject': 'al-2028-subject-2',
+        'source': 'school',
+        'date': '2026-12-10',
+        'attendance': 'missed',
+        'topicIds': ['t2'],
+        'caughtUpTopicIds': const <String>[],
+        'created': '2026-12-10T00:00:00Z',
+      }),
+    ];
+    final sessions = [
+      StudyRecord({
+        'id': 's1',
+        'kind': 'session',
+        'track': 'al-2028',
+        'subject': 'al-2028-subject-2',
+        'started': '2026-12-22T10:00:00Z',
+        'ended': '2026-12-22T12:00:00Z',
+        'seconds': 7200,
+        'paused': 0,
+        'classification': 'independent-study',
+        'created': '2026-12-22T12:00:00Z',
+      }),
+    ];
+
+    final baseline = CatchUpAnalytics.compute(
+      today: today,
+      target: const CatchUpTargetConfig(
+        title: 'Grade 12 2nd Term',
+        deadline: deadline,
+        coveragePercent: 100,
+      ),
+      topics: topics,
+      topicIndex: TopicIndex(topics),
+      lessonIndex: LessonIndex(lessons),
+      sessions: sessions,
+      learningEvidence: const [],
+      topicReviews: const [],
+      preferences: StudySchema.defaultPreferences(),
+      catalog: null,
+      matchesSubject: (_) => true,
+      historyDays: 14,
+      extraDailyMinutes: 0,
+    );
+
+    expect(baseline.totalPeriods, 3.0);
+    expect(baseline.readyPeriods, 1.0);
+    // Only t2 is missed debt (1.0), NOT t3 (untaught future syllabus)!
+    expect(baseline.catchUpDebtPeriods, 1.0);
+    expect(baseline.remainingPeriods, 1.0);
+    expect(baseline.daysLeft, 30);
+    expect(baseline.burndownActual[baseline.todayIndex], 1.0);
+    expect(baseline.burndownTargetLine[baseline.todayIndex], 1.0);
+    expect(baseline.burndownTargetLine.last, 0.0);
+    expect(baseline.coverageReadyLine[baseline.todayIndex], closeTo(33.3, 0.1));
+    expect(baseline.coverageSchoolLine[baseline.todayIndex], closeTo(33.3, 0.1));
+    expect(baseline.cumulativeStudyHours[baseline.todayIndex], 2.0);
+
+    final boosted = CatchUpAnalytics.compute(
+      today: today,
+      target: const CatchUpTargetConfig(
+        title: 'Grade 12 2nd Term',
+        deadline: deadline,
+        coveragePercent: 100,
+      ),
+      topics: topics,
+      topicIndex: TopicIndex(topics),
+      lessonIndex: LessonIndex(lessons),
+      sessions: sessions,
+      learningEvidence: const [],
+      topicReviews: const [],
+      preferences: StudySchema.defaultPreferences(),
+      catalog: null,
+      matchesSubject: (_) => true,
+      historyDays: 14,
+      extraDailyMinutes: 60,
+    );
+
+    // Extra 60m/day finishes strictly earlier or on the same day than baseline
+    expect(boosted.scenarioEtaDate != null, isTrue);
+    expect(
+      boosted.scenarioEtaDate!.compareTo(baseline.observedEtaDate!) <= 0,
+      isTrue,
+    );
+  });
+}

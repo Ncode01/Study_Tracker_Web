@@ -1,0 +1,1091 @@
+import 'dart:math' as math;
+
+import 'al_logic.dart';
+import 'journey_catalog.dart';
+import 'record_models.dart';
+
+/// Official NIE 2017 A/L period allocations mirroring `src/curriculum-weights.ts`.
+class CurriculumPeriods {
+  static const weightVersion = 'nie-2017-periods-2';
+
+  static const physicsUnits = [
+    30, 110, 100, 60, 20, 60, 40, 70, 40, 40, 30,
+  ];
+  static const chemistryUnits = [
+    35, 35, 37, 32, 41, 64, 17, 46, 46, 14, 41, 94, 33, 65,
+  ];
+
+  static const physicsLessons = [
+    [2, 4, 4, 12, 8],
+    [18, 12, 20, 12, 15, 13, 10, 10],
+    [15, 8, 15, 12, 10, 5, 5, 5, 15],
+  ];
+  // Reconciled against official NIE Grade 12 Chemistry competency-level periods:
+  // Unit 1: 6+3+8+6+12 = 35 | Unit 2: 14+11+10 = 35 | Unit 3: 9+10+18 = 37
+  static const chemistryLessons = [
+    [6, 3, 8, 6, 12],
+    [14, 11, 10],
+    [9, 10, 18],
+  ];
+  // Units 4–6 official NIE allocations mapped onto catalog sub-lessons:
+  // Unit 4 (32): 4.1=1, 4.2=10, 4.3=7, 4.4=6, 4.5=8
+  // Unit 5 (41): 5.1=4, 5.2=22, 5.3=10, 5.4=5
+  // Unit 6 (64): 6.1=10 (s-elem), 6.2=24 (p-block), 6.3=8 (s-comp), 6.4=8, 6.5=6, 6.6=8
+  static const Map<String, ({String pool, double periods, List<String> lessons})>
+      chemistryPools = {
+    'chemistry/4.1': (
+      pool: 'chemistry/4.1',
+      periods: 1,
+      lessons: ['chemistry/4.1'],
+    ),
+    'chemistry/4.2': (
+      pool: 'chemistry/4.2',
+      periods: 10,
+      lessons: ['chemistry/4.2'],
+    ),
+    'chemistry/4.3': (
+      pool: 'chemistry/4.3',
+      periods: 7,
+      lessons: ['chemistry/4.3'],
+    ),
+    'chemistry/4.4': (
+      pool: 'chemistry/4.4',
+      periods: 6,
+      lessons: ['chemistry/4.4'],
+    ),
+    'chemistry/4.5': (
+      pool: 'chemistry/4.5',
+      periods: 8,
+      lessons: ['chemistry/4.5'],
+    ),
+    'chemistry/5.1': (
+      pool: 'chemistry/5.1',
+      periods: 4,
+      lessons: ['chemistry/5.1'],
+    ),
+    'chemistry/5.2': (
+      pool: 'chemistry/5.2',
+      periods: 22,
+      lessons: ['chemistry/5.2'],
+    ),
+    'chemistry/5.3': (
+      pool: 'chemistry/5.3',
+      periods: 10,
+      lessons: ['chemistry/5.3'],
+    ),
+    'chemistry/5.4': (
+      pool: 'chemistry/5.4',
+      periods: 5,
+      lessons: ['chemistry/5.4'],
+    ),
+    'chemistry/6.1': (
+      pool: 'chemistry/6.1',
+      periods: 10,
+      lessons: ['chemistry/6.1'],
+    ),
+    'chemistry/6.2': (
+      pool: 'chemistry/6.2',
+      periods: 24,
+      lessons: ['chemistry/6.2'],
+    ),
+    'chemistry/6.3': (
+      pool: 'chemistry/6.3',
+      periods: 8,
+      lessons: ['chemistry/6.3'],
+    ),
+    'chemistry/6.4': (
+      pool: 'chemistry/6.4',
+      periods: 8,
+      lessons: ['chemistry/6.4'],
+    ),
+    'chemistry/6.5': (
+      pool: 'chemistry/6.5',
+      periods: 6,
+      lessons: ['chemistry/6.5'],
+    ),
+    'chemistry/6.6': (
+      pool: 'chemistry/6.6',
+      periods: 8,
+      lessons: ['chemistry/6.6'],
+    ),
+  };
+
+  static const Map<String, double> mathsPeriods = {
+    'pure/1.1–1.2': 2,
+    'pure/2.1–2.2': 4,
+    'pure/8.1–8.2': 2,
+    'pure/17.1–17.2': 3,
+    'pure/9.1–9.4': 12,
+    'pure/11.1': 1,
+    'pure/11.2': 6,
+    'pure/4.1–4.3': 7,
+    'pure/10.1–10.4': 14,
+    'pure/5.1': 6,
+    'pure/6.1': 1,
+    'pure/7.1–7.3': 14,
+    'pure/9.5': 4,
+    'pure/3.1–3.2': 25,
+    'pure/12.1–12.3': 8,
+    'pure/13.1–13.8': 18,
+    'pure/14.1–14.8': 30,
+    'pure/15.1–15.4': 15,
+    'pure/18.1–18.5': 16,
+    'pure/16.1–16.9': 28,
+    'pure/26.1,27.1–27.5': 15,
+    'pure/24.1–24.5': 15,
+    'pure/19.1': 5,
+    'pure/20.1–21.2': 18,
+    'pure/22.1–22.3': 12,
+    'pure/23': 18,
+    'pure/25.1–25.4': 14,
+    'applied/1.1–1.4': 14,
+    'applied/2.1–2.3': 11,
+    'applied/2.4–2.7': 23,
+    'applied/3.1–3.3': 23,
+    'applied/3.7': 10,
+    'applied/2.8': 8,
+    'applied/2.9': 10,
+    'applied/3.4–3.6': 22,
+    'applied/3.8': 17,
+    'applied/2.10': 10,
+    'applied/2.11': 10,
+    'applied/3.11–3.13': 16,
+    'applied/3.9–3.10': 10,
+    'applied/3.14–3.16': 20,
+    'applied/4.1–4.2': 10,
+    'applied/3.17–3.19': 18,
+    'applied/2.12–2.17': 20,
+    'applied/4.3–4.5': 18,
+    'applied/5.1–5.9': 18,
+  };
+
+  static String _normalizeTitle(String raw) => raw
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+      .trim();
+
+  /// Exact period weights per normalized Grade 12 Chemistry sub-topic title
+  /// covering both the attached NIE CSV titles and the legacy 66-sub-topic
+  /// titles (244 periods across Units 1–6).
+  static const Map<String, double> chemistrySubTopicPeriods = {
+    // Unit 1: Atomic Structure (35p) -> 1.1=6/4, 1.2=3/2, 1.3=8/3, 1.4=6/2, 1.5=12/1
+    'cathode and positive rays': 1.5,
+    'atomic particles and atomic models': 1.5,
+    'atomic number mass number and nuclides': 1.5,
+    'isotopes and relative atomic mass': 1.5,
+    'electromagnetic radiation and photons': 1.5,
+    'wave particle duality': 1.5,
+    'bohr model and hydrogen spectrum': 8.0 / 3.0,
+    'successive ionisation energies': 8.0 / 3.0,
+    'quantum numbers and atomic orbitals': 8.0 / 3.0,
+    'principles of electronic configuration': 3.0,
+    'principles of electronic configuration aufbau pauli hund': 3.0,
+    'ground state electronic configurations of atoms and ions': 3.0,
+    'ground state electronic configurations z 1 to 54 and ions': 3.0,
+    'electronic configuration and periodic trends': 12.0,
+    'periodic table blocks and periodic trends': 12.0,
+    // Unit 2: Structure & Bonding (35p) -> 2.1=14, 2.2=11, 2.3=10
+    'ionic covalent dative and metallic bonding': 7.0,
+    'lewis structures formal charge resonance and polarity': 7.0,
+    'vsepr theory and shapes of molecules ions': 5.5,
+    'hybridisation sp sp2 sp3 and sigma pi bonds': 5.5,
+    'secondary intermolecular interactions and lattice properties': 10.0,
+    // Legacy Unit 2 8-sub-topic split
+    'ionic bonding and ionic lattices': 3.5,
+    'covalent and dative covalent bonding': 3.5,
+    'lewis structures formal charge and resonance': 3.5,
+    'metallic bonding electronegativity and bond polarity': 3.5,
+    'vsepr theory and shapes of molecules': 5.5,
+    'hybridisation of atomic orbitals': 5.5,
+    'secondary intermolecular interactions': 5.0,
+    'structure property relationships of solids': 5.0,
+    // Unit 3: Chemical Calculations (37p) -> 3.1=9, 3.2=10, 3.3=18 (new CSV)
+    'oxidation numbers and iupac inorganic nomenclature': 4.5,
+    'mole concept avogadro constant empirical molecular formulae': 4.5,
+    'balancing chemical and redox equations': 10.0,
+    'stoichiometry limiting reagents yield and purity': 9.0,
+    'solution concentration units preparation and titrations': 9.0,
+    // Legacy Unit 3 15-sub-topic split (3.1=10/3, 3.2=7/2, 3.3=20/10)
+    'oxidation numbers and iupac nomenclature': 10.0 / 3.0,
+    'mole concept and avogadro constant': 10.0 / 3.0,
+    'empirical and molecular formulae': 10.0 / 3.0,
+    'balancing chemical equations by inspection': 3.5,
+    'balancing redox equations': 3.5,
+    'stoichiometry limiting reagents and percentage yield': 2.0,
+    'composition and concentration of solutions': 2.0,
+    'preparation of solutions and dilutions': 2.0,
+    'acid base titrations': 2.0,
+    'redox and precipitation titrations': 2.0,
+    'back titrations and mixture analysis': 2.0,
+    'gravimetric and gas volume stoichiometry': 2.0,
+    'water of crystallisation calculations': 2.0,
+    'percentage purity of samples': 2.0,
+    'industrial and laboratory solution applications': 2.0,
+    // Unit 4: Gaseous State (32p) -> new CSV 4.1=1, 4.2=10, 4.3=7, 4.4=6, 4.5=8
+    'organization of particles in the three states of matter': 1.0,
+    'ideal gas laws boyle charles avogadro and pv nrt': 10.0,
+    'kinetic molecular theory and molecular speed distribution': 7.0,
+    'dalton s law of partial pressures and graham s law': 6.0,
+    'real gases compressibility factor van der waals liquefaction': 8.0,
+    // Legacy Unit 4 10-sub-topic split
+    'ideal gas laws boyle charles avogadro': 3.5,
+    'ideal gas equation and molar volume': 3.5,
+    'dalton s law of partial pressures': 3.5,
+    'graham s law of effusion and diffusion': 3.5,
+    'kinetic molecular theory of gases': 2.5,
+    'molecular speeds and maxwell boltzmann distribution': 2.5,
+    'real gases and compressibility factor': 2.5,
+    'van der waals equation of state': 2.5,
+    'liquefaction of gases and critical constants': 4.0,
+    'p v isotherms of real gases': 4.0,
+    // Unit 5: Energetics (41p) -> new CSV 5.1=4, 5.2=22, 5.3=10, 5.4=5
+    'basic concepts of enthalpy exothermic endothermic processes': 4.0,
+    'standard enthalpy changes calorimetry hess s law bond enthalpies': 22.0,
+    'born haber cycles and lattice enthalpy of ionic systems': 10.0,
+    'entropy and gibbs free energy spontaneity of reactions': 5.0,
+    // Legacy Unit 5 8-sub-topic split
+    'basic thermochemical terms and enthalpy diagrams': 4.5,
+    'standard enthalpy changes of reactions': 4.5,
+    'calorimetry and experimental enthalpy determination': 4.5,
+    'hess s law and thermochemical cycles': 4.5,
+    'born haber cycles and lattice enthalpy': 4.5,
+    'mean bond enthalpies': 4.5,
+    'entropy and second law of thermodynamics': 7.0,
+    'gibbs free energy and spontaneity': 7.0,
+    // Unit 6: s, p, d Block (64p) -> new CSV 6.1=10, 6.2=8, 6.3=24, 6.4=8, 6.5=6, 6.6=8
+    'chemical properties and reactions of s block elements': 10.0,
+    'properties of s block compounds solubility thermal stability': 8.0,
+    'properties of p block elements and compounds groups 13 18': 24.0,
+    'general properties and oxidation states of d block elements': 8.0,
+    'oxides and catalytic properties of d block elements': 6.0,
+    'complex compounds of d block elements colour ion identification': 8.0,
+    // Legacy Unit 6 13-sub-topic split
+    'general properties and trends of s block elements': 3.5,
+    'reactions of group 1 and group 2 elements': 3.5,
+    'solubility and thermal stability of s block compounds': 3.5,
+    'diagonal relationships in the periodic table': 3.5,
+    'group 13 elements and aluminium chemistry': 5.6,
+    'group 14 elements carbon and silicon': 5.6,
+    'group 15 elements nitrogen and phosphorus': 5.6,
+    'group 16 elements oxygen and sulphur': 5.6,
+    'group 17 elements halogens and group 18 noble gases': 5.6,
+    'introduction and oxidation states of 3d transition metals': 5.5,
+    'complex ions coordination chemistry and colour': 5.5,
+    'catalytic properties of transition elements': 5.5,
+    'qualitative identification of cations and anions': 5.5,
+  };
+
+  /// Returns allocated NIE periods for a single [StudyRecord] leaf topic.
+  /// Prioritizes:
+  /// 1. Exact Grade 12 Chemistry sub-topic match (punctuation-insensitive!)
+  /// 2. Official `curriculumKey` lookup in `JourneyCatalog`
+  /// 3. Unit total ÷ leaves under that unit (only when catalog link is absent)
+  /// 4. Safe `1.0` fallback
+  static ({double periods, bool official, bool exact}) forTopic(
+    StudyRecord topic,
+    TopicIndex topicIndex,
+    JourneyCatalog? catalog,
+  ) {
+    final subj = topic.subject ?? '';
+    final key = topic.curriculumKey;
+    final normTitle = _normalizeTitle(topic.title ?? '');
+
+    // 1. Exact Grade 12 Chemistry sub-topic title match
+    if (subj == 'al-2028-subject-3') {
+      final exact = chemistrySubTopicPeriods[normTitle];
+      if (exact != null) return (periods: exact, official: true, exact: true);
+    }
+
+    // 2. Official catalog link match
+    if (catalog != null && key != null) {
+      final node = catalog.byId[key];
+      if (node != null) {
+        final alloc = _forCatalogNode(node, catalog);
+        if (alloc != null) {
+          return (periods: alloc, official: true, exact: true);
+        }
+      }
+    }
+
+    // 3. Fallback: match by unit number in ancestor title for Physics/Chemistry
+    final isPhysics = subj == 'al-2028-subject-2';
+    final isChemistry = subj == 'al-2028-subject-3';
+    if (isPhysics || isChemistry) {
+      final unitMatch = _findUnitNumber(topic, topicIndex);
+      if (unitMatch != null) {
+        final list = isPhysics ? physicsUnits : chemistryUnits;
+        if (unitMatch >= 1 && unitMatch <= list.length) {
+          final siblings = _countLeavesUnderUnit(topic, topicIndex, unitMatch);
+          return (
+            periods: list[unitMatch - 1] / math.max(1, siblings),
+            official: true,
+            exact: false,
+          );
+        }
+      }
+    }
+
+    // 4. Direct maths competency key prefix
+    if (key != null) {
+      for (final entry in mathsPeriods.entries) {
+        if (key == entry.key || key.startsWith('${entry.key}/')) {
+          return (periods: entry.value, official: true, exact: true);
+        }
+      }
+    }
+
+    return (periods: 1.0, official: false, exact: false);
+  }
+
+  /// Allocates exact NIE periods for every leaf in [leaves], enforcing the
+  /// invariant that each Physics/Chemistry unit's leaves sum precisely to its
+  /// official NIE unit total (e.g. Chemistry Unit 1 ALWAYS sums to 35.0p,
+  /// never 27.0p due to a slightly different sub-topic title).
+  static Map<String, double> allocateAll(
+    List<StudyRecord> leaves,
+    TopicIndex topicIndex,
+    JourneyCatalog? catalog,
+  ) {
+    final result = <String, double>{};
+    final exactById = <String, bool>{};
+    final unitGroups = <String, List<StudyRecord>>{};
+    final unitTotals = <String, double>{};
+
+    for (final t in leaves) {
+      final alloc = forTopic(t, topicIndex, catalog);
+      result[t.id] = alloc.periods;
+      exactById[t.id] = alloc.exact;
+
+      final subj = t.subject ?? '';
+      final isPhysics = subj == 'al-2028-subject-2';
+      final isChemistry = subj == 'al-2028-subject-3';
+      if (isPhysics || isChemistry) {
+        final unitNum = _findUnitNumber(t, topicIndex);
+        final list = isPhysics ? physicsUnits : chemistryUnits;
+        if (unitNum != null && unitNum >= 1 && unitNum <= list.length) {
+          final gKey = '$subj:unit-$unitNum';
+          (unitGroups[gKey] ??= []).add(t);
+          unitTotals[gKey] = list[unitNum - 1].toDouble();
+        }
+      }
+    }
+
+    // Reconcile every Physics/Chemistry unit so sum == official NIE unit total
+    for (final entry in unitGroups.entries) {
+      final gKey = entry.key;
+      final groupLeaves = entry.value;
+      final officialTotal = unitTotals[gKey]!;
+      final unmatched = groupLeaves.where((t) => exactById[t.id] != true).toList();
+      final matchedSum = groupLeaves
+          .where((t) => exactById[t.id] == true)
+          .fold<double>(0.0, (s, t) => s + (result[t.id] ?? 0));
+
+      if (unmatched.isNotEmpty) {
+        final residual = officialTotal - matchedSum;
+        if (residual > 0.01) {
+          final share = residual / unmatched.length;
+          for (final t in unmatched) {
+            result[t.id] = share;
+          }
+        } else {
+          // Rescale whole unit if matched leaves alone exceeded official total
+          final currentSum =
+              groupLeaves.fold<double>(0.0, (s, t) => s + (result[t.id] ?? 0));
+          if (currentSum > 0) {
+            final factor = officialTotal / currentSum;
+            for (final t in groupLeaves) {
+              result[t.id] = (result[t.id] ?? 0) * factor;
+            }
+          }
+        }
+      } else if (matchedSum > 0 && (matchedSum - officialTotal).abs() > 0.05) {
+        final factor = officialTotal / matchedSum;
+        for (final t in groupLeaves) {
+          result[t.id] = (result[t.id] ?? 0) * factor;
+        }
+      }
+    }
+
+    return result;
+  }
+
+  static double? _forCatalogNode(JourneyNode node, JourneyCatalog catalog) {
+    // If node is a lesson itself (most common imported starter outline)
+    final lessonNode = node.kind == 'lesson'
+        ? node
+        : (node.kind == 'concept'
+            ? catalog.byId[catalog.byId[node.parent]?.parent ?? '']
+            : catalog.byId[node.parent]);
+    if (lessonNode == null) return null;
+
+    if (node.subjectCode == 'physics' || node.subjectCode == 'chemistry') {
+      final isPhysics = node.subjectCode == 'physics';
+      if (!isPhysics) {
+        final pool = chemistryPools[lessonNode.id];
+        if (pool != null) {
+          final totalConcepts = pool.lessons.fold<int>(
+            0,
+            (s, id) => s + catalog.conceptsForLesson(id).length,
+          );
+          if (node.kind == 'concept') {
+            return totalConcepts > 0
+                ? pool.periods / totalConcepts
+                : pool.periods / pool.lessons.length;
+          }
+          final lessonConcepts = catalog.conceptsForLesson(lessonNode.id).length;
+          return (totalConcepts > 0 && lessonConcepts > 0)
+              ? pool.periods * (lessonConcepts / totalConcepts)
+              : pool.periods / pool.lessons.length;
+        }
+      }
+      final unitNode = catalog.byId[lessonNode.parent];
+      final unitNum = int.tryParse(unitNode?.reference ?? '');
+      final comp = int.tryParse(
+        (lessonNode.reference ?? '').split('.').last,
+      );
+      if (unitNum != null && comp != null) {
+        final unitTotals = isPhysics ? physicsUnits : chemistryUnits;
+        final lessonTable = isPhysics ? physicsLessons : chemistryLessons;
+        if (unitNum >= 1 && unitNum <= lessonTable.length) {
+          final row = lessonTable[unitNum - 1];
+          if (comp >= 1 && comp <= row.length) {
+            return _shareIfConcept(
+              node,
+              lessonNode,
+              row[comp - 1].toDouble(),
+              catalog,
+            );
+          }
+        }
+        if (unitNum >= 1 && unitNum <= unitTotals.length) {
+          final unitTotal = unitTotals[unitNum - 1].toDouble();
+          final knownSum = (unitNum - 1 < lessonTable.length)
+              ? lessonTable[unitNum - 1].fold<int>(0, (s, v) => s + v)
+              : 0;
+          final residual = unitTotal - knownSum;
+          final siblingLessons = catalog.lessonsForUnit(lessonNode.parent);
+          final residualCount = (unitNum - 1 < lessonTable.length)
+              ? math.max(1, siblingLessons.length - lessonTable[unitNum - 1].length)
+              : math.max(1, siblingLessons.length);
+          final val = residual > 0 ? (residual / residualCount) : 4.0;
+          return _shareIfConcept(node, lessonNode, val, catalog);
+        }
+      }
+      return null;
+    }
+
+    // Combined Maths (Pure / Applied)
+    if (lessonNode.id == 'pure/11.1–11.2') {
+      if (node.kind == 'lesson') return 7.0; // 11.1 (1p) + 11.2 (6p)
+      final subVal = mathsPeriods['pure/${node.reference}'];
+      if (subVal != null) return subVal;
+      return 7.0;
+    }
+    final group = lessonNode.id.startsWith('pure/23.')
+        ? 'pure/23'
+        : lessonNode.id;
+    final val = mathsPeriods[group];
+    if (val == null) return null;
+    return _shareIfConcept(node, lessonNode, val, catalog);
+  }
+
+  static double _shareIfConcept(
+    JourneyNode node,
+    JourneyNode lessonNode,
+    double lessonPeriods,
+    JourneyCatalog catalog,
+  ) {
+    if (node.kind == 'lesson') return lessonPeriods;
+    final concepts = catalog.conceptsForLesson(lessonNode.id);
+    if (concepts.isEmpty) return lessonPeriods;
+    return lessonPeriods / concepts.length;
+  }
+
+  static int? _findUnitNumber(StudyRecord topic, TopicIndex index) {
+    StudyRecord? cur = topic;
+    while (cur != null) {
+      final m = RegExp(r'Unit\s+(\d+)', caseSensitive: false)
+          .firstMatch(cur.title ?? '');
+      if (m != null) return int.tryParse(m.group(1)!);
+      cur = cur.parent != null ? index.byId[cur.parent!] : null;
+    }
+    return null;
+  }
+
+  static int _countLeavesUnderUnit(
+    StudyRecord topic,
+    TopicIndex index,
+    int unitNum,
+  ) {
+    StudyRecord? cur = topic;
+    while (cur != null) {
+      final m = RegExp(r'Unit\s+(\d+)', caseSensitive: false)
+          .firstMatch(cur.title ?? '');
+      if (m != null && int.tryParse(m.group(1)!) == unitNum) {
+        return index.under(cur.id).length;
+      }
+      cur = cur.parent != null ? index.byId[cur.parent!] : null;
+    }
+    return 1;
+  }
+}
+
+/// User-configured catch-up target (persisted as `academicTarget` record).
+class CatchUpTargetConfig {
+  const CatchUpTargetConfig({
+    required this.title,
+    required this.deadline,
+    this.coveragePercent = 100,
+    this.learningHoursPerPeriod = 0.75,
+    this.revisionHoursPerPeriod = 0.25,
+    this.bufferPercent = 10,
+    this.revisionRounds = 1,
+    this.subjectScope = 'all',
+  });
+
+  final String title;
+  final String deadline; // YYYY-MM-DD
+  final double coveragePercent;
+  final double learningHoursPerPeriod;
+  final double revisionHoursPerPeriod;
+  final double bufferPercent;
+  final int revisionRounds;
+  final String subjectScope; // all | combined-maths | al-2028-subject-X
+
+  static CatchUpTargetConfig fromRecord(StudyRecord rec) {
+    return CatchUpTargetConfig(
+      title: rec.title ?? 'Catch-up target',
+      deadline: rec.data['deadline']?.toString() ??
+          ColomboTime.shiftDay(ColomboTime.dayKey(), 30),
+      coveragePercent:
+          ((rec.data['coverage'] as num?)?.toDouble() ?? 100).clamp(1, 100),
+      learningHoursPerPeriod:
+          ((rec.data['learningHours'] as num?)?.toDouble() ?? 0.75)
+              .clamp(0.05, 12),
+      revisionHoursPerPeriod:
+          ((rec.data['revisionHours'] as num?)?.toDouble() ?? 0.25)
+              .clamp(0.0, 12),
+      bufferPercent:
+          ((rec.data['buffer'] as num?)?.toDouble() ?? 10).clamp(0, 100),
+      revisionRounds:
+          ((rec.data['rounds'] as num?)?.toInt() ?? 1).clamp(0, 3),
+      subjectScope: rec.data['subjectScope']?.toString() ?? 'all',
+    );
+  }
+}
+
+class SubjectPeriodBreakdown {
+  const SubjectPeriodBreakdown({
+    required this.subjectId,
+    required this.label,
+    required this.totalPeriods,
+    required this.readyPeriods,
+    required this.taughtDebtPeriods,
+    required this.unlearnedPeriods,
+  });
+
+  final String subjectId;
+  final String label;
+  final double totalPeriods;
+  final double readyPeriods;
+  final double taughtDebtPeriods;
+  final double unlearnedPeriods;
+}
+
+/// Complete mathematically verified catch-up analytics bundle powering
+/// all 4 line graphs & KPI cards in Notebook → Catch-up.
+class CatchUpAnalytics {
+  const CatchUpAnalytics({
+    required this.today,
+    required this.target,
+    required this.totalPeriods,
+    required this.requiredPeriods,
+    required this.readyPeriods,
+    required this.schoolTaughtPeriods,
+    required this.classTaughtPeriods,
+    required this.catchUpDebtPeriods,
+    required this.revisedPeriods,
+    required this.remainingPeriods,
+    required this.remainingHours,
+    required this.daysLeft,
+    required this.observedPeriodsPerWeek,
+    required this.observedHoursPerDay,
+    required this.requiredPeriodsPerWeek,
+    required this.measuredFromHistory,
+    required this.hoursPerPeriodUsed,
+    required this.feasibility,
+    required this.observedEtaDate,
+    required this.scenarioEtaDate,
+    required this.dates,
+    required this.todayIndex,
+    required this.deadlineIndex,
+    required this.burndownActual,
+    required this.burndownTargetLine,
+    required this.burndownObservedProjection,
+    required this.burndownScenarioProjection,
+    required this.coverageReadyLine,
+    required this.coverageSchoolLine,
+    required this.coverageClassLine,
+    required this.coverageTargetProjectedLine,
+    required this.dailyStudyHours,
+    required this.cumulativeStudyHours,
+    required this.cumulativeTargetHoursLine,
+    required this.breakdowns,
+    required this.topicPeriods,
+  });
+
+  final String today;
+  final CatchUpTargetConfig target;
+
+  final double totalPeriods;
+  final double requiredPeriods;
+  final double readyPeriods;
+  final double schoolTaughtPeriods;
+  final double classTaughtPeriods;
+  final double catchUpDebtPeriods;
+  final double revisedPeriods;
+  final double remainingPeriods;
+  final double remainingHours;
+  final int daysLeft;
+
+  final double observedPeriodsPerWeek;
+  final double observedHoursPerDay;
+  final double requiredPeriodsPerWeek;
+  final bool measuredFromHistory;
+  final double hoursPerPeriodUsed;
+  final String feasibility;
+  final String? observedEtaDate;
+  final String? scenarioEtaDate;
+
+  // Shared timeline X-axis: past 21 days .. today .. horizon
+  final List<String> dates;
+  final int todayIndex;
+  final int? deadlineIndex;
+
+  // Chart 1: Burndown (Remaining Periods)
+  final List<double?> burndownActual;
+  final List<double?> burndownTargetLine;
+  final List<double?> burndownObservedProjection;
+  final List<double?> burndownScenarioProjection;
+
+  // Chart 2: Period Coverage Growth (%)
+  final List<double?> coverageReadyLine;
+  final List<double?> coverageSchoolLine;
+  final List<double?> coverageClassLine;
+  final List<double?> coverageTargetProjectedLine;
+
+  // Chart 3: Study Hours (Daily & Cumulative)
+  final List<double?> dailyStudyHours;
+  final List<double?> cumulativeStudyHours;
+  final List<double?> cumulativeTargetHoursLine;
+
+  // Chart 4: Per-subject breakdown
+  final List<SubjectPeriodBreakdown> breakdowns;
+
+  // Exact period lookup per topic ID for displaying in timeline
+  final Map<String, double> topicPeriods;
+
+  static double _round1(double v) => (v * 10).roundToDouble() / 10;
+
+  static CatchUpAnalytics compute({
+    required String today,
+    required CatchUpTargetConfig target,
+    required List<StudyRecord> topics,
+    required TopicIndex topicIndex,
+    required LessonIndex lessonIndex,
+    required List<StudyRecord> sessions,
+    required List<StudyRecord> learningEvidence,
+    required List<StudyRecord> topicReviews,
+    required StudyRecord preferences,
+    required JourneyCatalog? catalog,
+    required bool Function(String? subjectId) matchesSubject,
+    int historyDays = 21,
+    int extraDailyMinutes = 0,
+  }) {
+    final scopedLeaves = topicIndex.leaves
+        .where((t) => !t.archived && matchesSubject(t.subject))
+        .toList();
+
+    final topicPeriods =
+        CurriculumPeriods.allocateAll(scopedLeaves, topicIndex, catalog);
+    final readyNow = <String>{};
+    final schoolDateByTopic = <String, String>{};
+    final classDateByTopic = <String, String>{};
+    final confidentReviewsByTopic = <String, int>{};
+
+    for (final r in topicReviews) {
+      if (r.outcome == 'Confident' && r.topic != null) {
+        confidentReviewsByTopic[r.topic!] =
+            (confidentReviewsByTopic[r.topic!] ?? 0) + 1;
+      }
+    }
+
+    double totalPeriods = 0;
+    double readyPeriods = 0;
+    double schoolTaughtPeriods = 0;
+    double classTaughtPeriods = 0;
+    double catchUpDebtPeriods = 0;
+    double revisedPeriods = 0;
+
+    for (final t in scopedLeaves) {
+      final p = topicPeriods[t.id] ?? 0;
+      totalPeriods += p;
+
+      final isReady =
+          t.learning == 'Practicing' || t.learning == 'Confident';
+      if (isReady) {
+        readyNow.add(t.id);
+        readyPeriods += p;
+      }
+
+      final cov = lessonIndex.coverageFor(t, preferences);
+      String? earliestSchool;
+      for (final obs in cov.school.observations) {
+        final d = obs.date;
+        if (d != null &&
+            (earliestSchool == null || d.compareTo(earliestSchool) < 0)) {
+          earliestSchool = d;
+        }
+      }
+      String? earliestClass;
+      for (final obs in cov.tuition.observations) {
+        final d = obs.date;
+        if (d != null &&
+            (earliestClass == null || d.compareTo(earliestClass) < 0)) {
+          earliestClass = d;
+        }
+      }
+      if (earliestSchool != null) {
+        schoolDateByTopic[t.id] = earliestSchool;
+        schoolTaughtPeriods += p;
+      }
+      if (earliestClass != null) {
+        classDateByTopic[t.id] = earliestClass;
+        classTaughtPeriods += p;
+      }
+      if ((earliestSchool != null || earliestClass != null) && !isReady) {
+        catchUpDebtPeriods += p;
+      }
+      if (target.revisionRounds > 0 &&
+          (confidentReviewsByTopic[t.id] ?? 0) >= target.revisionRounds) {
+        revisedPeriods += p;
+      }
+    }
+
+    final requiredPeriods = totalPeriods * (target.coveragePercent / 100.0);
+    // Catch-up burndown tracks MISSED / TAUGHT-DEBT periods (taught in school
+    // or class but not yet ready), NOT the entire unstarted syllabus!
+    final remainingPeriods = catchUpDebtPeriods;
+    final daysLeft = math.max(1, ColomboTime.dayDistance(today, target.deadline));
+
+    // Study hours per day from real independent-study sessions
+    final hoursByDay = <String, double>{};
+    double observedHoursWindow = 0;
+    final windowStart = ColomboTime.shiftDay(today, -(historyDays - 1));
+    for (final s in sessions) {
+      if (!matchesSubject(s.subject)) continue;
+      if (s.classification != 'independent-study') continue;
+      final started = s.started;
+      if (started == null) continue;
+      final dt = DateTime.tryParse(started);
+      if (dt == null) continue;
+      final day = ColomboTime.dayKey(dt);
+      final h = s.seconds / 3600.0;
+      hoursByDay[day] = (hoursByDay[day] ?? 0) + h;
+      if (day.compareTo(windowStart) >= 0 && day.compareTo(today) <= 0) {
+        observedHoursWindow += h;
+      }
+    }
+    final observedHoursPerDay = observedHoursWindow / math.max(1, historyDays);
+
+    // Track historical transitions of `ready` state backwards from today
+    final transitionsByDay = <String, double>{};
+    double periodsGainedInWindow = 0;
+    var transitionEvents = 0;
+    for (final ev in learningEvidence) {
+      if (!matchesSubject(ev.subject)) continue;
+      final tid = ev.data['topicIdentity']?.toString();
+      if (tid == null || !topicPeriods.containsKey(tid)) continue;
+      final prevReady =
+          ev.data['previous'] == 'Practicing' ||
+          ev.data['previous'] == 'Confident';
+      final nextReady =
+          ev.data['resulting'] == 'Practicing' ||
+          ev.data['resulting'] == 'Confident';
+      if (prevReady == nextReady) continue;
+      final dt = DateTime.tryParse(ev.created);
+      if (dt == null) continue;
+      final day = ColomboTime.dayKey(dt);
+      if (day.compareTo(windowStart) < 0 || day.compareTo(today) > 0) continue;
+      final delta = (nextReady ? 1 : -1) * (topicPeriods[tid] ?? 0);
+      transitionsByDay[day] = (transitionsByDay[day] ?? 0) + delta;
+      if (nextReady) {
+        periodsGainedInWindow += topicPeriods[tid] ?? 0;
+        transitionEvents++;
+      }
+    }
+
+    // Calibrate hours-per-period from real activity when sufficient
+    final measuredFromHistory =
+        periodsGainedInWindow > 0 && observedHoursWindow >= 1.0 && transitionEvents >= 2;
+    final hoursPerPeriodUsed = measuredFromHistory
+        ? (observedHoursWindow / periodsGainedInWindow).clamp(0.15, 6.0)
+        : target.learningHoursPerPeriod;
+
+    final learningHoursLeft = remainingPeriods * hoursPerPeriodUsed;
+    final revisionHoursLeft = math.max(0.0, requiredPeriods - revisedPeriods) *
+        (target.revisionRounds > 0 ? target.revisionHoursPerPeriod : 0);
+    final remainingHours =
+        (learningHoursLeft + revisionHoursLeft) * (1 + target.bufferPercent / 100.0);
+
+    // Observed pace in periods/day (from transitions if available, else hours / hpp)
+    final observedPeriodsPerDay = periodsGainedInWindow > 0
+        ? (periodsGainedInWindow / math.max(1, historyDays))
+        : (observedHoursPerDay > 0
+            ? (observedHoursPerDay / hoursPerPeriodUsed)
+            : 0.0);
+    final observedPeriodsPerWeek = observedPeriodsPerDay * 7.0;
+    final requiredPeriodsPerWeek = (remainingPeriods * 7.0) / daysLeft;
+
+    // Build unified X-axis: past (historyDays-1) days .. today .. forecast horizon
+    final forecastHorizon = daysLeft.clamp(7, 180);
+    final dates = <String>[];
+    for (var i = -(historyDays - 1); i <= forecastHorizon; i++) {
+      dates.add(ColomboTime.shiftDay(today, i));
+    }
+    final todayIndex = historyDays - 1;
+    final deadlineIdxRaw = dates.indexOf(target.deadline);
+    final deadlineIndex = deadlineIdxRaw >= 0 ? deadlineIdxRaw : null;
+
+    // Reconstruct historical Ready periods walking backward from today's exact total
+    final readyAtDay = List<double>.filled(todayIndex + 1, readyPeriods);
+    var runningReady = readyPeriods;
+    for (var i = todayIndex; i >= 0; i--) {
+      readyAtDay[i] = runningReady.clamp(0.0, totalPeriods);
+      runningReady -= (transitionsByDay[dates[i]] ?? 0);
+    }
+
+    // Build all chart series
+    final n = dates.length;
+    final burndownActual = List<double?>.filled(n, null);
+    final burndownTargetLine = List<double?>.filled(n, null);
+    final burndownObservedProjection = List<double?>.filled(n, null);
+    final burndownScenarioProjection = List<double?>.filled(n, null);
+
+    final coverageReadyLine = List<double?>.filled(n, null);
+    final coverageSchoolLine = List<double?>.filled(n, null);
+    final coverageClassLine = List<double?>.filled(n, null);
+    final coverageTargetProjectedLine = List<double?>.filled(n, null);
+
+    final dailyStudyHours = List<double?>.filled(n, null);
+    final cumulativeStudyHours = List<double?>.filled(n, null);
+    final cumulativeTargetHoursLine = List<double?>.filled(n, null);
+
+    // Historical points (0..todayIndex)
+    var cumHours = 0.0;
+    for (var i = 0; i <= todayIndex; i++) {
+      final d = dates[i];
+      final ready = readyAtDay[i];
+      coverageReadyLine[i] =
+          totalPeriods > 0 ? _round1((ready / totalPeriods) * 100) : 0;
+
+      var sch = 0.0;
+      var cls = 0.0;
+      var taughtAtDay = 0.0;
+      var readyTaughtAtDay = 0.0;
+      for (final t in scopedLeaves) {
+        final p = topicPeriods[t.id] ?? 0;
+        final sd = schoolDateByTopic[t.id];
+        final cd = classDateByTopic[t.id];
+        final isSch = sd != null && sd.compareTo(d) <= 0;
+        final isCls = cd != null && cd.compareTo(d) <= 0;
+        if (isSch) sch += p;
+        if (isCls) cls += p;
+        if (isSch || isCls) {
+          taughtAtDay += p;
+          if (readyNow.contains(t.id)) {
+            readyTaughtAtDay += p;
+          }
+        }
+      }
+      // Missed/catch-up debt on day `d` = taught up to `d` that wasn't ready
+      // (adjusted by forward learning transitions after `d`).
+      final recoveredAfterDay = readyPeriods - ready;
+      final debtAtDay =
+          math.max(0.0, taughtAtDay - readyTaughtAtDay + recoveredAfterDay);
+      burndownActual[i] = i == todayIndex
+          ? _round1(catchUpDebtPeriods)
+          : _round1(math.min(taughtAtDay, debtAtDay));
+      coverageSchoolLine[i] =
+          totalPeriods > 0 ? _round1((sch / totalPeriods) * 100) : 0;
+      coverageClassLine[i] =
+          totalPeriods > 0 ? _round1((cls / totalPeriods) * 100) : 0;
+
+      final dh = hoursByDay[d] ?? 0;
+      cumHours += dh;
+      dailyStudyHours[i] = _round1(dh);
+      cumulativeStudyHours[i] = _round1(cumHours);
+    }
+
+    // Projection points (todayIndex..n-1)
+    final dailyReqPeriods = remainingPeriods / daysLeft;
+    final extraPeriodsPerDay =
+        (extraDailyMinutes / 60.0) / math.max(0.15, hoursPerPeriodUsed);
+    final scenarioPeriodsPerDay = observedPeriodsPerDay + extraPeriodsPerDay;
+    final dailyReqHours = remainingHours / daysLeft;
+    final todayCumHours = cumulativeStudyHours[todayIndex] ?? 0;
+
+    String? observedEtaDate;
+    String? scenarioEtaDate;
+    if (remainingPeriods <= 0.001) {
+      observedEtaDate = today;
+      scenarioEtaDate = today;
+    }
+
+    for (var i = todayIndex; i < n; i++) {
+      final ahead = i - todayIndex;
+      final d = dates[i];
+
+      // Linear target path to deadline
+      final targetRem = math.max(0.0, remainingPeriods - ahead * dailyReqPeriods);
+      burndownTargetLine[i] = _round1(targetRem);
+
+      // Observed pace dotted projection
+      if (observedPeriodsPerDay > 0) {
+        final obsRem =
+            math.max(0.0, remainingPeriods - ahead * observedPeriodsPerDay);
+        burndownObservedProjection[i] = _round1(obsRem);
+        if (observedEtaDate == null && obsRem <= 0.001) {
+          observedEtaDate = d;
+        }
+      }
+
+      // What-if (+extra minutes/day) dotted projection
+      if (scenarioPeriodsPerDay > 0) {
+        final scRem =
+            math.max(0.0, remainingPeriods - ahead * scenarioPeriodsPerDay);
+        burndownScenarioProjection[i] = _round1(scRem);
+        if (scenarioEtaDate == null && scRem <= 0.001) {
+          scenarioEtaDate = d;
+        }
+      }
+
+      // Projected ready coverage (%)
+      final projReady = math.min(
+        totalPeriods,
+        readyPeriods +
+            ahead *
+                (scenarioPeriodsPerDay > 0
+                    ? scenarioPeriodsPerDay
+                    : dailyReqPeriods),
+      );
+      coverageTargetProjectedLine[i] =
+          totalPeriods > 0 ? _round1((projReady / totalPeriods) * 100) : 0;
+
+      // Cumulative target hours path
+      cumulativeTargetHoursLine[i] =
+          _round1(todayCumHours + ahead * dailyReqHours);
+    }
+
+    // If ETA is beyond the chart horizon, calculate exact calendar date
+    if (observedEtaDate == null && observedPeriodsPerDay > 0) {
+      final daysNeeded = (remainingPeriods / observedPeriodsPerDay).ceil();
+      observedEtaDate = ColomboTime.shiftDay(today, daysNeeded.clamp(1, 3650));
+    }
+    if (scenarioEtaDate == null && scenarioPeriodsPerDay > 0) {
+      final daysNeeded = (remainingPeriods / scenarioPeriodsPerDay).ceil();
+      scenarioEtaDate = ColomboTime.shiftDay(today, daysNeeded.clamp(1, 3650));
+    }
+
+    final feasibility = remainingPeriods <= 0.001
+        ? 'Target complete'
+        : target.deadline.compareTo(today) < 0
+            ? 'Deadline passed'
+            : observedPeriodsPerDay <= 0
+                ? 'Start logging to project pace'
+                : (observedEtaDate != null &&
+                        observedEtaDate.compareTo(target.deadline) <= 0)
+                    ? 'On track at current pace'
+                    : (scenarioEtaDate != null &&
+                            scenarioEtaDate.compareTo(target.deadline) <= 0 &&
+                            extraDailyMinutes > 0)
+                        ? 'On track with +${extraDailyMinutes}m/day'
+                        : 'Behind pace — needs more daily time';
+
+    // Per-subject breakdowns
+    final breakdowns = <SubjectPeriodBreakdown>[];
+    for (final entry in const [
+      ('combined-maths', 'Combined Maths'),
+      ('al-2028-subject-2', 'Physics'),
+      ('al-2028-subject-3', 'Chemistry'),
+    ]) {
+      final subLeaves = scopedLeaves.where((t) {
+        if (entry.$1 == 'combined-maths') {
+          return t.subject == 'al-2028-subject-0' ||
+              t.subject == 'al-2028-subject-1';
+        }
+        return t.subject == entry.$1;
+      }).toList();
+      if (subLeaves.isEmpty) continue;
+      double tot = 0, rdy = 0, debt = 0;
+      for (final t in subLeaves) {
+        final p = topicPeriods[t.id] ?? 0;
+        tot += p;
+        final isRdy = readyNow.contains(t.id);
+        if (isRdy) {
+          rdy += p;
+        } else if (schoolDateByTopic.containsKey(t.id) ||
+            classDateByTopic.containsKey(t.id)) {
+          debt += p;
+        }
+      }
+      breakdowns.add(SubjectPeriodBreakdown(
+        subjectId: entry.$1,
+        label: entry.$2,
+        totalPeriods: _round1(tot),
+        readyPeriods: _round1(rdy),
+        taughtDebtPeriods: _round1(debt),
+        unlearnedPeriods: _round1(math.max(0.0, tot - rdy - debt)),
+      ));
+    }
+
+    return CatchUpAnalytics(
+      today: today,
+      target: target,
+      totalPeriods: _round1(totalPeriods),
+      requiredPeriods: _round1(requiredPeriods),
+      readyPeriods: _round1(readyPeriods),
+      schoolTaughtPeriods: _round1(schoolTaughtPeriods),
+      classTaughtPeriods: _round1(classTaughtPeriods),
+      catchUpDebtPeriods: _round1(catchUpDebtPeriods),
+      revisedPeriods: _round1(revisedPeriods),
+      remainingPeriods: _round1(remainingPeriods),
+      remainingHours: _round1(remainingHours),
+      daysLeft: daysLeft,
+      observedPeriodsPerWeek: _round1(observedPeriodsPerWeek),
+      observedHoursPerDay: _round1(observedHoursPerDay),
+      requiredPeriodsPerWeek: _round1(requiredPeriodsPerWeek),
+      measuredFromHistory: measuredFromHistory,
+      hoursPerPeriodUsed: (hoursPerPeriodUsed * 100).roundToDouble() / 100,
+      feasibility: feasibility,
+      observedEtaDate: observedEtaDate,
+      scenarioEtaDate: scenarioEtaDate,
+      dates: dates,
+      todayIndex: todayIndex,
+      deadlineIndex: deadlineIndex,
+      burndownActual: burndownActual,
+      burndownTargetLine: burndownTargetLine,
+      burndownObservedProjection: burndownObservedProjection,
+      burndownScenarioProjection: burndownScenarioProjection,
+      coverageReadyLine: coverageReadyLine,
+      coverageSchoolLine: coverageSchoolLine,
+      coverageClassLine: coverageClassLine,
+      coverageTargetProjectedLine: coverageTargetProjectedLine,
+      dailyStudyHours: dailyStudyHours,
+      cumulativeStudyHours: cumulativeStudyHours,
+      cumulativeTargetHoursLine: cumulativeTargetHoursLine,
+      breakdowns: breakdowns,
+      topicPeriods: topicPeriods,
+    );
+  }
+}

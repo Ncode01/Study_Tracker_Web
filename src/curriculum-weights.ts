@@ -5,24 +5,44 @@
   type JourneyNode,
 } from "./journey-catalog";
 
-export const weightVersion = "nie-2017-periods-1";
+export const weightVersion = "nie-2017-periods-2";
 
 const physicsUnits = [30, 110, 100, 60, 20, 60, 40, 70, 40, 40, 30];
 const chemistryUnits = [35, 35, 37, 32, 41, 64, 17, 46, 46, 14, 41, 94, 33, 65];
 
 const physicsLessons = [
   [2, 4, 4, 12, 8],
-  [15, 15, 20, 10, 15, 15, 12, 8],
+  [18, 12, 20, 12, 15, 13, 10, 10],
   [15, 8, 15, 12, 10, 5, 5, 5, 15],
 ];
+// Reconciled against official NIE Grade 12 Chemistry competency-level periods:
+// Unit 1: 6+3+8+6+12 = 35 | Unit 2: 14+11+10 = 35 | Unit 3: 9+10+18 = 37
 const chemistryLessons = [
-  [6, 4, 9, 6, 8],
-  [12, 16, 7],
-  [13, 10, 14],
-  [2, 10, 8, 6, 6],
-  [5, 23, 8, 5],
-  [10, 23, 8, 6, 8, 9],
+  [6, 3, 8, 6, 12],
+  [14, 11, 10],
+  [9, 10, 18],
 ];
+// Units 4–6 official NIE allocations mapped onto existing catalog sub-lessons:
+// Unit 4 (32): 4.1=1, 4.2=10, 4.3=7, 4.4=6, 4.5=8
+// Unit 5 (41): 5.1=4, 5.2=22, 5.3=10, 5.4=5
+// Unit 6 (64): 6.1=10 (s-elem), 6.2=24 (p-block), 6.3=8 (s-comp), 6.4=8, 6.5=6, 6.6=8
+const chemistryPools: Record<string, { group: string; periods: number }> = {
+  "chemistry/4.1": { group: "chemistry/4.1", periods: 1 },
+  "chemistry/4.2": { group: "chemistry/4.2", periods: 10 },
+  "chemistry/4.3": { group: "chemistry/4.3", periods: 7 },
+  "chemistry/4.4": { group: "chemistry/4.4", periods: 6 },
+  "chemistry/4.5": { group: "chemistry/4.5", periods: 8 },
+  "chemistry/5.1": { group: "chemistry/5.1", periods: 4 },
+  "chemistry/5.2": { group: "chemistry/5.2", periods: 22 },
+  "chemistry/5.3": { group: "chemistry/5.3", periods: 10 },
+  "chemistry/5.4": { group: "chemistry/5.4", periods: 5 },
+  "chemistry/6.1": { group: "chemistry/6.1", periods: 10 },
+  "chemistry/6.2": { group: "chemistry/6.2", periods: 24 },
+  "chemistry/6.3": { group: "chemistry/6.3", periods: 8 },
+  "chemistry/6.4": { group: "chemistry/6.4", periods: 8 },
+  "chemistry/6.5": { group: "chemistry/6.5", periods: 6 },
+  "chemistry/6.6": { group: "chemistry/6.6", periods: 8 },
+};
 const mathsPeriods: Record<string, number> = {
   "pure/1.1–1.2": 2,
   "pure/2.1–2.2": 4,
@@ -95,6 +115,19 @@ function allocation(node: JourneyNode): {
     .map(Number);
   if (subject.code === "physics" || subject.code === "chemistry") {
     const isPhysics = subject.code === "physics";
+    if (!isPhysics && chemistryPools[lesson.id]) {
+      const pool = chemistryPools[lesson.id];
+      return {
+        group: pool.group,
+        lesson: lesson.id,
+        periods: pool.periods,
+        officialPeriods: pool.periods,
+        level: "competency",
+        method:
+          "official competency level mapped across catalog sub-lessons; provisional equal concept shares",
+        source: subject.source,
+      };
+    }
     const unitAllocation = (isPhysics ? physicsUnits : chemistryUnits)[
       Number(unit.reference) - 1
     ];
@@ -104,18 +137,15 @@ function allocation(node: JourneyNode): {
     const official = lessonAllocations?.[competency - 1];
     if (official && lesson.parent === `${subject.code}/unit-${unitNumber}`) {
       const residual = isPhysics && lesson.id === "physics/2.7";
-      const reconciled = !isPhysics && unitNumber === 1;
       return {
         group: lesson.id,
         lesson: lesson.id,
-        periods: reconciled ? (official * 35) / 33 : official,
+        periods: official,
         officialPeriods: residual ? null : official,
         level: residual ? "unit residual" : "competency",
         method: residual
           ? "derived residual; provisional equal concept shares"
-          : reconciled
-            ? "competency share scaled to the published unit total; provisional equal concept shares"
-            : "official competency; provisional equal concept shares",
+          : "official competency; provisional equal concept shares",
         source: subject.source,
       };
     }
