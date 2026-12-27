@@ -115,7 +115,7 @@ class LocalRecordRepository implements RecordRepository {
   final File? _overrideFile;
   final _controller = StreamController<RepositorySnapshot>.broadcast();
   final Map<String, StudyRecord> _records = {};
-  bool _initialized = false;
+  Future<void>? _loadFuture;
 
   Future<File> _resolveFile() async {
     if (_overrideFile != null) return _overrideFile;
@@ -123,9 +123,11 @@ class LocalRecordRepository implements RecordRepository {
     return File('${dir.path}/trululu_records_$workspaceKey.json');
   }
 
-  Future<void> _ensureLoaded() async {
-    if (_initialized) return;
-    _initialized = true;
+  Future<void> _ensureLoaded() {
+    return _loadFuture ??= _loadFromDisk();
+  }
+
+  Future<void> _loadFromDisk() async {
     final file = await _resolveFile();
     if (await file.exists()) {
       try {
@@ -155,7 +157,7 @@ class LocalRecordRepository implements RecordRepository {
       records: _sortedRecords(),
     );
     final tmp = File('${file.path}.tmp');
-    await tmp.writeAsString(payload.encode(), encoding: utf8);
+    await tmp.writeAsString(payload.encode(), encoding: utf8, flush: true);
     await tmp.rename(file.path);
   }
 

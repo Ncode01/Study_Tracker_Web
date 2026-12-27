@@ -6,11 +6,13 @@ import '../models/al_logic.dart';
 import '../models/record_models.dart';
 import '../theme/trululu_theme.dart';
 
-/// Fast, 2-step post-class check-in bottom sheet:
-/// 1. "Did you attend `<Class>`?"
-/// 2a. **Yes** → pick lesson(s) covered (pre-filtered to next uncovered topics) → saves `lesson`.
-/// 2b. **No, missed** → quietly logs `missed` and asks *"When will you watch the recording?"*
-///     to schedule a Planner block (zero nagging backlog for old sessions or school absences).
+/// Fast attendance confirmation bottom sheet for both **school** and
+/// **tuition classes** (triggered 30 minutes before start):
+/// - School: "Are you attending school today?" → updates day override to
+///   `school` (default) or `absent` (freeing the day in Planner).
+/// - Class: "Will you attend `<Class>`?" → **Yes** lets you log covered
+///   lesson(s); **No, missed** logs `missed` and asks when to watch the
+///   recording on your Planner.
 Future<void> showClassCheckInSheet(
   BuildContext context, {
   required ClassCheckInPayload payload,
@@ -87,64 +89,142 @@ class _ClassCheckInSheetState extends State<_ClassCheckInSheet> {
     return '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
   }
 
+  String get _targetDate => widget.payload.date ?? ColomboTime.dayKey();
+
   Future<void> _saveAttended(WorkspaceController ctrl) async {
     if (_pickedTopicIds.isEmpty) return;
     setState(() => _saving = true);
-    await ctrl.addLesson(
-      subjectId: widget.payload.subjectId,
-      source: 'tuition',
-      date: ctrl.today,
-      attendance: 'attended',
-      topicIds: _pickedTopicIds.toList(),
-    );
-    if (!mounted) return;
-    Navigator.pop(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Logged ${_pickedTopicIds.length} lesson(s) for ${widget.payload.title}.',
+    try {
+      await ctrl.addLesson(
+        subjectId: widget.payload.subjectId,
+        source: 'tuition',
+        date: _targetDate,
+        attendance: 'attended',
+        topicIds: _pickedTopicIds.toList(),
+      );
+      if (widget.payload.commitmentId.isNotEmpty &&
+          !widget.payload.commitmentId.startsWith('test-')) {
+        await ctrl.setOccurrenceStatus(
+          seriesId: widget.payload.commitmentId,
+          originalDate: _targetDate,
+          cancelled: false,
+          outcome: widget.payload.isRecording ? 'completed' : 'attended',
+          outcomeOn: _targetDate,
+        );
+      }
+      if (!mounted) return;
+      Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Logged ${_pickedTopicIds.length} lesson(s) for ${widget.payload.title}.',
+          ),
         ),
-      ),
-    );
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save lesson: $e')),
+      );
+    }
+  }
+
+  Future<void> _setSchoolAttendance(
+    WorkspaceController ctrl, {
+    required bool attending,
+  }) async {
+    setState(() => _saving = true);
+    try {
+      await ctrl.setDayOverride(_targetDate, attending ? null : 'absent');
+      await ctrl.setOccurrenceStatus(
+        seriesId: 'routine-school',
+        originalDate: _targetDate,
+        outcome: attending ? 'attended' : 'missed',
+        outcomeOn: _targetDate,
+      );
+      if (!mounted) return;
+      Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            attending
+                ? 'Confirmed attending school on $_targetDate.'
+                : 'Marked absent from school on $_targetDate — Planner updated.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update attendance: $e')),
+      );
+    }
   }
 
   Future<void> _markMissedAndAskSchedule(WorkspaceController ctrl) async {
     setState(() => _saving = true);
-    await ctrl.addLesson(
-      subjectId: widget.payload.subjectId,
-      source: 'tuition',
-      date: ctrl.today,
-      attendance: 'missed',
-      topicIds: const [],
-      notes: 'Missed ${widget.payload.title}',
-    );
-    if (!mounted) return;
-    setState(() {
-      _saving = false;
-      _step = _CheckInStep.scheduleRecording;
-    });
+    try {
+      await ctrl.addLesson(
+        subjectId: widget.payload.subjectId,
+        source: 'tuition',
+        date: _targetDate,
+        attendance: 'missed',
+        topicIds: const [],
+        notes: 'Missed ${widget.payload.title}',
+      );
+      if (widget.payload.commitmentId.isNotEmpty &&
+          !widget.payload.commitmentId.startsWith('test-')) {
+        await ctrl.setOccurrenceStatus(
+          seriesId: widget.payload.commitmentId,
+          originalDate: _targetDate,
+          outcome: widget.payload.isRecording ? 'skipped' : 'missed',
+          outcomeOn: _targetDate,
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _step = _CheckInStep.scheduleRecording;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not log missed class: $e')),
+      );
+    }
   }
 
   Future<void> _scheduleRecording(WorkspaceController ctrl) async {
     setState(() => _saving = true);
-    final duration = widget.payload.durationMinutes.clamp(30, 300);
-    await ctrl.addBlock(
-      date: _watchDate,
-      startMinute: _watchStartMinute,
-      durationMinutes: duration,
-      title: 'Watch recording: ${widget.payload.title}',
-      category: 'study',
-      subjectId: widget.payload.subjectId,
-    );
-    if (!mounted) return;
-    Navigator.pop(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Scheduled recording for $_watchDate at ${_formatMinute(_watchStartMinute)}.',
+    try {
+      final duration = widget.payload.durationMinutes.clamp(30, 300);
+      await ctrl.addBlock(
+        date: _watchDate,
+        startMinute: _watchStartMinute,
+        durationMinutes: duration,
+        title: 'Watch recording: ${widget.payload.title}',
+        category: 'study',
+        subjectId: widget.payload.subjectId,
+      );
+      if (!mounted) return;
+      Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Scheduled recording for $_watchDate at ${_formatMinute(_watchStartMinute)}.',
+          ),
         ),
-      ),
-    );
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not schedule recording: $e')),
+      );
+    }
   }
 
   Future<void> _pickCustomDateTime() async {
@@ -187,17 +267,27 @@ class _ClassCheckInSheetState extends State<_ClassCheckInSheet> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                widget.payload.title,
+                widget.payload.isSchool
+                    ? 'School · Starts 6:30 AM'
+                    : widget.payload.title,
                 style: TrululuTypography.labelSm(context, color: c.primary),
               ),
               const SizedBox(height: 4),
               Text(
-                'Did you attend this class?',
+                widget.payload.isSchool
+                    ? 'Are you attending school?'
+                    : widget.payload.isRecording
+                        ? 'Did you watch this recording?'
+                        : 'Will you attend this class?',
                 style: TrululuTypography.headlineMd(context),
               ),
               const SizedBox(height: 6),
               Text(
-                'Takes 2 seconds — keeps your syllabus accurate automatically.',
+                widget.payload.isSchool
+                    ? 'If absent, today\'s Planner frees up for self-study without adding missed-class backlog.'
+                    : widget.payload.isRecording
+                        ? 'Keep your syllabus and Planner accurate.'
+                        : 'Takes 2 seconds — keeps your syllabus and Planner accurate.',
                 style: TrululuTypography.bodyMd(
                   context,
                   color: c.onSurfaceVariant,
@@ -210,9 +300,17 @@ class _ClassCheckInSheetState extends State<_ClassCheckInSheet> {
                     child: OutlinedButton.icon(
                       onPressed: _saving
                           ? null
-                          : () => _markMissedAndAskSchedule(ctrl),
+                          : () => widget.payload.isSchool
+                              ? _setSchoolAttendance(ctrl, attending: false)
+                              : _markMissedAndAskSchedule(ctrl),
                       icon: const Icon(Icons.close, size: 18),
-                      label: const Text('No, missed'),
+                      label: Text(
+                        widget.payload.isSchool
+                            ? 'No, absent'
+                            : widget.payload.isRecording
+                                ? 'No, skipped'
+                                : 'No, missed',
+                      ),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -220,11 +318,23 @@ class _ClassCheckInSheetState extends State<_ClassCheckInSheet> {
                     child: FilledButton.icon(
                       onPressed: _saving
                           ? null
-                          : () => setState(
-                                () => _step = _CheckInStep.pickLessons,
-                              ),
+                          : () {
+                              if (widget.payload.isSchool) {
+                                _setSchoolAttendance(ctrl, attending: true);
+                              } else {
+                                setState(
+                                  () => _step = _CheckInStep.pickLessons,
+                                );
+                              }
+                            },
                       icon: const Icon(Icons.check, size: 18),
-                      label: const Text('Yes, attended'),
+                      label: Text(
+                        widget.payload.isSchool
+                            ? 'Yes, attending'
+                            : widget.payload.isRecording
+                                ? 'Yes, watched'
+                                : 'Yes, attending',
+                      ),
                     ),
                   ),
                 ],

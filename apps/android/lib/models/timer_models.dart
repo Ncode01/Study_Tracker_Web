@@ -70,12 +70,23 @@ class ActiveTimerState {
     final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
     final extra = runningSinceMs == null ? 0 : (now - runningSinceMs!).clamp(0, 86400000);
     final raw = accumulatedMs + extra;
-    if (phase == 'focus' && mode != FocusMode.stopwatch) {
+    // Cap only Pomodoro rounds so break prompts fire accurately; Stopwatch &
+    // Countdown track real overtime past the planned goal seamlessly.
+    if (phase == 'focus' && mode == FocusMode.pomodoro) {
       final cap = roundStartMs + focusMinutes * 60000;
       return raw > cap ? cap : raw;
     }
     return raw;
   }
+
+  int overtimeSeconds([int? nowMs]) {
+    if (phase == 'break' || goalSeconds <= 0) return 0;
+    final over = (elapsedMs(nowMs) ~/ 1000) - goalSeconds;
+    return over > 0 ? over : 0;
+  }
+
+  bool isOvertime([int? nowMs]) =>
+      mode != FocusMode.pomodoro && overtimeSeconds(nowMs) > 0;
 
   int totalPausedMs([int? nowMs]) {
     final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
@@ -84,15 +95,25 @@ class ActiveTimerState {
   }
 
   int get goalSeconds =>
-      mode == FocusMode.pomodoro ? 25 * 60 : focusMinutes * 60;
+      (phase == 'break' ? restMinutes : focusMinutes) * 60;
+
+  int get elapsedSeconds => elapsedMs() ~/ 1000;
+
+  int remainingSeconds([int? nowMs]) {
+    if (mode == FocusMode.stopwatch) return 0;
+    final left = goalSeconds - (elapsedMs(nowMs) ~/ 1000);
+    return left < 0 ? 0 : left;
+  }
+
+  bool isComplete([int? nowMs]) =>
+      mode == FocusMode.pomodoro && elapsedMs(nowMs) >= goalSeconds * 1000;
 
   ActiveTimerState pause([int? nowMs]) {
     if (!isRunning) return this;
     final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
     final extra = (now - runningSinceMs!).clamp(0, 86400000);
     return copyWith(
-      accumulatedMs: phase == 'focus' ? accumulatedMs + extra : accumulatedMs,
-      pausedMs: phase == 'break' ? pausedMs + extra : pausedMs,
+      accumulatedMs: accumulatedMs + extra,
       runningSinceMs: null,
       pausedSinceMs: now,
     );
@@ -110,11 +131,32 @@ class ActiveTimerState {
     );
   }
 
-  ActiveTimerState switchMode(FocusMode nextMode) => copyWith(
-        mode: nextMode,
-        focusMinutes: nextMode == FocusMode.pomodoro ? 25 : 60,
-        restMinutes: nextMode == FocusMode.pomodoro ? 5 : 5,
+  ActiveTimerState extendMinutes(int minutes) => copyWith(
+        focusMinutes: (focusMinutes + minutes).clamp(1, 360),
       );
+
+  ActiveTimerState switchPhase(String nextPhase, [int? nowMs]) {
+    final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+    return copyWith(
+      phase: nextPhase,
+      accumulatedMs: 0,
+      roundStartMs: 0,
+      runningSinceMs: now,
+      pausedSinceMs: null,
+    );
+  }
+
+  ActiveTimerState switchMode(FocusMode nextMode) {
+    final nextFocus = nextMode == FocusMode.pomodoro
+        ? 25
+        : (focusMinutes == 25 ? 60 : focusMinutes);
+    return copyWith(
+      mode: nextMode,
+      phase: nextMode == FocusMode.pomodoro ? phase : 'focus',
+      focusMinutes: nextFocus,
+      restMinutes: 5,
+    );
+  }
 
   ActiveTimerState copyWith({
     String? subject,
@@ -232,4 +274,34 @@ class FinishDraft {
   final int pausedSeconds;
   final String notes;
   final bool markCaughtUp;
+
+  Map<String, dynamic> toJson() => {
+        'sessionId': sessionId,
+        'startedIso': startedIso,
+        'endedIso': endedIso,
+        'seconds': seconds,
+        'pausedSeconds': pausedSeconds,
+        'notes': notes,
+        'markCaughtUp': markCaughtUp,
+      };
+
+  String encode() => jsonEncode(toJson());
+
+  static FinishDraft? tryDecode(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      return FinishDraft(
+        sessionId: map['sessionId'] as String,
+        startedIso: map['startedIso'] as String,
+        endedIso: map['endedIso'] as String,
+        seconds: (map['seconds'] as num).toInt(),
+        pausedSeconds: (map['pausedSeconds'] as num).toInt(),
+        notes: (map['notes'] as String?) ?? '',
+        markCaughtUp: map['markCaughtUp'] == true,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
 }

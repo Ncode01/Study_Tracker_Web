@@ -29,6 +29,10 @@ class AppShell extends StatefulWidget {
 
 class AppShellState extends State<AppShell> {
   int _tabIndex = 0;
+  final GlobalKey<PlannerScreenState> _plannerKey =
+      GlobalKey<PlannerScreenState>();
+  final GlobalKey<NotebookScreenState> _notebookKey =
+      GlobalKey<NotebookScreenState>();
   StreamSubscription<ClassCheckInPayload>? _notifSub;
 
   @override
@@ -58,26 +62,75 @@ class AppShellState extends State<AppShell> {
     setState(() => _tabIndex = index);
   }
 
-  void openFocus({
+  void openPlanner({String? date}) {
+    selectTab(3);
+    if (date != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _plannerKey.currentState?.jumpToDate(date);
+      });
+    }
+  }
+
+  void openNotebook({String? tab}) {
+    selectTab(4);
+    if (tab != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _notebookKey.currentState?.selectTab(tab);
+      });
+    }
+  }
+
+  Future<void> openFocus({
     String? subjectId,
     String? topicId,
     String? topicTitle,
     String? taskId,
     String purpose = 'Practicing',
-  }) {
+  }) async {
     final ctrl = WorkspaceScope.of(context);
-    if (topicId != null || taskId != null) {
-      ctrl.startFocus(
-        subjectId: subjectId ?? 'al-2028-subject-2',
-        topicId: topicId,
-        topicTitle: topicTitle,
-        taskId: taskId,
-        purpose: purpose,
-      );
+    final wantsNew = topicId != null || taskId != null;
+    if (wantsNew) {
+      final active = ctrl.activeTimer;
+      final sameSession = active != null &&
+          ((taskId != null && active.task == taskId) ||
+              (taskId == null && topicId != null && active.topic == topicId));
+      if (active != null && !sameSession) {
+        // Never silently destroy a running or paused session!
+        final replace = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Replace active timer?'),
+            content: Text(
+              'You already have a ${active.isRunning ? 'running' : 'paused'} timer for "${active.topicTitle ?? 'your current session'}". Keep it or start a new one?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Keep current'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Start new'),
+              ),
+            ],
+          ),
+        );
+        if (replace != true) {
+          selectTab(2);
+          return;
+        }
+      }
+      if (!sameSession) {
+        await ctrl.startFocus(
+          subjectId: subjectId ?? 'al-2028-subject-2',
+          topicId: topicId,
+          topicTitle: topicTitle,
+          taskId: taskId,
+          purpose: purpose,
+        );
+      }
     }
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const FocusTimerScreen()),
-    );
+    selectTab(2);
   }
 
   @override
@@ -88,11 +141,12 @@ class AppShellState extends State<AppShell> {
     final isRunning = timer?.isRunning == true;
     final hasTimer = timer != null;
 
-    const pages = [
-      TodayScreen(),
-      StudiesScreen(),
-      PlannerScreen(),
-      NotebookScreen(),
+    final pages = [
+      const TodayScreen(),
+      const StudiesScreen(),
+      const FocusTimerScreen(embedded: true),
+      PlannerScreen(key: _plannerKey),
+      NotebookScreen(key: _notebookKey),
     ];
 
     return Scaffold(
@@ -129,26 +183,28 @@ class AppShellState extends State<AppShell> {
                     _NavTab(
                       icon: Icons.timer_outlined,
                       selectedIcon: Icons.timer_rounded,
-                      label: hasTimer ? (isRunning ? 'Running' : 'Paused') : 'Focus',
-                      selected: false,
+                      label: hasTimer
+                          ? (isRunning ? 'Running' : 'Paused')
+                          : 'Focus',
+                      selected: _tabIndex == 2,
                       dotColor: hasTimer
                           ? (isRunning ? c.success : c.warning)
                           : null,
-                      onTap: () => openFocus(),
+                      onTap: () => selectTab(2),
                     ),
                     _NavTab(
                       icon: Icons.calendar_today_outlined,
                       selectedIcon: Icons.calendar_today_rounded,
                       label: 'Planner',
-                      selected: _tabIndex == 2,
-                      onTap: () => selectTab(2),
+                      selected: _tabIndex == 3,
+                      onTap: () => selectTab(3),
                     ),
                     _NavTab(
                       icon: Icons.bar_chart_outlined,
                       selectedIcon: Icons.bar_chart_rounded,
                       label: 'Notebook',
-                      selected: _tabIndex == 3,
-                      onTap: () => selectTab(3),
+                      selected: _tabIndex == 4,
+                      onTap: () => selectTab(4),
                     ),
                   ],
                 ),
@@ -185,7 +241,9 @@ class _NavTab extends StatelessWidget {
     return Expanded(
       child: InkWell(
         onTap: onTap,
-        child: Container(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
           margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
           decoration: BoxDecoration(
             color: selected ? c.plannerLavender : Colors.transparent,

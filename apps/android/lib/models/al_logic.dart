@@ -227,15 +227,18 @@ class LessonIndex {
               l.recoveryDismissedOn == null &&
               !l.caughtUpTopicIds.contains(topic.id))
           .toList();
+      final hasAttended = obs.any((l) => l.attendance == 'attended');
       final disabled =
           source == 'tuition' && prefs.tuitionEnabled[topic.subject] == false;
       final status = disabled
           ? 'not-applicable'
-          : obs.isNotEmpty
+          : hasAttended
               ? 'covered'
-              : hasLatest
-                  ? 'not-recorded'
-                  : 'unknown';
+              : missed.isNotEmpty
+                  ? 'missed'
+                  : hasLatest
+                      ? 'not-recorded'
+                      : 'unknown';
       return SourceCoverage(status: status, missed: missed, observations: obs);
     }
 
