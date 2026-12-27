@@ -1102,6 +1102,8 @@ class TodayPaceAnalytics {
     required this.actualHours,
     required this.projectedHours,
     required this.neededHours,
+    required this.bestDayCurve,
+    required this.avgDayCurve,
     required this.actualSoFarHours,
     required this.targetHours,
     required this.bestDayHours,
@@ -1124,6 +1126,8 @@ class TodayPaceAnalytics {
   final List<double?> actualHours;
   final List<double?> projectedHours;
   final List<double?> neededHours;
+  final List<double?> bestDayCurve;
+  final List<double?> avgDayCurve;
   final double actualSoFarHours;
   final double targetHours;
   final double? bestDayHours;
@@ -1356,10 +1360,71 @@ class JournalAnalytics {
         : null;
     if (bestDayHours != null) bestDayHours = _round2(bestDayHours);
 
-    // Build actual cumulative series.
+    // Build actual cumulative series + hour-fitted Best & Average curves.
     final actualHours = List<double?>.filled(ticks.length, null);
     final projectedHours = List<double?>.filled(ticks.length, null);
     final neededHours = List<double?>.filled(ticks.length, null);
+    final bestDayCurve = List<double?>.filled(ticks.length, null);
+    final avgDayCurve = List<double?>.filled(ticks.length, null);
+
+    // Group independent sessions by Colombo day for fast hour-by-hour lookup.
+    final activeDays = dailyMap.entries
+        .where((e) => e.value > 0)
+        .map((e) => e.key)
+        .toList();
+    final sessionsByDay = <String, List<StudyRecord>>{};
+    for (final s in sessions) {
+      if (s.classification != 'independent-study') continue;
+      final sMs = DateTime.tryParse(s.started ?? '')?.millisecondsSinceEpoch;
+      final eMs = DateTime.tryParse(s.ended ?? '')?.millisecondsSinceEpoch;
+      if (sMs == null || eMs == null || eMs <= sMs) continue;
+      final sDay = ColomboTime.dayKey(
+        DateTime.fromMillisecondsSinceEpoch(sMs, isUtc: true),
+      );
+      final eDay = ColomboTime.dayKey(
+        DateTime.fromMillisecondsSinceEpoch(eMs - 1, isUtc: true),
+      );
+      for (var d = sDay;
+          d.compareTo(eDay) <= 0;
+          d = ColomboTime.shiftDay(d, 1)) {
+        (sessionsByDay[d] ??= []).add(s);
+      }
+    }
+
+    if (bestDayDate != null) {
+      final bdStartMs =
+          ColomboTime.startOfDayUtc(bestDayDate).millisecondsSinceEpoch;
+      final bdSessions = sessionsByDay[bestDayDate] ?? const <StudyRecord>[];
+      for (var i = 0; i < ticks.length; i++) {
+        bestDayCurve[i] = _round2(
+          _cumulativeSecondsOnDay(
+                bdSessions,
+                bestDayDate,
+                bdStartMs + ticks[i] * 60000,
+              ) /
+              3600.0,
+        );
+      }
+    }
+
+    if (activeDays.isNotEmpty) {
+      final startMsByDay = {
+        for (final d in activeDays)
+          d: ColomboTime.startOfDayUtc(d).millisecondsSinceEpoch,
+      };
+      for (var i = 0; i < ticks.length; i++) {
+        final offsetMs = ticks[i] * 60000;
+        var sumSecs = 0.0;
+        for (final d in activeDays) {
+          sumSecs += _cumulativeSecondsOnDay(
+            sessionsByDay[d] ?? const <StudyRecord>[],
+            d,
+            startMsByDay[d]! + offsetMs,
+          );
+        }
+        avgDayCurve[i] = _round2((sumSecs / activeDays.length) / 3600.0);
+      }
+    }
 
     double actualSoFarHours = 0;
     if (!isFuture) {
@@ -1456,6 +1521,8 @@ class JournalAnalytics {
       actualHours: actualHours,
       projectedHours: projectedHours,
       neededHours: neededHours,
+      bestDayCurve: bestDayCurve,
+      avgDayCurve: avgDayCurve,
       actualSoFarHours: actualSoFarHours,
       targetHours: _round2(targetHours),
       bestDayHours: bestDayHours,

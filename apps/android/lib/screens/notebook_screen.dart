@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
@@ -537,24 +538,6 @@ class NotebookScreenState extends State<NotebookScreen> {
                       matchesSubject: _matchesSubject,
                     );
                     final paceRefs = <ChartReferenceLine>[
-                      if (todayPace.bestDayHours != null &&
-                          todayPace.bestDayHours! > 0)
-                        ChartReferenceLine(
-                          label:
-                              'Best ${todayPace.bestDayHours!.toStringAsFixed(1)}h',
-                          value: todayPace.bestDayHours!,
-                          color: const Color(0xFFD97706),
-                          style: LineStrokeStyle.dashed,
-                        ),
-                      if (todayPace.avgDayHours != null &&
-                          todayPace.avgDayHours! > 0)
-                        ChartReferenceLine(
-                          label:
-                              'Avg ${todayPace.avgDayHours!.toStringAsFixed(1)}h',
-                          value: todayPace.avgDayHours!,
-                          color: const Color(0xFF0EA5E9),
-                          style: LineStrokeStyle.dotted,
-                        ),
                       if (todayPace.targetHours > 0)
                         ChartReferenceLine(
                           label:
@@ -636,16 +619,54 @@ class NotebookScreenState extends State<NotebookScreen> {
                               NotebookGridBackground(
                                 backgroundColor: c.plannerPaper,
                                 gridStep: 18,
-                                child: Container(
-                                  padding: const EdgeInsets.all(10),
-                                  decoration: BoxDecoration(
-                                    border: Border.all(color: c.outline),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Column(
+                                child: Builder(builder: (_) {
+                                  final cols = <({String day, List<Color> sq})>[];
+                                  var maxSq = 0;
+                                  for (final d in days) {
+                                    final bySubj = AlCalculations
+                                        .subjectSecondsForDay(
+                                            filteredSessions, d);
+                                    final combined =
+                                        (bySubj['al-2028-subject-0'] ?? 0) +
+                                            (bySubj['al-2028-subject-1'] ?? 0);
+                                    final squares = <Color>[];
+                                    for (final pair in [
+                                      (c.subjectMaths, combined),
+                                      (
+                                        c.subjectPhysics,
+                                        bySubj['al-2028-subject-2'] ?? 0
+                                      ),
+                                      (
+                                        c.subjectChemistry,
+                                        bySubj['al-2028-subject-3'] ?? 0
+                                      ),
+                                    ]) {
+                                      final count = (pair.$2 ~/
+                                              (_squareUnitMins * 60))
+                                          .clamp(0, 24);
+                                      for (var i = 0; i < count; i++) {
+                                        squares.add(pair.$1);
+                                      }
+                                    }
+                                    if (squares.length > maxSq) {
+                                      maxSq = squares.length;
+                                    }
+                                    cols.add((day: d, sq: squares));
+                                  }
+                                  final double sqSize = maxSq <= 7
+                                      ? 14
+                                      : maxSq <= 12
+                                          ? 11
+                                          : 9;
+                                  final double stackHeight = math.max(
+                                    128.0,
+                                    maxSq * (sqSize + 3) + 18,
+                                  );
+                                  final useScroll = days.length > 7;
+                                  final chartBody = Column(
                                     children: [
                                       Container(
-                                        height: 128,
+                                        height: stackHeight,
                                         decoration: BoxDecoration(
                                           border: Border(
                                               bottom: BorderSide(
@@ -654,103 +675,96 @@ class NotebookScreenState extends State<NotebookScreen> {
                                         child: Row(
                                           crossAxisAlignment:
                                               CrossAxisAlignment.end,
-                                          children: days.map((d) {
-                                            final isSelected = d == activeDay;
-                                            final bySubj = AlCalculations
-                                                .subjectSecondsForDay(
-                                                    filteredSessions, d);
-                                            final combined =
-                                                (bySubj['al-2028-subject-0'] ??
-                                                        0) +
-                                                    (bySubj['al-2028-subject-1'] ??
-                                                        0);
-                                            final squares = <Color>[];
-                                            for (final pair in [
-                                              (c.subjectMaths, combined),
-                                              (
-                                                c.subjectPhysics,
-                                                bySubj['al-2028-subject-2'] ?? 0
-                                              ),
-                                              (
-                                                c.subjectChemistry,
-                                                bySubj['al-2028-subject-3'] ?? 0
-                                              ),
-                                            ]) {
-                                              final count = (pair.$2 ~/
-                                                      (_squareUnitMins * 60))
-                                                  .clamp(0, 6);
-                                              for (var i = 0; i < count; i++) {
-                                                squares.add(pair.$1);
-                                              }
-                                            }
-                                            return Expanded(
-                                              child: InkWell(
-                                                onTap: () => setState(
-                                                    () => _selectedDay = d),
-                                                child: Container(
-                                                  margin: const EdgeInsets
-                                                      .symmetric(
-                                                      horizontal: 2,
-                                                      vertical: 2),
-                                                  padding: const EdgeInsets
-                                                      .symmetric(vertical: 4),
-                                                  decoration: BoxDecoration(
-                                                    color: isSelected
-                                                        ? c.plannerNote
-                                                        : Colors.transparent,
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                            6),
-                                                    border: isSelected
-                                                        ? Border.all(
-                                                            color: c.primary)
-                                                        : null,
-                                                  ),
-                                                  child: Column(
-                                                    mainAxisAlignment:
-                                                        MainAxisAlignment.end,
-                                                    children: squares.reversed
-                                                        .map((col) => Padding(
-                                                              padding:
-                                                                  const EdgeInsets
-                                                                      .only(
-                                                                      top: 3),
-                                                              child:
-                                                                  StudySquare(
-                                                                color: col,
-                                                                size: 14,
-                                                                radius: 2,
-                                                              ),
-                                                            ))
-                                                        .toList(),
-                                                  ),
+                                          children: cols.map((col) {
+                                            final isSelected =
+                                                col.day == activeDay;
+                                            final cell = InkWell(
+                                              onTap: () => setState(
+                                                  () => _selectedDay = col.day),
+                                              child: Container(
+                                                margin:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 2,
+                                                        vertical: 2),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        vertical: 4),
+                                                decoration: BoxDecoration(
+                                                  color: isSelected
+                                                      ? c.plannerNote
+                                                      : Colors.transparent,
+                                                  borderRadius:
+                                                      BorderRadius.circular(6),
+                                                  border: isSelected
+                                                      ? Border.all(
+                                                          color: c.primary)
+                                                      : null,
+                                                ),
+                                                child: Column(
+                                                  mainAxisAlignment:
+                                                      MainAxisAlignment.end,
+                                                  children: col.sq.reversed
+                                                      .map((colColor) => Padding(
+                                                            padding:
+                                                                const EdgeInsets
+                                                                    .only(
+                                                                    top: 3),
+                                                            child: StudySquare(
+                                                              color: colColor,
+                                                              size: sqSize,
+                                                              radius: 2,
+                                                            ),
+                                                          ))
+                                                      .toList(),
                                                 ),
                                               ),
                                             );
+                                            return useScroll
+                                                ? SizedBox(
+                                                    width: 40, child: cell)
+                                                : Expanded(child: cell);
                                           }).toList(),
                                         ),
                                       ),
                                       const SizedBox(height: 6),
                                       Row(
-                                        children: days.map((d) {
-                                          final isSelected = d == activeDay;
-                                          return Expanded(
-                                            child: Text(
-                                              d.substring(8, 10),
-                                              textAlign: TextAlign.center,
-                                              style: TrululuTypography.monoSm(
-                                                context,
-                                                color: isSelected
-                                                    ? c.primary
-                                                    : c.onSurfaceVariant,
-                                              ),
+                                        children: cols.map((col) {
+                                          final isSelected =
+                                              col.day == activeDay;
+                                          final label = Text(
+                                            col.day.substring(8, 10),
+                                            maxLines: 1,
+                                            softWrap: false,
+                                            textAlign: TextAlign.center,
+                                            style: TrululuTypography.monoSm(
+                                              context,
+                                              color: isSelected
+                                                  ? c.primary
+                                                  : c.onSurfaceVariant,
                                             ),
                                           );
+                                          return useScroll
+                                              ? SizedBox(
+                                                  width: 40, child: label)
+                                              : Expanded(child: label);
                                         }).toList(),
                                       ),
                                     ],
-                                  ),
-                                ),
+                                  );
+                                  return Container(
+                                    padding: const EdgeInsets.all(10),
+                                    decoration: BoxDecoration(
+                                      border: Border.all(color: c.outline),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: useScroll
+                                        ? SingleChildScrollView(
+                                            scrollDirection: Axis.horizontal,
+                                            child: chartBody,
+                                          )
+                                        : chartBody,
+                                  );
+                                }),
                               ),
                             ],
                           ),
@@ -824,6 +838,26 @@ class NotebookScreenState extends State<NotebookScreen> {
                               fillBelow: true,
                               strokeWidth: 2.8,
                             ),
+                            if (todayPace.bestDayHours != null &&
+                                todayPace.bestDayHours! > 0)
+                              ChartSeries(
+                                label:
+                                    'Best ${todayPace.bestDayHours!.toStringAsFixed(1)}h',
+                                color: const Color(0xFFD97706),
+                                values: todayPace.bestDayCurve,
+                                style: LineStrokeStyle.dashed,
+                                strokeWidth: 2.0,
+                              ),
+                            if (todayPace.avgDayHours != null &&
+                                todayPace.avgDayHours! > 0)
+                              ChartSeries(
+                                label:
+                                    'Avg ${todayPace.avgDayHours!.toStringAsFixed(1)}h',
+                                color: const Color(0xFF0EA5E9),
+                                values: todayPace.avgDayCurve,
+                                style: LineStrokeStyle.dotted,
+                                strokeWidth: 2.0,
+                              ),
                             if (todayPace.isToday &&
                                 todayPace.projectedEndHours != null)
                               ChartSeries(

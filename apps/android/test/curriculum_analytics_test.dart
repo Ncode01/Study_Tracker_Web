@@ -342,6 +342,11 @@ void main() {
     expect(pace.bestDayDate, '2026-12-25');
     expect(pace.activeDayCount, 3);
     expect(pace.avgDayHours, closeTo(2.5, 0.01));
+    // Verify Best & Avg curves are fitted hour-by-hour (not flat horizontal lines)
+    expect(pace.bestDayCurve.first, closeTo(0.0, 0.01));
+    expect(pace.bestDayCurve.last, closeTo(4.0, 0.01));
+    expect(pace.avgDayCurve.first, closeTo(0.0, 0.01));
+    expect(pace.avgDayCurve.last, closeTo(2.5, 0.01));
     // Pace = 1.5h / 3h = 30m/h -> projects 3.0h by 22:00 (< 4.0h target)
     expect(pace.currentPaceMinPerHr, closeTo(30.0, 0.1));
     expect(pace.projectedEndHours, closeTo(3.0, 0.01));
