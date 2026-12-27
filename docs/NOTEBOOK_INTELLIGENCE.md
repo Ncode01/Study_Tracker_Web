@@ -29,6 +29,19 @@ Capacity uses Planner's known windows, date exceptions, school, tuition, travel,
 
 The target path spreads remaining weighted coverage over the saved daily capacity. Forecasts accumulate estimated equivalent work hours day by day, capped by usable capacity and, when available, recent observed pace. Confirmed-budget and additional-time scenarios are deterministic. Extra time uses slack inside a known window. Forecasts model initial learning before remaining revision when visualizing progress by phase. They do not model a probability of success or future teacher coverage. The proposal previews dated work and applies only explicitly selected entries through the existing Journey and Planner transaction. Today can promote the most material target gap among mapped concepts without replacing stronger academic priorities.
 
+## Android Journal 3D Analytics & Charts
+
+The Android Notebook Journal renders real study records with a pure native Flutter 3D perspective chart engine (`apps/android/lib/theme/analytics_charts.dart`). Every chart includes a `3D / 2D` depth toggle and tap/drag slice inspection with no WebView overhead and no schema changes:
+
+- **3D isometric cube study ledger** (`Journal3DCubeLedger`): replaces flat 2D squares with stacked 3D isometric cubes grouped by subject (Combined Maths, Physics, Chemistry).
+- **Personal stats strip**: all-time current & best study streak, non-rest daily target hit rate, focus purity (`seconds / (seconds + paused)` excluding `Manual` sessions), and planned-vs-actual adherence percentage.
+- **Today's pace & projection chart** (`TodayPaceAnalytics`): plots cumulative independent study hours across the Colombo study window (using `session.intervals[]` when available, else proportional density), with a dotted **current-pace projection**, a dashed **needed-pace line** to hit the daily target (`plannerDay.focusBudgetMinutes ?? preferences.dailyTargetMinutes`), and horizontal 3D reference planes for **best day**, **average active day**, and **daily goal**.
+- **Planned vs reality line chart** (`JournalRangeAnalytics`): compares scheduled Planner task durations (`slotMinutes ?? minutes`) with recorded independent study hours across the active range.
+- **Academic time breakdown** (`Stacked3DAreaChart` + `Stacked3DSegmentBar`): stacks `independent-study`, `formal-class`, and `supervised-paper` hours over time alongside a 3D total load split bar.
+- **Consistent 3D visuals across the app**: Catch-up multi-line charts, Syllabus coverage bars, NIE subject period breakdown bars, Today/Planner progress bars, and Syllabus mastery rings all share the beveled 3D lighting language.
+
+All formulas use real owner-scoped records only; empty history displays clean zero/dash states with zero fabricated entries. No Firestore or backup schema change is required.
+
 ## Remaining limits
 
 - Full prerequisite research and later-curriculum coverage remain incomplete. Reconciled source volumes and provisional concept subdivisions are visible in the coverage evidence table.
