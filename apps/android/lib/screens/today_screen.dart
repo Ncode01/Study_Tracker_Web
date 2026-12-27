@@ -43,67 +43,63 @@ class _TodayScreenState extends State<TodayScreen> {
     BuildContext context,
     StudyRecord assessment,
   ) async {
-    final scoreCtrl = TextEditingController();
-    final maxCtrl = TextEditingController(text: '100');
-    String? err;
-    final saved = await showDialog<bool>(
+    final result = await showManagedDialog<({double score, double max})>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: Text(assessment.title ?? 'Enter marks'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: scoreCtrl,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                autofocus: true,
-                decoration: InputDecoration(labelText: 'Score', errorText: err),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: maxCtrl,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'Maximum marks'),
+      builder: (ctx, scope) {
+        final scoreCtrl = scope.controller('score');
+        final maxCtrl = scope.controller('max', text: '100');
+        String? err;
+        return StatefulBuilder(
+          builder: (ctx, setLocal) => AlertDialog(
+            title: Text(assessment.title ?? 'Enter marks'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: scoreCtrl,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  autofocus: true,
+                  decoration: InputDecoration(labelText: 'Score', errorText: err),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: maxCtrl,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(labelText: 'Maximum marks'),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => safePop(ctx),
+                  child: const Text('Cancel')),
+              FilledButton(
+                onPressed: () {
+                  final score = double.tryParse(scoreCtrl.text.trim());
+                  final max = double.tryParse(maxCtrl.text.trim());
+                  if (score == null ||
+                      max == null ||
+                      max <= 0 ||
+                      score < 0 ||
+                      score > max) {
+                    setLocal(() => err = 'Enter a valid score (0 to max).');
+                    return;
+                  }
+                  safePop(ctx, (score: score, max: max));
+                },
+                child: const Text('Save marks'),
               ),
             ],
           ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel')),
-            FilledButton(
-              onPressed: () {
-                final score = double.tryParse(scoreCtrl.text.trim());
-                final max = double.tryParse(maxCtrl.text.trim());
-                if (score == null ||
-                    max == null ||
-                    max <= 0 ||
-                    score < 0 ||
-                    score > max) {
-                  setLocal(() => err = 'Enter a valid score (0 to max).');
-                  return;
-                }
-                Navigator.pop(ctx, true);
-              },
-              child: const Text('Save marks'),
-            ),
-          ],
-        ),
-      ),
+        );
+      },
     );
-    if (saved == true && context.mounted) {
-      final score = double.tryParse(scoreCtrl.text.trim());
-      final max = double.tryParse(maxCtrl.text.trim());
-      if (score != null && max != null && max > 0 && score >= 0 && score <= max) {
-        await WorkspaceScope.of(context)
-            .saveAssessmentMarks(assessment, score, max);
-      }
+    if (result != null && context.mounted) {
+      await WorkspaceScope.of(context)
+          .saveAssessmentMarks(assessment, result.score, result.max);
     }
-    scoreCtrl.dispose();
-    maxCtrl.dispose();
   }
 
   @override

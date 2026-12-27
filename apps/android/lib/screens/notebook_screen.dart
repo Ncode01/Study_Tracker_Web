@@ -70,17 +70,23 @@ class NotebookScreenState extends State<NotebookScreen> {
 
   Future<void> _showAddAssessmentDialog(BuildContext context) async {
     final ctrl = WorkspaceScope.of(context);
-    final titleCtrl = TextEditingController();
-    final scoreCtrl = TextEditingController();
-    final maxCtrl = TextEditingController(text: '100');
-    final dateCtrl = TextEditingController(text: ctrl.today);
     var subjectId = 'al-2028-subject-2';
     var paper = 'Class weekly paper';
     String? term;
 
-    final saved = await showDialog<bool>(
+    final result = await showManagedDialog<({
+      String title,
+      String score,
+      String max,
+      String date,
+    })>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
+      builder: (ctx, scope) {
+        final titleCtrl = scope.controller('title');
+        final scoreCtrl = scope.controller('score');
+        final maxCtrl = scope.controller('max', text: '100');
+        final dateCtrl = scope.controller('date', text: ctrl.today);
+        return StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           title: const Text('Record paper / assessment'),
           content: SingleChildScrollView(
@@ -172,23 +178,29 @@ class NotebookScreenState extends State<NotebookScreen> {
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
+                onPressed: () => safePop(ctx),
                 child: const Text('Cancel')),
             FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
+                onPressed: () => safePop(ctx, (
+                      title: titleCtrl.text.trim(),
+                      score: scoreCtrl.text.trim(),
+                      max: maxCtrl.text.trim(),
+                      date: dateCtrl.text.trim(),
+                    )),
                 child: const Text('Save')),
           ],
         ),
-      ),
+        );
+      },
     );
-    if (saved == true && context.mounted) {
-      final score = double.tryParse(scoreCtrl.text.trim());
-      final max = double.tryParse(maxCtrl.text.trim());
-      final date = dateCtrl.text.trim().isEmpty ? ctrl.today : dateCtrl.text.trim();
+    if (result != null && context.mounted) {
+      final score = double.tryParse(result.score);
+      final max = double.tryParse(result.max);
+      final date = result.date.isEmpty ? ctrl.today : result.date;
       final subjName = context.trululu.subjectShortLabel(subjectId);
-      final title = titleCtrl.text.trim().isEmpty
+      final title = result.title.isEmpty
           ? [paper, ?term, subjName, date].join(' · ')
-          : titleCtrl.text.trim();
+          : result.title;
       await ctrl.saveAssessment(
         subjectId: subjectId,
         title: title,

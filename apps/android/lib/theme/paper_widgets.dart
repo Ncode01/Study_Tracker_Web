@@ -436,3 +436,70 @@ class FlorkSketch extends StatelessWidget {
     );
   }
 }
+
+/// Safely pops the current route only if it is still the active top route and
+/// can be popped. Prevents red-screen double-pop crashes when users tap Cancel
+/// rapidly during a dialog/sheet exit animation.
+void safePop<T>(BuildContext context, [T? result]) {
+  final route = ModalRoute.of(context);
+  if (route == null || !route.isCurrent) return;
+  final nav = Navigator.of(context);
+  if (nav.canPop()) {
+    nav.pop<T>(result);
+  }
+}
+
+/// Owns [TextEditingController] instances created inside a dialog and disposes
+/// them in [State.dispose], which Flutter runs strictly *after* the route's
+/// exit animation finishes — eliminating "TextEditingController was used after
+/// being disposed" red-screen crashes on Cancel / dismiss.
+class ManagedDialogScope {
+  final Map<String, TextEditingController> _controllers = {};
+
+  TextEditingController controller(String key, {String text = ''}) =>
+      _controllers.putIfAbsent(key, () => TextEditingController(text: text));
+
+  void _dispose() {
+    for (final c in _controllers.values) {
+      c.dispose();
+    }
+    _controllers.clear();
+  }
+}
+
+class _ManagedDialogHost extends StatefulWidget {
+  const _ManagedDialogHost({required this.builder});
+
+  final Widget Function(BuildContext context, ManagedDialogScope scope) builder;
+
+  @override
+  State<_ManagedDialogHost> createState() => _ManagedDialogHostState();
+}
+
+class _ManagedDialogHostState extends State<_ManagedDialogHost> {
+  final ManagedDialogScope _scope = ManagedDialogScope();
+
+  @override
+  void dispose() {
+    _scope._dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _scope);
+}
+
+/// Wrapper around [showDialog] whose [ManagedDialogScope] guarantees every
+/// [TextEditingController] stays alive through the entire exit transition.
+Future<T?> showManagedDialog<T>({
+  required BuildContext context,
+  required Widget Function(BuildContext context, ManagedDialogScope scope)
+      builder,
+  bool barrierDismissible = true,
+}) {
+  return showDialog<T>(
+    context: context,
+    barrierDismissible: barrierDismissible,
+    builder: (_) => _ManagedDialogHost(builder: builder),
+  );
+}

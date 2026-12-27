@@ -44,113 +44,130 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
 
   Future<void> _showAddNoteDialog(
       BuildContext context, StudyRecord topic) async {
-    final titleCtrl = TextEditingController();
-    final contentCtrl = TextEditingController();
-    final saved = await showDialog<bool>(
+    final result =
+        await showManagedDialog<({String title, String content})>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Add note'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: titleCtrl,
-              autofocus: true,
-              decoration: const InputDecoration(labelText: 'Title'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: contentCtrl,
-              maxLines: 4,
-              decoration: const InputDecoration(labelText: 'Content (Markdown)'),
-            ),
+      builder: (ctx, scope) {
+        final titleCtrl = scope.controller('title');
+        final contentCtrl = scope.controller('content');
+        return AlertDialog(
+          title: const Text('Add note'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: titleCtrl,
+                autofocus: true,
+                decoration: const InputDecoration(labelText: 'Title'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: contentCtrl,
+                maxLines: 4,
+                decoration:
+                    const InputDecoration(labelText: 'Content (Markdown)'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => safePop(ctx),
+                child: const Text('Cancel')),
+            FilledButton(
+                onPressed: () => safePop(ctx, (
+                      title: titleCtrl.text.trim(),
+                      content: contentCtrl.text.trim(),
+                    )),
+                child: const Text('Save')),
           ],
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Save')),
-        ],
-      ),
+        );
+      },
     );
-    if (saved == true && titleCtrl.text.trim().isNotEmpty && context.mounted) {
+    if (result != null && result.title.isNotEmpty && context.mounted) {
       await WorkspaceScope.of(context).saveNote(
         subjectId: topic.subject!,
         topicId: topic.id,
-        title: titleCtrl.text.trim(),
-        content: contentCtrl.text.trim(),
+        title: result.title,
+        content: result.content,
       );
     }
   }
 
   Future<void> _showAddMistakeDialog(
       BuildContext context, StudyRecord topic) async {
-    final titleCtrl = TextEditingController();
-    final causeCtrl = TextEditingController();
-    final approachCtrl = TextEditingController();
     var category = 'Conceptual';
-    final saved = await showDialog<bool>(
+    final result = await showManagedDialog<
+        ({String title, String cause, String approach, String category})>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: const Text('Add mistake'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: titleCtrl,
-                  autofocus: true,
-                  decoration: const InputDecoration(labelText: 'Mistake title'),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  initialValue: category,
-                  decoration: const InputDecoration(labelText: 'Category'),
-                  items: _mistakeCategories
-                      .map((k) => DropdownMenuItem(value: k, child: Text(k)))
-                      .toList(),
-                  onChanged: (v) => setLocal(() => category = v ?? 'Conceptual'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: causeCtrl,
-                  maxLines: 2,
-                  decoration:
-                      const InputDecoration(labelText: 'Why it happened'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: approachCtrl,
-                  maxLines: 2,
-                  decoration:
-                      const InputDecoration(labelText: 'Better approach'),
-                ),
-              ],
+      builder: (ctx, scope) {
+        final titleCtrl = scope.controller('title');
+        final causeCtrl = scope.controller('cause');
+        final approachCtrl = scope.controller('approach');
+        return StatefulBuilder(
+          builder: (ctx, setLocal) => AlertDialog(
+            title: const Text('Add mistake'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: titleCtrl,
+                    autofocus: true,
+                    decoration:
+                        const InputDecoration(labelText: 'Mistake title'),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    initialValue: category,
+                    decoration: const InputDecoration(labelText: 'Category'),
+                    items: _mistakeCategories
+                        .map((k) => DropdownMenuItem(value: k, child: Text(k)))
+                        .toList(),
+                    onChanged: (v) =>
+                        setLocal(() => category = v ?? 'Conceptual'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: causeCtrl,
+                    maxLines: 2,
+                    decoration:
+                        const InputDecoration(labelText: 'Why it happened'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: approachCtrl,
+                    maxLines: 2,
+                    decoration:
+                        const InputDecoration(labelText: 'Better approach'),
+                  ),
+                ],
+              ),
             ),
+            actions: [
+              TextButton(
+                  onPressed: () => safePop(ctx),
+                  child: const Text('Cancel')),
+              FilledButton(
+                  onPressed: () => safePop(ctx, (
+                        title: titleCtrl.text.trim(),
+                        cause: causeCtrl.text.trim(),
+                        approach: approachCtrl.text.trim(),
+                        category: category,
+                      )),
+                  child: const Text('Save')),
+            ],
           ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel')),
-            FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Save')),
-          ],
-        ),
-      ),
+        );
+      },
     );
-    if (saved == true && titleCtrl.text.trim().isNotEmpty && context.mounted) {
+    if (result != null && result.title.isNotEmpty && context.mounted) {
       await WorkspaceScope.of(context).saveMistake(
         subjectId: topic.subject!,
         topicId: topic.id,
-        title: titleCtrl.text.trim(),
-        category: category,
-        cause: causeCtrl.text.trim(),
-        approach: approachCtrl.text.trim(),
+        title: result.title,
+        category: result.category,
+        cause: result.cause,
+        approach: result.approach,
       );
     }
   }
@@ -161,55 +178,60 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
     StudyRecord mistake,
   ) async {
     var outcome = 'Needs practice';
-    final notesCtrl = TextEditingController();
-    final saved = await showDialog<bool>(
+    final result = await showManagedDialog<({String outcome, String notes})>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: Text('Try again · ${mistake.title}'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DropdownButtonFormField<String>(
-                initialValue: outcome,
-                decoration: const InputDecoration(labelText: 'Outcome'),
-                items: const [
-                  DropdownMenuItem(
-                      value: 'Needs practice', child: Text('Needs practice')),
-                  DropdownMenuItem(
-                      value: 'Solved independently',
-                      child: Text('Solved independently')),
-                ],
-                onChanged: (v) =>
-                    setLocal(() => outcome = v ?? 'Needs practice'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: notesCtrl,
-                maxLines: 2,
-                decoration:
-                    const InputDecoration(labelText: 'Notes (optional)'),
-              ),
+      builder: (ctx, scope) {
+        final notesCtrl = scope.controller('notes');
+        return StatefulBuilder(
+          builder: (ctx, setLocal) => AlertDialog(
+            title: Text('Try again · ${mistake.title}'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: outcome,
+                  decoration: const InputDecoration(labelText: 'Outcome'),
+                  items: const [
+                    DropdownMenuItem(
+                        value: 'Needs practice', child: Text('Needs practice')),
+                    DropdownMenuItem(
+                        value: 'Solved independently',
+                        child: Text('Solved independently')),
+                  ],
+                  onChanged: (v) =>
+                      setLocal(() => outcome = v ?? 'Needs practice'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: notesCtrl,
+                  maxLines: 2,
+                  decoration:
+                      const InputDecoration(labelText: 'Notes (optional)'),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => safePop(ctx),
+                  child: const Text('Cancel')),
+              FilledButton(
+                  onPressed: () => safePop(ctx, (
+                        outcome: outcome,
+                        notes: notesCtrl.text.trim(),
+                      )),
+                  child: const Text('Record attempt')),
             ],
           ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel')),
-            FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Record attempt')),
-          ],
-        ),
-      ),
+        );
+      },
     );
-    if (saved == true && context.mounted) {
+    if (result != null && context.mounted) {
       await WorkspaceScope.of(context).addRetest(
         mistakeId: mistake.id,
         subjectId: topic.subject!,
         topicId: topic.id,
-        outcome: outcome,
-        notes: notesCtrl.text.trim(),
+        outcome: result.outcome,
+        notes: result.notes,
       );
     }
   }
@@ -218,31 +240,32 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
     BuildContext context,
     StudyRecord lesson,
   ) async {
-    final reasonCtrl = TextEditingController();
-    final ok = await showDialog<bool>(
+    final reason = await showManagedDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Dismiss recovery'),
-        content: TextField(
-          controller: reasonCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Reason (optional)',
-            hintText: 'e.g. covered separately',
+      builder: (ctx, scope) {
+        final reasonCtrl = scope.controller('reason');
+        return AlertDialog(
+          title: const Text('Dismiss recovery'),
+          content: TextField(
+            controller: reasonCtrl,
+            decoration: const InputDecoration(
+              labelText: 'Reason (optional)',
+              hintText: 'e.g. covered separately',
+            ),
           ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Dismiss')),
-        ],
-      ),
+          actions: [
+            TextButton(
+                onPressed: () => safePop(ctx),
+                child: const Text('Cancel')),
+            FilledButton(
+                onPressed: () => safePop(ctx, reasonCtrl.text.trim()),
+                child: const Text('Dismiss')),
+          ],
+        );
+      },
     );
-    if (ok == true && context.mounted) {
-      await WorkspaceScope.of(context)
-          .dismissLessonRecovery(lesson, reasonCtrl.text.trim());
+    if (reason != null && context.mounted) {
+      await WorkspaceScope.of(context).dismissLessonRecovery(lesson, reason);
     }
   }
 

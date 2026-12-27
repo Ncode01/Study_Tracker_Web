@@ -370,23 +370,28 @@ class PlannerScreenState extends State<PlannerScreen> {
     final window = AlCalculations.studyWindowForDay(date, ctrl.preferences);
     var startMin = existing?.startMinute ?? window.start;
     var endMin = (existing?.data['endMinute'] as num?)?.toInt() ?? window.end;
-    final budgetCtrl = TextEditingController(
-      text: ((existing?.data['focusBudgetMinutes'] as num?)?.toInt() ??
-              (ctrl.preferences.dailyTargetMinutes > 0
-                  ? ctrl.preferences.dailyTargetMinutes
-                  : 180))
-          .toString(),
-    );
-    final blockCtrl = TextEditingController(
-      text: ((existing?.data['blockMinutes'] as num?)?.toInt() ?? 45).toString(),
-    );
-    final breakCtrl = TextEditingController(
-      text: ((existing?.data['breakMinutes'] as num?)?.toInt() ?? 10).toString(),
-    );
-
-    final saved = await showDialog<bool>(
+    final result = await showManagedDialog<({int budget, int block, int brk})>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
+      builder: (ctx, scope) {
+        final budgetCtrl = scope.controller(
+          'budget',
+          text: ((existing?.data['focusBudgetMinutes'] as num?)?.toInt() ??
+                  (ctrl.preferences.dailyTargetMinutes > 0
+                      ? ctrl.preferences.dailyTargetMinutes
+                      : 180))
+              .toString(),
+        );
+        final blockCtrl = scope.controller(
+          'block',
+          text: ((existing?.data['blockMinutes'] as num?)?.toInt() ?? 45)
+              .toString(),
+        );
+        final breakCtrl = scope.controller(
+          'break',
+          text: ((existing?.data['breakMinutes'] as num?)?.toInt() ?? 10)
+              .toString(),
+        );
+        return StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           title: Text('Confirm availability · $date'),
           content: SingleChildScrollView(
@@ -469,37 +474,41 @@ class PlannerScreenState extends State<PlannerScreen> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
+              onPressed: () => safePop(ctx),
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
+              onPressed: () {
+                final safeStart = startMin.clamp(0, 23 * 60 + 30);
+                final safeEnd = endMin.clamp(safeStart + 30, 1440);
+                final maxSpan = safeEnd - safeStart;
+                safePop(ctx, (
+                  budget: (int.tryParse(budgetCtrl.text.trim()) ?? 180)
+                      .clamp(0, maxSpan),
+                  block: (int.tryParse(blockCtrl.text.trim()) ?? 45)
+                      .clamp(15, 120),
+                  brk: (int.tryParse(breakCtrl.text.trim()) ?? 10).clamp(0, 30),
+                ));
+              },
               child: const Text('Confirm'),
             ),
           ],
         ),
-      ),
+        );
+      },
     );
-    if (saved == true && context.mounted) {
+    if (result != null && context.mounted) {
       final safeStart = startMin.clamp(0, 23 * 60 + 30);
       final safeEnd = endMin.clamp(safeStart + 30, 1440);
-      final maxSpan = safeEnd - safeStart;
-      final budget =
-          (int.tryParse(budgetCtrl.text.trim()) ?? 180).clamp(0, maxSpan);
-      final block = (int.tryParse(blockCtrl.text.trim()) ?? 45).clamp(15, 120);
-      final brk = (int.tryParse(breakCtrl.text.trim()) ?? 10).clamp(0, 30);
       await ctrl.savePlannerDay(
         date: date,
         startMinute: safeStart,
         endMinute: safeEnd,
-        focusBudgetMinutes: budget,
-        blockMinutes: block,
-        breakMinutes: brk,
+        focusBudgetMinutes: result.budget,
+        blockMinutes: result.block,
+        breakMinutes: result.brk,
       );
     }
-    budgetCtrl.dispose();
-    blockCtrl.dispose();
-    breakCtrl.dispose();
   }
 
   /// Unified Add / Edit Study Task dialog with real TimeOfDay picker,
@@ -513,7 +522,6 @@ class PlannerScreenState extends State<PlannerScreen> {
     int? prefillDuration,
   }) async {
     final ctrl = WorkspaceScope.of(context);
-    final titleCtrl = TextEditingController(text: existing?.title ?? '');
     var subjectId = existing?.subject ?? 'al-2028-subject-2';
     String? topicId = existing?.topic;
     var taskDate = existing?.date ?? defaultDate;
@@ -523,11 +531,12 @@ class PlannerScreenState extends State<PlannerScreen> {
     var priority = existing?.priority ?? 'Normal';
     var scheduledSlot = existing != null ? existing.startMinute != null : true;
     var locked = existing?.locked ?? false;
-    var actionDelete = false;
-
-    final saved = await showDialog<bool>(
+    final result = await showManagedDialog<({bool delete, String title})>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
+      builder: (ctx, scope) {
+        final titleCtrl =
+            scope.controller('title', text: existing?.title ?? '');
+        return StatefulBuilder(
         builder: (ctx, setLocal) {
           final leaves = ctrl.topicIndex.leaves
               .where((t) => t.subject == subjectId && !t.archived)
@@ -775,8 +784,7 @@ class PlannerScreenState extends State<PlannerScreen> {
                           foregroundColor: ctx.trululu.error,
                         ),
                         onPressed: () {
-                          actionDelete = true;
-                          Navigator.pop(ctx, true);
+                          safePop(ctx, (delete: true, title: ''));
                         },
                         icon: const Icon(Icons.delete_outline, size: 17),
                         label: const Text('Delete study block'),
@@ -788,27 +796,29 @@ class PlannerScreenState extends State<PlannerScreen> {
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
+                onPressed: () => safePop(ctx),
                 child: const Text('Cancel'),
               ),
               FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
+                onPressed: () =>
+                    safePop(ctx, (delete: false, title: titleCtrl.text.trim())),
                 child: Text(existing == null ? 'Schedule' : 'Save'),
               ),
             ],
           );
         },
-      ),
+        );
+      },
     );
 
-    if (saved == true && context.mounted) {
-      if (actionDelete && existing != null) {
+    if (result != null && context.mounted) {
+      if (result.delete && existing != null) {
         await ctrl.deleteRecord(existing.id);
-      } else if (titleCtrl.text.trim().isNotEmpty) {
+      } else if (result.title.isNotEmpty) {
         if (existing != null) {
           await ctrl.updateTask(
             existing,
-            title: titleCtrl.text.trim(),
+            title: result.title,
             subjectId: subjectId,
             topicId: topicId,
             date: taskDate,
@@ -820,7 +830,7 @@ class PlannerScreenState extends State<PlannerScreen> {
           );
         } else {
           await ctrl.addTask(
-            title: titleCtrl.text.trim(),
+            title: result.title,
             subjectId: subjectId,
             topicId: topicId,
             date: taskDate,
@@ -832,21 +842,21 @@ class PlannerScreenState extends State<PlannerScreen> {
         }
       }
     }
-    titleCtrl.dispose();
   }
 
   Future<void> _showAddCommitmentDialog(
       BuildContext context, String date) async {
     final ctrl = WorkspaceScope.of(context);
-    final titleCtrl = TextEditingController();
     var activity = 'tuition';
     var subject = 'al-2028-subject-2';
     var weekday = ColomboTime.weekdayOf(date);
     var startMinute = 15 * 60;
     var durMins = 120;
-    final saved = await showDialog<bool>(
+    final savedTitle = await showManagedDialog<String>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
+      builder: (ctx, scope) {
+        final titleCtrl = scope.controller('title');
+        return StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           title: const Text('Add recurring commitment'),
           content: SingleChildScrollView(
@@ -972,21 +982,22 @@ class PlannerScreenState extends State<PlannerScreen> {
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
+                onPressed: () => safePop(ctx),
                 child: const Text('Cancel')),
             FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
+                onPressed: () => safePop(ctx, titleCtrl.text.trim()),
                 child: const Text('Save')),
           ],
         ),
-      ),
+        );
+      },
     );
-    if (saved == true && titleCtrl.text.trim().isNotEmpty && context.mounted) {
+    if (savedTitle != null && savedTitle.isNotEmpty && context.mounted) {
       if (activity == 'tuition' || activity == 'required-recording') {
         await ClassNotificationService.instance.requestPermission();
       }
       await ctrl.saveCommitment(
-        title: titleCtrl.text.trim(),
+        title: savedTitle,
         activity: activity,
         subjectId: subject == 'combined-maths' ? null : subject,
         subjectGroup: subject == 'combined-maths' ? 'combined-maths' : null,
@@ -997,7 +1008,6 @@ class PlannerScreenState extends State<PlannerScreen> {
         createdFromApp: true,
       );
     }
-    titleCtrl.dispose();
   }
 
   Future<void> _showMilestoneDialog(
@@ -1005,13 +1015,16 @@ class PlannerScreenState extends State<PlannerScreen> {
     StudyRecord? existing,
   }) async {
     final ctrl = WorkspaceScope.of(context);
-    final titleCtrl = TextEditingController(text: existing?.title ?? '');
     var date = existing?.date ?? ctrl.today;
-    final notesCtrl = TextEditingController(text: existing?.notes ?? '');
-    var actionDelete = false;
-    final saved = await showDialog<bool>(
+    final result =
+        await showManagedDialog<({bool delete, String title, String notes})>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
+      builder: (ctx, scope) {
+        final titleCtrl =
+            scope.controller('title', text: existing?.title ?? '');
+        final notesCtrl =
+            scope.controller('notes', text: existing?.notes ?? '');
+        return StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           title: Text(existing == null ? 'Add milestone' : 'Edit milestone'),
           content: Column(
@@ -1058,8 +1071,7 @@ class PlannerScreenState extends State<PlannerScreen> {
                     style: TextButton.styleFrom(
                         foregroundColor: ctx.trululu.error),
                     onPressed: () {
-                      actionDelete = true;
-                      Navigator.pop(ctx, true);
+                      safePop(ctx, (delete: true, title: '', notes: ''));
                     },
                     icon: const Icon(Icons.delete_outline, size: 17),
                     label: const Text('Delete milestone'),
@@ -1070,37 +1082,40 @@ class PlannerScreenState extends State<PlannerScreen> {
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
+                onPressed: () => safePop(ctx),
                 child: const Text('Cancel')),
             FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
+                onPressed: () => safePop(ctx, (
+                      delete: false,
+                      title: titleCtrl.text.trim(),
+                      notes: notesCtrl.text.trim(),
+                    )),
                 child: Text(existing == null ? 'Add' : 'Save')),
           ],
         ),
-      ),
+        );
+      },
     );
-    if (saved == true && context.mounted) {
-      if (actionDelete && existing != null) {
+    if (result != null && context.mounted) {
+      if (result.delete && existing != null) {
         await ctrl.deleteRecord(existing.id);
-      } else if (titleCtrl.text.trim().isNotEmpty) {
+      } else if (result.title.isNotEmpty) {
         if (existing != null) {
           await ctrl.updateMilestone(
             existing,
-            title: titleCtrl.text.trim(),
+            title: result.title,
             date: date,
-            notes: notesCtrl.text.trim(),
+            notes: result.notes,
           );
         } else {
           await ctrl.addMilestone(
-            title: titleCtrl.text.trim(),
+            title: result.title,
             date: date,
-            notes: notesCtrl.text.trim(),
+            notes: result.notes,
           );
         }
       }
     }
-    titleCtrl.dispose();
-    notesCtrl.dispose();
   }
 
   @override

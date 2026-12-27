@@ -123,94 +123,98 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required int max,
     required Future<void> Function(int value) onSave,
   }) async {
-    final textCtrl = TextEditingController(text: current.toString());
-    String? err;
-    final next = await showDialog<int>(
+    final next = await showManagedDialog<int>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: Text(label),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: textCtrl,
-                keyboardType: TextInputType.number,
-                autofocus: true,
-                decoration: InputDecoration(
-                  suffixText: 'min ($min–$max)',
-                  errorText: err,
+      builder: (ctx, scope) {
+        final textCtrl = scope.controller('value', text: current.toString());
+        String? err;
+        return StatefulBuilder(
+          builder: (ctx, setLocal) => AlertDialog(
+            title: Text(label),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: textCtrl,
+                  keyboardType: TextInputType.number,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                    suffixText: 'min ($min–$max)',
+                    errorText: err,
+                  ),
                 ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => safePop(ctx),
+                  child: const Text('Cancel')),
+              FilledButton(
+                onPressed: () {
+                  final val = int.tryParse(textCtrl.text.trim());
+                  if (val == null || val < min || val > max) {
+                    setLocal(() => err = 'Enter a number from $min to $max.');
+                    return;
+                  }
+                  safePop(ctx, val);
+                },
+                child: const Text('Save'),
               ),
             ],
           ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Cancel')),
-            FilledButton(
-              onPressed: () {
-                final val = int.tryParse(textCtrl.text.trim());
-                if (val == null || val < min || val > max) {
-                  setLocal(() => err = 'Enter a number from $min to $max.');
-                  return;
-                }
-                Navigator.pop(ctx, val);
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        ),
-      ),
+        );
+      },
     );
-    textCtrl.dispose();
     if (next != null) await onSave(next);
   }
 
   Future<void> _editIntervals(BuildContext context) async {
     final ctrl = WorkspaceScope.of(context);
-    final textCtrl =
-        TextEditingController(text: ctrl.preferences.intervals.join(', '));
-    String? err;
-    final saved = await showDialog<List<int>>(
+    final saved = await showManagedDialog<List<int>>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: const Text('Spaced intervals (7 values)'),
-          content: TextField(
-            controller: textCtrl,
-            decoration: InputDecoration(
-              helperText: 'Must start at 1, strictly increasing, max 365',
-              errorText: err,
+      builder: (ctx, scope) {
+        final textCtrl = scope.controller(
+          'intervals',
+          text: ctrl.preferences.intervals.join(', '),
+        );
+        String? err;
+        return StatefulBuilder(
+          builder: (ctx, setLocal) => AlertDialog(
+            title: const Text('Spaced intervals (7 values)'),
+            content: TextField(
+              controller: textCtrl,
+              decoration: InputDecoration(
+                helperText: 'Must start at 1, strictly increasing, max 365',
+                errorText: err,
+              ),
             ),
+            actions: [
+              TextButton(
+                  onPressed: () => safePop(ctx),
+                  child: const Text('Cancel')),
+              FilledButton(
+                onPressed: () {
+                  final parsed = textCtrl.text
+                      .split(',')
+                      .map((s) => int.tryParse(s.trim()))
+                      .whereType<int>()
+                      .toList();
+                  if (!StudySchema.isValidIntervals(parsed)) {
+                    setLocal(
+                      () => err =
+                          'Enter 7 strictly increasing numbers starting with 1.',
+                    );
+                    return;
+                  }
+                  safePop(ctx, parsed);
+                },
+                child: const Text('Save'),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Cancel')),
-            FilledButton(
-              onPressed: () {
-                final parsed = textCtrl.text
-                    .split(',')
-                    .map((s) => int.tryParse(s.trim()))
-                    .whereType<int>()
-                    .toList();
-                if (!StudySchema.isValidIntervals(parsed)) {
-                  setLocal(
-                    () => err =
-                        'Enter 7 strictly increasing numbers starting with 1.',
-                  );
-                  return;
-                }
-                Navigator.pop(ctx, parsed);
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        ),
-      ),
+        );
+      },
     );
-    textCtrl.dispose();
     if (saved != null) await ctrl.updatePreferences(intervals: saved);
   }
 
@@ -224,27 +228,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
             deadline: ColomboTime.shiftDay(ctrl.today, 30),
           );
 
-    final titleCtrl = TextEditingController(text: current.title);
-    final deadlineCtrl = TextEditingController(text: current.deadline);
-    final covCtrl = TextEditingController(
-      text: current.coveragePercent.round().toString(),
-    );
-    final learnHrsCtrl = TextEditingController(
-      text: current.learningHoursPerPeriod.toStringAsFixed(2),
-    );
-    final revHrsCtrl = TextEditingController(
-      text: current.revisionHoursPerPeriod.toStringAsFixed(2),
-    );
-    final bufferCtrl = TextEditingController(
-      text: current.bufferPercent.round().toString(),
-    );
     var rounds = current.revisionRounds;
     var subjectScope = current.subjectScope;
     String? error;
 
-    final saved = await showDialog<bool>(
+    final result = await showManagedDialog<({
+      String title,
+      String deadline,
+      double coveragePercent,
+      double learningHoursPerPeriod,
+      double revisionHoursPerPeriod,
+      double bufferPercent,
+    })>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
+      builder: (ctx, scope) {
+        final titleCtrl = scope.controller('title', text: current.title);
+        final deadlineCtrl =
+            scope.controller('deadline', text: current.deadline);
+        final covCtrl = scope.controller(
+          'cov',
+          text: current.coveragePercent.round().toString(),
+        );
+        final learnHrsCtrl = scope.controller(
+          'learnHrs',
+          text: current.learningHoursPerPeriod.toStringAsFixed(2),
+        );
+        final revHrsCtrl = scope.controller(
+          'revHrs',
+          text: current.revisionHoursPerPeriod.toStringAsFixed(2),
+        );
+        final bufferCtrl = scope.controller(
+          'buffer',
+          text: current.bufferPercent.round().toString(),
+        );
+        return StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           title: const Text('Catch-up target'),
           content: SingleChildScrollView(
@@ -386,7 +403,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
+              onPressed: () => safePop(ctx),
               child: const Text('Cancel'),
             ),
             FilledButton(
@@ -396,33 +413,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   setLocal(() => error = 'Pick a valid deadline date.');
                   return;
                 }
-                Navigator.pop(ctx, true);
+                safePop(ctx, (
+                  title: titleCtrl.text,
+                  deadline: deadlineCtrl.text.trim(),
+                  coveragePercent: double.tryParse(covCtrl.text.trim()) ?? 100,
+                  learningHoursPerPeriod:
+                      double.tryParse(learnHrsCtrl.text.trim()) ?? 0.75,
+                  revisionHoursPerPeriod:
+                      double.tryParse(revHrsCtrl.text.trim()) ?? 0.25,
+                  bufferPercent: double.tryParse(bufferCtrl.text.trim()) ?? 10,
+                ));
               },
               child: const Text('Save target'),
             ),
           ],
         ),
-      ),
+        );
+      },
     );
-    if (saved == true && context.mounted) {
-      final newDeadline = deadlineCtrl.text.trim();
+    if (result != null && context.mounted) {
       try {
         await ctrl.saveCatchUpTarget(
-          title: titleCtrl.text,
-          deadline: newDeadline,
-          coveragePercent: double.tryParse(covCtrl.text.trim()) ?? 100,
-          learningHoursPerPeriod:
-              double.tryParse(learnHrsCtrl.text.trim()) ?? 0.75,
-          revisionHoursPerPeriod:
-              double.tryParse(revHrsCtrl.text.trim()) ?? 0.25,
-          bufferPercent: double.tryParse(bufferCtrl.text.trim()) ?? 10,
+          title: result.title,
+          deadline: result.deadline,
+          coveragePercent: result.coveragePercent,
+          learningHoursPerPeriod: result.learningHoursPerPeriod,
+          revisionHoursPerPeriod: result.revisionHoursPerPeriod,
+          bufferPercent: result.bufferPercent,
           revisionRounds: rounds,
           subjectScope: subjectScope,
         );
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Catch-up target saved · Deadline $newDeadline'),
+              content:
+                  Text('Catch-up target saved · Deadline ${result.deadline}'),
             ),
           );
         }
@@ -434,12 +459,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         }
       }
     }
-    titleCtrl.dispose();
-    deadlineCtrl.dispose();
-    covCtrl.dispose();
-    learnHrsCtrl.dispose();
-    revHrsCtrl.dispose();
-    bufferCtrl.dispose();
   }
 
   Future<void> _editRoutine(BuildContext context) async {
