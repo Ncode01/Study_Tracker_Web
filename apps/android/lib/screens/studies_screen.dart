@@ -1771,22 +1771,60 @@ class _RingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width / 2 - 2.5;
+    final radius = size.width / 2 - 3;
     if (filled) {
-      canvas.drawCircle(center, radius, Paint()..color = color);
+      canvas.drawCircle(
+        center + const Offset(0, 1.5),
+        radius,
+        Paint()..color = color.withValues(alpha: 0.35),
+      );
+      canvas.drawCircle(
+        center,
+        radius,
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(-0.35, -0.4),
+            radius: 0.95,
+            colors: [
+              Color.lerp(color, Colors.white, 0.3)!,
+              color,
+              Color.lerp(color, Colors.black, 0.18)!,
+            ],
+          ).createShader(Rect.fromCircle(center: center, radius: radius)),
+      );
       return;
     }
+    canvas.drawCircle(
+      center + const Offset(0, 1.2),
+      radius,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.10)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.6,
+    );
     canvas.drawCircle(
       center,
       radius,
       Paint()
         ..color = trackColor
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 3,
+        ..strokeWidth = 3.2,
     );
     if (fraction > 0) {
+      final rect = Rect.fromCircle(center: center, radius: radius);
       canvas.drawArc(
-        Rect.fromCircle(center: center, radius: radius),
+        rect.shift(const Offset(0, 1.2)),
+        -math.pi / 2,
+        2 * math.pi * fraction,
+        false,
+        Paint()
+          ..color = Color.lerp(color, Colors.black, 0.28)!.withValues(alpha: 0.35)
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = 3.8,
+      );
+      canvas.drawArc(
+        rect,
         -math.pi / 2,
         2 * math.pi * fraction,
         false,
@@ -1794,7 +1832,7 @@ class _RingPainter extends CustomPainter {
           ..color = color
           ..style = PaintingStyle.stroke
           ..strokeCap = StrokeCap.round
-          ..strokeWidth = 3,
+          ..strokeWidth = 3.4,
       );
     }
   }

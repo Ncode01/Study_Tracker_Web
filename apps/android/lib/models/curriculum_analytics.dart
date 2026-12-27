@@ -1089,3 +1089,536 @@ class CatchUpAnalytics {
     );
   }
 }
+
+/// Intraday cumulative study pace, projection, needed pace, and personal
+/// reference lines (best day & average active day) for a single Colombo date.
+class TodayPaceAnalytics {
+  const TodayPaceAnalytics({
+    required this.day,
+    required this.isToday,
+    required this.isFuture,
+    required this.labels,
+    required this.nowIndex,
+    required this.actualHours,
+    required this.projectedHours,
+    required this.neededHours,
+    required this.actualSoFarHours,
+    required this.targetHours,
+    required this.bestDayHours,
+    required this.bestDayDate,
+    required this.avgDayHours,
+    required this.activeDayCount,
+    required this.projectedEndHours,
+    required this.currentPaceMinPerHr,
+    required this.neededPaceMinPerHr,
+    required this.windowStartMinute,
+    required this.windowEndMinute,
+    required this.statusLabel,
+  });
+
+  final String day;
+  final bool isToday;
+  final bool isFuture;
+  final List<String> labels;
+  final int nowIndex;
+  final List<double?> actualHours;
+  final List<double?> projectedHours;
+  final List<double?> neededHours;
+  final double actualSoFarHours;
+  final double targetHours;
+  final double? bestDayHours;
+  final String? bestDayDate;
+  final double? avgDayHours;
+  final int activeDayCount;
+  final double? projectedEndHours;
+  final double? currentPaceMinPerHr;
+  final double? neededPaceMinPerHr;
+  final int windowStartMinute;
+  final int windowEndMinute;
+  final String statusLabel;
+}
+
+/// Multi-day Journal analytics for Planned vs Reality, Academic Time Breakdown,
+/// streaks, focus purity, and target hit rate. All computed from real records.
+class JournalRangeAnalytics {
+  const JournalRangeAnalytics({
+    required this.days,
+    required this.plannedHours,
+    required this.actualHours,
+    required this.independentHours,
+    required this.formalClassHours,
+    required this.supervisedPaperHours,
+    required this.totalPlannedHours,
+    required this.totalActualHours,
+    required this.adherencePct,
+    required this.totalIndependentHours,
+    required this.totalFormalClassHours,
+    required this.totalSupervisedPaperHours,
+    required this.totalAcademicHours,
+    required this.currentStreakDays,
+    required this.bestStreakDays,
+    required this.focusPurityPct,
+    required this.targetHitDays,
+    required this.eligibleTargetDays,
+  });
+
+  final List<String> days;
+  final List<double?> plannedHours;
+  final List<double?> actualHours;
+  final List<double> independentHours;
+  final List<double> formalClassHours;
+  final List<double> supervisedPaperHours;
+  final double totalPlannedHours;
+  final double totalActualHours;
+  final double? adherencePct;
+  final double totalIndependentHours;
+  final double totalFormalClassHours;
+  final double totalSupervisedPaperHours;
+  final double totalAcademicHours;
+  final int currentStreakDays;
+  final int bestStreakDays;
+  final double? focusPurityPct;
+  final int targetHitDays;
+  final int eligibleTargetDays;
+}
+
+class JournalAnalytics {
+  static double _round2(double v) => (v * 100).roundToDouble() / 100;
+
+  /// Computes exact cumulative independent study seconds on [day] inside
+  /// `[0, cutoffMs]` (Colombo day bounds). Respects `intervals[]` when saved.
+  static double _cumulativeSecondsOnDay(
+    List<StudyRecord> sessions,
+    String day,
+    int cutoffMs,
+  ) {
+    final dayStartMs = ColomboTime.startOfDayUtc(day).millisecondsSinceEpoch;
+    final dayEndMs = math.min(dayStartMs + 86400000, cutoffMs);
+    if (dayEndMs <= dayStartMs) return 0;
+
+    var total = 0.0;
+    for (final s in sessions) {
+      if (s.classification != 'independent-study') continue;
+      final started = DateTime.tryParse(s.started ?? '')?.millisecondsSinceEpoch;
+      final ended = DateTime.tryParse(s.ended ?? '')?.millisecondsSinceEpoch;
+      if (started == null || ended == null || ended <= started) continue;
+      final rawIntervals = s.data['intervals'];
+      if (rawIntervals is List && rawIntervals.isNotEmpty) {
+        for (final iv in rawIntervals) {
+          if (iv is! Map) continue;
+          final a = DateTime.tryParse(iv['start']?.toString() ?? '')
+              ?.millisecondsSinceEpoch;
+          final b = DateTime.tryParse(iv['end']?.toString() ?? '')
+              ?.millisecondsSinceEpoch;
+          if (a == null || b == null || b <= a) continue;
+          final overlap =
+              math.min(b, dayEndMs) - math.max(a, dayStartMs);
+          if (overlap > 0) total += overlap / 1000.0;
+        }
+      } else {
+        final spanLen = ended - started;
+        final density = ((s.seconds * 1000.0) / spanLen).clamp(0.0, 1.0);
+        final overlap =
+            math.min(ended, dayEndMs) - math.max(started, dayStartMs);
+        if (overlap > 0) total += (overlap * density) / 1000.0;
+      }
+    }
+    return total;
+  }
+
+  /// Collects per-day independent study totals (seconds) across all recorded
+  /// sessions so best-day, average-day, and streak stats reflect true history.
+  static Map<String, int> _dailyIndependentMap(List<StudyRecord> sessions) {
+    final map = <String, double>{};
+    for (final s in sessions) {
+      if (s.classification != 'independent-study') continue;
+      final started = DateTime.tryParse(s.started ?? '')?.millisecondsSinceEpoch;
+      final ended = DateTime.tryParse(s.ended ?? '')?.millisecondsSinceEpoch;
+      if (started == null || ended == null || ended <= started) continue;
+      final startDay = ColomboTime.dayKey(
+        DateTime.fromMillisecondsSinceEpoch(started, isUtc: true),
+      );
+      final endDay = ColomboTime.dayKey(
+        DateTime.fromMillisecondsSinceEpoch(ended - 1, isUtc: true),
+      );
+      for (var d = startDay;
+          d.compareTo(endDay) <= 0;
+          d = ColomboTime.shiftDay(d, 1)) {
+        final secs = _cumulativeSecondsOnDay(
+          [s],
+          d,
+          ColomboTime.startOfDayUtc(d).millisecondsSinceEpoch + 86400000,
+        );
+        if (secs > 0) map[d] = (map[d] ?? 0) + secs;
+      }
+    }
+    return map.map((k, v) => MapEntry(k, v.floor()));
+  }
+
+  static TodayPaceAnalytics computeTodayPace({
+    required List<StudyRecord> sessions,
+    required String day,
+    required String today,
+    required StudyRecord prefs,
+    StudyRecord? plannerDay,
+    int? nowMinutesOverride,
+  }) {
+    final isToday = day == today;
+    final isFuture = day.compareTo(today) > 0;
+    final nowMin = (nowMinutesOverride ?? ColomboTime.minutesNow()).clamp(0, 1440);
+    final routineWindow = AlCalculations.studyWindowForDay(day, prefs);
+    var winStart = plannerDay?.startMinute ?? routineWindow.start;
+    var winEnd = (plannerDay?.data['endMinute'] as num?)?.toInt() ??
+        routineWindow.end;
+    if (winEnd <= winStart) {
+      winStart = routineWindow.start;
+      winEnd = routineWindow.end;
+    }
+
+    // Target hours: explicit PlannerDay budget overrides default daily target.
+    final budgetMins = (plannerDay?.data['focusBudgetMinutes'] as num?)?.toInt();
+    final targetMins = budgetMins ?? prefs.dailyTargetMinutes;
+    final targetHours = math.max(0.0, targetMins / 60.0);
+
+    // Expand window so sessions outside planned hours are still plotted cleanly.
+    final dayStartMs = ColomboTime.startOfDayUtc(day).millisecondsSinceEpoch;
+    final dayEndMs = dayStartMs + 86400000;
+    for (final s in sessions) {
+      if (s.classification != 'independent-study') continue;
+      final started = DateTime.tryParse(s.started ?? '')?.millisecondsSinceEpoch;
+      final ended = DateTime.tryParse(s.ended ?? '')?.millisecondsSinceEpoch;
+      if (started == null || ended == null || ended <= started) continue;
+      if (ended <= dayStartMs || started >= dayEndMs) continue;
+      final sMin =
+          ((math.max(started, dayStartMs) - dayStartMs) ~/ 60000).clamp(0, 1440);
+      final eMin =
+          ((math.min(ended, dayEndMs) - dayStartMs) ~/ 60000).clamp(0, 1440);
+      if (sMin < winStart) winStart = sMin;
+      if (eMin > winEnd) winEnd = eMin;
+    }
+    if (isToday) {
+      if (nowMin < winStart) winStart = nowMin;
+      if (nowMin > winEnd) winEnd = nowMin;
+    }
+
+    // Snap window to clean 30-min ticks and guarantee >= 2 ticks.
+    winStart = (winStart ~/ 30) * 30;
+    winEnd = (((winEnd + 29) ~/ 30) * 30).clamp(winStart + 60, 1440);
+    if (winEnd > 1440) {
+      winEnd = 1440;
+      winStart = math.max(0, winEnd - 60);
+    }
+
+    final stepMins = (winEnd - winStart) > 720 ? 60 : 30;
+    final ticks = <int>[];
+    for (var m = winStart; m <= winEnd; m += stepMins) {
+      ticks.add(m);
+    }
+    if (ticks.last != winEnd) ticks.add(winEnd);
+    final labels = ticks.map(ColomboTime.formatMinutesOfDay).toList();
+
+    // Closest tick to current time (or end of day for past dates).
+    int nowIndex;
+    if (isFuture) {
+      nowIndex = 0;
+    } else if (!isToday) {
+      nowIndex = ticks.length - 1;
+    } else {
+      nowIndex = 0;
+      var bestDist = 1 << 30;
+      for (var i = 0; i < ticks.length; i++) {
+        final d = (ticks[i] - nowMin).abs();
+        if (d < bestDist) {
+          bestDist = d;
+          nowIndex = i;
+        }
+      }
+    }
+
+    // Historical Best Day & Average Active Day references.
+    final dailyMap = _dailyIndependentMap(sessions);
+    double? bestDayHours;
+    String? bestDayDate;
+    var activeSumSecs = 0;
+    var activeDayCount = 0;
+    for (final entry in dailyMap.entries) {
+      if (entry.value <= 0) continue;
+      activeDayCount++;
+      activeSumSecs += entry.value;
+      final hrs = entry.value / 3600.0;
+      if (bestDayHours == null || hrs > bestDayHours) {
+        bestDayHours = hrs;
+        bestDayDate = entry.key;
+      }
+    }
+    final avgDayHours = activeDayCount > 0
+        ? _round2((activeSumSecs / activeDayCount) / 3600.0)
+        : null;
+    if (bestDayHours != null) bestDayHours = _round2(bestDayHours);
+
+    // Build actual cumulative series.
+    final actualHours = List<double?>.filled(ticks.length, null);
+    final projectedHours = List<double?>.filled(ticks.length, null);
+    final neededHours = List<double?>.filled(ticks.length, null);
+
+    double actualSoFarHours = 0;
+    if (!isFuture) {
+      final nowCutoffMs = isToday ? dayStartMs + nowMin * 60000 : dayEndMs;
+      actualSoFarHours =
+          _round2(_cumulativeSecondsOnDay(sessions, day, nowCutoffMs) / 3600.0);
+      for (var i = 0; i <= nowIndex; i++) {
+        final cutoffMs =
+            i == nowIndex && isToday ? nowCutoffMs : dayStartMs + ticks[i] * 60000;
+        actualHours[i] = _round2(
+          _cumulativeSecondsOnDay(sessions, day, cutoffMs) / 3600.0,
+        );
+      }
+    }
+
+    // Current-pace projection & needed-pace line (today only).
+    double? currentPaceMinPerHr;
+    double? neededPaceMinPerHr;
+    double? projectedEndHours;
+    String statusLabel;
+
+    if (isFuture) {
+      statusLabel = 'Upcoming day';
+      if (targetHours > 0) {
+        for (var i = 0; i < ticks.length; i++) {
+          final frac = (ticks[i] - winStart) / math.max(1, winEnd - winStart);
+          neededHours[i] = _round2(targetHours * frac);
+        }
+        neededPaceMinPerHr = _round2(
+          (targetHours * 60) / math.max(1 / 60, (winEnd - winStart) / 60.0),
+        );
+      }
+    } else if (!isToday) {
+      if (targetHours > 0) {
+        statusLabel = actualSoFarHours >= targetHours ? 'Target hit' : 'Completed';
+      } else {
+        statusLabel = actualSoFarHours > 0 ? 'Logged' : 'No study logged';
+      }
+    } else {
+      final elapsedHrs = math.max(0, nowMin - winStart) / 60.0;
+      final remainingHrs = math.max(0, winEnd - nowMin) / 60.0;
+
+      if (elapsedHrs >= 10 / 60 && actualSoFarHours > 0) {
+        final paceHrsPerHr = actualSoFarHours / elapsedHrs;
+        currentPaceMinPerHr = _round2(paceHrsPerHr * 60);
+        projectedEndHours =
+            _round2(actualSoFarHours + paceHrsPerHr * remainingHrs);
+        for (var i = nowIndex; i < ticks.length; i++) {
+          final dtHrs = i == nowIndex ? 0.0 : (ticks[i] - nowMin) / 60.0;
+          projectedHours[i] =
+              _round2(math.max(actualSoFarHours, actualSoFarHours + paceHrsPerHr * math.max(0.0, dtHrs)));
+        }
+      }
+
+      if (targetHours > 0) {
+        if (actualSoFarHours >= targetHours) {
+          neededPaceMinPerHr = 0;
+          for (var i = nowIndex; i < ticks.length; i++) {
+            neededHours[i] = _round2(targetHours);
+          }
+          statusLabel = 'Target hit';
+        } else if (remainingHrs > 0) {
+          final gapHrs = targetHours - actualSoFarHours;
+          final neededHrsPerHr = gapHrs / remainingHrs;
+          neededPaceMinPerHr = _round2(neededHrsPerHr * 60);
+          for (var i = nowIndex; i < ticks.length; i++) {
+            final dtHrs = i == nowIndex ? 0.0 : (ticks[i] - nowMin) / 60.0;
+            final frac = (math.max(0.0, dtHrs) / remainingHrs).clamp(0.0, 1.0);
+            neededHours[i] = _round2(actualSoFarHours + gapHrs * frac);
+          }
+          if (actualSoFarHours <= 0) {
+            statusLabel = 'Not started yet';
+          } else if (projectedEndHours != null &&
+              projectedEndHours >= targetHours) {
+            statusLabel = 'On pace';
+          } else {
+            statusLabel = 'Behind pace';
+          }
+        } else {
+          neededPaceMinPerHr = null;
+          statusLabel = 'Window ended';
+        }
+      } else {
+        statusLabel = actualSoFarHours > 0 ? 'No target set' : 'Not started yet';
+      }
+    }
+
+    return TodayPaceAnalytics(
+      day: day,
+      isToday: isToday,
+      isFuture: isFuture,
+      labels: labels,
+      nowIndex: nowIndex,
+      actualHours: actualHours,
+      projectedHours: projectedHours,
+      neededHours: neededHours,
+      actualSoFarHours: actualSoFarHours,
+      targetHours: _round2(targetHours),
+      bestDayHours: bestDayHours,
+      bestDayDate: bestDayDate,
+      avgDayHours: avgDayHours,
+      activeDayCount: activeDayCount,
+      projectedEndHours: projectedEndHours,
+      currentPaceMinPerHr: currentPaceMinPerHr,
+      neededPaceMinPerHr: neededPaceMinPerHr,
+      windowStartMinute: winStart,
+      windowEndMinute: winEnd,
+      statusLabel: statusLabel,
+    );
+  }
+
+  static JournalRangeAnalytics computeRange({
+    required List<String> days,
+    required List<StudyRecord> sessions,
+    required List<StudyRecord> tasks,
+    required List<StudyRecord> plannerDays,
+    required StudyRecord prefs,
+    required String today,
+    required bool Function(String? subjectId) matchesSubject,
+  }) {
+    final scopedSessions =
+        sessions.where((s) => matchesSubject(s.subject)).toList();
+    final scopedTasks = tasks.where((t) => matchesSubject(t.subject)).toList();
+    final plannerByDate = {
+      for (final p in plannerDays)
+        if (p.date != null) p.date!: p,
+    };
+
+    final plannedHours = <double?>[];
+    final actualHours = <double?>[];
+    final independentHours = <double>[];
+    final formalClassHours = <double>[];
+    final supervisedPaperHours = <double>[];
+
+    var totalPlanned = 0.0;
+    var totalInd = 0.0;
+    var totalCls = 0.0;
+    var totalPap = 0.0;
+    var targetHits = 0;
+    var eligibleTargets = 0;
+
+    for (final d in days) {
+      var pMins = 0;
+      for (final t in scopedTasks) {
+        if (t.date != d) continue;
+        final mins = t.slotMinutes ?? t.minutes ?? 0;
+        if (mins > 0) pMins += mins;
+      }
+      final pHrs = _round2(pMins / 60.0);
+      final indHrs = _round2(
+        AlCalculations.secondsForDay(scopedSessions, d,
+                classification: 'independent-study') /
+            3600.0,
+      );
+      final clsHrs = _round2(
+        AlCalculations.secondsForDay(scopedSessions, d,
+                classification: 'formal-class') /
+            3600.0,
+      );
+      final papHrs = _round2(
+        AlCalculations.secondsForDay(scopedSessions, d,
+                classification: 'supervised-paper') /
+            3600.0,
+      );
+
+      plannedHours.add(pHrs);
+      actualHours.add(d.compareTo(today) > 0 ? null : indHrs);
+      independentHours.add(indHrs);
+      formalClassHours.add(clsHrs);
+      supervisedPaperHours.add(papHrs);
+
+      totalPlanned += pHrs;
+      totalInd += indHrs;
+      totalCls += clsHrs;
+      totalPap += papHrs;
+
+      if (d.compareTo(today) <= 0) {
+        final dayType = AlCalculations.routineDayType(d, prefs);
+        if (dayType != 'rest') {
+          final pd = plannerByDate[d];
+          final budget = (pd?.data['focusBudgetMinutes'] as num?)?.toInt();
+          final targetMins = budget ?? prefs.dailyTargetMinutes;
+          if (targetMins > 0) {
+            eligibleTargets++;
+            if (indHrs * 60 + 0.01 >= targetMins) targetHits++;
+          }
+        }
+      }
+    }
+
+    // Focus purity across timed (non-Manual) independent sessions in range.
+    final daySet = days.toSet();
+    var activeSecs = 0;
+    var pausedSecs = 0;
+    for (final s in scopedSessions) {
+      if (s.classification != 'independent-study' || s.mode == 'Manual') {
+        continue;
+      }
+      final started = DateTime.tryParse(s.started ?? '');
+      if (started == null) continue;
+      final d = ColomboTime.dayKey(started);
+      if (!daySet.contains(d)) continue;
+      activeSecs += math.max(0, s.seconds);
+      pausedSecs += math.max(0, s.paused);
+    }
+    final focusPurityPct = (activeSecs + pausedSecs) > 0
+        ? _round2((100.0 * activeSecs) / (activeSecs + pausedSecs))
+        : null;
+
+    // All-time current & best study streaks.
+    final dailyMap = _dailyIndependentMap(scopedSessions);
+    var currentStreak = 0;
+    var cursor = (dailyMap[today] ?? 0) > 0 ? today : ColomboTime.shiftDay(today, -1);
+    while ((dailyMap[cursor] ?? 0) > 0) {
+      currentStreak++;
+      cursor = ColomboTime.shiftDay(cursor, -1);
+    }
+    var bestStreak = 0;
+    final activeDays = dailyMap.entries
+        .where((e) => e.value > 0)
+        .map((e) => e.key)
+        .toList()
+      ..sort();
+    var run = 0;
+    String? prev;
+    for (final d in activeDays) {
+      if (prev != null && ColomboTime.dayDistance(prev, d) == 1) {
+        run++;
+      } else {
+        run = 1;
+      }
+      if (run > bestStreak) bestStreak = run;
+      prev = d;
+    }
+
+    final totalAcademic = _round2(totalInd + totalCls + totalPap);
+    final adherencePct = totalPlanned > 0
+        ? _round2((100.0 * totalInd) / totalPlanned)
+        : null;
+
+    return JournalRangeAnalytics(
+      days: days,
+      plannedHours: plannedHours,
+      actualHours: actualHours,
+      independentHours: independentHours,
+      formalClassHours: formalClassHours,
+      supervisedPaperHours: supervisedPaperHours,
+      totalPlannedHours: _round2(totalPlanned),
+      totalActualHours: _round2(totalInd),
+      adherencePct: adherencePct,
+      totalIndependentHours: _round2(totalInd),
+      totalFormalClassHours: _round2(totalCls),
+      totalSupervisedPaperHours: _round2(totalPap),
+      totalAcademicHours: totalAcademic,
+      currentStreakDays: currentStreak,
+      bestStreakDays: bestStreak,
+      focusPurityPct: focusPurityPct,
+      targetHitDays: targetHits,
+      eligibleTargetDays: eligibleTargets,
+    );
+  }
+}

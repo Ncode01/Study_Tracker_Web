@@ -234,4 +234,137 @@ void main() {
       isTrue,
     );
   });
+
+  test('JournalAnalytics computes Today pace, references, and range breakdown', () {
+    const today = '2026-12-27';
+    final prefs = StudyRecord({
+      ...StudySchema.defaultPreferences().data,
+      'dailyTargetMinutes': 240, // 4h daily target
+    });
+    final sessions = [
+      // Historical best day: 2026-12-25 = 4.0h
+      StudyRecord({
+        'id': 's-best',
+        'kind': 'session',
+        'track': 'al-2028',
+        'subject': 'al-2028-subject-2',
+        'started': '2026-12-25T10:30:00Z', // 16:00 Colombo
+        'ended': '2026-12-25T14:30:00Z', // 20:00 Colombo
+        'seconds': 14400,
+        'paused': 0,
+        'mode': 'Stopwatch',
+        'classification': 'independent-study',
+        'created': '2026-12-25T14:30:00Z',
+      }),
+      // Historical day: 2026-12-26 = 2.0h independent + 1.5h formal class
+      StudyRecord({
+        'id': 's-yday',
+        'kind': 'session',
+        'track': 'al-2028',
+        'subject': 'al-2028-subject-2',
+        'started': '2026-12-26T10:30:00Z',
+        'ended': '2026-12-26T12:30:00Z',
+        'seconds': 7200,
+        'paused': 600,
+        'mode': 'Stopwatch',
+        'classification': 'independent-study',
+        'created': '2026-12-26T12:30:00Z',
+      }),
+      StudyRecord({
+        'id': 's-class',
+        'kind': 'session',
+        'track': 'al-2028',
+        'subject': 'al-2028-subject-2',
+        'started': '2026-12-26T04:30:00Z',
+        'ended': '2026-12-26T06:00:00Z',
+        'seconds': 5400,
+        'paused': 0,
+        'mode': 'Manual',
+        'classification': 'formal-class',
+        'created': '2026-12-26T06:00:00Z',
+      }),
+      // Today so far (16:00-17:30 Colombo = 1.5h studied)
+      StudyRecord({
+        'id': 's-today',
+        'kind': 'session',
+        'track': 'al-2028',
+        'subject': 'al-2028-subject-2',
+        'started': '2026-12-27T10:30:00Z',
+        'ended': '2026-12-27T12:00:00Z',
+        'seconds': 5400,
+        'paused': 600,
+        'mode': 'Stopwatch',
+        'classification': 'independent-study',
+        'created': '2026-12-27T12:00:00Z',
+      }),
+    ];
+    final tasks = [
+      StudyRecord({
+        'id': 't-today',
+        'kind': 'task',
+        'track': 'al-2028',
+        'subject': 'al-2028-subject-2',
+        'title': 'Waves practice',
+        'date': today,
+        'startMinute': 960,
+        'slotMinutes': 120,
+        'priority': 'Normal',
+        'created': '2026-12-27T01:00:00Z',
+      }),
+    ];
+
+    // Explicit PlannerDay window (16:00-22:00, 4h target) on Sunday 2026-12-27
+    final plannerDay = StudyRecord({
+      'id': 'planner-day-$today',
+      'kind': 'plannerDay',
+      'track': 'al-2028',
+      'date': today,
+      'startMinute': 16 * 60,
+      'endMinute': 22 * 60,
+      'focusBudgetMinutes': 240,
+      'blockMinutes': 45,
+      'breakMinutes': 10,
+      'created': '2026-12-27T01:00:00Z',
+    });
+
+    // Check at 19:00 Colombo (1140 min) -> 3h into 16:00-22:00 window (6h total)
+    final pace = JournalAnalytics.computeTodayPace(
+      sessions: sessions,
+      day: today,
+      today: today,
+      prefs: prefs,
+      plannerDay: plannerDay,
+      nowMinutesOverride: 19 * 60,
+    );
+    expect(pace.actualSoFarHours, 1.5);
+    expect(pace.targetHours, 4.0);
+    expect(pace.bestDayHours, 4.0);
+    expect(pace.bestDayDate, '2026-12-25');
+    expect(pace.activeDayCount, 3);
+    expect(pace.avgDayHours, closeTo(2.5, 0.01));
+    // Pace = 1.5h / 3h = 30m/h -> projects 3.0h by 22:00 (< 4.0h target)
+    expect(pace.currentPaceMinPerHr, closeTo(30.0, 0.1));
+    expect(pace.projectedEndHours, closeTo(3.0, 0.01));
+    // Need 2.5h more in 3h remaining = 50m/h
+    expect(pace.neededPaceMinPerHr, closeTo(50.0, 0.1));
+    expect(pace.statusLabel, 'Behind pace');
+
+    final range = JournalAnalytics.computeRange(
+      days: ['2026-12-25', '2026-12-26', today],
+      sessions: sessions,
+      tasks: tasks,
+      plannerDays: const [],
+      prefs: prefs,
+      today: today,
+      matchesSubject: (_) => true,
+    );
+    expect(range.currentStreakDays, 3);
+    expect(range.bestStreakDays, 3);
+    expect(range.totalPlannedHours, 2.0);
+    expect(range.totalIndependentHours, closeTo(7.5, 0.01));
+    expect(range.totalFormalClassHours, closeTo(1.5, 0.01));
+    expect(range.totalAcademicHours, closeTo(9.0, 0.01));
+    expect(range.focusPurityPct, isNotNull);
+    expect(range.targetHitDays, 1);
+  });
 }

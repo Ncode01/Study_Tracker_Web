@@ -7,6 +7,7 @@ import '../data/workspace_controller.dart';
 import '../models/al_logic.dart';
 import '../models/curriculum_analytics.dart';
 import '../models/record_models.dart';
+import '../theme/analytics_charts.dart';
 import '../theme/paper_widgets.dart';
 import '../theme/trululu_theme.dart';
 import 'app_shell.dart';
@@ -1939,19 +1940,14 @@ class PlannerScreenState extends State<PlannerScreen> {
                               ],
                             ),
                             const SizedBox(height: 6),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(999),
-                              child: LinearProgressIndicator(
-                                value: catchUpSummary.requiredPeriods > 0
-                                    ? (catchUpSummary.readyPeriods /
-                                            catchUpSummary.requiredPeriods)
-                                        .clamp(0.0, 1.0)
-                                    : 1.0,
-                                minHeight: 6,
-                                backgroundColor: c.surfaceContainerHigh,
-                                valueColor:
-                                    AlwaysStoppedAnimation(c.primary),
-                              ),
+                            Progress3DBar(
+                              ratio: catchUpSummary.requiredPeriods > 0
+                                  ? (catchUpSummary.readyPeriods /
+                                          catchUpSummary.requiredPeriods)
+                                      .clamp(0.0, 1.0)
+                                  : 1.0,
+                              color: c.primary,
+                              height: 9,
                             ),
                           ],
                         ),

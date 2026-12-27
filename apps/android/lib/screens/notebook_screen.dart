@@ -516,171 +516,438 @@ class NotebookScreenState extends State<NotebookScreen> {
                 const SizedBox(height: TrululuSpacing.md),
 
                 if (_tab == 'journal') ...[
-                  PaperCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  Builder(builder: (_) {
+                    final activePlannerDay = ctrl.plannerDays
+                        .where((p) => p.date == activeDay)
+                        .firstOrNull;
+                    final todayPace = JournalAnalytics.computeTodayPace(
+                      sessions: filteredSessions,
+                      day: activeDay,
+                      today: today,
+                      prefs: ctrl.preferences,
+                      plannerDay: activePlannerDay,
+                    );
+                    final rangeStats = JournalAnalytics.computeRange(
+                      days: days,
+                      sessions: ctrl.sessions,
+                      tasks: ctrl.tasks,
+                      plannerDays: ctrl.plannerDays,
+                      prefs: ctrl.preferences,
+                      today: today,
+                      matchesSubject: _matchesSubject,
+                    );
+                    final cubeColumns = days.map((d) {
+                      final bySubj = AlCalculations.subjectSecondsForDay(
+                          filteredSessions, d);
+                      final combined = (bySubj['al-2028-subject-0'] ?? 0) +
+                          (bySubj['al-2028-subject-1'] ?? 0);
+                      final cubes = <Color>[];
+                      for (final pair in [
+                        (c.subjectMaths, combined),
+                        (c.subjectPhysics, bySubj['al-2028-subject-2'] ?? 0),
+                        (c.subjectChemistry, bySubj['al-2028-subject-3'] ?? 0),
+                      ]) {
+                        final count =
+                            (pair.$2 ~/ (_squareUnitMins * 60)).clamp(0, 8);
+                        for (var i = 0; i < count; i++) {
+                          cubes.add(pair.$1);
+                        }
+                      }
+                      return CubeDayColumn(
+                        date: d,
+                        dayLabel: d.substring(8, 10),
+                        cubeColors: cubes,
+                        isSelected: d == activeDay,
+                        isToday: d == today,
+                      );
+                    }).toList();
+
+                    final paceRefs = <ChartReferenceLine>[
+                      if (todayPace.bestDayHours != null &&
+                          todayPace.bestDayHours! > 0)
+                        ChartReferenceLine(
+                          label:
+                              'Best ${todayPace.bestDayHours!.toStringAsFixed(1)}h',
+                          value: todayPace.bestDayHours!,
+                          color: const Color(0xFFD97706),
+                          style: LineStrokeStyle.dashed,
+                        ),
+                      if (todayPace.avgDayHours != null &&
+                          todayPace.avgDayHours! > 0)
+                        ChartReferenceLine(
+                          label:
+                              'Avg ${todayPace.avgDayHours!.toStringAsFixed(1)}h',
+                          value: todayPace.avgDayHours!,
+                          color: const Color(0xFF0EA5E9),
+                          style: LineStrokeStyle.dotted,
+                        ),
+                      if (todayPace.targetHours > 0)
+                        ChartReferenceLine(
+                          label:
+                              'Goal ${todayPace.targetHours.toStringAsFixed(1)}h',
+                          value: todayPace.targetHours,
+                          color: c.success,
+                          style: LineStrokeStyle.dashed,
+                        ),
+                    ];
+
+                    final paceColor = switch (todayPace.statusLabel) {
+                      'Target hit' || 'On pace' => c.success,
+                      'Behind pace' || 'Window ended' => c.error,
+                      _ => c.primary,
+                    };
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Column(
+                        // 1. 3D Isometric Cube Study Ledger
+                        PaperCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(
-                                    ColomboTime.formatMonthYear(activeDay),
-                                    style:
-                                        TrululuTypography.headlineMd(context),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          ColomboTime.formatMonthYear(activeDay),
+                                          style: TrululuTypography.headlineMd(
+                                              context),
+                                        ),
+                                        Text(
+                                          '3D study cubes · Tap a day · 1 cube = ${_squareUnitMins}m',
+                                          style:
+                                              TrululuTypography.labelSm(context),
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                  Text(
-                                    'Tap a day column · 1 sq = ${_squareUnitMins}m',
-                                    style: TrululuTypography.labelSm(context),
+                                  DropdownButton<int>(
+                                    value: _squareUnitMins,
+                                    underline: const SizedBox.shrink(),
+                                    items: const [
+                                      DropdownMenuItem(
+                                          value: 15, child: Text('15m')),
+                                      DropdownMenuItem(
+                                          value: 30, child: Text('30m')),
+                                      DropdownMenuItem(
+                                          value: 60, child: Text('60m')),
+                                    ],
+                                    onChanged: (v) => setState(
+                                        () => _squareUnitMins = v ?? 30),
                                   ),
                                 ],
                               ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 12,
+                                runSpacing: 6,
+                                children: [
+                                  _NbLegend(
+                                      color: c.subjectMaths,
+                                      label: 'Combined Maths'),
+                                  _NbLegend(
+                                      color: c.subjectPhysics,
+                                      label: 'Physics'),
+                                  _NbLegend(
+                                      color: c.subjectChemistry,
+                                      label: 'Chemistry'),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              Journal3DCubeLedger(
+                                columns: cubeColumns,
+                                onSelectDay: (d) =>
+                                    setState(() => _selectedDay = d),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+
+                        // 2. Personal Stats KPI Strip (real records only)
+                        PaperCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Personal stats',
+                                style: TrululuTypography.titleMd(context),
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 18,
+                                runSpacing: 10,
+                                children: [
+                                  _AnalyticsStat(
+                                    label: 'Streak',
+                                    value:
+                                        '${rangeStats.currentStreakDays}d (best ${rangeStats.bestStreakDays}d)',
+                                  ),
+                                  _AnalyticsStat(
+                                    label: 'Target hit',
+                                    value: rangeStats.eligibleTargetDays > 0
+                                        ? '${rangeStats.targetHitDays}/${rangeStats.eligibleTargetDays} days'
+                                        : '—',
+                                  ),
+                                  _AnalyticsStat(
+                                    label: 'Focus purity',
+                                    value: rangeStats.focusPurityPct != null
+                                        ? '${rangeStats.focusPurityPct!.round()}%'
+                                        : '—',
+                                  ),
+                                  _AnalyticsStat(
+                                    label: 'Plan adherence',
+                                    value: rangeStats.adherencePct != null
+                                        ? '${rangeStats.adherencePct!.round()}%'
+                                        : '—',
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+
+                        // 3. Today Intraday 3D Pace & Projection Chart
+                        MultiLineAnalyticsChart(
+                          title: todayPace.isToday
+                              ? "Today's pace & projection"
+                              : '${ColomboTime.formatShortDate(activeDay)} pace',
+                          subtitle:
+                              'Cumulative independent study vs Best day, Average day & Target pace',
+                          dates: List.filled(todayPace.labels.length, activeDay),
+                          labels: todayPace.labels,
+                          todayIndex:
+                              todayPace.isToday ? todayPace.nowIndex : null,
+                          todayLabel: 'Now',
+                          unit: 'h',
+                          referenceLines: paceRefs,
+                          series: [
+                            ChartSeries(
+                              label: 'Actual',
+                              color: c.primary,
+                              values: todayPace.actualHours,
+                              style: LineStrokeStyle.solid,
+                              fillBelow: true,
+                              strokeWidth: 2.8,
                             ),
-                            DropdownButton<int>(
-                              value: _squareUnitMins,
-                              underline: const SizedBox.shrink(),
-                              items: const [
-                                DropdownMenuItem(value: 15, child: Text('15m')),
-                                DropdownMenuItem(value: 30, child: Text('30m')),
-                                DropdownMenuItem(value: 60, child: Text('60m')),
-                              ],
-                              onChanged: (v) =>
-                                  setState(() => _squareUnitMins = v ?? 30),
+                            if (todayPace.isToday &&
+                                todayPace.projectedEndHours != null)
+                              ChartSeries(
+                                label: 'Current pace',
+                                color: const Color(0xFF0EA5E9),
+                                values: todayPace.projectedHours,
+                                style: LineStrokeStyle.dotted,
+                                strokeWidth: 2.4,
+                              ),
+                            if (todayPace.targetHours > 0)
+                              ChartSeries(
+                                label: 'Needed pace',
+                                color: c.success,
+                                values: todayPace.neededHours,
+                                style: LineStrokeStyle.dashed,
+                                strokeWidth: 2.2,
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        PaperCard(
+                          padding: const EdgeInsets.all(12),
+                          child: Wrap(
+                            spacing: 14,
+                            runSpacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 9, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: paceColor.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                      color: paceColor.withValues(alpha: 0.5)),
+                                ),
+                                child: Text(
+                                  todayPace.statusLabel,
+                                  style: TrululuTypography.labelSm(context,
+                                      color: paceColor),
+                                ),
+                              ),
+                              _AnalyticsStat(
+                                label: 'So far',
+                                value:
+                                    '${todayPace.actualSoFarHours.toStringAsFixed(2)}h',
+                              ),
+                              if (todayPace.projectedEndHours != null)
+                                _AnalyticsStat(
+                                  label: 'Projected end',
+                                  value:
+                                      '${todayPace.projectedEndHours!.toStringAsFixed(2)}h',
+                                ),
+                              if (todayPace.currentPaceMinPerHr != null)
+                                _AnalyticsStat(
+                                  label: 'Current pace',
+                                  value:
+                                      '${todayPace.currentPaceMinPerHr!.round()}m/h',
+                                ),
+                              if (todayPace.neededPaceMinPerHr != null)
+                                _AnalyticsStat(
+                                  label: 'Needed pace',
+                                  value:
+                                      '${todayPace.neededPaceMinPerHr!.round()}m/h',
+                                ),
+                              if (todayPace.bestDayDate != null &&
+                                  todayPace.bestDayHours != null)
+                                _AnalyticsStat(
+                                  label:
+                                      'Best (${ColomboTime.formatDayMonth(todayPace.bestDayDate!)})',
+                                  value:
+                                      '${todayPace.bestDayHours!.toStringAsFixed(2)}h',
+                                ),
+                              if (todayPace.avgDayHours != null)
+                                _AnalyticsStat(
+                                  label:
+                                      'Avg (${todayPace.activeDayCount}d)',
+                                  value:
+                                      '${todayPace.avgDayHours!.toStringAsFixed(2)}h',
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+
+                        // 4. Planned vs Reality 3D Line Chart
+                        MultiLineAnalyticsChart(
+                          title: 'Planned vs reality',
+                          subtitle: rangeStats.adherencePct != null
+                              ? '${rangeStats.totalActualHours.toStringAsFixed(1)}h actual / ${rangeStats.totalPlannedHours.toStringAsFixed(1)}h planned (${rangeStats.adherencePct!.round()}%)'
+                              : 'Scheduled study blocks vs recorded independent study',
+                          dates: rangeStats.days,
+                          todayIndex: rangeStats.days.contains(today)
+                              ? rangeStats.days.indexOf(today)
+                              : null,
+                          unit: 'h',
+                          series: [
+                            ChartSeries(
+                              label: 'Reality',
+                              color: c.primary,
+                              values: rangeStats.actualHours,
+                              style: LineStrokeStyle.solid,
+                              fillBelow: true,
+                              strokeWidth: 2.6,
+                            ),
+                            ChartSeries(
+                              label: 'Planned',
+                              color: const Color(0xFFD97706),
+                              values: rangeStats.plannedHours,
+                              style: LineStrokeStyle.dashed,
+                              strokeWidth: 2.2,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+
+                        // 5. Academic Time Breakdown (3D Stacked Volume + 3D Split Bar)
+                        Stacked3DAreaChart(
+                          title: 'Academic time breakdown',
+                          subtitle:
+                              'Independent study, formal classes & supervised papers stacked in 3D',
+                          dates: rangeStats.days,
+                          unit: 'h',
+                          layers: [
+                            Stacked3DLayer(
+                              label: 'Independent',
+                              color: c.primary,
+                              values: rangeStats.independentHours,
+                            ),
+                            Stacked3DLayer(
+                              label: 'Formal class',
+                              color: const Color(0xFF0EA5E9),
+                              values: rangeStats.formalClassHours,
+                            ),
+                            Stacked3DLayer(
+                              label: 'Papers',
+                              color: const Color(0xFFD97706),
+                              values: rangeStats.supervisedPaperHours,
                             ),
                           ],
                         ),
                         const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 12,
-                          runSpacing: 6,
-                          children: [
-                            _NbLegend(
-                                color: c.subjectMaths,
-                                label: 'Combined Maths'),
-                            _NbLegend(
-                                color: c.subjectPhysics, label: 'Physics'),
-                            _NbLegend(
-                                color: c.subjectChemistry, label: 'Chemistry'),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        NotebookGridBackground(
-                          backgroundColor: c.plannerPaper,
-                          gridStep: 18,
-                          child: Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              border: Border.all(color: c.outline),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Column(
-                              children: [
-                                Container(
-                                  height: 128,
-                                  decoration: BoxDecoration(
-                                    border: Border(
-                                        bottom:
-                                            BorderSide(color: c.onSurface)),
+                        PaperCard(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      'Total academic load split',
+                                      style: TrululuTypography.labelSm(context,
+                                          color: c.onSurface),
+                                    ),
                                   ),
-                                  child: Row(
-                                    crossAxisAlignment: CrossAxisAlignment.end,
-                                    children: days.map((d) {
-                                      final isSelected = d == activeDay;
-                                      final bySubj = AlCalculations
-                                          .subjectSecondsForDay(
-                                              filteredSessions, d);
-                                      final combined =
-                                          (bySubj['al-2028-subject-0'] ?? 0) +
-                                              (bySubj['al-2028-subject-1'] ??
-                                                  0);
-                                      final squares = <Color>[];
-                                      for (final pair in [
-                                        (c.subjectMaths, combined),
-                                        (
-                                          c.subjectPhysics,
-                                          bySubj['al-2028-subject-2'] ?? 0
-                                        ),
-                                        (
-                                          c.subjectChemistry,
-                                          bySubj['al-2028-subject-3'] ?? 0
-                                        ),
-                                      ]) {
-                                        final count =
-                                            (pair.$2 ~/ (_squareUnitMins * 60))
-                                                .clamp(0, 6);
-                                        for (var i = 0; i < count; i++) {
-                                          squares.add(pair.$1);
-                                        }
-                                      }
-                                      return Expanded(
-                                        child: InkWell(
-                                          onTap: () =>
-                                              setState(() => _selectedDay = d),
-                                          child: Container(
-                                            margin: const EdgeInsets.symmetric(
-                                                horizontal: 2, vertical: 2),
-                                            padding: const EdgeInsets.symmetric(
-                                                vertical: 4),
-                                            decoration: BoxDecoration(
-                                              color: isSelected
-                                                  ? c.plannerNote
-                                                  : Colors.transparent,
-                                              borderRadius:
-                                                  BorderRadius.circular(6),
-                                              border: isSelected
-                                                  ? Border.all(color: c.primary)
-                                                  : null,
-                                            ),
-                                            child: Column(
-                                              mainAxisAlignment:
-                                                  MainAxisAlignment.end,
-                                              children: squares.reversed
-                                                  .map((col) => Padding(
-                                                        padding:
-                                                            const EdgeInsets
-                                                                .only(top: 3),
-                                                        child: StudySquare(
-                                                          color: col,
-                                                          size: 14,
-                                                          radius: 2,
-                                                        ),
-                                                      ))
-                                                  .toList(),
-                                            ),
-                                          ),
-                                        ),
-                                      );
-                                    }).toList(),
+                                  Text(
+                                    '${rangeStats.totalAcademicHours.toStringAsFixed(1)}h total',
+                                    style: TrululuTypography.monoSm(context,
+                                        color: c.primary),
                                   ),
-                                ),
-                                const SizedBox(height: 6),
-                                Row(
-                                  children: days.map((d) {
-                                    final isSelected = d == activeDay;
-                                    return Expanded(
-                                      child: Text(
-                                        d.substring(8, 10),
-                                        textAlign: TextAlign.center,
-                                        style: TrululuTypography.monoSm(
-                                          context,
-                                          color: isSelected
-                                              ? c.primary
-                                              : c.onSurfaceVariant,
-                                        ),
-                                      ),
-                                    );
-                                  }).toList(),
-                                ),
-                              ],
-                            ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Stacked3DSegmentBar(
+                                height: 14,
+                                segments: [
+                                  Segment3D(
+                                    label: 'Independent',
+                                    value: rangeStats.totalIndependentHours,
+                                    color: c.primary,
+                                  ),
+                                  Segment3D(
+                                    label: 'Formal class',
+                                    value: rangeStats.totalFormalClassHours,
+                                    color: const Color(0xFF0EA5E9),
+                                  ),
+                                  Segment3D(
+                                    label: 'Papers',
+                                    value: rangeStats.totalSupervisedPaperHours,
+                                    color: const Color(0xFFD97706),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 14,
+                                runSpacing: 6,
+                                children: [
+                                  _AnalyticsStat(
+                                    label: 'Independent',
+                                    value:
+                                        '${rangeStats.totalIndependentHours.toStringAsFixed(1)}h',
+                                  ),
+                                  _AnalyticsStat(
+                                    label: 'Formal class',
+                                    value:
+                                        '${rangeStats.totalFormalClassHours.toStringAsFixed(1)}h',
+                                  ),
+                                  _AnalyticsStat(
+                                    label: 'Papers',
+                                    value:
+                                        '${rangeStats.totalSupervisedPaperHours.toStringAsFixed(1)}h',
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         ),
                       ],
-                    ),
-                  ),
+                    );
+                  }),
                   const SizedBox(height: TrululuSpacing.md),
                   PaperCard(
                     child: Column(
@@ -1117,43 +1384,26 @@ class NotebookScreenState extends State<NotebookScreen> {
                                     ],
                                   ),
                                   const SizedBox(height: 5),
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(999),
-                                    child: SizedBox(
-                                      height: 10,
-                                      child: Row(
-                                        children: [
-                                          if (b.readyPeriods > 0)
-                                            Expanded(
-                                              flex: (b.readyPeriods * 10)
-                                                  .round()
-                                                  .clamp(1, 10000),
-                                              child: Container(
-                                                color: c.primary,
-                                              ),
-                                            ),
-                                          if (b.taughtDebtPeriods > 0)
-                                            Expanded(
-                                              flex: (b.taughtDebtPeriods * 10)
-                                                  .round()
-                                                  .clamp(1, 10000),
-                                              child: Container(
-                                                color: c.error,
-                                              ),
-                                            ),
-                                          if (b.unlearnedPeriods > 0)
-                                            Expanded(
-                                              flex: (b.unlearnedPeriods * 10)
-                                                  .round()
-                                                  .clamp(1, 10000),
-                                              child: Container(
-                                                color: c.outlineVariant
-                                                    .withValues(alpha: 0.55),
-                                              ),
-                                            ),
-                                        ],
+                                  Stacked3DSegmentBar(
+                                    height: 13,
+                                    segments: [
+                                      Segment3D(
+                                        label: 'Ready',
+                                        value: b.readyPeriods,
+                                        color: c.primary,
                                       ),
-                                    ),
+                                      Segment3D(
+                                        label: 'Debt',
+                                        value: b.taughtDebtPeriods,
+                                        color: c.error,
+                                      ),
+                                      Segment3D(
+                                        label: 'Unlearned',
+                                        value: b.unlearnedPeriods,
+                                        color: c.outlineVariant
+                                            .withValues(alpha: 0.75),
+                                      ),
+                                    ],
                                   ),
                                   const SizedBox(height: 10),
                                 ],
@@ -1843,14 +2093,10 @@ class _CoverageBar extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 6),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(999),
-          child: LinearProgressIndicator(
-            value: ratio,
-            minHeight: 10,
-            backgroundColor: c.surfaceContainerHigh,
-            valueColor: AlwaysStoppedAnimation(color),
-          ),
+        Progress3DBar(
+          ratio: ratio,
+          color: color,
+          height: 12,
         ),
       ],
     );
