@@ -6,7 +6,6 @@ import '../models/record_models.dart';
 import '../theme/paper_widgets.dart';
 import '../theme/trululu_theme.dart';
 import 'app_shell.dart';
-import 'journey_screen.dart';
 import 'settings_screen.dart';
 import 'topic_detail_screen.dart';
 
@@ -46,38 +45,53 @@ class _TodayScreenState extends State<TodayScreen> {
   ) async {
     final scoreCtrl = TextEditingController();
     final maxCtrl = TextEditingController(text: '100');
+    String? err;
     final saved = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(assessment.title ?? 'Enter marks'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: scoreCtrl,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
-              autofocus: true,
-              decoration: const InputDecoration(labelText: 'Score'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: maxCtrl,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Maximum marks'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text(assessment.title ?? 'Enter marks'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: scoreCtrl,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                autofocus: true,
+                decoration: InputDecoration(labelText: 'Score', errorText: err),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: maxCtrl,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Maximum marks'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () {
+                final score = double.tryParse(scoreCtrl.text.trim());
+                final max = double.tryParse(maxCtrl.text.trim());
+                if (score == null ||
+                    max == null ||
+                    max <= 0 ||
+                    score < 0 ||
+                    score > max) {
+                  setLocal(() => err = 'Enter a valid score (0 to max).');
+                  return;
+                }
+                Navigator.pop(ctx, true);
+              },
+              child: const Text('Save marks'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Save marks'),
-          ),
-        ],
       ),
     );
     if (saved == true && context.mounted) {
@@ -88,6 +102,8 @@ class _TodayScreenState extends State<TodayScreen> {
             .saveAssessmentMarks(assessment, score, max);
       }
     }
+    scoreCtrl.dispose();
+    maxCtrl.dispose();
   }
 
   @override
@@ -191,13 +207,7 @@ class _TodayScreenState extends State<TodayScreen> {
       ..sort((a, b) => (a.startMinute ?? 9999).compareTo(b.startMinute ?? 9999));
     final unfinishedCount = todayTasks.where((t) => t.completed == null).length;
 
-    // 6. Upcoming exams
-    final upcomingExams = ctrl.exams
-        .where((e) => !e.archived && (e.date == null || e.date!.compareTo(today) >= 0))
-        .toList()
-      ..sort((a, b) => (a.date ?? '~').compareTo(b.date ?? '~'));
-
-    // 7. Lead suggestion (active timer takes top priority)
+    // 6. Lead suggestion (active timer takes top priority)
     final candidateReview = allDue
         .where((r) => !_dismissedToday.contains(r.topic.id))
         .firstOrNull;
@@ -277,35 +287,6 @@ class _TodayScreenState extends State<TodayScreen> {
                 96,
               ),
               children: [
-                // Quick Academic Journey link
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: ActionChip(
-                    avatar: Icon(Icons.explore_outlined,
-                        size: 16, color: c.primary),
-                    label: Text(
-                      'Open Academic Journey',
-                      style: TrululuTypography.labelSm(
-                        context,
-                        color: c.primary,
-                      ),
-                    ),
-                    backgroundColor: c.surfaceContainerLow,
-                    side: BorderSide(color: c.outline),
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => Scaffold(
-                          body: JourneyScreen(
-                            onBackToOutline: () => Navigator.of(context).pop(),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: TrululuSpacing.sm),
-
                 // 1. Lead "Next step" Hero Card
                 PaperCard(
                   borderColor: timer != null ? c.primary : c.outline,
@@ -654,14 +635,17 @@ class _TodayScreenState extends State<TodayScreen> {
                 ),
                 const SizedBox(height: 6),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      isRestDay
-                          ? 'Review suggestions paused on rest day'
-                          : 'Daily review budget',
-                      style: TrululuTypography.labelSm(context),
+                    Expanded(
+                      child: Text(
+                        isRestDay
+                            ? 'Review suggestions paused on rest day'
+                            : 'Daily review budget',
+                        overflow: TextOverflow.ellipsis,
+                        style: TrululuTypography.labelSm(context),
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     Text(
                       '$actualReviewMins / ${reviewBudget}m',
                       style: TrululuTypography.monoSm(context),
@@ -805,7 +789,7 @@ class _TodayScreenState extends State<TodayScreen> {
                     ),
                     TextButton(
                       onPressed: () =>
-                          AppShell.maybeOf(context)?.selectTab(2),
+                          AppShell.maybeOf(context)?.openPlanner(date: today),
                       child: const Text('Open Planner'),
                     ),
                   ],
@@ -849,58 +833,29 @@ class _TodayScreenState extends State<TodayScreen> {
                                       : (todayTasks[i].purpose ?? 'Planned'),
                                   style: TrululuTypography.monoSm(context),
                                 ),
+                                trailing: todayTasks[i].completed == null
+                                    ? IconButton(
+                                        tooltip: 'Start Focus',
+                                        icon: Icon(Icons.play_circle_outline,
+                                            color: c.primary),
+                                        onPressed: () =>
+                                            AppShell.maybeOf(context)?.openFocus(
+                                          subjectId: todayTasks[i].subject ??
+                                              'al-2028-subject-2',
+                                          topicId: todayTasks[i].topic,
+                                          topicTitle: todayTasks[i].title,
+                                          taskId: todayTasks[i].id,
+                                          purpose: todayTasks[i].purpose ??
+                                              'Practicing',
+                                        ),
+                                      )
+                                    : null,
                               ),
                             ],
                           ],
                         ),
                 ),
 
-                // 7. Upcoming Exams
-                if (upcomingExams.isNotEmpty) ...[
-                  const SizedBox(height: TrululuSpacing.section),
-                  Text('Upcoming exams',
-                      style: TrululuTypography.headlineMd(context)),
-                  const SizedBox(height: 8),
-                  PaperCard(
-                    padding: EdgeInsets.zero,
-                    child: Column(
-                      children: [
-                        for (var i = 0; i < upcomingExams.length; i++) ...[
-                          if (i > 0) Divider(color: c.outlineVariant),
-                          Builder(builder: (_) {
-                            final exam = upcomingExams[i];
-                            final days = exam.date != null
-                                ? ColomboTime.dayDistance(today, exam.date!)
-                                : null;
-                            final conf = exam.topicIds
-                                .where((id) =>
-                                    ctrl.topicIndex.byId[id]?.learning ==
-                                    'Confident')
-                                .length;
-                            return ListTile(
-                              leading: SubjectDot(
-                                color: c.subjectColor(exam.subject),
-                                size: 10,
-                              ),
-                              title: Text(exam.title ?? 'Exam'),
-                              subtitle: Text(
-                                '${exam.scopeStatus} scope · $conf/${exam.topicIds.length} confident',
-                                style: TrululuTypography.labelSm(context),
-                              ),
-                              trailing: Text(
-                                days == null ? 'Undated' : '${days}d',
-                                style: TrululuTypography.monoSm(
-                                  context,
-                                  color: c.primary,
-                                ),
-                              ),
-                            );
-                          }),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
               ],
             ),
           ),

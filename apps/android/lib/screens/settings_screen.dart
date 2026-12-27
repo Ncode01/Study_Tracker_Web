@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../data/workspace_controller.dart';
 import '../models/al_logic.dart';
+import '../models/curriculum_analytics.dart';
 import '../models/record_models.dart';
 import '../theme/paper_widgets.dart';
 import '../theme/trululu_theme.dart';
@@ -123,31 +124,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required Future<void> Function(int value) onSave,
   }) async {
     final textCtrl = TextEditingController(text: current.toString());
+    String? err;
     final next = await showDialog<int>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(label),
-        content: TextField(
-          controller: textCtrl,
-          keyboardType: TextInputType.number,
-          autofocus: true,
-          decoration: InputDecoration(suffixText: 'min ($min–$max)'),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () {
-              final val = int.tryParse(textCtrl.text.trim());
-              if (val != null && val >= min && val <= max) {
-                Navigator.pop(ctx, val);
-              }
-            },
-            child: const Text('Save'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text(label),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: textCtrl,
+                keyboardType: TextInputType.number,
+                autofocus: true,
+                decoration: InputDecoration(
+                  suffixText: 'min ($min–$max)',
+                  errorText: err,
+                ),
+              ),
+            ],
           ),
-        ],
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () {
+                final val = int.tryParse(textCtrl.text.trim());
+                if (val == null || val < min || val > max) {
+                  setLocal(() => err = 'Enter a number from $min to $max.');
+                  return;
+                }
+                Navigator.pop(ctx, val);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
       ),
     );
+    textCtrl.dispose();
     if (next != null) await onSave(next);
   }
 
@@ -155,36 +171,275 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final ctrl = WorkspaceScope.of(context);
     final textCtrl =
         TextEditingController(text: ctrl.preferences.intervals.join(', '));
+    String? err;
     final saved = await showDialog<List<int>>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Spaced intervals (7 values)'),
-        content: TextField(
-          controller: textCtrl,
-          decoration: const InputDecoration(
-            helperText: 'Must start at 1, strictly increasing, max 365',
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('Spaced intervals (7 values)'),
+          content: TextField(
+            controller: textCtrl,
+            decoration: InputDecoration(
+              helperText: 'Must start at 1, strictly increasing, max 365',
+              errorText: err,
+            ),
           ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () {
-              final parsed = textCtrl.text
-                  .split(',')
-                  .map((s) => int.tryParse(s.trim()))
-                  .whereType<int>()
-                  .toList();
-              if (StudySchema.isValidIntervals(parsed)) {
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () {
+                final parsed = textCtrl.text
+                    .split(',')
+                    .map((s) => int.tryParse(s.trim()))
+                    .whereType<int>()
+                    .toList();
+                if (!StudySchema.isValidIntervals(parsed)) {
+                  setLocal(
+                    () => err =
+                        'Enter 7 strictly increasing numbers starting with 1.',
+                  );
+                  return;
+                }
                 Navigator.pop(ctx, parsed);
-              }
-            },
-            child: const Text('Save'),
-          ),
-        ],
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
       ),
     );
+    textCtrl.dispose();
     if (saved != null) await ctrl.updatePreferences(intervals: saved);
+  }
+
+  Future<void> _editCatchUpTarget(BuildContext context) async {
+    final ctrl = WorkspaceScope.of(context);
+    final existing = ctrl.activeCatchUpTarget;
+    final current = existing != null
+        ? CatchUpTargetConfig.fromRecord(existing)
+        : CatchUpTargetConfig(
+            title: 'Grade 12 · 2nd Term Test',
+            deadline: ColomboTime.shiftDay(ctrl.today, 30),
+          );
+
+    final titleCtrl = TextEditingController(text: current.title);
+    final deadlineCtrl = TextEditingController(text: current.deadline);
+    final covCtrl = TextEditingController(
+      text: current.coveragePercent.round().toString(),
+    );
+    final learnHrsCtrl = TextEditingController(
+      text: current.learningHoursPerPeriod.toStringAsFixed(2),
+    );
+    final revHrsCtrl = TextEditingController(
+      text: current.revisionHoursPerPeriod.toStringAsFixed(2),
+    );
+    final bufferCtrl = TextEditingController(
+      text: current.bufferPercent.round().toString(),
+    );
+    var rounds = current.revisionRounds;
+    var subjectScope = current.subjectScope;
+    String? error;
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('Catch-up target'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      error!,
+                      style: TextStyle(color: ctx.trululu.error),
+                    ),
+                  ),
+                TextField(
+                  controller: titleCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Target title',
+                    hintText: 'e.g. Grade 12 2nd Term Test',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: deadlineCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Target deadline (YYYY-MM-DD)',
+                    suffixIcon: Icon(Icons.calendar_today, size: 16),
+                  ),
+                  readOnly: true,
+                  onTap: () async {
+                    final parsed = DateTime.tryParse(deadlineCtrl.text);
+                    final now = DateTime.now();
+                    final picked = await showDatePicker(
+                      context: ctx,
+                      initialDate: (parsed != null && !parsed.isBefore(now))
+                          ? parsed
+                          : now.add(const Duration(days: 30)),
+                      firstDate: now,
+                      lastDate: now.add(const Duration(days: 730)),
+                    );
+                    if (picked != null) {
+                      setLocal(() {
+                        deadlineCtrl.text =
+                            '${picked.year.toString().padLeft(4, '0')}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+                      });
+                    }
+                  },
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: const [
+                    'all',
+                    'combined-maths',
+                    'al-2028-subject-2',
+                    'al-2028-subject-3',
+                  ].contains(subjectScope)
+                      ? subjectScope
+                      : 'all',
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Scope'),
+                  items: const [
+                    DropdownMenuItem(value: 'all', child: Text('All subjects')),
+                    DropdownMenuItem(
+                        value: 'combined-maths', child: Text('Combined Maths')),
+                    DropdownMenuItem(
+                        value: 'al-2028-subject-2', child: Text('Physics')),
+                    DropdownMenuItem(
+                        value: 'al-2028-subject-3', child: Text('Chemistry')),
+                  ],
+                  onChanged: (v) => setLocal(() => subjectScope = v ?? 'all'),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: covCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration:
+                            const InputDecoration(labelText: 'Coverage %'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: DropdownButtonFormField<int>(
+                        initialValue: rounds,
+                        isExpanded: true,
+                        decoration:
+                            const InputDecoration(labelText: 'Rev rounds'),
+                        items: const [
+                          DropdownMenuItem(value: 0, child: Text('0')),
+                          DropdownMenuItem(value: 1, child: Text('1')),
+                          DropdownMenuItem(value: 2, child: Text('2')),
+                          DropdownMenuItem(value: 3, child: Text('3')),
+                        ],
+                        onChanged: (v) => setLocal(() => rounds = v ?? 1),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: learnHrsCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Learn hrs/p',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: revHrsCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Rev hrs/p',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: bufferCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Safety buffer %',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (!RegExp(r'^\d{4}-\d{2}-\d{2}$')
+                    .hasMatch(deadlineCtrl.text.trim())) {
+                  setLocal(() => error = 'Pick a valid deadline date.');
+                  return;
+                }
+                Navigator.pop(ctx, true);
+              },
+              child: const Text('Save target'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved == true && context.mounted) {
+      final newDeadline = deadlineCtrl.text.trim();
+      try {
+        await ctrl.saveCatchUpTarget(
+          title: titleCtrl.text,
+          deadline: newDeadline,
+          coveragePercent: double.tryParse(covCtrl.text.trim()) ?? 100,
+          learningHoursPerPeriod:
+              double.tryParse(learnHrsCtrl.text.trim()) ?? 0.75,
+          revisionHoursPerPeriod:
+              double.tryParse(revHrsCtrl.text.trim()) ?? 0.25,
+          bufferPercent: double.tryParse(bufferCtrl.text.trim()) ?? 10,
+          revisionRounds: rounds,
+          subjectScope: subjectScope,
+        );
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Catch-up target saved · Deadline $newDeadline'),
+            ),
+          );
+        }
+      } catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Could not save target: $e')),
+          );
+        }
+      }
+    }
+    titleCtrl.dispose();
+    deadlineCtrl.dispose();
+    covCtrl.dispose();
+    learnHrsCtrl.dispose();
+    revHrsCtrl.dispose();
+    bufferCtrl.dispose();
   }
 
   Future<void> _editRoutine(BuildContext context) async {
@@ -512,6 +767,47 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                   const SizedBox(height: TrululuSpacing.section),
 
+                  // 3b. Catch-up target (infrequent configuration lives here!)
+                  _SectionLabel('Catch-up target'),
+                  Builder(builder: (_) {
+                    final targetRec = ctrl.activeCatchUpTarget;
+                    final cfg = targetRec != null
+                        ? CatchUpTargetConfig.fromRecord(targetRec)
+                        : null;
+                    return PaperCard(
+                      padding: EdgeInsets.zero,
+                      child: Column(
+                        children: [
+                          _SettingRow(
+                            title: 'Target exam / goal',
+                            value: cfg?.title ?? 'Not set',
+                            valueColor: cfg != null ? c.onSurface : c.primary,
+                            onTap: () => _editCatchUpTarget(context),
+                          ),
+                          Divider(color: c.outlineVariant),
+                          _SettingRow(
+                            title: 'Target deadline',
+                            value: cfg?.deadline ?? 'Choose date',
+                            valueColor: c.primary,
+                            onTap: () => _editCatchUpTarget(context),
+                          ),
+                          if (cfg != null) ...[
+                            Divider(color: c.outlineVariant),
+                            _SettingRow(
+                              title: 'Coverage · buffer · rev rounds',
+                              value:
+                                  '${cfg.coveragePercent.round()}% · +${cfg.bufferPercent.round()}% · ${cfg.revisionRounds}x',
+                              valueColor: c.onSurfaceVariant,
+                              onTap: () => _editCatchUpTarget(context),
+                            ),
+                          ],
+                        ],
+                      ),
+                    );
+                  }),
+
+                  const SizedBox(height: TrululuSpacing.section),
+
                   // 4. Class / Tuition tracking per subject
                   _SectionLabel('Class tracking by subject'),
                   PaperCard(
@@ -741,11 +1037,20 @@ class _SettingRow extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: Text(title, style: TrululuTypography.bodyMd(context)),
+              child: Text(
+                title,
+                style: TrululuTypography.bodyMd(context),
+              ),
             ),
-            Text(
-              value,
-              style: TrululuTypography.monoSm(context, color: valueColor),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                value,
+                textAlign: TextAlign.end,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TrululuTypography.monoSm(context, color: valueColor),
+              ),
             ),
           ],
         ),

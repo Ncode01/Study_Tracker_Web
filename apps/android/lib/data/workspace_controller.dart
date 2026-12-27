@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/al_logic.dart';
+import '../models/curriculum_analytics.dart';
 import '../models/journey_catalog.dart';
 import '../models/record_models.dart';
 import '../models/timer_models.dart';
@@ -30,12 +31,21 @@ class WorkspaceController extends ChangeNotifier {
   static const _prefTheme = 'studyforge-theme';
   static const _prefUsername = 'studyforge-last-username';
   static const _prefTimer = 'studyforge-active-timer';
+  static const _prefFinishDraft = 'studyforge-finish-draft';
   static const _prefLocalSignedIn = 'studyforge-local-workspace';
 
   SharedPreferences? _prefs;
   RecordRepository? _repo;
   StreamSubscription<RepositorySnapshot>? _sub;
   Timer? _tickTimer;
+  bool _disposed = false;
+  String? _lastNotifSignature;
+
+  @override
+  void notifyListeners() {
+    if (_disposed) return;
+    super.notifyListeners();
+  }
 
   WorkspaceMode mode = WorkspaceMode.signedOut;
   String username = 'nadula';
@@ -99,7 +109,12 @@ class WorkspaceController extends ChangeNotifier {
 
     username = _prefs?.getString(_prefUsername) ?? 'nadula';
     activeTimer = ActiveTimerState.tryDecode(_prefs?.getString(_prefTimer));
-    if (activeTimer?.isRunning == true) _startTicker();
+    finishDraft = FinishDraft.tryDecode(_prefs?.getString(_prefFinishDraft));
+    if (finishDraft != null && activeTimer == null) {
+      finishDraft = null;
+      await _prefs?.remove(_prefFinishDraft);
+    }
+    if (activeTimer?.isRunning == true && finishDraft == null) _startTicker();
 
     // Defer bundled NIE A/L 2028 syllabus catalog load until after first frame
     // so startup stays smooth (real reference data, parsed off main isolate).
@@ -202,7 +217,22 @@ class WorkspaceController extends ChangeNotifier {
     preferences = AlCalculations.preferencesFrom(al);
     topicIndex = TopicIndex(topics);
     lessonIndex = LessonIndex(lessons);
-    unawaited(ClassNotificationService.instance.syncCommitments(commitments));
+    final routine = preferences.personalRoutine ?? PersonalRoutine.defaults;
+    final notifSig = [
+      routine.schoolWeekdays.join(','),
+      for (final cm in commitments)
+        if (!cm.archived &&
+            (cm.data['activity'] == 'tuition' ||
+                cm.data['activity'] == 'required-recording'))
+          '${cm.id}:${cm.title}:${cm.data['activity']}:${cm.rules}',
+    ].join('|');
+    if (notifSig != _lastNotifSignature) {
+      _lastNotifSignature = notifSig;
+      unawaited(ClassNotificationService.instance.syncCommitments(
+        commitments,
+        routine: routine,
+      ));
+    }
   }
 
   Future<bool> signInCloud(String rawUsername, String password) async {
@@ -292,6 +322,9 @@ class WorkspaceController extends ChangeNotifier {
     await _prefs?.setBool(_prefLocalSignedIn, false);
     mode = WorkspaceMode.signedOut;
     uid = null;
+    activeTimer = null;
+    finishDraft = null;
+    await _persistTimer();
     records = const [];
     _rebuildIndexes();
     notifyListeners();
@@ -573,6 +606,165 @@ class WorkspaceController extends ChangeNotifier {
     }
   }
 
+  Future<void> updateTask(
+    StudyRecord task, {
+    required String title,
+    String? subjectId,
+    Object? topicId = _keepTaskField,
+    required String date,
+    Object? startMinute = _keepTaskField,
+    Object? slotMinutes = _keepTaskField,
+    String? purpose,
+    String? priority,
+    bool? locked,
+  }) async {
+    final updates = <String, dynamic>{
+      'title': title.trim(),
+      'date': date,
+      'subject': ?subjectId,
+      'purpose': ?purpose,
+      'priority': ?priority,
+      'locked': ?locked,
+    };
+    final removes = <String>{};
+    if (topicId != _keepTaskField) {
+      if (topicId == null) {
+        removes.add('topic');
+      } else {
+        updates['topic'] = topicId;
+      }
+    }
+    if (startMinute != _keepTaskField) {
+      if (startMinute == null) {
+        removes.add('startMinute');
+        removes.add('slotMinutes');
+        updates['locked'] = false;
+      } else {
+        updates['startMinute'] = startMinute;
+      }
+    }
+    if (slotMinutes != _keepTaskField && slotMinutes != null) {
+      updates['slotMinutes'] = slotMinutes;
+    }
+    if (task.date != null && task.date != date) {
+      updates['carriedFrom'] = task.date;
+    }
+    await _repo?.put(task.copyWith(updates, remove: removes));
+  }
+
+  static const _keepTaskField = Object();
+
+  Future<void> toggleBlockCompleted(StudyRecord block) async {
+    if (block.completed != null) {
+      await _repo?.put(block.copyWith({}, remove: {'completed'}));
+    } else {
+      await _repo?.put(block.copyWith({'completed': _nowIso()}));
+    }
+  }
+
+  Future<int> rollForwardUnfinishedTasks(String fromDate, String toDate) async {
+    final unfinished = tasks
+        .where((t) => (t.date ?? today) == fromDate && t.completed == null)
+        .toList();
+    if (unfinished.isEmpty) return 0;
+    final writes = unfinished
+        .map((t) => t.copyWith({
+              'date': toDate,
+              'carriedFrom': fromDate,
+              'locked': false,
+            }))
+        .toList();
+    await _repo?.putBatch(writes);
+    return writes.length;
+  }
+
+  StudyRecord? occurrenceFor(String seriesId, String originalDate) {
+    final id = '$seriesId-$originalDate';
+    for (final o in occurrences) {
+      if (o.id == id) return o;
+    }
+    return null;
+  }
+
+  Future<void> setOccurrenceStatus({
+    required String seriesId,
+    required String originalDate,
+    bool? cancelled,
+    String? outcome,
+    String? outcomeOn,
+  }) async {
+    final id = '$seriesId-$originalDate';
+    final existing = occurrenceFor(seriesId, originalDate);
+    if (existing != null) {
+      final updates = <String, dynamic>{};
+      final removes = <String>{};
+      if (cancelled != null) {
+        if (cancelled) {
+          updates['cancelled'] = true;
+        } else {
+          removes.add('cancelled');
+        }
+      }
+      if (outcome != null) {
+        if (outcome.isEmpty) {
+          removes.add('outcome');
+          removes.add('outcomeOn');
+        } else {
+          updates['outcome'] = outcome;
+          updates['outcomeOn'] = outcomeOn ?? originalDate;
+        }
+      }
+      await _repo?.put(existing.copyWith(updates, remove: removes));
+    } else {
+      final rec = StudyRecord({
+        'id': id,
+        'kind': 'occurrence',
+        'track': 'al-2028',
+        'series': seriesId,
+        'originalDate': originalDate,
+        if (cancelled == true) 'cancelled': true,
+        if (outcome != null && outcome.isNotEmpty) ...{
+          'outcome': outcome,
+          'outcomeOn': outcomeOn ?? originalDate,
+        },
+        'created': _nowIso(),
+      });
+      await _repo?.put(rec);
+    }
+  }
+
+  Future<void> updateMilestone(
+    StudyRecord milestone, {
+    required String title,
+    required String date,
+    String? notes,
+  }) async {
+    final updates = <String, dynamic>{
+      'title': title.trim(),
+      'date': date,
+    };
+    final removes = <String>{};
+    if (notes == null || notes.trim().isEmpty) {
+      removes.add('notes');
+    } else {
+      updates['notes'] = notes.trim();
+    }
+    await _repo?.put(milestone.copyWith(updates, remove: removes));
+  }
+
+  static const List<String> fixedScheduleIds = [
+    'fixed-schedule-physics-mon',
+    'fixed-schedule-chem-rec-wed',
+    'fixed-schedule-maths-rev-fri',
+    'fixed-schedule-physics-main-sun',
+    'fixed-schedule-maths-sun',
+  ];
+
+  bool get fixedScheduleLoaded {
+    final ids = commitments.map((c) => c.id).toSet();
+    return fixedScheduleIds.every(ids.contains);
+  }
+
   Future<void> shiftTask(StudyRecord task, int deltaMinutes) async {
     final current = task.startMinute ?? 960;
     final dur = task.slotMinutes ?? 45;
@@ -800,9 +992,12 @@ class WorkspaceController extends ChangeNotifier {
     await _repo?.put(rec);
   }
 
-  /// Reverts accidental school or class coverage for [topicId] by removing it
-  /// from matching lessons (deleting any quick-coverage lesson that becomes empty).
-  Future<void> undoQuickCoverage({
+  /// Reverts accidental quick-tap coverage for [topicId].
+  /// ONLY modifies `quickCoverage: true` records so real multi-topic or
+  /// missed-class logs can never be wiped silently by a single tap.
+  /// Returns `true` if a quick-coverage entry was reverted, `false` if only
+  /// formal lesson logs exist.
+  Future<bool> undoQuickCoverage({
     required String subjectId,
     required String source,
     required String topicId,
@@ -813,14 +1008,18 @@ class WorkspaceController extends ChangeNotifier {
             l.source == source &&
             l.topicIds.contains(topicId))
         .toList();
-    for (final l in matching) {
+    final quick =
+        matching.where((l) => l.data['quickCoverage'] == true).toList();
+    if (quick.isEmpty) return false;
+    for (final l in quick) {
       final remaining = l.topicIds.where((id) => id != topicId).toList();
-      if (remaining.isEmpty && l.data['quickCoverage'] == true) {
+      if (remaining.isEmpty) {
         await deleteRecord(l.id);
       } else {
         await updateLesson(l, topicIds: remaining);
       }
     }
+    return true;
   }
 
   /// Imports top-level units & lessons from the bundled real NIE A/L 2028
@@ -1131,6 +1330,97 @@ class WorkspaceController extends ChangeNotifier {
     }
   }
 
+  /// Adds the user's fixed weekly class schedule idempotently using stable IDs
+  /// so tapping again never creates duplicates. Returns how many were added.
+  Future<int> loadFixedWeeklySchedule() async {
+    final existingIds = commitments.map((c) => c.id).toSet();
+    final now = _nowIso();
+    final fromDate = ColomboTime.weekStart(today);
+
+    final entries = <Map<String, dynamic>>[
+      {
+        'id': 'fixed-schedule-physics-mon',
+        'title': 'Physics Class (Non-parallel)',
+        'activity': 'tuition',
+        'subject': 'al-2028-subject-2',
+        'weekday': 1, // Monday
+        'startMinute': 19 * 60, // 7:00 PM
+        'durationMinutes': 180, // 3h -> 10:00 PM
+        'hint': 'Not parallel to school syllabus',
+      },
+      {
+        'id': 'fixed-schedule-chem-rec-wed',
+        'title': 'Chemistry Recording',
+        'activity': 'required-recording',
+        'subject': 'al-2028-subject-3',
+        'weekday': 3, // Wednesday
+        'startMinute': 15 * 60, // 3:00 PM
+        'durationMinutes': 180, // 3h -> 6:00 PM
+        'hint': 'Recording of Monday 7–10 PM live class',
+      },
+      {
+        'id': 'fixed-schedule-maths-rev-fri',
+        'title': 'Maths Revision Class',
+        'activity': 'tuition',
+        'subjectGroup': 'combined-maths',
+        'weekday': 5, // Friday
+        'startMinute': 15 * 60, // 3:00 PM
+        'durationMinutes': 180, // 3h -> 6:00 PM
+      },
+      {
+        'id': 'fixed-schedule-physics-main-sun',
+        'title': 'Physics Main Class',
+        'activity': 'tuition',
+        'subject': 'al-2028-subject-2',
+        'weekday': 7, // Sunday
+        'startMinute': 8 * 60, // 8:00 AM
+        'durationMinutes': 240, // 4h -> 12:00 PM
+        'hint': 'Parallel to school syllabus',
+      },
+      {
+        'id': 'fixed-schedule-maths-sun',
+        'title': 'Maths Class',
+        'activity': 'tuition',
+        'subjectGroup': 'combined-maths',
+        'weekday': 7, // Sunday
+        'startMinute': 13 * 60, // 1:00 PM
+        'durationMinutes': 270, // 4.5h -> 5:30 PM
+      },
+    ];
+
+    final writes = <StudyRecord>[];
+    for (final e in entries) {
+      final id = e['id'] as String;
+      if (existingIds.contains(id)) continue;
+      final rule = <String, dynamic>{
+        'from': fromDate,
+        'weekday': e['weekday'],
+        'startMinute': e['startMinute'],
+        'durationMinutes': e['durationMinutes'],
+        'fixed': true,
+        if (e['hint'] != null) 'hint': e['hint'],
+      };
+      writes.add(StudyRecord({
+        'id': id,
+        'kind': 'commitment',
+        'track': 'al-2028',
+        'title': e['title'],
+        'activity': e['activity'],
+        if (e['subjectGroup'] != null)
+          'subjectGroup': e['subjectGroup']
+        else
+          'subject': e['subject'],
+        'rules': [rule],
+        'createdFromApp': true,
+        'created': now,
+      }));
+    }
+    if (writes.isNotEmpty) {
+      await _repo?.putBatch(writes);
+    }
+    return writes.length;
+  }
+
   Future<void> saveCommitment({
     required String title,
     required String activity,
@@ -1262,6 +1552,111 @@ class WorkspaceController extends ChangeNotifier {
     await _repo?.put(updated);
   }
 
+  /// Returns the latest non-superseded, non-archived catch-up target
+  /// (exact parity with `targetsIn()` in `src/notebook-analytics.ts`).
+  StudyRecord? get activeCatchUpTarget {
+    final superseded = academicTargets
+        .map((t) => t.data['previous']?.toString())
+        .whereType<String>()
+        .toSet();
+    final active = academicTargets
+        .where((t) => !t.archived && !superseded.contains(t.id))
+        .toList();
+    if (active.isEmpty) return null;
+    active.sort((a, b) => b.created.compareTo(a.created));
+    return active.first;
+  }
+
+  /// Appends a new immutable `academicTarget` version strictly matching
+  /// `firestore.rules` (create-only, int coverage/buffer, positive hours,
+  /// non-empty `scope`, numeric `baselinePeriods`).
+  Future<void> saveCatchUpTarget({
+    required String title,
+    required String deadline,
+    required double coveragePercent,
+    required double learningHoursPerPeriod,
+    required double revisionHoursPerPeriod,
+    required double bufferPercent,
+    required int revisionRounds,
+    String subjectScope = 'all',
+  }) async {
+    final existing = activeCatchUpTarget;
+    final ownerTarget = existing?.data['target']?.toString() ?? _newId();
+    // Firestore rules enforce append-only (create-only) on academicTarget!
+    // Reusing existing.id causes Firestore to REJECT updates silently/revert.
+    final newId = _newId();
+
+    final leaves = topicIndex.leaves.where((t) {
+      if (t.archived) return false;
+      if (subjectScope == 'all') return true;
+      if (subjectScope == 'combined-maths') {
+        return t.subject == 'al-2028-subject-0' ||
+            t.subject == 'al-2028-subject-1';
+      }
+      return t.subject == subjectScope;
+    }).toList();
+
+    final allocated = CurriculumPeriods.allocateAll(leaves, topicIndex, catalog);
+    final scopeList = <Map<String, dynamic>>[];
+    double baselinePeriods = 0.0;
+    for (final t in leaves.take(2000)) {
+      final p = allocated[t.id] ?? 1.0;
+      scopeList.add({
+        'key': t.curriculumKey ?? 'topic/${t.id}',
+        'subject': t.subject ?? 'al-2028-subject-2',
+        'periods': p,
+      });
+      if (t.learning == 'Practicing' || t.learning == 'Confident') {
+        baselinePeriods += p;
+      }
+    }
+    if (scopeList.isEmpty) {
+      scopeList.add({
+        'key': 'nie-al-2028/pending',
+        'subject': subjectScope == 'all' || subjectScope == 'combined-maths'
+            ? 'al-2028-subject-2'
+            : subjectScope,
+        'periods': 1.0,
+      });
+    }
+
+    final safeDeadline = RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(deadline.trim())
+        ? deadline.trim()
+        : ColomboTime.shiftDay(today, 30);
+
+    final rec = StudyRecord({
+      'id': newId,
+      'kind': 'academicTarget',
+      'track': 'al-2028',
+      'created': _nowIso(),
+      'target': ownerTarget,
+      if (existing != null) 'previous': existing.id,
+      'title': (title.trim().isEmpty ? 'Catch-up target' : title.trim())
+          .substring(0, mathMin(200, title.trim().isEmpty ? 15 : title.trim().length)),
+      'start': existing?.data['start']?.toString() ?? today,
+      'deadline': safeDeadline,
+      'subjectScope': subjectScope,
+      'curriculumScope': existing?.data['curriculumScope']?.toString() ?? 't1t2',
+      'curriculumVersion':
+          existing?.data['curriculumVersion']?.toString() ?? 'nie-al-2028',
+      'weightVersion': CurriculumPeriods.weightVersion,
+      'scope': scopeList,
+      'coverage': coveragePercent.round().clamp(1, 100),
+      'rounds': revisionRounds.clamp(0, 3),
+      'baselinePeriods': baselinePeriods,
+      'learningHours': learningHoursPerPeriod.clamp(0.05, 24.0),
+      'revisionHours': revisionHoursPerPeriod.clamp(0.05, 24.0),
+      'buffer': bufferPercent.round().clamp(0, 100),
+      'observationDays': ((existing?.data['observationDays'] as num?)?.toInt() ?? 28)
+          .clamp(7, 90),
+      'overrides': true,
+      'archived': false,
+    });
+    await _repo?.put(rec);
+  }
+
+  static int mathMin(int a, int b) => a < b ? a : b;
+
   Future<void> addMilestone({
     required String title,
     required String date,
@@ -1289,6 +1684,12 @@ class WorkspaceController extends ChangeNotifier {
   void _startTicker() {
     _tickTimer?.cancel();
     _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      final t = activeTimer;
+      if (t != null && t.isRunning && t.isComplete()) {
+        activeTimer = t.pause();
+        _stopTicker();
+        unawaited(_persistTimer());
+      }
       notifyListeners();
     });
   }
@@ -1303,6 +1704,11 @@ class WorkspaceController extends ChangeNotifier {
       await _prefs?.remove(_prefTimer);
     } else {
       await _prefs?.setString(_prefTimer, activeTimer!.encode());
+    }
+    if (finishDraft == null) {
+      await _prefs?.remove(_prefFinishDraft);
+    } else {
+      await _prefs?.setString(_prefFinishDraft, finishDraft!.encode());
     }
   }
 
@@ -1353,6 +1759,74 @@ class WorkspaceController extends ChangeNotifier {
     if (t == null) return;
     activeTimer = t.switchMode(nextMode);
     await _persistTimer();
+    notifyListeners();
+  }
+
+  Future<void> updateActiveTimerContext({
+    String? subjectId,
+    Object? topicId = _keepCtx,
+    Object? topicTitle = _keepCtx,
+    String? purpose,
+  }) async {
+    final t = activeTimer;
+    if (t == null) return;
+    final nextSubject = subjectId ?? t.subject;
+    final nextTopic = topicId == _keepCtx ? t.topic : topicId as String?;
+    final contextChanged = nextSubject != t.subject || nextTopic != t.topic;
+    activeTimer = ActiveTimerState(
+      id: t.id,
+      subject: nextSubject,
+      topic: nextTopic,
+      topicTitle:
+          topicTitle == _keepCtx ? t.topicTitle : topicTitle as String?,
+      // Clear stale task link if user switched subject or topic mid-session.
+      task: contextChanged ? null : t.task,
+      purpose: purpose ?? t.purpose,
+      work: t.work,
+      mode: t.mode,
+      focusMinutes: t.focusMinutes,
+      restMinutes: t.restMinutes,
+      startedMs: t.startedMs,
+      accumulatedMs: t.accumulatedMs,
+      pausedMs: t.pausedMs,
+      phase: t.phase,
+      roundStartMs: t.roundStartMs,
+      runningSinceMs: t.runningSinceMs,
+      pausedSinceMs: t.pausedSinceMs,
+    );
+    await _persistTimer();
+    notifyListeners();
+  }
+
+  static const _keepCtx = Object();
+
+  Future<void> extendTimer(int minutes) async {
+    final t = activeTimer;
+    if (t == null) return;
+    final next = t.extendMinutes(minutes);
+    activeTimer = next.isRunning ? next : next.resume();
+    await _persistTimer();
+    _startTicker();
+    notifyListeners();
+  }
+
+  Future<void> startTimerPhase(String phase) async {
+    final t = activeTimer;
+    if (t == null) return;
+    finishDraft = null;
+    activeTimer = t.switchPhase(phase);
+    await _persistTimer();
+    _startTicker();
+    notifyListeners();
+  }
+
+  Future<void> resumeFromFinishDraft() async {
+    final t = activeTimer;
+    if (t == null) return;
+    finishDraft = null;
+    activeTimer = t.isRunning ? t : t.resume();
+    await _persistTimer();
+    _startTicker();
     notifyListeners();
   }
 
@@ -1568,6 +2042,7 @@ class WorkspaceController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _stopTicker();
     unawaited(_detachRepository());
     super.dispose();

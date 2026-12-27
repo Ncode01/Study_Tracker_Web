@@ -299,8 +299,24 @@ class _StudiesScreenState extends State<StudiesScreen> {
                   ),
                 TextButton(
                   onPressed: () {
+                    final ctrl = WorkspaceScope.of(context);
                     Navigator.pop(ctx);
-                    setState(() => _allExpanded = !_allExpanded);
+                    setState(() {
+                      _allExpanded = !_allExpanded;
+                      if (_allExpanded) {
+                        _expandedIds.removeWhere(
+                          (k) => k.startsWith('collapsed:'),
+                        );
+                      } else {
+                        for (final t in ctrl.topics) {
+                          if (t.subject == _selectedSubjectId &&
+                              (ctrl.topicIndex.children[t.id]?.isNotEmpty ??
+                                  false)) {
+                            _expandedIds.add('collapsed:${t.id}');
+                          }
+                        }
+                      }
+                    });
                   },
                   child: Text(_allExpanded ? 'Collapse all' : 'Expand all'),
                 ),
@@ -310,6 +326,45 @@ class _StudiesScreenState extends State<StudiesScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _confirmDeleteLesson(
+    BuildContext context,
+    StudyRecord lesson,
+  ) async {
+    final ctrl = WorkspaceScope.of(context);
+    final label = lesson.source == 'school' ? 'school' : 'class';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Delete $label log?'),
+        content: Text(
+          'This removes the $label log from ${lesson.date ?? 'this date'} (${lesson.topicIds.length} topic(s)). This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: context.trululu.error,
+              foregroundColor: context.trululu.onPrimary,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && context.mounted) {
+      await ctrl.deleteRecord(lesson.id);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Deleted $label log.')),
+        );
+      }
+    }
   }
 
   Future<void> _showLessonDialog(
@@ -333,7 +388,13 @@ class _StudiesScreenState extends State<StudiesScreen> {
       return;
     }
     final result = await showDialog<
-        ({String source, String attendance, String date, String notes})>(
+        ({
+          bool delete,
+          String source,
+          String attendance,
+          String date,
+          String notes,
+        })>(
       context: context,
       builder: (_) => _LessonDialog(
         existing: existing,
@@ -345,6 +406,19 @@ class _StudiesScreenState extends State<StudiesScreen> {
       ),
     );
     if (result == null || !context.mounted) return;
+    if (result.delete && existing != null) {
+      await ctrl.deleteRecord(existing.id);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Deleted ${existing.source == 'school' ? 'school' : 'class'} log.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
     if (existing != null) {
       await ctrl.updateLesson(
         existing,
@@ -453,7 +527,6 @@ class _StudiesScreenState extends State<StudiesScreen> {
         .where((cm) =>
             !cm.archived &&
             cm.data['activity'] == 'tuition' &&
-            cm.data['createdFromApp'] == true &&
             (cm.subject == _selectedSubjectId ||
                 cm.data['subjectGroup'] == 'combined-maths' &&
                     (_selectedSubjectId == 'al-2028-subject-0' ||
@@ -886,7 +959,7 @@ class _StudiesScreenState extends State<StudiesScreen> {
                   if (subjectCommitments.isEmpty)
                     PaperCard(
                       child: Text(
-                        'Add your weekly ${c.subjectShortLabel(_selectedSubjectId)} class to get an automatic check-in notification right when it finishes.',
+                        'Add your weekly ${c.subjectShortLabel(_selectedSubjectId)} class to get an automatic check-in notification 30 minutes before it starts.',
                         style: TrululuTypography.bodyMd(
                           context,
                           color: c.onSurfaceVariant,
@@ -1024,7 +1097,13 @@ class _StudiesScreenState extends State<StudiesScreen> {
                                         ? Icons.school_outlined
                                         : Icons.groups_outlined,
                                     size: 18,
-                                    color: c.onSurfaceVariant,
+                                    color: l.attendance == 'missed'
+                                        ? c.error
+                                        : l.attendance == 'attended'
+                                            ? (l.source == 'school'
+                                                ? c.success
+                                                : c.primary)
+                                            : c.onSurfaceVariant,
                                   ),
                                   const SizedBox(width: 10),
                                   Expanded(
@@ -1040,7 +1119,15 @@ class _StudiesScreenState extends State<StudiesScreen> {
                                         Text(
                                           '${l.topicIds.length} topic(s) · ${l.attendance}',
                                           style: TrululuTypography.labelSm(
-                                              context),
+                                            context,
+                                            color: l.attendance == 'missed'
+                                                ? c.error
+                                                : l.attendance == 'attended'
+                                                    ? (l.source == 'school'
+                                                        ? c.success
+                                                        : c.primary)
+                                                    : c.onSurfaceVariant,
+                                          ),
                                         ),
                                       ],
                                     ),
@@ -1053,6 +1140,13 @@ class _StudiesScreenState extends State<StudiesScreen> {
                                       context,
                                       existing: l,
                                     ),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Delete lesson',
+                                    icon: Icon(Icons.delete_outline,
+                                        size: 18, color: c.error),
+                                    onPressed: () =>
+                                        _confirmDeleteLesson(context, l),
                                   ),
                                 ],
                               ),
@@ -1125,49 +1219,6 @@ class _StudiesScreenState extends State<StudiesScreen> {
         ],
       ),
     );
-  }
-
-  void _jumpToSourceLesson(
-    WorkspaceController ctrl,
-    List<StudyRecord> leaves,
-    String source,
-  ) {
-    // Find the latest covered topic for [source], or the first uncovered one.
-    StudyRecord? target;
-    for (final t in leaves.reversed) {
-      final cov = ctrl.lessonIndex.coverageFor(t, ctrl.preferences);
-      final obs = source == 'school'
-          ? cov.school.observations
-          : cov.tuition.observations;
-      if (obs.isNotEmpty) {
-        target = t;
-        break;
-      }
-    }
-    target ??= leaves.firstOrNull;
-    if (target == null) return;
-
-    // Expand all ancestor chapters so the target node is mounted.
-    var parentId = target.parent;
-    setState(() {
-      while (parentId != null) {
-        _expandedIds.add(parentId!);
-        parentId = ctrl.topicIndex.byId[parentId]?.parent;
-      }
-    });
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final key = _topicKeys[target!.id];
-      final ctx = key?.currentContext;
-      if (ctx != null) {
-        Scrollable.ensureVisible(
-          ctx,
-          duration: const Duration(milliseconds: 350),
-          curve: Curves.easeOutCubic,
-          alignment: 0.25,
-        );
-      }
-    });
   }
 
   /// Renders the entire syllabus as one continuous vertical 3D timeline:
@@ -1478,12 +1529,47 @@ class _LeanTopicRow extends StatelessWidget {
   final VoidCallback onCycleLearning;
   final VoidCallback onToggleSelect;
 
+  Color _coverageIconColor({
+    required TrululuColors c,
+    required SourceCoverage source,
+    required String topicId,
+    required Color attendedColor,
+  }) {
+    if (source.observations.isEmpty) return c.outlineVariant;
+    final hasAttended = source.observations.any((l) => l.attendance == 'attended');
+    final hasMissedUnresolved = source.observations.any(
+      (l) =>
+          l.attendance == 'missed' &&
+          !l.caughtUpTopicIds.contains(topicId) &&
+          l.recoveryDismissedOn == null,
+    );
+    final hasCaughtUp = source.observations.any(
+      (l) => l.attendance == 'missed' && l.caughtUpTopicIds.contains(topicId),
+    );
+    if (hasMissedUnresolved) return c.error;
+    if (hasAttended) return attendedColor;
+    if (hasCaughtUp) return c.warning;
+    return c.onSurfaceVariant;
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.trululu;
     final cov = ctrl.lessonIndex.coverageFor(topic, ctrl.preferences);
     final schoolCovered = cov.school.observations.isNotEmpty;
     final classCovered = cov.tuition.observations.isNotEmpty;
+    final schoolColor = _coverageIconColor(
+      c: c,
+      source: cov.school,
+      topicId: topic.id,
+      attendedColor: c.success,
+    );
+    final classColor = _coverageIconColor(
+      c: c,
+      source: cov.tuition,
+      topicId: topic.id,
+      attendedColor: c.primary,
+    );
 
     return InkWell(
       borderRadius: BorderRadius.circular(12),
@@ -1526,17 +1612,26 @@ class _LeanTopicRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 6),
-            // Tappable School & Class coverage badges (tap to mark, tap again to revert)
+            // Tappable School & Class coverage badges (green/blue = attended, red = missed, amber = caught up)
             InkWell(
               borderRadius: BorderRadius.circular(8),
               onTap: () async {
                 final subj = topic.subject ?? 'al-2028-subject-2';
                 if (schoolCovered) {
-                  await ctrl.undoQuickCoverage(
+                  final reverted = await ctrl.undoQuickCoverage(
                     subjectId: subj,
                     source: 'school',
                     topicId: topic.id,
                   );
+                  if (!reverted && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Edit or delete formal school lesson logs in the Classes tab.',
+                        ),
+                      ),
+                    );
+                  }
                 } else {
                   await ctrl.quickMarkCoverage(
                     subjectId: subj,
@@ -1549,9 +1644,11 @@ class _LeanTopicRow extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(4),
                 child: Icon(
-                  Icons.school_outlined,
-                  size: 16,
-                  color: schoolCovered ? c.success : c.outlineVariant,
+                  schoolColor == c.error
+                      ? Icons.school
+                      : Icons.school_outlined,
+                  size: 17,
+                  color: schoolColor,
                 ),
               ),
             ),
@@ -1560,11 +1657,20 @@ class _LeanTopicRow extends StatelessWidget {
               onTap: () async {
                 final subj = topic.subject ?? 'al-2028-subject-2';
                 if (classCovered) {
-                  await ctrl.undoQuickCoverage(
+                  final reverted = await ctrl.undoQuickCoverage(
                     subjectId: subj,
                     source: 'tuition',
                     topicId: topic.id,
                   );
+                  if (!reverted && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Edit or delete formal class lesson logs in the Classes tab.',
+                        ),
+                      ),
+                    );
+                  }
                 } else {
                   await ctrl.quickMarkCoverage(
                     subjectId: subj,
@@ -1577,9 +1683,11 @@ class _LeanTopicRow extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(4),
                 child: Icon(
-                  Icons.groups_outlined,
-                  size: 16,
-                  color: classCovered ? c.primary : c.outlineVariant,
+                  classColor == c.error
+                      ? Icons.groups
+                      : Icons.groups_outlined,
+                  size: 17,
+                  color: classColor,
                 ),
               ),
             ),
@@ -2113,6 +2221,54 @@ class _LessonDialogState extends State<_LessonDialog> {
               maxLines: 2,
               decoration: const InputDecoration(labelText: 'Notes (optional)'),
             ),
+            if (widget.existing != null) ...[
+              const SizedBox(height: 12),
+              Divider(color: c.outlineVariant),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(foregroundColor: c.error),
+                  onPressed: () async {
+                    final label =
+                        widget.existing!.source == 'school' ? 'school' : 'class';
+                    final ok = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: Text('Delete $label log?'),
+                        content: const Text(
+                          'This removes the log permanently. This cannot be undone.',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx, false),
+                            child: const Text('Cancel'),
+                          ),
+                          FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: c.error,
+                              foregroundColor: c.onPrimary,
+                            ),
+                            onPressed: () => Navigator.pop(ctx, true),
+                            child: const Text('Delete'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (ok == true && context.mounted) {
+                      Navigator.pop(context, (
+                        delete: true,
+                        source: _source,
+                        attendance: _attendance,
+                        date: _dateCtrl.text.trim(),
+                        notes: _notesCtrl.text.trim(),
+                      ));
+                    }
+                  },
+                  icon: const Icon(Icons.delete_outline, size: 17),
+                  label: const Text('Delete log'),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -2133,6 +2289,7 @@ class _LessonDialogState extends State<_LessonDialog> {
               return;
             }
             Navigator.pop(context, (
+              delete: false,
               source: _source,
               attendance: _attendance,
               date: d,

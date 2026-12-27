@@ -278,8 +278,11 @@ class _JourneyScreenState extends State<JourneyScreen> {
                     padding: const EdgeInsets.all(TrululuSpacing.md),
                     child: Column(
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 10,
+                          runSpacing: 6,
                           children: [
                             Wrap(
                               spacing: 10,

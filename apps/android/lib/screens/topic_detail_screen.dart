@@ -632,6 +632,49 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
                                               : c.onSurfaceVariant,
                                         ),
                                       ),
+                                      IconButton(
+                                        tooltip: 'Delete log',
+                                        visualDensity: VisualDensity.compact,
+                                        icon: Icon(Icons.delete_outline,
+                                            size: 18, color: c.error),
+                                        onPressed: () async {
+                                          final label =
+                                              lesson.source == 'school'
+                                                  ? 'school'
+                                                  : 'class';
+                                          final ok = await showDialog<bool>(
+                                            context: context,
+                                            builder: (ctx) => AlertDialog(
+                                              title:
+                                                  Text('Delete $label log?'),
+                                              content: Text(
+                                                'Remove this $label log from ${lesson.date ?? 'this date'}? This cannot be undone.',
+                                              ),
+                                              actions: [
+                                                TextButton(
+                                                  onPressed: () =>
+                                                      Navigator.pop(ctx, false),
+                                                  child: const Text('Cancel'),
+                                                ),
+                                                FilledButton(
+                                                  style:
+                                                      FilledButton.styleFrom(
+                                                    backgroundColor: c.error,
+                                                    foregroundColor:
+                                                        c.onPrimary,
+                                                  ),
+                                                  onPressed: () =>
+                                                      Navigator.pop(ctx, true),
+                                                  child: const Text('Delete'),
+                                                ),
+                                              ],
+                                            ),
+                                          );
+                                          if (ok == true) {
+                                            await ctrl.deleteRecord(lesson.id);
+                                          }
+                                        },
+                                      ),
                                     ],
                                   ),
                                   if (lesson.attendance == 'missed' &&
@@ -682,10 +725,12 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text('Study note & reference',
-                                style: TrululuTypography.titleMd(context)),
+                            Expanded(
+                              child: Text('Study note & reference',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TrululuTypography.titleMd(context)),
+                            ),
                             if (_noteDirty)
                               TextButton(
                                 onPressed: () async {
@@ -733,10 +778,12 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text('Notes (${topicNotes.length})',
-                                style: TrululuTypography.titleMd(context)),
+                            Expanded(
+                              child: Text('Notes (${topicNotes.length})',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TrululuTypography.titleMd(context)),
+                            ),
                             TextButton.icon(
                               onPressed: () =>
                                   _showAddNoteDialog(context, topic),

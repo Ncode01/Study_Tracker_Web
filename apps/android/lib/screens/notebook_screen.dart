@@ -6,7 +6,9 @@ import 'package:share_plus/share_plus.dart';
 
 import '../data/workspace_controller.dart';
 import '../models/al_logic.dart';
+import '../models/curriculum_analytics.dart';
 import '../models/record_models.dart';
+import '../theme/analytics_charts.dart';
 import '../theme/paper_widgets.dart';
 import '../theme/trululu_theme.dart';
 import 'app_shell.dart';
@@ -19,16 +21,24 @@ class NotebookScreen extends StatefulWidget {
   const NotebookScreen({super.key});
 
   @override
-  State<NotebookScreen> createState() => _NotebookScreenState();
+  State<NotebookScreen> createState() => NotebookScreenState();
 }
 
-class _NotebookScreenState extends State<NotebookScreen> {
+class NotebookScreenState extends State<NotebookScreen> {
   String _tab = 'journal'; // journal | coverage | catchup | performance | revision | papers
   String _range = '7'; // 7 | 14 | 30 | week | month
   String _subjectFilter = 'all'; // all | combined-maths | al-2028-subject-X
   int _squareUnitMins = 30; // 15 | 30 | 60
   bool _gapsOnly = false;
   String? _selectedDay;
+  int _extraDailyMinutes = 0; // What-if scenario slider for catch-up projections
+  final Set<String> _expandedCatchupUnits = {};
+
+  /// Allows other tabs (Planner) to open a specific Notebook sub-tab directly.
+  void selectTab(String tab) {
+    if (_tab == tab) return;
+    setState(() => _tab = tab);
+  }
 
   bool _matchesSubject(String? subjectId) {
     if (_subjectFilter == 'all') return true;
@@ -206,15 +216,26 @@ class _NotebookScreenState extends State<NotebookScreen> {
     final filteredSessions = ctrl.sessions
         .where((s) => _matchesSubject(s.subject))
         .toList();
-    final dayCount = _range == '14'
-        ? 14
-        : _range == '30'
-            ? 30
-            : 8;
-    final days = List.generate(
-      dayCount,
-      (i) => ColomboTime.shiftDay(today, i - (dayCount - 1)),
-    );
+    final List<String> days;
+    if (_range == 'week') {
+      final start = ColomboTime.weekStart(today);
+      final span = (ColomboTime.dayDistance(start, today) + 1).clamp(1, 7);
+      days = List.generate(span, (i) => ColomboTime.shiftDay(start, i));
+    } else if (_range == 'month') {
+      final start = '${today.substring(0, 7)}-01';
+      final span = (ColomboTime.dayDistance(start, today) + 1).clamp(1, 31);
+      days = List.generate(span, (i) => ColomboTime.shiftDay(start, i));
+    } else {
+      final dayCount = _range == '14'
+          ? 14
+          : _range == '30'
+              ? 30
+              : 7;
+      days = List.generate(
+        dayCount,
+        (i) => ColomboTime.shiftDay(today, i - (dayCount - 1)),
+      );
+    }
 
     final indSecs = AlCalculations.secondsForDay(filteredSessions, activeDay,
         classification: 'independent-study');
@@ -391,59 +412,94 @@ class _NotebookScreenState extends State<NotebookScreen> {
 
                 const SizedBox(height: TrululuSpacing.sm),
 
-                // Global filter strip (Date range + Subject incl. Combined Maths)
+                // Subject tab selector (All | Combined Maths | Physics | Chemistry)
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
-                      DropdownButton<String>(
-                        value: _subjectFilter,
-                        underline: const SizedBox.shrink(),
-                        items: const [
-                          DropdownMenuItem(
-                              value: 'all', child: Text('All subjects')),
-                          DropdownMenuItem(
-                              value: 'combined-maths',
-                              child: Text('Combined Maths')),
-                          DropdownMenuItem(
-                              value: 'al-2028-subject-0',
-                              child: Text('Pure Maths')),
-                          DropdownMenuItem(
-                              value: 'al-2028-subject-1',
-                              child: Text('Applied Maths')),
-                          DropdownMenuItem(
-                              value: 'al-2028-subject-2',
-                              child: Text('Physics')),
-                          DropdownMenuItem(
-                              value: 'al-2028-subject-3',
-                              child: Text('Chemistry')),
-                        ],
-                        onChanged: (v) =>
-                            setState(() => _subjectFilter = v ?? 'all'),
-                      ),
-                      if (_tab == 'journal') ...[
-                        const SizedBox(width: 12),
-                        DropdownButton<String>(
-                        value: _range,
-                        underline: const SizedBox.shrink(),
-                        items: const [
-                          DropdownMenuItem(
-                              value: '7', child: Text('Last 7 days')),
-                          DropdownMenuItem(
-                              value: '14', child: Text('Last 14 days')),
-                          DropdownMenuItem(
-                              value: '30', child: Text('Last 30 days')),
-                          DropdownMenuItem(
-                              value: 'week', child: Text('Current week')),
-                          DropdownMenuItem(
-                              value: 'month', child: Text('Current month')),
-                        ],
-                        onChanged: (v) => setState(() => _range = v ?? '7'),
-                      ),
-                      ],
+                      for (final s in const [
+                        ('all', 'All', null),
+                        ('combined-maths', 'Combined Maths', 'combined-maths'),
+                        ('al-2028-subject-2', 'Physics', 'al-2028-subject-2'),
+                        ('al-2028-subject-3', 'Chemistry', 'al-2028-subject-3'),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(999),
+                            onTap: () => setState(() {
+                              _subjectFilter = s.$1;
+                              _expandedCatchupUnits.clear();
+                            }),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _subjectFilter == s.$1
+                                    ? c.surfaceContainerLow
+                                    : c.surfaceContainerHigh,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: _subjectFilter == s.$1
+                                      ? c.primary
+                                      : c.outlineVariant,
+                                  width: _subjectFilter == s.$1 ? 1.4 : 1,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (s.$3 != null) ...[
+                                    SubjectDot(
+                                      color: c.subjectColor(s.$3),
+                                      size: 8,
+                                    ),
+                                    const SizedBox(width: 6),
+                                  ],
+                                  Text(
+                                    s.$2,
+                                    style: TrululuTypography.labelSm(
+                                      context,
+                                      color: _subjectFilter == s.$1
+                                          ? c.primary
+                                          : c.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
+
+                if (_tab == 'journal') ...[
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: DropdownButton<String>(
+                      value: _range,
+                      isDense: true,
+                      underline: const SizedBox.shrink(),
+                      items: const [
+                        DropdownMenuItem(
+                            value: '7', child: Text('Last 7 days')),
+                        DropdownMenuItem(
+                            value: '14', child: Text('Last 14 days')),
+                        DropdownMenuItem(
+                            value: '30', child: Text('Last 30 days')),
+                        DropdownMenuItem(
+                            value: 'week', child: Text('Current week')),
+                        DropdownMenuItem(
+                            value: 'month', child: Text('Current month')),
+                      ],
+                      onChanged: (v) => setState(() => _range = v ?? '7'),
+                    ),
+                  ),
+                ],
 
                 const SizedBox(height: TrululuSpacing.md),
 
@@ -628,8 +684,8 @@ class _NotebookScreenState extends State<NotebookScreen> {
                               ),
                             ),
                             TextButton(
-                              onPressed: () =>
-                                  AppShell.maybeOf(context)?.selectTab(2),
+                              onPressed: () => AppShell.maybeOf(context)
+                                  ?.openPlanner(date: activeDay),
                               child: const Text('Open in Planner'),
                             ),
                           ],
@@ -650,35 +706,44 @@ class _NotebookScreenState extends State<NotebookScreen> {
                     ),
                   ),
                 ] else if (_tab == 'coverage') ...[
-                  PaperCard(
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            baseline == null
-                                ? 'Start a learning baseline from current workspace.'
-                                : 'Learning baseline observed ${baseline.created.substring(0, 10)}',
+                  if (baseline == null) ...[
+                    PaperCard(
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 10,
+                        runSpacing: 8,
+                        children: [
+                          Text(
+                            'Start a learning baseline from current workspace.',
                             style: TrululuTypography.labelSm(context),
                           ),
-                        ),
-                        if (baseline == null)
                           OutlinedButton(
                             onPressed: () => ctrl.recordLearningBaseline(),
                             child: const Text('Record baseline'),
                           ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: TrululuSpacing.md),
+                    const SizedBox(height: TrululuSpacing.md),
+                  ],
                   PaperCard(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 6,
                           children: [
                             Text('Syllabus Coverage',
                                 style: TrululuTypography.headlineMd(context)),
+                            if (baseline != null)
+                              Text(
+                                'Since ${ColomboTime.formatDayMonth(baseline.created.substring(0, 10))}',
+                                style: TrululuTypography.labelSm(context),
+                              ),
                             FilterChip(
                               label: const Text('Gaps only'),
                               selected: _gapsOnly,
@@ -716,45 +781,768 @@ class _NotebookScreenState extends State<NotebookScreen> {
                     ),
                   ),
                 ] else if (_tab == 'catchup') ...[
-                  PaperCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  Builder(builder: (_) {
+                    final targetRec = ctrl.activeCatchUpTarget;
+                    final targetConfig = targetRec != null
+                        ? CatchUpTargetConfig.fromRecord(targetRec)
+                        : CatchUpTargetConfig(
+                            title: 'Grade 12 · 2nd Term Test',
+                            deadline: ColomboTime.shiftDay(ctrl.today, 30),
+                          );
+                    final analytics = CatchUpAnalytics.compute(
+                      today: ctrl.today,
+                      target: targetConfig,
+                      topics: ctrl.topics,
+                      topicIndex: ctrl.topicIndex,
+                      lessonIndex: ctrl.lessonIndex,
+                      sessions: ctrl.sessions,
+                      learningEvidence: ctrl.learningEvidence,
+                      topicReviews: ctrl.topicReviews,
+                      preferences: ctrl.preferences,
+                      catalog: ctrl.catalog,
+                      matchesSubject: _matchesSubject,
+                      historyDays: 21,
+                      extraDailyMinutes: _extraDailyMinutes,
+                    );
+
+                    final isOnTrack =
+                        analytics.feasibility.startsWith('On track') ||
+                            analytics.feasibility == 'Target complete';
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text('Catch-up Queue (${catchupRows.length})',
-                            style: TrululuTypography.headlineMd(context)),
-                        const SizedBox(height: 8),
-                        if (catchupRows.isEmpty)
-                          Text(
-                            'All missed school and class topics are caught up.',
-                            style: TrululuTypography.bodyMd(context,
-                                color: c.onSurfaceVariant),
-                          )
-                        else
-                          for (final row in catchupRows)
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(row.topicTitle),
-                              subtitle: Text('${row.lessonTitle} · ${row.date}'),
-                              trailing: TextButton(
-                                onPressed: () => ctrl.addTask(
-                                  title: 'Catch up: ${row.topicTitle}',
-                                  subjectId: row.subjectId,
-                                  topicId: row.topicId,
-                                  date: ctrl.today,
-                                  purpose: 'Learning',
-                                ),
-                                child: const Text('Send to Planner'),
+                        // 1. Compact Target header (edit infrequent target in Settings!)
+                        PaperCard(
+                          borderColor: isOnTrack ? c.success : c.primary,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                targetConfig.title,
+                                style: TrululuTypography.headlineMd(context),
                               ),
-                              onTap: () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => TopicDetailScreen(
-                                      topicId: row.topicId),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Deadline ${targetConfig.deadline} · ${analytics.daysLeft}d left · Change in Settings',
+                                style: TrululuTypography.labelSm(context),
+                              ),
+                              const SizedBox(height: 10),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isOnTrack
+                                      ? c.success.withValues(alpha: 0.14)
+                                      : c.plannerNote,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  '${analytics.feasibility} · ${analytics.measuredFromHistory ? 'Calibrated from history' : 'Using ${analytics.hoursPerPeriodUsed}h/period assumption'}',
+                                  style: TrululuTypography.labelSm(
+                                    context,
+                                    color: isOnTrack ? c.success : c.onSurface,
+                                  ),
                                 ),
                               ),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _AnalyticsStat(
+                                      label: 'Missed debt',
+                                      value: '${analytics.catchUpDebtPeriods}p',
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: _AnalyticsStat(
+                                      label: 'Remaining',
+                                      value: '${analytics.remainingHours}h',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _AnalyticsStat(
+                                      label: 'Req. pace',
+                                      value:
+                                          '${analytics.requiredPeriodsPerWeek}p/w',
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: _AnalyticsStat(
+                                      label: 'Your pace',
+                                      value:
+                                          '${analytics.observedPeriodsPerWeek}p/w',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        const SizedBox(height: 10),
+
+                        // 2. Interactive What-If Scenario Slider
+                        PaperCard(
+                          color: c.plannerNote,
+                          padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      'What-if extra study / day',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TrululuTypography.labelSm(context,
+                                          color: c.onSurface),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      '+${_extraDailyMinutes}m/day${analytics.scenarioEtaDate != null ? ' → ${ColomboTime.formatDayMonth(analytics.scenarioEtaDate!)}' : ''}',
+                                      textAlign: TextAlign.end,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TrululuTypography.monoSm(
+                                        context,
+                                        color: c.primary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Slider(
+                                min: 0,
+                                max: 180,
+                                divisions: 12,
+                                value: _extraDailyMinutes.toDouble(),
+                                onChanged: (v) => setState(
+                                  () => _extraDailyMinutes = v.round(),
+                                ),
+                              ),
+                              if (analytics.observedEtaDate != null)
+                                Text(
+                                  'Current pace ETA: ${ColomboTime.formatDayMonth(analytics.observedEtaDate!)} (${analytics.observedEtaDate})',
+                                  style: TrululuTypography.labelSm(context),
+                                ),
+                            ],
+                          ),
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        // 3. Chart 1: Catch-up Burndown & Dotted Projections
+                        MultiLineAnalyticsChart(
+                          title: 'Catch-up burndown & projections',
+                          subtitle:
+                              'Missed / taught-debt periods remaining (not full syllabus)',
+                          dates: analytics.dates,
+                          todayIndex: analytics.todayIndex,
+                          deadlineIndex: analytics.deadlineIndex,
+                          unit: 'p',
+                          series: [
+                            ChartSeries(
+                              label: 'Debt left',
+                              color: c.primary,
+                              values: analytics.burndownActual,
+                              style: LineStrokeStyle.solid,
+                              fillBelow: true,
                             ),
+                            ChartSeries(
+                              label: 'Target path',
+                              color: c.error,
+                              values: analytics.burndownTargetLine,
+                              style: LineStrokeStyle.dashed,
+                              strokeWidth: 2,
+                            ),
+                            ChartSeries(
+                              label: 'Your pace',
+                              color: c.success,
+                              values: analytics.burndownObservedProjection,
+                              style: LineStrokeStyle.dotted,
+                              strokeWidth: 2.4,
+                            ),
+                            if (_extraDailyMinutes > 0)
+                              ChartSeries(
+                                label: '+${_extraDailyMinutes}m/day',
+                                color: const Color(0xFFD97706),
+                                values: analytics.burndownScenarioProjection,
+                                style: LineStrokeStyle.dotted,
+                                strokeWidth: 2.4,
+                              ),
+                          ],
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        // 4. Chart 2: Period Coverage Growth (%) — Automatically scaled!
+                        MultiLineAnalyticsChart(
+                          title: 'Period coverage growth',
+                          subtitle:
+                              'Ready vs School vs Class (% of syllabus, auto-scaled)',
+                          dates: analytics.dates,
+                          todayIndex: analytics.todayIndex,
+                          deadlineIndex: analytics.deadlineIndex,
+                          unit: '%',
+                          series: [
+                            ChartSeries(
+                              label: 'Ready',
+                              color: c.primary,
+                              values: analytics.coverageReadyLine,
+                              style: LineStrokeStyle.solid,
+                              fillBelow: true,
+                            ),
+                            ChartSeries(
+                              label: 'School',
+                              color: c.success,
+                              values: analytics.coverageSchoolLine,
+                              style: LineStrokeStyle.dashed,
+                              strokeWidth: 1.8,
+                            ),
+                            ChartSeries(
+                              label: 'Class',
+                              color: const Color(0xFFD97706),
+                              values: analytics.coverageClassLine,
+                              style: LineStrokeStyle.dotted,
+                              strokeWidth: 2,
+                            ),
+                            ChartSeries(
+                              label: _extraDailyMinutes > 0
+                                  ? 'Projected (+${_extraDailyMinutes}m)'
+                                  : 'Projected',
+                              color: c.primary,
+                              values: analytics.coverageTargetProjectedLine,
+                              style: LineStrokeStyle.dotted,
+                              strokeWidth: 2.2,
+                            ),
+                          ],
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        // 5. Chart 3: Study Hours Momentum
+                        MultiLineAnalyticsChart(
+                          title: 'Study hours vs target pace',
+                          subtitle:
+                              'Cumulative independent hours logged + required trajectory',
+                          dates: analytics.dates,
+                          todayIndex: analytics.todayIndex,
+                          deadlineIndex: analytics.deadlineIndex,
+                          unit: 'h',
+                          series: [
+                            ChartSeries(
+                              label: 'Cumulative',
+                              color: c.primary,
+                              values: analytics.cumulativeStudyHours,
+                              style: LineStrokeStyle.solid,
+                              fillBelow: true,
+                            ),
+                            ChartSeries(
+                              label: 'Target pace',
+                              color: c.success,
+                              values: analytics.cumulativeTargetHoursLine,
+                              style: LineStrokeStyle.dashed,
+                              strokeWidth: 2,
+                            ),
+                            ChartSeries(
+                              label: 'Daily hrs',
+                              color: const Color(0xFFD97706),
+                              values: analytics.dailyStudyHours,
+                              style: LineStrokeStyle.dotted,
+                              strokeWidth: 1.8,
+                            ),
+                          ],
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        // 6. Subject Period Breakdown (NIE weighted stacked bars)
+                        if (analytics.breakdowns.isNotEmpty)
+                          PaperCard(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'NIE period breakdown by subject',
+                                  style: TrululuTypography.titleMd(context),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Ready (solid) · Taught debt (red) · Unlearned (muted)',
+                                  style: TrululuTypography.labelSm(context),
+                                ),
+                                const SizedBox(height: 12),
+                                for (final b in analytics.breakdowns) ...[
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          b.label,
+                                          overflow: TextOverflow.ellipsis,
+                                          style:
+                                              TrululuTypography.bodyMd(context),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: Text(
+                                          '${b.readyPeriods} / ${b.totalPeriods}p (${b.taughtDebtPeriods}p debt)',
+                                          textAlign: TextAlign.end,
+                                          overflow: TextOverflow.ellipsis,
+                                          style:
+                                              TrululuTypography.monoSm(context),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 5),
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(999),
+                                    child: SizedBox(
+                                      height: 10,
+                                      child: Row(
+                                        children: [
+                                          if (b.readyPeriods > 0)
+                                            Expanded(
+                                              flex: (b.readyPeriods * 10)
+                                                  .round()
+                                                  .clamp(1, 10000),
+                                              child: Container(
+                                                color: c.primary,
+                                              ),
+                                            ),
+                                          if (b.taughtDebtPeriods > 0)
+                                            Expanded(
+                                              flex: (b.taughtDebtPeriods * 10)
+                                                  .round()
+                                                  .clamp(1, 10000),
+                                              child: Container(
+                                                color: c.error,
+                                              ),
+                                            ),
+                                          if (b.unlearnedPeriods > 0)
+                                            Expanded(
+                                              flex: (b.unlearnedPeriods * 10)
+                                                  .round()
+                                                  .clamp(1, 10000),
+                                              child: Container(
+                                                color: c.outlineVariant
+                                                    .withValues(alpha: 0.55),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                ],
+                              ],
+                            ),
+                          ),
+
+                        const SizedBox(height: 16),
+
+                        // 7. Unit-wise collapsible Catch-up timeline (hides units with 0 items)
+                        Builder(builder: (_) {
+                          // Group catch-up rows by ancestor Unit (matching Studies hierarchy)
+                          String unitKeyFor(String topicId) {
+                            StudyRecord? cur = ctrl.topicIndex.byId[topicId];
+                            final leaf = cur;
+                            while (cur != null) {
+                              final title = (cur.title ?? '').trim();
+                              if (RegExp(r'^Unit\s+\d+', caseSensitive: false)
+                                  .hasMatch(title)) {
+                                return cur.id;
+                              }
+                              cur = cur.parent != null
+                                  ? ctrl.topicIndex.byId[cur.parent!]
+                                  : null;
+                            }
+                            // For Combined Maths (Grade -> Term -> Unit -> Sub-topic),
+                            // the leaf's immediate parent is the Unit itself!
+                            if (leaf?.parent != null &&
+                                ctrl.topicIndex.byId.containsKey(leaf!.parent!)) {
+                              return leaf.parent!;
+                            }
+                            return 'other:${leaf?.subject ?? 'all'}';
+                          }
+
+                          final groups = <String,
+                              ({
+                                String id,
+                                String title,
+                                String subjectId,
+                                double totalPeriods,
+                                List<
+                                    ({
+                                      String lessonTitle,
+                                      String topicId,
+                                      String topicTitle,
+                                      String subjectId,
+                                      String date,
+                                    })> rows,
+                              })>{};
+
+                          for (final row in catchupRows) {
+                            final uid = unitKeyFor(row.topicId);
+                            final unitRec = ctrl.topicIndex.byId[uid];
+                            final existing = groups[uid];
+                            final p = analytics.topicPeriods[row.topicId] ?? 0;
+                            if (existing != null) {
+                              existing.rows.add(row);
+                              groups[uid] = (
+                                id: existing.id,
+                                title: existing.title,
+                                subjectId: existing.subjectId,
+                                totalPeriods: existing.totalPeriods + p,
+                                rows: existing.rows,
+                              );
+                            } else {
+                              groups[uid] = (
+                                id: uid,
+                                title: unitRec?.title ??
+                                    c.subjectShortLabel(row.subjectId),
+                                subjectId: row.subjectId,
+                                totalPeriods: p,
+                                rows: [row],
+                              );
+                            }
+                          }
+                          final unitList = groups.values.toList();
+
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      'Catch-up by unit (${catchupRows.length})',
+                                      style:
+                                          TrululuTypography.headlineMd(context),
+                                    ),
+                                  ),
+                                  if (unitList.length > 1)
+                                    TextButton(
+                                      onPressed: () => setState(() {
+                                        if (_expandedCatchupUnits.length ==
+                                            unitList.length) {
+                                          _expandedCatchupUnits.clear();
+                                        } else {
+                                          _expandedCatchupUnits.addAll(
+                                            unitList.map((u) => u.id),
+                                          );
+                                        }
+                                      }),
+                                      child: Text(
+                                        _expandedCatchupUnits.length ==
+                                                unitList.length
+                                            ? 'Collapse all'
+                                            : 'Expand all',
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              if (unitList.isEmpty)
+                                PaperCard(
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.check_circle_outline,
+                                          color: c.success, size: 22),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          'All missed school and class topics are caught up.',
+                                          style: TrululuTypography.bodyMd(
+                                            context,
+                                            color: c.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              else
+                                for (var ui = 0; ui < unitList.length; ui++)
+                                  Builder(builder: (_) {
+                                    final u = unitList[ui];
+                                    final isFirst = ui == 0;
+                                    final isLast = ui == unitList.length - 1;
+                                    final expanded = unitList.length == 1 ||
+                                        _expandedCatchupUnits.contains(u.id);
+                                    final pLabel = u.totalPeriods ==
+                                            u.totalPeriods.roundToDouble()
+                                        ? '${u.totalPeriods.toInt()} periods'
+                                        : '${u.totalPeriods.toStringAsFixed(1)} periods';
+
+                                    return IntrinsicHeight(
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          SizedBox(
+                                            width: 24,
+                                            child: Column(
+                                              children: [
+                                                Container(
+                                                  width: 2.5,
+                                                  height: 18,
+                                                  color: isFirst
+                                                      ? Colors.transparent
+                                                      : c.outlineVariant,
+                                                ),
+                                                Container(
+                                                  width: 14,
+                                                  height: 14,
+                                                  decoration: BoxDecoration(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            5),
+                                                    color: c.error
+                                                        .withValues(alpha: 0.16),
+                                                    border: Border.all(
+                                                      color: c.error,
+                                                      width: 1.8,
+                                                    ),
+                                                  ),
+                                                ),
+                                                Expanded(
+                                                  child: Container(
+                                                    width: 2.5,
+                                                    color: isLast
+                                                        ? Colors.transparent
+                                                        : c.outlineVariant,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Padding(
+                                              padding: const EdgeInsets.only(
+                                                  bottom: 10),
+                                              child: PaperCard(
+                                                padding: EdgeInsets.zero,
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment
+                                                          .stretch,
+                                                  children: [
+                                                    InkWell(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              14),
+                                                      onTap: () =>
+                                                          setState(() {
+                                                        if (!_expandedCatchupUnits
+                                                            .remove(u.id)) {
+                                                          _expandedCatchupUnits
+                                                              .add(u.id);
+                                                        }
+                                                      }),
+                                                      child: Padding(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                          horizontal: 12,
+                                                          vertical: 12,
+                                                        ),
+                                                        child: Row(
+                                                          children: [
+                                                            SubjectDot(
+                                                              color: c
+                                                                  .subjectColor(
+                                                                      u.subjectId),
+                                                              size: 10,
+                                                            ),
+                                                            const SizedBox(
+                                                                width: 8),
+                                                            Expanded(
+                                                              child: Column(
+                                                                crossAxisAlignment:
+                                                                    CrossAxisAlignment
+                                                                        .start,
+                                                                children: [
+                                                                  Text(
+                                                                    u.title,
+                                                                    style: TrululuTypography
+                                                                        .titleMd(
+                                                                            context),
+                                                                  ),
+                                                                  Text(
+                                                                    '${u.rows.length} topic(s) · $pLabel',
+                                                                    style: TrululuTypography
+                                                                        .labelSm(
+                                                                      context,
+                                                                      color:
+                                                                          c.error,
+                                                                    ),
+                                                                  ),
+                                                                ],
+                                                              ),
+                                                            ),
+                                                            Icon(
+                                                              expanded
+                                                                  ? Icons
+                                                                      .expand_less
+                                                                  : Icons
+                                                                      .expand_more,
+                                                              size: 20,
+                                                              color: c
+                                                                  .onSurfaceVariant,
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    if (expanded) ...[
+                                                      Divider(
+                                                        height: 1,
+                                                        color: c.outlineVariant,
+                                                      ),
+                                                      for (var ri = 0;
+                                                          ri < u.rows.length;
+                                                          ri++) ...[
+                                                        if (ri > 0)
+                                                          Divider(
+                                                            height: 1,
+                                                            indent: 12,
+                                                            endIndent: 12,
+                                                            color: c
+                                                                .outlineVariant
+                                                                .withValues(
+                                                                    alpha: 0.6),
+                                                          ),
+                                                        Builder(builder: (_) {
+                                                          final row =
+                                                              u.rows[ri];
+                                                          final alreadyPlanned =
+                                                              ctrl.tasks.any(
+                                                            (t) =>
+                                                                t.topic ==
+                                                                    row.topicId &&
+                                                                t.completed ==
+                                                                    null,
+                                                          );
+                                                          return ListTile(
+                                                            dense: true,
+                                                            contentPadding:
+                                                                const EdgeInsets
+                                                                    .symmetric(
+                                                              horizontal: 12,
+                                                              vertical: 2,
+                                                            ),
+                                                            title: Text(
+                                                              row.topicTitle,
+                                                              style: TrululuTypography
+                                                                  .bodyMd(
+                                                                      context),
+                                                            ),
+                                                            subtitle: Text(
+                                                              ColomboTime
+                                                                  .formatDayMonth(
+                                                                      row.date),
+                                                              style: TrululuTypography
+                                                                  .monoSm(
+                                                                      context),
+                                                            ),
+                                                            trailing:
+                                                                IconButton(
+                                                              tooltip: alreadyPlanned
+                                                                  ? 'Already in Planner — tap to open'
+                                                                  : 'Send to Planner',
+                                                              icon: Icon(
+                                                                alreadyPlanned
+                                                                    ? Icons
+                                                                        .event_available
+                                                                    : Icons
+                                                                        .calendar_today_outlined,
+                                                                size: 18,
+                                                                color: alreadyPlanned
+                                                                    ? c.success
+                                                                    : c.primary,
+                                                              ),
+                                                              onPressed:
+                                                                  () async {
+                                                                if (alreadyPlanned) {
+                                                                  AppShell.maybeOf(
+                                                                          context)
+                                                                      ?.openPlanner(
+                                                                          date:
+                                                                              ctrl.today);
+                                                                  return;
+                                                                }
+                                                                await ctrl
+                                                                    .addTask(
+                                                                  title:
+                                                                      'Catch up: ${row.topicTitle}',
+                                                                  subjectId: row
+                                                                      .subjectId,
+                                                                  topicId: row
+                                                                      .topicId,
+                                                                  date: ctrl
+                                                                      .today,
+                                                                  purpose:
+                                                                      'Learning',
+                                                                );
+                                                                if (context
+                                                                    .mounted) {
+                                                                  ScaffoldMessenger.of(
+                                                                          context)
+                                                                      .showSnackBar(
+                                                                    SnackBar(
+                                                                      content:
+                                                                          Text(
+                                                                        'Added "${row.topicTitle}" to Planner.',
+                                                                      ),
+                                                                    ),
+                                                                  );
+                                                                }
+                                                              },
+                                                            ),
+                                                            onTap: () =>
+                                                                Navigator.of(
+                                                                        context)
+                                                                    .push(
+                                                              MaterialPageRoute<
+                                                                  void>(
+                                                                builder: (_) =>
+                                                                    TopicDetailScreen(
+                                                                  topicId: row
+                                                                      .topicId,
+                                                                ),
+                                                              ),
+                                                            ),
+                                                          );
+                                                        }),
+                                                      ],
+                                                    ],
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  }),
+                            ],
+                          );
+                        }),
                       ],
-                    ),
-                  ),
+                    );
+                  }),
                 ] else if (_tab == 'performance') ...[
                   PaperCard(
                     child: Column(
@@ -990,14 +1778,21 @@ class _EvidenceRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label,
+          Expanded(
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
               style: TrululuTypography.bodyMd(context,
-                  color: emphasized ? c.onSurface : c.onSurfaceVariant)),
-          Text(value,
-              style: TrululuTypography.monoSm(context,
-                  color: emphasized ? c.onSurface : c.onSurfaceVariant)),
+                  color: emphasized ? c.onSurface : c.onSurfaceVariant),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            value,
+            style: TrululuTypography.monoSm(context,
+                color: emphasized ? c.onSurface : c.onSurfaceVariant),
+          ),
         ],
       ),
     );
@@ -1022,10 +1817,15 @@ class _CoverageBar extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(label,
-                style: TrululuTypography.labelSm(context, color: c.onSurface)),
+            Expanded(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: TrululuTypography.labelSm(context, color: c.onSurface),
+              ),
+            ),
+            const SizedBox(width: 8),
             Text('${(ratio * 100).round()}%',
                 style: TrululuTypography.monoSm(context)),
           ],
@@ -1039,6 +1839,32 @@ class _CoverageBar extends StatelessWidget {
             backgroundColor: c.surfaceContainerHigh,
             valueColor: AlwaysStoppedAnimation(color),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AnalyticsStat extends StatelessWidget {
+  const _AnalyticsStat({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.trululu;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          overflow: TextOverflow.ellipsis,
+          style: TrululuTypography.labelSm(context),
+        ),
+        Text(
+          value,
+          overflow: TextOverflow.ellipsis,
+          style: TrululuTypography.monoSm(context, color: c.onSurface),
         ),
       ],
     );
