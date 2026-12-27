@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +12,7 @@ import '../theme/paper_widgets.dart';
 import '../theme/trululu_theme.dart';
 import 'app_shell.dart';
 import 'class_checkin_sheet.dart';
+import 'planner_timeline.dart';
 import 'settings_screen.dart';
 
 /// Screen 7: Unified Chronological Planner with full editing, occurrence
@@ -26,9 +28,29 @@ class PlannerScreen extends StatefulWidget {
 class PlannerScreenState extends State<PlannerScreen> {
   String _view = 'day'; // day | week | month | longterm
   String? _selectedDate;
-  bool _availOpen = false;
   bool _replanOpen = false;
   bool _hideCompleted = false;
+  Timer? _clockTimer;
+  int _lastNowMinute = -1;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastNowMinute = ColomboTime.minutesNow();
+    _clockTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!mounted) return;
+      final now = ColomboTime.minutesNow();
+      if (now != _lastNowMinute) {
+        setState(() => _lastNowMinute = now);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _clockTimer?.cancel();
+    super.dispose();
+  }
 
   /// Allows other tabs (Today, Notebook) to jump straight to a date in Day view.
   void jumpToDate(String date) {
@@ -38,14 +60,184 @@ class PlannerScreenState extends State<PlannerScreen> {
     });
   }
 
-  static const _dayTypeLabels = {
-    'school': 'School day',
-    'absent': 'Absent from school',
-    'holiday': 'Holiday',
-    'free': 'Free day',
-    'rest': 'Rest day',
-    'custom': 'Custom day',
-  };
+  Future<void> _showPlannerOptionsSheet(
+    BuildContext context,
+    WorkspaceController ctrl,
+    String activeDate,
+  ) async {
+    final c = context.trululu;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Planner options', style: TrululuTypography.headlineMd(ctx)),
+            const SizedBox(height: 10),
+            ListTile(
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+              leading: Icon(Icons.schedule_rounded, color: c.primary),
+              title: const Text('Confirm study hours'),
+              subtitle: const Text('Set your available window and focus budget'),
+              onTap: () {
+                safePop(ctx);
+                _showConfirmAvailabilityDialog(context, activeDate);
+              },
+            ),
+            ListTile(
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+              leading: Icon(Icons.event_repeat_rounded, color: c.primary),
+              title: const Text('Add weekly class'),
+              onTap: () {
+                safePop(ctx);
+                _showAddCommitmentDialog(context, activeDate);
+              },
+            ),
+            if (!ctrl.fixedScheduleLoaded)
+              ListTile(
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+                leading: Icon(Icons.download_rounded, color: c.primary),
+                title: const Text('Load fixed weekly schedule'),
+                onTap: () async {
+                  safePop(ctx);
+                  await ClassNotificationService.instance.requestPermission();
+                  final added = await ctrl.loadFixedWeeklySchedule();
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          added == 0
+                              ? 'Weekly schedule already loaded.'
+                              : 'Loaded $added fixed weekly class(es).',
+                        ),
+                      ),
+                    );
+                  }
+                },
+              ),
+            SwitchListTile(
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+              secondary: Icon(Icons.visibility_off_outlined, color: c.primary),
+              title: const Text('Hide completed items'),
+              value: _hideCompleted,
+              onChanged: (v) {
+                setState(() => _hideCompleted = v);
+                safePop(ctx);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showRescheduleSheet(
+    BuildContext context,
+    WorkspaceController ctrl,
+    StudyRecord task,
+    String activeDate,
+    int nowMinute,
+    List<({int start, int end})> freeGaps,
+  ) async {
+    final c = context.trululu;
+    final dur = task.slotMinutes ?? 45;
+    final nextGap = freeGaps
+        .where((g) =>
+            (activeDate != ctrl.today || g.end > nowMinute + dur) &&
+            (g.end - math.max(g.start, activeDate == ctrl.today ? ((nowMinute + 14) ~/ 15) * 15 : g.start)) >= dur)
+        .map((g) => activeDate == ctrl.today
+            ? math.max(g.start, ((nowMinute + 14) ~/ 15) * 15)
+            : g.start)
+        .firstOrNull;
+    final tomorrow = ColomboTime.shiftDay(activeDate, 1);
+
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Reschedule', style: TrululuTypography.headlineMd(ctx)),
+            const SizedBox(height: 2),
+            Text(
+              task.title ?? 'Study block',
+              style: TrululuTypography.labelSm(ctx),
+            ),
+            const SizedBox(height: 12),
+            if (nextGap != null)
+              ListTile(
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+                leading: Icon(Icons.bolt_rounded, color: c.primary),
+                title: Text(
+                  'Next free slot today (${ColomboTime.formatMinutesOfDay(nextGap)})',
+                ),
+                subtitle: Text('${dur}m block'),
+                onTap: () async {
+                  safePop(ctx);
+                  await ctrl.updateTask(
+                    task,
+                    title: task.title ?? 'Study block',
+                    subjectId: task.subject,
+                    date: activeDate,
+                    startMinute: nextGap,
+                    slotMinutes: dur,
+                  );
+                },
+              ),
+            ListTile(
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+              leading: Icon(Icons.wb_sunny_outlined, color: c.primary),
+              title: Text(
+                'Move to tomorrow (${ColomboTime.formatDayMonth(tomorrow)})',
+              ),
+              subtitle: task.startMinute != null
+                  ? Text('Same time · ${ColomboTime.formatMinutesOfDay(task.startMinute!)}')
+                  : const Text('Flexible'),
+              onTap: () async {
+                safePop(ctx);
+                await ctrl.updateTask(
+                  task,
+                  title: task.title ?? 'Study block',
+                  subjectId: task.subject,
+                  date: tomorrow,
+                  startMinute: task.startMinute,
+                  slotMinutes: dur,
+                );
+              },
+            ),
+            ListTile(
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+              leading: Icon(Icons.edit_calendar_outlined, color: c.primary),
+              title: const Text('Pick custom date & time'),
+              onTap: () {
+                safePop(ctx);
+                _showStudyTaskDialog(
+                  context,
+                  defaultDate: activeDate,
+                  existing: task,
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   static const _weekdayNames = [
     '',
@@ -1125,7 +1317,6 @@ class PlannerScreenState extends State<PlannerScreen> {
     final activeDate = _selectedDate ?? ctrl.today;
     final prefs = ctrl.preferences;
     final routine = prefs.personalRoutine ?? PersonalRoutine.defaults;
-    final overrideType = prefs.dayOverrides[activeDate];
     final dayType = AlCalculations.routineDayType(activeDate, prefs);
     final confirmed = ctrl.plannerDayFor(activeDate);
     final window = AlCalculations.studyWindowForDay(activeDate, prefs);
@@ -1137,16 +1328,15 @@ class PlannerScreenState extends State<PlannerScreen> {
     final blockMin = (confirmed?.data['blockMinutes'] as num?)?.toInt() ?? 45;
     final breakMin = (confirmed?.data['breakMinutes'] as num?)?.toInt() ?? 10;
 
-    final dayTasks = ctrl.tasks
-        .where((t) =>
-            (t.date ?? ctrl.today) == activeDate &&
-            (!_hideCompleted || t.completed == null))
+    final allDayTasks = ctrl.tasks
+        .where((t) => (t.date ?? ctrl.today) == activeDate)
         .toList()
       ..sort((a, b) => (a.startMinute ?? 9999).compareTo(b.startMinute ?? 9999));
-
-    final unfinishedTasksCount = ctrl.tasks
-        .where((t) => (t.date ?? ctrl.today) == activeDate && t.completed == null)
-        .length;
+    final dayTasks = _hideCompleted
+        ? allDayTasks.where((t) => t.completed == null).toList()
+        : allDayTasks;
+    final unfinishedTasksCount =
+        allDayTasks.where((t) => t.completed == null).length;
 
     final dayBlocks = ctrl.blocks
         .where((b) =>
@@ -1162,6 +1352,33 @@ class PlannerScreenState extends State<PlannerScreen> {
       final dt = DateTime.tryParse(started);
       return dt != null && ColomboTime.dayKey(dt) == activeDate;
     }).toList();
+
+    // Deduplicate sessions against tasks so the same study work NEVER shows twice.
+    final claimedSessionIds = <String>{};
+    final sessionsByTask = <String, List<StudyRecord>>{};
+    for (final s in daySessions) {
+      final tid = s.data['task']?.toString();
+      if (tid != null && allDayTasks.any((t) => t.id == tid)) {
+        sessionsByTask.putIfAbsent(tid, () => []).add(s);
+        claimedSessionIds.add(s.id);
+      }
+    }
+    // Second pass: match unclaimed sessions to a task sharing the exact same
+    // topic on the same day (e.g. "Catch up: Intermolecular forces" + session
+    // "Intermolecular forces" logged on the same day).
+    for (final task in allDayTasks) {
+      if (sessionsByTask.containsKey(task.id)) continue;
+      if (task.topic == null) continue;
+      for (final s in daySessions) {
+        if (claimedSessionIds.contains(s.id)) continue;
+        if (s.topic == task.topic) {
+          sessionsByTask.putIfAbsent(task.id, () => []).add(s);
+          claimedSessionIds.add(s.id);
+        }
+      }
+    }
+    final standaloneSessions =
+        daySessions.where((s) => !claimedSessionIds.contains(s.id)).toList();
 
     final dayWeekday = ColomboTime.weekdayOf(activeDate);
     final recurringToday = <({
@@ -1193,15 +1410,6 @@ class PlannerScreenState extends State<PlannerScreen> {
       }
     }
 
-    // Actual minutes logged per linked task ID for Plan vs Actual display
-    final actualByTask = <String, int>{};
-    for (final s in daySessions) {
-      final tid = s.data['task']?.toString();
-      if (tid != null) {
-        actualByTask[tid] = (actualByTask[tid] ?? 0) + (s.seconds ~/ 60);
-      }
-    }
-
     final busySlots = _busySlotsForDate(ctrl, activeDate);
     final freeGaps = _computeFreeGaps(
       windowStart: startMin,
@@ -1212,9 +1420,8 @@ class PlannerScreenState extends State<PlannerScreen> {
     final freeMinutesTotal =
         freeGaps.fold<int>(0, (sum, g) => sum + (g.end - g.start));
 
-    final plannedMinutes = ctrl.tasks
-            .where((t) =>
-                (t.date ?? ctrl.today) == activeDate && t.completed == null)
+    final plannedMinutes = allDayTasks
+            .where((t) => t.completed == null)
             .fold<int>(0, (sum, t) => sum + (t.slotMinutes ?? 45)) +
         ctrl.blocks
             .where((b) =>
@@ -1227,10 +1434,22 @@ class PlannerScreenState extends State<PlannerScreen> {
     final loggedMinutes =
         AlCalculations.secondsForDay(ctrl.sessions, activeDate) ~/ 60;
     final nowMinute = ColomboTime.minutesNow();
+    final isToday = activeDate == ctrl.today;
+    final isPastDay = activeDate.compareTo(ctrl.today) < 0;
     final schoolStartMin = routine.leaveMinute;
     final schoolOcc = ctrl.occurrenceFor('routine-school', activeDate);
 
-    // Active Catch-up target integration banner
+    // Track dates in the current week that have tasks/sessions for strip dots.
+    final stripWeekStart = ColomboTime.weekStart(activeDate);
+    final datesWithItems = <String>{};
+    for (var i = 0; i < 7; i++) {
+      final d = ColomboTime.shiftDay(stripWeekStart, i);
+      if (ctrl.tasks.any((t) => (t.date ?? ctrl.today) == d) ||
+          AlCalculations.secondsForDay(ctrl.sessions, d) > 0) {
+        datesWithItems.add(d);
+      }
+    }
+
     final activeTargetRec = ctrl.activeCatchUpTarget;
     final catchUpSummary = activeTargetRec != null
         ? CatchUpAnalytics.compute(
@@ -1261,9 +1480,6 @@ class PlannerScreenState extends State<PlannerScreen> {
           )
         : const [];
 
-    // Build ONE unified chronological timeline for Day view
-    final timelineItems = <({int sortKey, Widget widget})>[];
-
     bool hasConflict(int start, int end, String selfTitle) {
       for (final s in busySlots) {
         if (s.title == selfTitle && s.start == start && s.end == end) continue;
@@ -1272,187 +1488,136 @@ class PlannerScreenState extends State<PlannerScreen> {
       return false;
     }
 
+    // Build deduplicated scheduled blocks & flexible tray.
+    final scheduledBlocks = <TimelineBlockData>[];
+    final flexibleBlocks = <TimelineBlockData>[];
+
     // 1. School block
     if (dayType == 'school') {
       final occOutcome = schoolOcc?.data['outcome']?.toString();
-      timelineItems.add((
-        sortKey: schoolStartMin,
-        widget: PaperCard(
-          color: c.plannerLavender,
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              Icon(Icons.school_outlined, size: 20, color: c.primary),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Text('School',
-                            style: TrululuTypography.titleMd(context)),
-                        if (occOutcome == 'attended') ...[
-                          const SizedBox(width: 6),
-                          Text('Attended',
-                              style: TrululuTypography.labelSm(context,
-                                  color: c.success)),
-                        ],
-                      ],
-                    ),
-                    Text(
-                      '${ColomboTime.formatMinutesOfDay(schoolStartMin)}–${ColomboTime.formatMinutesOfDay(routine.returnMinute)} · Reminder 30m prior',
-                      style: TrululuTypography.monoSm(context),
-                    ),
-                  ],
-                ),
-              ),
-              FilledButton.tonal(
-                onPressed: () => showClassCheckInSheet(
-                  context,
-                  payload: ClassCheckInPayload(
-                    commitmentId: 'routine-school',
-                    subjectId: 'school',
-                    title: 'School',
-                    durationMinutes: routine.returnMinute - schoolStartMin,
-                    isSchool: true,
-                    date: activeDate,
-                  ),
-                ),
-                child: Text(occOutcome == 'attended' ? 'Update' : 'Confirm'),
-              ),
-            ],
+      final attended = occOutcome == 'attended';
+      scheduledBlocks.add(TimelineBlockData(
+        id: 'school-$activeDate',
+        title: 'School',
+        startMinute: schoolStartMin,
+        durationMinutes: math.max(30, routine.returnMinute - schoolStartMin),
+        accentColor: c.primary,
+        isClass: true,
+        isDone: attended,
+        isOverdue: false,
+        subtitle: attended ? 'Attended' : 'Daily school hours',
+        timeBadge:
+            '${ColomboTime.formatMinutesOfDay(schoolStartMin)}–${ColomboTime.formatMinutesOfDay(routine.returnMinute)}',
+        actionLabel: attended ? null : 'Confirm',
+        onAction: () => showClassCheckInSheet(
+          context,
+          payload: ClassCheckInPayload(
+            commitmentId: 'routine-school',
+            subjectId: 'school',
+            title: 'School',
+            durationMinutes: routine.returnMinute - schoolStartMin,
+            isSchool: true,
+            date: activeDate,
           ),
         ),
       ));
     }
 
-    // 2. Recurring commitments (with single-occurrence skip/restore & recording check-in)
+    // 2. Recurring commitments (tuition / papers / recordings)
     for (final rec in recurringToday) {
       final sm = rec.startMinute;
+      if (sm == null) continue;
       final activity = rec.series.activity ?? 'tuition';
-      final isRecording = activity == 'required-recording' ||
-          activity == 'optional-recording';
+      final isRecording =
+          activity == 'required-recording' || activity == 'optional-recording';
       final occOutcome = rec.occurrence?.data['outcome']?.toString();
-      final end = sm != null ? sm + rec.durationMinutes : null;
-      final statusBadge = rec.cancelled
-          ? 'Skipped this date'
+      final done = rec.cancelled ||
+          occOutcome == 'attended' ||
+          occOutcome == 'completed' ||
+          occOutcome == 'skipped';
+      final statusSub = rec.cancelled
+          ? 'Skipped'
           : occOutcome == 'attended'
               ? 'Attended'
               : occOutcome == 'missed'
                   ? 'Missed'
                   : occOutcome == 'completed'
                       ? 'Watched'
-                      : occOutcome == 'skipped'
-                          ? 'Skipped'
-                          : null;
-
-      timelineItems.add((
-        sortKey: sm ?? 9900,
-        widget: Opacity(
-          opacity: rec.cancelled ? 0.55 : 1.0,
-          child: PaperCard(
-            color: c.plannerLavender,
-            padding: const EdgeInsets.all(12),
+                      : (isRecording ? 'Recording' : activity);
+      scheduledBlocks.add(TimelineBlockData(
+        id: 'rec-${rec.series.id}-$activeDate',
+        title: rec.series.title ?? 'Class',
+        startMinute: sm,
+        durationMinutes: rec.durationMinutes,
+        accentColor: c.subjectColor(
+          rec.series.subjectGroup ?? rec.series.subject,
+        ),
+        isClass: true,
+        isDone: done,
+        isOverdue: false,
+        subtitle: statusSub,
+        timeBadge:
+            '${ColomboTime.formatMinutesOfDay(sm)} · ${rec.durationMinutes}m',
+        actionLabel: (!rec.cancelled &&
+                occOutcome == null &&
+                (activity == 'tuition' || isRecording))
+            ? (isRecording ? 'Watched' : 'Check in')
+            : null,
+        onAction: () => showClassCheckInSheet(
+          context,
+          payload: ClassCheckInPayload(
+            commitmentId: rec.series.id,
+            subjectId: rec.series.subject ?? 'al-2028-subject-2',
+            title: rec.series.title ?? 'Class',
+            durationMinutes: rec.durationMinutes,
+            isRecording: isRecording,
+            date: activeDate,
+          ),
+        ),
+        onTap: () => showModalBottomSheet<void>(
+          context: context,
+          showDragHandle: true,
+          useSafeArea: true,
+          builder: (ctx) => Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    SubjectDot(
-                      color: c.subjectColor(
-                        rec.series.subjectGroup ?? rec.series.subject,
-                      ),
-                      size: 10,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            rec.series.title ?? 'Commitment',
-                            style: TrululuTypography.titleMd(context).copyWith(
-                              decoration: rec.cancelled
-                                  ? TextDecoration.lineThrough
-                                  : null,
-                            ),
-                          ),
-                          Text(
-                            sm != null && end != null
-                                ? '${ColomboTime.formatMinutesOfDay(sm)}–${ColomboTime.formatMinutesOfDay(end.clamp(0, 1440))} · ${isRecording ? 'recording' : activity}'
-                                : '$activity · Time unconfirmed',
-                            style: TrululuTypography.monoSm(context),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (statusBadge != null)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: (occOutcome == 'missed' ||
-                                  occOutcome == 'skipped' ||
-                                  rec.cancelled)
-                              ? c.error.withValues(alpha: 0.14)
-                              : c.success.withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          statusBadge,
-                          style: TrululuTypography.labelSm(
-                            context,
-                            color: (occOutcome == 'missed' ||
-                                    occOutcome == 'skipped' ||
-                                    rec.cancelled)
-                                ? c.error
-                                : c.success,
-                          ),
-                        ),
-                      ),
-                  ],
+                Text(rec.series.title ?? 'Class',
+                    style: TrululuTypography.headlineMd(ctx)),
+                const SizedBox(height: 10),
+                ListTile(
+                  leading: Icon(
+                    rec.cancelled
+                        ? Icons.restore_rounded
+                        : Icons.event_busy_rounded,
+                    color: c.primary,
+                  ),
+                  title: Text(
+                      rec.cancelled ? 'Restore this date' : 'Skip this date'),
+                  onTap: () {
+                    safePop(ctx);
+                    ctrl.setOccurrenceStatus(
+                      seriesId: rec.series.id,
+                      originalDate: activeDate,
+                      cancelled: !rec.cancelled,
+                    );
+                  },
                 ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  children: [
-                    if (!rec.cancelled && (activity == 'tuition' || isRecording))
-                      TextButton(
-                        onPressed: () => showClassCheckInSheet(
-                          context,
-                          payload: ClassCheckInPayload(
-                            commitmentId: rec.series.id,
-                            subjectId: rec.series.subject ?? 'al-2028-subject-2',
-                            title: rec.series.title ?? 'Class',
-                            durationMinutes: rec.durationMinutes,
-                            isRecording: isRecording,
-                            date: activeDate,
-                          ),
-                        ),
-                        child: Text(isRecording ? 'Mark watched' : 'Check in'),
-                      ),
-                    TextButton(
-                      onPressed: () => ctrl.setOccurrenceStatus(
-                        seriesId: rec.series.id,
-                        originalDate: activeDate,
-                        cancelled: !rec.cancelled,
-                      ),
-                      child: Text(
-                        rec.cancelled ? 'Restore date' : 'Skip date',
-                      ),
-                    ),
-                    TextButton(
-                      style: TextButton.styleFrom(foregroundColor: c.error),
-                      onPressed: () => _confirmDeleteItem(
-                        context,
-                        id: rec.series.id,
-                        kindLabel: 'weekly commitment',
-                        title: rec.series.title ?? 'Commitment',
-                      ),
-                      child: const Text('Delete series'),
-                    ),
-                  ],
+                ListTile(
+                  leading: Icon(Icons.delete_outline, color: c.error),
+                  title: Text('Delete series',
+                      style: TextStyle(color: c.error)),
+                  onTap: () {
+                    safePop(ctx);
+                    _confirmDeleteItem(
+                      context,
+                      id: rec.series.id,
+                      kindLabel: 'weekly commitment',
+                      title: rec.series.title ?? 'Commitment',
+                    );
+                  },
                 ),
               ],
             ),
@@ -1461,296 +1626,149 @@ class PlannerScreenState extends State<PlannerScreen> {
       ));
     }
 
-    // 3. Scheduled blocks (e.g., missed-class recording slots)
+    // 3. Scheduled blocks
     for (final block in dayBlocks) {
       final dur = (block.data['durationMinutes'] as num?)?.toInt() ?? 60;
       final sm = block.startMinute;
-      timelineItems.add((
-        sortKey: sm ?? 9910,
-        widget: PaperCard(
-          color: c.surfaceContainerLow,
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              Checkbox(
-                value: block.completed != null,
-                onChanged: (_) => ctrl.toggleBlockCompleted(block),
-              ),
-              SubjectDot(color: c.subjectColor(block.subject), size: 9),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      block.title ?? 'Scheduled block',
-                      style: TrululuTypography.titleMd(context).copyWith(
-                        decoration: block.completed != null
-                            ? TextDecoration.lineThrough
-                            : null,
-                      ),
-                    ),
-                    Text(
-                      sm != null
-                          ? '${ColomboTime.formatMinutesOfDay(sm)}–${ColomboTime.formatMinutesOfDay((sm + dur).clamp(0, 1440))} · ${dur}m'
-                          : '${dur}m block',
-                      style: TrululuTypography.monoSm(context),
-                    ),
-                  ],
+      if (sm == null) continue;
+      final isDone = block.completed != null;
+      final isOverdue = !isDone &&
+          (isPastDay || (isToday && sm + dur <= nowMinute));
+      scheduledBlocks.add(TimelineBlockData(
+        id: block.id,
+        title: block.title ?? 'Block',
+        startMinute: sm,
+        durationMinutes: dur,
+        accentColor: c.subjectColor(block.subject),
+        isDone: isDone,
+        isOverdue: isOverdue,
+        subtitle: isOverdue ? 'Missed slot' : '${dur}m block',
+        timeBadge: '${ColomboTime.formatMinutesOfDay(sm)} · ${dur}m',
+        onToggleDone: () => ctrl.toggleBlockCompleted(block),
+        onStart: isDone
+            ? null
+            : () => AppShell.maybeOf(context)?.openFocus(
+                  subjectId: block.subject ?? 'al-2028-subject-2',
+                  topicTitle: block.title,
+                  purpose: 'Learning',
                 ),
-              ),
-              if (block.completed == null)
-                IconButton(
-                  tooltip: 'Start Focus',
-                  icon: Icon(Icons.play_circle_outline, color: c.primary),
-                  onPressed: () => AppShell.maybeOf(context)?.openFocus(
-                    subjectId: block.subject ?? 'al-2028-subject-2',
-                    topicTitle: block.title,
-                    purpose: 'Learning',
-                  ),
-                ),
-              IconButton(
-                tooltip: 'Delete block',
-                icon: Icon(Icons.delete_outline, size: 18, color: c.error),
-                onPressed: () => _confirmDeleteItem(
-                  context,
-                  id: block.id,
-                  kindLabel: 'block',
-                  title: block.title ?? 'Block',
-                ),
-              ),
-            ],
-          ),
-        ),
       ));
     }
 
-    // 4. Planned Study Tasks (with Plan vs Actual, conflict warnings & Edit!)
+    // 4. Planned Study Tasks (merged with any matched Focus sessions!)
     for (final task in dayTasks) {
-      final sm = task.startMinute;
-      final dur = task.slotMinutes ?? 45;
-      final loggedOnTask = actualByTask[task.id] ?? 0;
-      final conflict = sm != null &&
-          task.completed == null &&
-          hasConflict(sm, sm + dur, task.title ?? 'Study task');
+      final matched = sessionsByTask[task.id] ?? const [];
+      final loggedMins =
+          matched.fold<int>(0, (sum, s) => sum + math.max(1, s.seconds ~/ 60));
+      int? sessionStartMin;
+      if (matched.isNotEmpty) {
+        final firstDt = DateTime.tryParse(matched.first.started ?? '');
+        if (firstDt != null) sessionStartMin = ColomboTime.minutesNow(firstDt);
+      }
 
-      timelineItems.add((
-        sortKey: sm ?? 9950,
-        widget: DashedPaperCard(
-          dashColor: task.completed != null
-              ? c.outline
-              : conflict
-                  ? c.error
-                  : c.primary,
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Checkbox(
-                    visualDensity: VisualDensity.compact,
-                    value: task.completed != null,
-                    onChanged: (_) => ctrl.toggleTaskCompleted(task),
-                  ),
-                  Expanded(
-                    child: InkWell(
-                      onTap: () => _showStudyTaskDialog(
-                        context,
-                        defaultDate: activeDate,
-                        existing: task,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Wrap(
-                            spacing: 6,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              SubjectDot(
-                                  color: c.subjectColor(task.subject), size: 8),
-                              Text(
-                                task.purpose ?? 'Study',
-                                style: TrululuTypography.labelSm(context),
-                              ),
-                              if (task.locked)
-                                Icon(Icons.lock, size: 13, color: c.primary),
-                              if (conflict)
-                                Text(
-                                  'Overlap',
-                                  style: TrululuTypography.labelSm(context,
-                                      color: c.error),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            task.title ?? 'Study block',
-                            style: TrululuTypography.titleMd(context).copyWith(
-                              decoration: task.completed != null
-                                  ? TextDecoration.lineThrough
-                                  : null,
-                            ),
-                          ),
-                          Text(
-                            '${sm != null ? '${ColomboTime.formatMinutesOfDay(sm)}–${ColomboTime.formatMinutesOfDay((sm + dur).clamp(0, 1440))} · ${dur}m' : 'Flexible · ${dur}m'}${loggedOnTask > 0 ? ' · Studied ${loggedOnTask}m' : ''}',
-                            style: TrululuTypography.monoSm(
-                              context,
-                              color: loggedOnTask > 0
-                                  ? c.success
-                                  : c.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (task.completed == null)
-                    FilledButton(
-                      onPressed: () => AppShell.maybeOf(context)?.openFocus(
-                        subjectId: task.subject ?? 'al-2028-subject-2',
-                        topicId: task.topic,
-                        topicTitle: task.title,
-                        taskId: task.id,
-                        purpose: task.purpose ?? 'Practicing',
-                      ),
-                      child: const Text('Start'),
-                    ),
-                  IconButton(
-                    tooltip: 'Edit task',
-                    icon: const Icon(Icons.edit_outlined, size: 18),
-                    onPressed: () => _showStudyTaskDialog(
-                      context,
-                      defaultDate: activeDate,
-                      existing: task,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
+      final isDone = task.completed != null || loggedMins > 0;
+      final effectiveStart = task.startMinute ?? sessionStartMin;
+      final dur = task.slotMinutes ?? (loggedMins > 0 ? loggedMins : 45);
+      final conflict = task.startMinute != null &&
+          !isDone &&
+          hasConflict(task.startMinute!, task.startMinute! + dur,
+              task.title ?? 'Study task');
+      final isOverdue = !isDone &&
+          effectiveStart != null &&
+          (isPastDay || (isToday && effectiveStart + dur <= nowMinute));
+
+      final metaParts = <String>[
+        task.purpose ?? 'Study',
+        if (conflict) 'Overlap',
+        if (loggedMins > 0) 'Studied ${loggedMins}m',
+        if (isOverdue) 'Past due',
+      ];
+
+      final cardData = TimelineBlockData(
+        id: task.id,
+        title: task.title ?? 'Study block',
+        startMinute: effectiveStart ?? 0,
+        durationMinutes: loggedMins > 0 && task.startMinute == null
+            ? math.max(25, loggedMins)
+            : dur,
+        accentColor: c.subjectColor(task.subject),
+        isDone: isDone,
+        isOverdue: isOverdue,
+        isLocked: task.locked,
+        hasConflict: conflict,
+        dragTask: isDone ? null : task,
+        subtitle: metaParts.join(' · '),
+        timeBadge: effectiveStart != null
+            ? '${ColomboTime.formatMinutesOfDay(effectiveStart)} · ${loggedMins > 0 ? '${loggedMins}m' : '${dur}m'}'
+            : '${dur}m',
+        onToggleDone: () => ctrl.toggleTaskCompleted(task),
+        onTap: () => _showStudyTaskDialog(
+          context,
+          defaultDate: activeDate,
+          existing: task,
         ),
-      ));
+        onStart: isDone
+            ? null
+            : () => AppShell.maybeOf(context)?.openFocus(
+                  subjectId: task.subject ?? 'al-2028-subject-2',
+                  topicId: task.topic,
+                  topicTitle: task.title,
+                  taskId: task.id,
+                  purpose: task.purpose ?? 'Practicing',
+                ),
+        onReschedule: isOverdue
+            ? () => _showRescheduleSheet(
+                  context,
+                  ctrl,
+                  task,
+                  activeDate,
+                  nowMinute,
+                  freeGaps,
+                )
+            : null,
+      );
+
+      if (effectiveStart != null) {
+        scheduledBlocks.add(cardData);
+      } else {
+        flexibleBlocks.add(cardData);
+      }
     }
 
-    // 5. Actual Focus Sessions logged on this date
-    for (final s in daySessions) {
+    // 5. Truly standalone / unmatched Focus sessions
+    for (final s in standaloneSessions) {
       final dt = DateTime.tryParse(s.started ?? '');
-      final localStartMin = dt != null ? ColomboTime.minutesNow(dt) : 9980;
+      if (dt == null) continue;
+      final localStartMin = ColomboTime.minutesNow(dt);
       final mins = math.max(1, s.seconds ~/ 60);
       final topicTitle =
           s.topic != null ? ctrl.topicIndex.byId[s.topic!]?.title : null;
-      timelineItems.add((
-        sortKey: localStartMin,
-        widget: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: c.success.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: c.success.withValues(alpha: 0.4)),
-          ),
-          child: Row(
-            children: [
-              SubjectDot(color: c.subjectColor(s.subject), size: 9),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      topicTitle ?? '${c.subjectShortLabel(s.subject)} session',
-                      style: TrululuTypography.titleMd(context),
-                    ),
-                    Text(
-                      '${ColomboTime.formatMinutesOfDay(localStartMin)} · Actual ${mins}m · ${s.purpose ?? 'Study'}',
-                      style: TrululuTypography.monoSm(context, color: c.success),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(Icons.check_circle, size: 18, color: c.success),
-            ],
-          ),
-        ),
+      scheduledBlocks.add(TimelineBlockData(
+        id: 'sess-${s.id}',
+        title: topicTitle ?? '${c.subjectShortLabel(s.subject)} session',
+        startMinute: localStartMin,
+        durationMinutes: math.max(25, mins),
+        accentColor: c.subjectColor(s.subject),
+        isDone: true,
+        isOverdue: false,
+        subtitle: '${s.purpose ?? 'Study'} · Logged ${mins}m',
+        timeBadge: '${ColomboTime.formatMinutesOfDay(localStartMin)} · ${mins}m',
       ));
     }
 
-    // 6. Actionable Free Time Gaps inside the study window
-    for (final g in freeGaps) {
-      final dur = g.end - g.start;
-      timelineItems.add((
-        sortKey: g.start,
-        widget: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: () => _showStudyTaskDialog(
-            context,
-            defaultDate: activeDate,
-            prefillStartMinute: g.start,
-            prefillDuration: dur.clamp(30, 60),
-          ),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: c.outlineVariant.withValues(alpha: 0.7),
-              ),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.add_circle_outline, size: 15, color: c.primary),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    '${ColomboTime.formatMinutesOfDay(g.start)}–${ColomboTime.formatMinutesOfDay(g.end)} · ${dur}m free',
-                    overflow: TextOverflow.ellipsis,
-                    style: TrululuTypography.monoSm(
-                      context,
-                      color: c.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  'Slot study',
-                  style: TrululuTypography.labelSm(context, color: c.primary),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ));
+    // Compute dynamic hour-grid bounds so nothing sits outside the grid.
+    var gridStart = startMin;
+    var gridEnd = endMin;
+    for (final b in scheduledBlocks) {
+      if (b.startMinute < gridStart) gridStart = b.startMinute;
+      if (b.startMinute + b.durationMinutes > gridEnd) {
+        gridEnd = b.startMinute + b.durationMinutes;
+      }
     }
-
-    // 7. True chronological "Now" indicator line
-    if (activeDate == ctrl.today) {
-      timelineItems.add((
-        sortKey: nowMinute,
-        widget: Row(
-          children: [
-            SizedBox(
-              width: 52,
-              child: Text(
-                ColomboTime.formatMinutesOfDay(nowMinute),
-                style: TrululuTypography.monoSm(context, color: c.error),
-              ),
-            ),
-            Container(
-              width: 9,
-              height: 9,
-              decoration: BoxDecoration(
-                color: c.error,
-                shape: BoxShape.circle,
-              ),
-            ),
-            Expanded(child: Container(height: 2.5, color: c.error)),
-          ],
-        ),
-      ));
+    if (isToday) {
+      if (nowMinute < gridStart) gridStart = nowMinute;
+      if (nowMinute > gridEnd) gridEnd = nowMinute;
     }
-
-    timelineItems.sort((a, b) => a.sortKey.compareTo(b.sortKey));
 
     void shiftHeaderDate(int dir) {
       setState(() {
@@ -1835,6 +1853,13 @@ class PlannerScreenState extends State<PlannerScreen> {
                       : c.warning,
                 ),
                 IconButton(
+                  tooltip: 'Planner options',
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.tune_rounded, size: 20, color: c.onSurface),
+                  onPressed: () =>
+                      _showPlannerOptionsSheet(context, ctrl, activeDate),
+                ),
+                IconButton(
                   tooltip: 'Settings',
                   visualDensity: VisualDensity.compact,
                   icon: Icon(Icons.settings_outlined,
@@ -1851,17 +1876,18 @@ class PlannerScreenState extends State<PlannerScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(
                 TrululuSpacing.pageMargin,
-                TrululuSpacing.md,
+                TrululuSpacing.sm,
                 TrululuSpacing.pageMargin,
                 96,
               ),
               children: [
-                // View Switcher
-                PaperCard(
-                  color: c.surfaceContainerHigh,
+                // Sleek View Switcher Pill
+                Container(
                   padding: const EdgeInsets.all(4),
-                  radius: 999,
-                  elevated: false,
+                  decoration: BoxDecoration(
+                    color: c.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
                   child: Row(
                     children: [
                       for (final tab in const [
@@ -1876,25 +1902,22 @@ class PlannerScreenState extends State<PlannerScreen> {
                             onTap: () => setState(() => _view = tab.$1),
                             child: AnimatedContainer(
                               duration: const Duration(milliseconds: 180),
-                              height: 36,
+                              height: 34,
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
                                 color: _view == tab.$1
-                                    ? c.surfaceContainerLow
+                                    ? c.onSurface
                                     : Colors.transparent,
                                 borderRadius: BorderRadius.circular(999),
-                                border: _view == tab.$1
-                                    ? Border.all(color: c.outline)
-                                    : null,
                               ),
                               child: Text(
                                 tab.$2,
                                 style: TrululuTypography.labelSm(
                                   context,
                                   color: _view == tab.$1
-                                      ? c.primary
+                                      ? c.surface
                                       : c.onSurfaceVariant,
-                                ),
+                                ).copyWith(fontWeight: FontWeight.w600),
                               ),
                             ),
                           ),
@@ -1903,221 +1926,77 @@ class PlannerScreenState extends State<PlannerScreen> {
                   ),
                 ),
 
-                const SizedBox(height: TrululuSpacing.md),
+                const SizedBox(height: 10),
 
                 if (_view == 'day') ...[
-                  // Catch-up Target Pace Bar (live link to Notebook target!)
-                  if (catchUpSummary != null) ...[
-                    InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: () => AppShell.maybeOf(context)
-                          ?.openNotebook(tab: 'catchup'),
-                      child: PaperCard(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 10),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(Icons.flag_outlined,
-                                    size: 15, color: c.primary),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    '${catchUpSummary.target.title} · ${catchUpSummary.daysLeft}d left',
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TrululuTypography.labelSm(context,
-                                        color: c.onSurface),
-                                  ),
-                                ),
-                                Text(
-                                  '${catchUpSummary.catchUpDebtPeriods}p debt',
-                                  style: TrululuTypography.monoSm(context,
-                                      color: c.primary),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(999),
-                              child: LinearProgressIndicator(
-                                value: catchUpSummary.requiredPeriods > 0
-                                    ? (catchUpSummary.readyPeriods /
-                                            catchUpSummary.requiredPeriods)
-                                        .clamp(0.0, 1.0)
-                                    : 1.0,
-                                minHeight: 6,
-                                backgroundColor: c.surfaceContainerHigh,
-                                valueColor:
-                                    AlwaysStoppedAnimation(c.primary),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                  ],
-
-                  // Compact Availability Banner (Day view only!)
-                  PaperCard(
-                    color: c.plannerNote,
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(Icons.schedule, size: 17, color: c.primary),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                '${_dayTypeLabels[dayType] ?? dayType} · ${ColomboTime.formatMinutesOfDay(startMin)}–${ColomboTime.formatMinutesOfDay(endMin)}',
-                                overflow: TextOverflow.ellipsis,
-                                style: TrululuTypography.labelSm(context,
-                                    color: c.onSurface),
-                              ),
-                            ),
-                            TextButton(
-                              onPressed: () =>
-                                  setState(() => _availOpen = !_availOpen),
-                              child: Text(_availOpen ? 'Hide' : 'Edit'),
-                            ),
-                          ],
-                        ),
-                        if (_availOpen) ...[
-                          const Divider(),
-                          DropdownButtonFormField<String?>(
-                            initialValue: overrideType,
-                            decoration: const InputDecoration(
-                              labelText: 'Day type override',
-                            ),
-                            items: [
-                              const DropdownMenuItem(
-                                value: null,
-                                child: Text('Use routine default'),
-                              ),
-                              for (final entry in _dayTypeLabels.entries)
-                                DropdownMenuItem(
-                                  value: entry.key,
-                                  child: Text(entry.value),
-                                ),
-                            ],
-                            onChanged: (v) =>
-                                ctrl.setDayOverride(activeDate, v),
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            children: [
-                              FilledButton.tonal(
-                                onPressed: () =>
-                                    _showConfirmAvailabilityDialog(
-                                        context, activeDate),
-                                child: const Text('Confirm hours'),
-                              ),
-                              OutlinedButton(
-                                onPressed: () => _showAddCommitmentDialog(
-                                    context, activeDate),
-                                child: const Text('Add weekly class'),
-                              ),
-                              if (!ctrl.fixedScheduleLoaded)
-                                OutlinedButton.icon(
-                                  onPressed: () async {
-                                    await ClassNotificationService.instance
-                                        .requestPermission();
-                                    final added =
-                                        await ctrl.loadFixedWeeklySchedule();
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                            added == 0
-                                                ? 'Weekly schedule already loaded.'
-                                                : 'Loaded $added fixed weekly class(es).',
-                                          ),
-                                        ),
-                                      );
-                                    }
-                                  },
-                                  icon:
-                                      const Icon(Icons.event_repeat, size: 15),
-                                  label: const Text('Load fixed schedule'),
-                                ),
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
+                  // 7-day circular date strip
+                  PlannerWeekStrip(
+                    activeDate: activeDate,
+                    today: ctrl.today,
+                    datesWithItems: datesWithItems,
+                    onSelectDate: (d) => setState(() => _selectedDate = d),
                   ),
 
                   const SizedBox(height: 10),
 
-                  // Summary Metrics Strip
-                  PaperCard(
-                    color: c.surfaceContainerLow,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 10),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _PlannerStat(
-                              label: 'Planned', value: '${plannedMinutes}m'),
-                        ),
-                        Expanded(
-                          child: _PlannerStat(
-                              label: 'Logged', value: '${loggedMinutes}m'),
-                        ),
-                        Expanded(
-                          child: _PlannerStat(
-                              label: 'Free', value: '${freeMinutesTotal}m'),
-                        ),
-                        Expanded(
-                          child: _PlannerStat(
-                            label: 'Budget left',
-                            value: budgetMin != null
-                                ? '${(budgetMin - loggedMinutes).clamp(0, 1440)}m'
-                                : '—',
-                          ),
-                        ),
-                      ],
-                    ),
+                  // Compact Timezy-style summary row
+                  PlannerSummaryRow(
+                    plannedMinutes: plannedMinutes,
+                    loggedMinutes: loggedMinutes,
+                    freeMinutes: freeMinutesTotal,
+                    budgetLeftMinutes: budgetMin != null
+                        ? (budgetMin - loggedMinutes).clamp(0, 1440)
+                        : null,
                   ),
 
                   const SizedBox(height: 10),
 
-                  // Quick Top Actions (Add study | Auto-plan | Hide done)
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
+                  // Slim quick actions row
+                  Row(
                     children: [
-                      FilledButton.icon(
-                        onPressed: () => _showStudyTaskDialog(
-                          context,
-                          defaultDate: activeDate,
-                          prefillStartMinute: freeGaps.firstOrNull?.start,
+                      Expanded(
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                          ),
+                          onPressed: () => _showStudyTaskDialog(
+                            context,
+                            defaultDate: activeDate,
+                            prefillStartMinute: freeGaps.firstOrNull?.start,
+                          ),
+                          icon: const Icon(Icons.add_rounded, size: 18),
+                          label: const Text('Add study'),
                         ),
-                        icon: const Icon(Icons.add, size: 17),
-                        label: const Text('Add study'),
                       ),
+                      const SizedBox(width: 8),
                       OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 10),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        ),
                         onPressed: () =>
                             setState(() => _replanOpen = !_replanOpen),
-                        icon: const Icon(Icons.auto_awesome, size: 16),
+                        icon: const Icon(Icons.auto_awesome_rounded, size: 16),
                         label: const Text('Auto-plan'),
                       ),
                       if (unfinishedTasksCount > 0 &&
-                          activeDate.compareTo(ctrl.today) <= 0)
-                        OutlinedButton(
+                          activeDate.compareTo(ctrl.today) <= 0) ...[
+                        const SizedBox(width: 6),
+                        IconButton(
+                          tooltip: 'Roll unfinished to tomorrow',
+                          icon: Icon(Icons.fast_forward_rounded,
+                              size: 20, color: c.primary),
                           onPressed: () async {
-                            final nextDay = ColomboTime.shiftDay(
-                                activeDate, 1);
-                            final count =
-                                await ctrl.rollForwardUnfinishedTasks(
-                                    activeDate, nextDay);
+                            final nextDay =
+                                ColomboTime.shiftDay(activeDate, 1);
+                            final count = await ctrl.rollForwardUnfinishedTasks(
+                                activeDate, nextDay);
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
@@ -2127,17 +2006,12 @@ class PlannerScreenState extends State<PlannerScreen> {
                               );
                             }
                           },
-                          child: const Text('Roll → tomorrow'),
                         ),
-                      FilterChip(
-                        label: const Text('Hide done'),
-                        selected: _hideCompleted,
-                        onSelected: (v) => setState(() => _hideCompleted = v),
-                      ),
+                      ],
                     ],
                   ),
 
-                  // Smart Multi-Task Auto-Plan Preview
+                  // Smart Auto-Plan preview
                   if (_replanOpen) ...[
                     const SizedBox(height: 10),
                     PaperCard(
@@ -2218,13 +2092,38 @@ class PlannerScreenState extends State<PlannerScreen> {
                     ),
                   ],
 
+                  if (flexibleBlocks.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    FlexibleTasksTray(items: flexibleBlocks),
+                  ],
+
                   const SizedBox(height: 12),
 
-                  // Unified Chronological Timeline
-                  for (final entry in timelineItems) ...[
-                    entry.widget,
-                    const SizedBox(height: 8),
-                  ],
+                  // True Hourly Drag-and-Drop Timeline with live moving red Now line
+                  PlannerDayTimeline(
+                    gridStartMinute: gridStart,
+                    gridEndMinute: gridEnd,
+                    isToday: isToday,
+                    nowMinute: nowMinute,
+                    blocks: scheduledBlocks,
+                    onDropTask: (task, targetStart) async {
+                      final dur = task.slotMinutes ?? 45;
+                      await ctrl.updateTask(
+                        task,
+                        title: task.title ?? 'Study block',
+                        subjectId: task.subject,
+                        date: activeDate,
+                        startMinute: targetStart,
+                        slotMinutes: dur,
+                      );
+                    },
+                    onTapEmptySlot: (slotStart) => _showStudyTaskDialog(
+                      context,
+                      defaultDate: activeDate,
+                      prefillStartMinute: slotStart,
+                      prefillDuration: 45,
+                    ),
+                  ),
                 ] else if (_view == 'week') ...[
                   _WeekView(
                     ctrl: ctrl,
@@ -2328,31 +2227,6 @@ class PlannerScreenState extends State<PlannerScreen> {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _PlannerStat extends StatelessWidget {
-  const _PlannerStat({required this.label, required this.value});
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.trululu;
-    return Column(
-      children: [
-        Text(
-          label,
-          overflow: TextOverflow.ellipsis,
-          style: TrululuTypography.labelSm(context),
-        ),
-        Text(
-          value,
-          overflow: TextOverflow.ellipsis,
-          style: TrululuTypography.monoSm(context, color: c.onSurface),
-        ),
-      ],
     );
   }
 }
