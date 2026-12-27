@@ -536,32 +536,6 @@ class NotebookScreenState extends State<NotebookScreen> {
                       today: today,
                       matchesSubject: _matchesSubject,
                     );
-                    final cubeColumns = days.map((d) {
-                      final bySubj = AlCalculations.subjectSecondsForDay(
-                          filteredSessions, d);
-                      final combined = (bySubj['al-2028-subject-0'] ?? 0) +
-                          (bySubj['al-2028-subject-1'] ?? 0);
-                      final cubes = <Color>[];
-                      for (final pair in [
-                        (c.subjectMaths, combined),
-                        (c.subjectPhysics, bySubj['al-2028-subject-2'] ?? 0),
-                        (c.subjectChemistry, bySubj['al-2028-subject-3'] ?? 0),
-                      ]) {
-                        final count =
-                            (pair.$2 ~/ (_squareUnitMins * 60)).clamp(0, 8);
-                        for (var i = 0; i < count; i++) {
-                          cubes.add(pair.$1);
-                        }
-                      }
-                      return CubeDayColumn(
-                        date: d,
-                        dayLabel: d.substring(8, 10),
-                        cubeColors: cubes,
-                        isSelected: d == activeDay,
-                        isToday: d == today,
-                      );
-                    }).toList();
-
                     final paceRefs = <ChartReferenceLine>[
                       if (todayPace.bestDayHours != null &&
                           todayPace.bestDayHours! > 0)
@@ -600,7 +574,7 @@ class NotebookScreenState extends State<NotebookScreen> {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // 1. 3D Isometric Cube Study Ledger
+                        // 1. Original Clean Study Square Ledger
                         PaperCard(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -619,7 +593,7 @@ class NotebookScreenState extends State<NotebookScreen> {
                                               context),
                                         ),
                                         Text(
-                                          '3D study cubes · Tap a day · 1 cube = ${_squareUnitMins}m',
+                                          'Tap a day column · 1 sq = ${_squareUnitMins}m',
                                           style:
                                               TrululuTypography.labelSm(context),
                                         ),
@@ -659,10 +633,124 @@ class NotebookScreenState extends State<NotebookScreen> {
                                 ],
                               ),
                               const SizedBox(height: 12),
-                              Journal3DCubeLedger(
-                                columns: cubeColumns,
-                                onSelectDay: (d) =>
-                                    setState(() => _selectedDay = d),
+                              NotebookGridBackground(
+                                backgroundColor: c.plannerPaper,
+                                gridStep: 18,
+                                child: Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    border: Border.all(color: c.outline),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      Container(
+                                        height: 128,
+                                        decoration: BoxDecoration(
+                                          border: Border(
+                                              bottom: BorderSide(
+                                                  color: c.onSurface)),
+                                        ),
+                                        child: Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.end,
+                                          children: days.map((d) {
+                                            final isSelected = d == activeDay;
+                                            final bySubj = AlCalculations
+                                                .subjectSecondsForDay(
+                                                    filteredSessions, d);
+                                            final combined =
+                                                (bySubj['al-2028-subject-0'] ??
+                                                        0) +
+                                                    (bySubj['al-2028-subject-1'] ??
+                                                        0);
+                                            final squares = <Color>[];
+                                            for (final pair in [
+                                              (c.subjectMaths, combined),
+                                              (
+                                                c.subjectPhysics,
+                                                bySubj['al-2028-subject-2'] ?? 0
+                                              ),
+                                              (
+                                                c.subjectChemistry,
+                                                bySubj['al-2028-subject-3'] ?? 0
+                                              ),
+                                            ]) {
+                                              final count = (pair.$2 ~/
+                                                      (_squareUnitMins * 60))
+                                                  .clamp(0, 6);
+                                              for (var i = 0; i < count; i++) {
+                                                squares.add(pair.$1);
+                                              }
+                                            }
+                                            return Expanded(
+                                              child: InkWell(
+                                                onTap: () => setState(
+                                                    () => _selectedDay = d),
+                                                child: Container(
+                                                  margin: const EdgeInsets
+                                                      .symmetric(
+                                                      horizontal: 2,
+                                                      vertical: 2),
+                                                  padding: const EdgeInsets
+                                                      .symmetric(vertical: 4),
+                                                  decoration: BoxDecoration(
+                                                    color: isSelected
+                                                        ? c.plannerNote
+                                                        : Colors.transparent,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            6),
+                                                    border: isSelected
+                                                        ? Border.all(
+                                                            color: c.primary)
+                                                        : null,
+                                                  ),
+                                                  child: Column(
+                                                    mainAxisAlignment:
+                                                        MainAxisAlignment.end,
+                                                    children: squares.reversed
+                                                        .map((col) => Padding(
+                                                              padding:
+                                                                  const EdgeInsets
+                                                                      .only(
+                                                                      top: 3),
+                                                              child:
+                                                                  StudySquare(
+                                                                color: col,
+                                                                size: 14,
+                                                                radius: 2,
+                                                              ),
+                                                            ))
+                                                        .toList(),
+                                                  ),
+                                                ),
+                                              ),
+                                            );
+                                          }).toList(),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Row(
+                                        children: days.map((d) {
+                                          final isSelected = d == activeDay;
+                                          return Expanded(
+                                            child: Text(
+                                              d.substring(8, 10),
+                                              textAlign: TextAlign.center,
+                                              style: TrululuTypography.monoSm(
+                                                context,
+                                                color: isSelected
+                                                    ? c.primary
+                                                    : c.onSurfaceVariant,
+                                              ),
+                                            ),
+                                          );
+                                        }).toList(),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ),
                             ],
                           ),
@@ -852,25 +940,25 @@ class NotebookScreenState extends State<NotebookScreen> {
                         ),
                         const SizedBox(height: 12),
 
-                        // 5. Academic Time Breakdown (3D Stacked Volume + 3D Split Bar)
-                        Stacked3DAreaChart(
+                        // 5. Academic Time Breakdown (Clean Stacked Area + Load Split)
+                        StackedAreaAnalyticsChart(
                           title: 'Academic time breakdown',
                           subtitle:
-                              'Independent study, formal classes & supervised papers stacked in 3D',
+                              'Independent study, formal classes & supervised papers',
                           dates: rangeStats.days,
                           unit: 'h',
                           layers: [
-                            Stacked3DLayer(
+                            StackedLayer(
                               label: 'Independent',
                               color: c.primary,
                               values: rangeStats.independentHours,
                             ),
-                            Stacked3DLayer(
+                            StackedLayer(
                               label: 'Formal class',
                               color: const Color(0xFF0EA5E9),
                               values: rangeStats.formalClassHours,
                             ),
-                            Stacked3DLayer(
+                            StackedLayer(
                               label: 'Papers',
                               color: const Color(0xFFD97706),
                               values: rangeStats.supervisedPaperHours,
@@ -900,20 +988,20 @@ class NotebookScreenState extends State<NotebookScreen> {
                                 ],
                               ),
                               const SizedBox(height: 8),
-                              Stacked3DSegmentBar(
-                                height: 14,
+                              StackedSegmentBar(
+                                height: 10,
                                 segments: [
-                                  Segment3D(
+                                  BarSegment(
                                     label: 'Independent',
                                     value: rangeStats.totalIndependentHours,
                                     color: c.primary,
                                   ),
-                                  Segment3D(
+                                  BarSegment(
                                     label: 'Formal class',
                                     value: rangeStats.totalFormalClassHours,
                                     color: const Color(0xFF0EA5E9),
                                   ),
-                                  Segment3D(
+                                  BarSegment(
                                     label: 'Papers',
                                     value: rangeStats.totalSupervisedPaperHours,
                                     color: const Color(0xFFD97706),
@@ -1384,24 +1472,24 @@ class NotebookScreenState extends State<NotebookScreen> {
                                     ],
                                   ),
                                   const SizedBox(height: 5),
-                                  Stacked3DSegmentBar(
-                                    height: 13,
+                                  StackedSegmentBar(
+                                    height: 10,
                                     segments: [
-                                      Segment3D(
+                                      BarSegment(
                                         label: 'Ready',
                                         value: b.readyPeriods,
                                         color: c.primary,
                                       ),
-                                      Segment3D(
+                                      BarSegment(
                                         label: 'Debt',
                                         value: b.taughtDebtPeriods,
                                         color: c.error,
                                       ),
-                                      Segment3D(
+                                      BarSegment(
                                         label: 'Unlearned',
                                         value: b.unlearnedPeriods,
                                         color: c.outlineVariant
-                                            .withValues(alpha: 0.75),
+                                            .withValues(alpha: 0.55),
                                       ),
                                     ],
                                   ),
@@ -2093,10 +2181,14 @@ class _CoverageBar extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 6),
-        Progress3DBar(
-          ratio: ratio,
-          color: color,
-          height: 12,
+        ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: LinearProgressIndicator(
+            value: ratio,
+            minHeight: 10,
+            backgroundColor: c.surfaceContainerHigh,
+            valueColor: AlwaysStoppedAnimation(color),
+          ),
         ),
       ],
     );

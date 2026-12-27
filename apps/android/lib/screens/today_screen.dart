@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../data/workspace_controller.dart';
 import '../models/al_logic.dart';
 import '../models/record_models.dart';
-import '../theme/analytics_charts.dart';
 import '../theme/paper_widgets.dart';
 import '../theme/trululu_theme.dart';
 import 'app_shell.dart';
@@ -650,10 +649,14 @@ class _TodayScreenState extends State<TodayScreen> {
                   ],
                 ),
                 const SizedBox(height: 6),
-                Progress3DBar(
-                  ratio: reviewRatio,
-                  color: c.primary,
-                  height: 9,
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: LinearProgressIndicator(
+                    value: reviewRatio,
+                    minHeight: 6,
+                    backgroundColor: c.surfaceContainerHigh,
+                    valueColor: AlwaysStoppedAnimation(c.primary),
+                  ),
                 ),
                 const SizedBox(height: 10),
                 PaperCard(
