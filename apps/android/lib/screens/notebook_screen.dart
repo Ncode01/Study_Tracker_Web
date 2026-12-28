@@ -1482,14 +1482,14 @@ class NotebookScreenState extends State<NotebookScreen>
                         MultiLineAnalyticsChart(
                           title: 'Period coverage growth',
                           subtitle:
-                              'Ready vs School vs Class (% of syllabus, auto-scaled)',
+                              'Caught up (school, class, or both) vs School vs Class (%)',
                           dates: analytics.dates,
                           todayIndex: analytics.todayIndex,
                           deadlineIndex: analytics.deadlineIndex,
                           unit: '%',
                           series: [
                             ChartSeries(
-                              label: 'Ready',
+                              label: 'Caught up',
                               color: c.primary,
                               values: analytics.coverageReadyLine,
                               style: LineStrokeStyle.solid,
@@ -1571,7 +1571,7 @@ class NotebookScreenState extends State<NotebookScreen>
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  'Ready (solid) · Taught debt (red) · Unlearned (muted)',
+                                  'Caught up (solid) · Missed debt (red) · Remaining (muted)',
                                   style: TrululuTypography.labelSm(context),
                                 ),
                                 const SizedBox(height: 12),

@@ -501,6 +501,11 @@ void main() {
     // ONLY t-open remains in debt (1.0p); t-caught & t-dismissed are deducted!
     expect(res.catchUpDebtPeriods, 1.0);
     expect(res.burndownActual[res.todayIndex], 1.0);
+    // t-caught counts IMMEDIATELY in coverage/breakdown without waiting for Confident!
+    expect(res.readyPeriods, 1.0);
+    expect(res.coverageReadyLine[res.todayIndex], closeTo(33.3, 0.1));
+    expect(res.breakdowns.first.readyPeriods, 1.0);
+    expect(res.breakdowns.first.taughtDebtPeriods, 1.0);
 
     // Live active timer preview adds +0.5h cleanly without mutating sessions
     final livePace = JournalAnalytics.computeTodayPace(

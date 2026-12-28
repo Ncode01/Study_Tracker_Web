@@ -2173,7 +2173,7 @@ class PlannerScreenState extends State<PlannerScreen> {
                               style: TrululuTypography.headlineMd(context)),
                           const SizedBox(height: 4),
                           Text(
-                            '${catchUpSummary.readyPeriods} / ${catchUpSummary.totalPeriods}p ready · ${catchUpSummary.remainingHours}h left · ${catchUpSummary.feasibility}',
+                            '${catchUpSummary.readyPeriods} / ${catchUpSummary.totalPeriods}p caught up · ${catchUpSummary.remainingHours}h left · ${catchUpSummary.feasibility}',
                             style: TrululuTypography.labelSm(context),
                           ),
                           const SizedBox(height: 6),

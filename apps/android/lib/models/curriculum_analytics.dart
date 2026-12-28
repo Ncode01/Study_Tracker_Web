@@ -709,6 +709,8 @@ class CatchUpAnalytics {
     final topicPeriods =
         CurriculumPeriods.allocateAll(scopedLeaves, topicIndex, catalog);
     final readyNow = <String>{};
+    final openDebtNow = <String>{};
+    final caughtUpDateByTopic = <String, String>{};
     final schoolDateByTopic = <String, String>{};
     final classDateByTopic = <String, String>{};
     final confidentReviewsByTopic = <String, int>{};
@@ -733,42 +735,61 @@ class CatchUpAnalytics {
 
       final isReady =
           t.learning == 'Practicing' || t.learning == 'Confident';
-      if (isReady) {
-        readyNow.add(t.id);
-        readyPeriods += p;
-      }
 
       final cov = lessonIndex.coverageFor(t, preferences);
       String? earliestSchool;
       var hasOpenMissedSchool = false;
       var hasAttendedSchool = false;
+      var hasCaughtUpSchool = false;
+      String? earliestCovered;
       for (final obs in cov.school.observations) {
         final d = obs.date;
         if (d == null || d.compareTo(today) > 0) continue;
         if (earliestSchool == null || d.compareTo(earliestSchool) < 0) {
           earliestSchool = d;
         }
-        if (obs.attendance == 'attended') hasAttendedSchool = true;
-        if (obs.attendance == 'missed' &&
-            obs.recoveryDismissedOn == null &&
-            !obs.caughtUpTopicIds.contains(t.id)) {
-          hasOpenMissedSchool = true;
+        if (obs.attendance == 'attended') {
+          hasAttendedSchool = true;
+          if (earliestCovered == null || d.compareTo(earliestCovered) < 0) {
+            earliestCovered = d;
+          }
+        }
+        if (obs.attendance == 'missed' && obs.recoveryDismissedOn == null) {
+          if (obs.caughtUpTopicIds.contains(t.id)) {
+            hasCaughtUpSchool = true;
+            if (earliestCovered == null || d.compareTo(earliestCovered) < 0) {
+              earliestCovered = d;
+            }
+          } else {
+            hasOpenMissedSchool = true;
+          }
         }
       }
       String? earliestClass;
       var hasOpenMissedClass = false;
       var hasAttendedClass = false;
+      var hasCaughtUpClass = false;
       for (final obs in cov.tuition.observations) {
         final d = obs.date;
         if (d == null || d.compareTo(today) > 0) continue;
         if (earliestClass == null || d.compareTo(earliestClass) < 0) {
           earliestClass = d;
         }
-        if (obs.attendance == 'attended') hasAttendedClass = true;
-        if (obs.attendance == 'missed' &&
-            obs.recoveryDismissedOn == null &&
-            !obs.caughtUpTopicIds.contains(t.id)) {
-          hasOpenMissedClass = true;
+        if (obs.attendance == 'attended') {
+          hasAttendedClass = true;
+          if (earliestCovered == null || d.compareTo(earliestCovered) < 0) {
+            earliestCovered = d;
+          }
+        }
+        if (obs.attendance == 'missed' && obs.recoveryDismissedOn == null) {
+          if (obs.caughtUpTopicIds.contains(t.id)) {
+            hasCaughtUpClass = true;
+            if (earliestCovered == null || d.compareTo(earliestCovered) < 0) {
+              earliestCovered = d;
+            }
+          } else {
+            hasOpenMissedClass = true;
+          }
         }
       }
       if (earliestSchool != null) {
@@ -779,13 +800,25 @@ class CatchUpAnalytics {
         classDateByTopic[t.id] = earliestClass;
         classTaughtPeriods += p;
       }
-      // Missed catch-up debt MUST match the Catch-up list 100%:
-      // Exclude topics that are ready, caught up (`caughtUpTopicIds`),
-      // dismissed (`recoveryDismissedOn`), or attended in either school/class.
+      // Treat a topic as caught up whenever it is:
+      // - marked caught up (`caughtUpTopicIds`) in school, class, or both,
+      // - attended in school, class, or both, OR
+      // - Practicing / Confident.
+      // Never wait for `Confident`!
       final coveredAnywhere = hasAttendedSchool || hasAttendedClass;
+      final markedCaughtUp = hasCaughtUpSchool || hasCaughtUpClass;
+      final isCaughtUp = isReady || coveredAnywhere || markedCaughtUp;
+      if (isCaughtUp) {
+        readyNow.add(t.id);
+        readyPeriods += p;
+        if (earliestCovered != null) {
+          caughtUpDateByTopic[t.id] = earliestCovered;
+        }
+      }
       if ((hasOpenMissedSchool || hasOpenMissedClass) &&
           !isReady &&
           !coveredAnywhere) {
+        openDebtNow.add(t.id);
         catchUpDebtPeriods += p;
       }
       if (target.revisionRounds > 0 &&
@@ -921,12 +954,9 @@ class CatchUpAnalytics {
     var cumHours = 0.0;
     for (var i = 0; i <= todayIndex; i++) {
       final d = dates[i];
-      final ready = readyAtDay[i];
-      coverageReadyLine[i] =
-          totalPeriods > 0 ? _round1((ready / totalPeriods) * 100) : 0;
-
       var sch = 0.0;
       var cls = 0.0;
+      var caughtAtDay = 0.0;
       var openMissedAtDay = 0.0;
       var allMissedAtDay = 0.0;
       for (final t in scopedLeaves) {
@@ -935,6 +965,12 @@ class CatchUpAnalytics {
         final cd = classDateByTopic[t.id];
         if (sd != null && sd.compareTo(d) <= 0) sch += p;
         if (cd != null && cd.compareTo(d) <= 0) cls += p;
+        if (readyNow.contains(t.id)) {
+          final cud = caughtUpDateByTopic[t.id];
+          if (cud == null || cud.compareTo(d) <= 0 || i == todayIndex) {
+            caughtAtDay += p;
+          }
+        }
         final cov = lessonIndex.coverageFor(t, preferences);
         var missedByDay = false;
         var openNow = false;
@@ -961,10 +997,13 @@ class CatchUpAnalytics {
           }
         }
       }
+      final ready = i == todayIndex ? readyPeriods : caughtAtDay;
+      coverageReadyLine[i] =
+          totalPeriods > 0 ? _round1((ready / totalPeriods) * 100) : 0;
       // Reconstruct burndown: on today show exact current open missed debt;
       // on earlier days show missed debt accrued up to `d` plus recoveries
       // completed after `d` (so completing a catch-up visibly slopes DOWN!).
-      final recoveredAfterDay = math.max(0.0, readyPeriods - ready);
+      final recoveredAfterDay = math.max(0.0, readyPeriods - readyAtDay[i]);
       burndownActual[i] = i == todayIndex
           ? _round1(catchUpDebtPeriods)
           : _round1(math.min(allMissedAtDay, openMissedAtDay + recoveredAfterDay));
@@ -1083,11 +1122,9 @@ class CatchUpAnalytics {
       for (final t in subLeaves) {
         final p = topicPeriods[t.id] ?? 0;
         tot += p;
-        final isRdy = readyNow.contains(t.id);
-        if (isRdy) {
+        if (readyNow.contains(t.id)) {
           rdy += p;
-        } else if (schoolDateByTopic.containsKey(t.id) ||
-            classDateByTopic.containsKey(t.id)) {
+        } else if (openDebtNow.contains(t.id)) {
           debt += p;
         }
       }
