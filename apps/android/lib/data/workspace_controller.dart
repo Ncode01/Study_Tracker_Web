@@ -533,17 +533,26 @@ class WorkspaceController extends ChangeNotifier {
 
   Future<void> markTopicCaughtUp(StudyRecord lesson, String topicId, bool done) async {
     final next = lesson.caughtUpTopicIds.toSet();
+    final rawDates = lesson.data['caughtUpDates'];
+    final nextDates = rawDates is Map
+        ? rawDates.map((k, v) => MapEntry(k.toString(), v.toString()))
+        : <String, String>{};
     if (done) {
       next.add(topicId);
+      nextDates[topicId] = today;
     } else {
       next.remove(topicId);
+      nextDates.remove(topicId);
     }
     debugPrint(
       '[CatchUpTrace] markTopicCaughtUp lesson=${lesson.id} source=${lesson.source} '
       'date=${lesson.date} topic=$topicId done=$done nextCaughtUp=${next.toList()} '
-      'isLeaf=${topicIndex.leafIds.contains(topicId)}',
+      'caughtUpDate=${nextDates[topicId]} isLeaf=${topicIndex.leafIds.contains(topicId)}',
     );
-    await _repo?.put(lesson.copyWith({'caughtUpTopicIds': next.toList()}));
+    await _repo?.put(lesson.copyWith({
+      'caughtUpTopicIds': next.toList(),
+      'caughtUpDates': nextDates.isEmpty ? null : nextDates,
+    }));
   }
 
   /// Add a planner study task.
@@ -2007,12 +2016,19 @@ class WorkspaceController extends ChangeNotifier {
     }
 
     if (markCaughtUp && t.topic != null) {
+      final caughtDate = ColomboTime.dayKey(DateTime.parse(draft.endedIso));
       for (final lesson in lessons) {
         if (lesson.attendance == 'missed' &&
             lesson.topicIds.contains(t.topic!) &&
             !lesson.caughtUpTopicIds.contains(t.topic!)) {
+          final rawDates = lesson.data['caughtUpDates'];
+          final nextDates = rawDates is Map
+              ? rawDates.map((k, v) => MapEntry(k.toString(), v.toString()))
+              : <String, String>{};
+          nextDates[t.topic!] = caughtDate;
           writes.add(lesson.copyWith({
             'caughtUpTopicIds': [...lesson.caughtUpTopicIds, t.topic!],
+            'caughtUpDates': nextDates,
           }));
         }
       }

@@ -501,9 +501,16 @@ void main() {
     // ONLY t-open remains in debt (1.0p); t-caught & t-dismissed are deducted!
     expect(res.catchUpDebtPeriods, 1.0);
     expect(res.burndownActual[res.todayIndex], 1.0);
+    // Yesterday shows 2.0p (t-caught + t-open) dropping to 1.0p today!
+    expect(res.burndownActual[res.todayIndex - 1], 2.0);
     // t-caught counts IMMEDIATELY in coverage/breakdown without waiting for Confident!
     expect(res.readyPeriods, 1.0);
     expect(res.coverageReadyLine[res.todayIndex], closeTo(33.3, 0.1));
+    expect(res.coverageReadyLine[res.todayIndex - 1], closeTo(0.0, 0.1));
+    // Observed pace includes caught-up topic so projection slopes downward!
+    expect(res.observedPeriodsPerWeek, greaterThan(0));
+    expect(res.burndownObservedProjection[res.todayIndex], 1.0);
+    expect(res.burndownObservedProjection.last!, lessThan(1.0));
     expect(res.breakdowns.first.readyPeriods, 1.0);
     expect(res.breakdowns.first.taughtDebtPeriods, 1.0);
 

@@ -48,3 +48,7 @@ The optional `reviewSave` field exists only in the workspace's local timer draft
 | Academic target | An immutable revision with the exact weighted leaf scope, required progress, observed starting state, capacity trajectory inputs and assumptions. |
 
 These records round-trip in version 3 backups. The workspace derives analytics from existing evidence. See [Notebook Intelligence](NOTEBOOK_INTELLIGENCE.md) for formulas and recovery behavior.
+
+## Android `lesson.caughtUpDates` (optional)
+
+- **`lesson.caughtUpDates` (`Map<topicId, YYYY-MM-DD>`, optional)**: written by Android when a missed topic is marked caught up (`markTopicCaughtUp` or Focus `markCaughtUp`). Keeps `firestore.rules` valid (no `hasOnly` on `lesson`) and stays backward-compatible with Web's Zod schema (default strip mode). Legacy `caughtUpTopicIds` entries without a saved date are still counted as caught up as of `today` so the Catch-up burndown chart drops visibly on `today` instead of retroactively flattening past missed debt.
