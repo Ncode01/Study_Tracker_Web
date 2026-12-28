@@ -740,19 +740,35 @@ class CatchUpAnalytics {
 
       final cov = lessonIndex.coverageFor(t, preferences);
       String? earliestSchool;
+      var hasOpenMissedSchool = false;
+      var hasAttendedSchool = false;
       for (final obs in cov.school.observations) {
         final d = obs.date;
-        if (d != null &&
-            (earliestSchool == null || d.compareTo(earliestSchool) < 0)) {
+        if (d == null || d.compareTo(today) > 0) continue;
+        if (earliestSchool == null || d.compareTo(earliestSchool) < 0) {
           earliestSchool = d;
+        }
+        if (obs.attendance == 'attended') hasAttendedSchool = true;
+        if (obs.attendance == 'missed' &&
+            obs.recoveryDismissedOn == null &&
+            !obs.caughtUpTopicIds.contains(t.id)) {
+          hasOpenMissedSchool = true;
         }
       }
       String? earliestClass;
+      var hasOpenMissedClass = false;
+      var hasAttendedClass = false;
       for (final obs in cov.tuition.observations) {
         final d = obs.date;
-        if (d != null &&
-            (earliestClass == null || d.compareTo(earliestClass) < 0)) {
+        if (d == null || d.compareTo(today) > 0) continue;
+        if (earliestClass == null || d.compareTo(earliestClass) < 0) {
           earliestClass = d;
+        }
+        if (obs.attendance == 'attended') hasAttendedClass = true;
+        if (obs.attendance == 'missed' &&
+            obs.recoveryDismissedOn == null &&
+            !obs.caughtUpTopicIds.contains(t.id)) {
+          hasOpenMissedClass = true;
         }
       }
       if (earliestSchool != null) {
@@ -763,7 +779,13 @@ class CatchUpAnalytics {
         classDateByTopic[t.id] = earliestClass;
         classTaughtPeriods += p;
       }
-      if ((earliestSchool != null || earliestClass != null) && !isReady) {
+      // Missed catch-up debt MUST match the Catch-up list 100%:
+      // Exclude topics that are ready, caught up (`caughtUpTopicIds`),
+      // dismissed (`recoveryDismissedOn`), or attended in either school/class.
+      final coveredAnywhere = hasAttendedSchool || hasAttendedClass;
+      if ((hasOpenMissedSchool || hasOpenMissedClass) &&
+          !isReady &&
+          !coveredAnywhere) {
         catchUpDebtPeriods += p;
       }
       if (target.revisionRounds > 0 &&
@@ -905,31 +927,47 @@ class CatchUpAnalytics {
 
       var sch = 0.0;
       var cls = 0.0;
-      var taughtAtDay = 0.0;
-      var readyTaughtAtDay = 0.0;
+      var openMissedAtDay = 0.0;
+      var allMissedAtDay = 0.0;
       for (final t in scopedLeaves) {
         final p = topicPeriods[t.id] ?? 0;
         final sd = schoolDateByTopic[t.id];
         final cd = classDateByTopic[t.id];
-        final isSch = sd != null && sd.compareTo(d) <= 0;
-        final isCls = cd != null && cd.compareTo(d) <= 0;
-        if (isSch) sch += p;
-        if (isCls) cls += p;
-        if (isSch || isCls) {
-          taughtAtDay += p;
-          if (readyNow.contains(t.id)) {
-            readyTaughtAtDay += p;
+        if (sd != null && sd.compareTo(d) <= 0) sch += p;
+        if (cd != null && cd.compareTo(d) <= 0) cls += p;
+        final cov = lessonIndex.coverageFor(t, preferences);
+        var missedByDay = false;
+        var openNow = false;
+        var attendedAnywhere = false;
+        for (final obs in [
+          ...cov.school.observations,
+          ...cov.tuition.observations,
+        ]) {
+          final od = obs.date;
+          if (od == null || od.compareTo(today) > 0) continue;
+          if (obs.attendance == 'attended') attendedAnywhere = true;
+          if (obs.attendance == 'missed' && od.compareTo(d) <= 0) {
+            missedByDay = true;
+            if (obs.recoveryDismissedOn == null &&
+                !obs.caughtUpTopicIds.contains(t.id)) {
+              openNow = true;
+            }
+          }
+        }
+        if (missedByDay) {
+          allMissedAtDay += p;
+          if (openNow && !readyNow.contains(t.id) && !attendedAnywhere) {
+            openMissedAtDay += p;
           }
         }
       }
-      // Missed/catch-up debt on day `d` = taught up to `d` that wasn't ready
-      // (adjusted by forward learning transitions after `d`).
-      final recoveredAfterDay = readyPeriods - ready;
-      final debtAtDay =
-          math.max(0.0, taughtAtDay - readyTaughtAtDay + recoveredAfterDay);
+      // Reconstruct burndown: on today show exact current open missed debt;
+      // on earlier days show missed debt accrued up to `d` plus recoveries
+      // completed after `d` (so completing a catch-up visibly slopes DOWN!).
+      final recoveredAfterDay = math.max(0.0, readyPeriods - ready);
       burndownActual[i] = i == todayIndex
           ? _round1(catchUpDebtPeriods)
-          : _round1(math.min(taughtAtDay, debtAtDay));
+          : _round1(math.min(allMissedAtDay, openMissedAtDay + recoveredAfterDay));
       coverageSchoolLine[i] =
           totalPeriods > 0 ? _round1((sch / totalPeriods) * 100) : 0;
       coverageClassLine[i] =
@@ -1297,6 +1335,7 @@ class JournalAnalytics {
     required StudyRecord prefs,
     StudyRecord? plannerDay,
     int? nowMinutesOverride,
+    int liveActiveSeconds = 0,
   }) {
     final isToday = day == today;
     final isFuture = day.compareTo(today) > 0;
@@ -1472,13 +1511,20 @@ class JournalAnalytics {
     double actualSoFarHours = 0;
     if (!isFuture) {
       final nowCutoffMs = isToday ? dayStartMs + nowMin * 60000 : dayEndMs;
-      actualSoFarHours =
-          _round2(_parsedSecondsInWindow(daySessions, dayStartMs, nowCutoffMs) / 3600.0);
+      final liveExtraHrs = (isToday && liveActiveSeconds > 0)
+          ? (liveActiveSeconds / 3600.0)
+          : 0.0;
+      actualSoFarHours = _round2(
+        _parsedSecondsInWindow(daySessions, dayStartMs, nowCutoffMs) / 3600.0 +
+            liveExtraHrs,
+      );
       for (var i = 0; i <= nowIndex; i++) {
         final cutoffMs =
             i == nowIndex && isToday ? nowCutoffMs : dayStartMs + ticks[i] * 60000;
+        final baseHrs =
+            _parsedSecondsInWindow(daySessions, dayStartMs, cutoffMs) / 3600.0;
         actualHours[i] = _round2(
-          _parsedSecondsInWindow(daySessions, dayStartMs, cutoffMs) / 3600.0,
+          (i == nowIndex && isToday) ? baseHrs + liveExtraHrs : baseHrs,
         );
       }
     }

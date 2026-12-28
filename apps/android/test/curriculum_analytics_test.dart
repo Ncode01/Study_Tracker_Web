@@ -425,4 +425,93 @@ void main() {
     expect(pace.bestDayCurve.first, 0.0);
     expect(pace.bestDayCurve.last, 1.0);
   });
+
+  test('CatchUpAnalytics deducts caught-up, dismissed, and attended topics & live preview works', () {
+    const today = '2026-12-28';
+    const deadline = '2027-01-20';
+    final tCaught = StudyRecord({
+      'id': 't-caught',
+      'kind': 'topic',
+      'track': 'al-2028',
+      'subject': 'al-2028-subject-2',
+      'title': 'Caught up topic',
+      'learning': 'Not started',
+      'created': '2026-12-01T00:00:00Z',
+    });
+    final tOpen = StudyRecord({
+      'id': 't-open',
+      'kind': 'topic',
+      'track': 'al-2028',
+      'subject': 'al-2028-subject-2',
+      'title': 'Still open topic',
+      'learning': 'Not started',
+      'created': '2026-12-01T00:00:00Z',
+    });
+    final tDismissed = StudyRecord({
+      'id': 't-dismissed',
+      'kind': 'topic',
+      'track': 'al-2028',
+      'subject': 'al-2028-subject-2',
+      'title': 'Dismissed topic',
+      'learning': 'Not started',
+      'created': '2026-12-01T00:00:00Z',
+    });
+    final lessons = [
+      StudyRecord({
+        'id': 'l-missed',
+        'kind': 'lesson',
+        'track': 'al-2028',
+        'subject': 'al-2028-subject-2',
+        'source': 'school',
+        'date': '2026-12-26',
+        'attendance': 'missed',
+        'topicIds': ['t-caught', 't-open'],
+        'caughtUpTopicIds': ['t-caught'],
+        'created': '2026-12-26T00:00:00Z',
+      }),
+      StudyRecord({
+        'id': 'l-dismissed',
+        'kind': 'lesson',
+        'track': 'al-2028',
+        'subject': 'al-2028-subject-2',
+        'source': 'tuition',
+        'date': '2026-12-25',
+        'attendance': 'missed',
+        'recoveryDismissedOn': '2026-12-27',
+        'topicIds': ['t-dismissed'],
+        'caughtUpTopicIds': const <String>[],
+        'created': '2026-12-25T00:00:00Z',
+      }),
+    ];
+    final topics = [tCaught, tOpen, tDismissed];
+    final res = CatchUpAnalytics.compute(
+      today: today,
+      target: const CatchUpTargetConfig(title: 'Test', deadline: deadline),
+      topics: topics,
+      topicIndex: TopicIndex(topics),
+      lessonIndex: LessonIndex(lessons),
+      sessions: const [],
+      learningEvidence: const [],
+      topicReviews: const [],
+      preferences: StudySchema.defaultPreferences(),
+      catalog: null,
+      matchesSubject: (_) => true,
+      historyDays: 7,
+    );
+    // ONLY t-open remains in debt (1.0p); t-caught & t-dismissed are deducted!
+    expect(res.catchUpDebtPeriods, 1.0);
+    expect(res.burndownActual[res.todayIndex], 1.0);
+
+    // Live active timer preview adds +0.5h cleanly without mutating sessions
+    final livePace = JournalAnalytics.computeTodayPace(
+      sessions: const [],
+      day: today,
+      today: today,
+      prefs: StudySchema.defaultPreferences(),
+      nowMinutesOverride: 18 * 60,
+      liveActiveSeconds: 1800,
+    );
+    expect(livePace.actualSoFarHours, closeTo(0.5, 0.01));
+    expect(livePace.actualHours[livePace.nowIndex], closeTo(0.5, 0.01));
+  });
 }
