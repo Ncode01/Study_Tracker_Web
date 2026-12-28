@@ -24,6 +24,31 @@ FocusMode focusModeFromLabel(String? value) {
   }
 }
 
+/// Contiguous active focus interval recorded between start/resume and pause.
+class TimerInterval {
+  const TimerInterval({required this.startMs, required this.endMs});
+
+  final int startMs;
+  final int endMs;
+
+  Map<String, dynamic> toIsoJson() => {
+        'start': DateTime.fromMillisecondsSinceEpoch(startMs, isUtc: true)
+            .toIso8601String(),
+        'end': DateTime.fromMillisecondsSinceEpoch(endMs, isUtc: true)
+            .toIso8601String(),
+      };
+
+  Map<String, dynamic> toJson() => {'startMs': startMs, 'endMs': endMs};
+
+  static TimerInterval? tryFromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final s = (raw['startMs'] as num?)?.toInt();
+    final e = (raw['endMs'] as num?)?.toInt();
+    if (s == null || e == null || e <= s) return null;
+    return TimerInterval(startMs: s, endMs: e);
+  }
+}
+
 /// Active timer state persisted safely on device, mirroring `Active` in `src/timer.ts`.
 class ActiveTimerState {
   const ActiveTimerState({
@@ -44,6 +69,7 @@ class ActiveTimerState {
     this.roundStartMs = 0,
     this.runningSinceMs,
     this.pausedSinceMs,
+    this.intervals = const [],
   });
 
   final String id;
@@ -63,6 +89,7 @@ class ActiveTimerState {
   final int roundStartMs;
   final int? runningSinceMs;
   final int? pausedSinceMs;
+  final List<TimerInterval> intervals;
 
   bool get isRunning => runningSinceMs != null;
 
@@ -112,10 +139,14 @@ class ActiveTimerState {
     if (!isRunning) return this;
     final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
     final extra = (now - runningSinceMs!).clamp(0, 86400000);
+    final nextIntervals = (phase == 'focus' && now > runningSinceMs!)
+        ? [...intervals, TimerInterval(startMs: runningSinceMs!, endMs: now)]
+        : intervals;
     return copyWith(
       accumulatedMs: accumulatedMs + extra,
       runningSinceMs: null,
       pausedSinceMs: now,
+      intervals: nextIntervals,
     );
   }
 
@@ -137,12 +168,17 @@ class ActiveTimerState {
 
   ActiveTimerState switchPhase(String nextPhase, [int? nowMs]) {
     final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+    final nextIntervals =
+        (phase == 'focus' && runningSinceMs != null && now > runningSinceMs!)
+            ? [...intervals, TimerInterval(startMs: runningSinceMs!, endMs: now)]
+            : intervals;
     return copyWith(
       phase: nextPhase,
       accumulatedMs: 0,
       roundStartMs: 0,
       runningSinceMs: now,
       pausedSinceMs: null,
+      intervals: nextIntervals,
     );
   }
 
@@ -174,6 +210,7 @@ class ActiveTimerState {
     int? roundStartMs,
     Object? runningSinceMs = _keep,
     Object? pausedSinceMs = _keep,
+    List<TimerInterval>? intervals,
   }) {
     return ActiveTimerState(
       id: id,
@@ -197,6 +234,7 @@ class ActiveTimerState {
       pausedSinceMs: pausedSinceMs == _keep
           ? this.pausedSinceMs
           : pausedSinceMs as int?,
+      intervals: intervals ?? this.intervals,
     );
   }
 
@@ -220,6 +258,8 @@ class ActiveTimerState {
         'roundStartMs': roundStartMs,
         if (runningSinceMs != null) 'runningSinceMs': runningSinceMs,
         if (pausedSinceMs != null) 'pausedSinceMs': pausedSinceMs,
+        if (intervals.isNotEmpty)
+          'intervals': intervals.map((i) => i.toJson()).toList(),
       };
 
   String encode() => jsonEncode(toJson());
@@ -228,6 +268,13 @@ class ActiveTimerState {
     if (raw == null || raw.isEmpty) return null;
     try {
       final map = jsonDecode(raw) as Map<String, dynamic>;
+      final rawIntervals = map['intervals'];
+      final parsedIntervals = rawIntervals is List
+          ? rawIntervals
+              .map(TimerInterval.tryFromJson)
+              .whereType<TimerInterval>()
+              .toList()
+          : const <TimerInterval>[];
       return ActiveTimerState(
         id: map['id'] as String,
         subject: map['subject'] as String,
@@ -248,6 +295,7 @@ class ActiveTimerState {
         roundStartMs: (map['roundStartMs'] as num?)?.toInt() ?? 0,
         runningSinceMs: (map['runningSinceMs'] as num?)?.toInt(),
         pausedSinceMs: (map['pausedSinceMs'] as num?)?.toInt(),
+        intervals: parsedIntervals,
       );
     } catch (_) {
       return null;
@@ -265,6 +313,7 @@ class FinishDraft {
     required this.pausedSeconds,
     this.notes = '',
     this.markCaughtUp = false,
+    this.intervals = const [],
   });
 
   final String sessionId;
@@ -274,6 +323,7 @@ class FinishDraft {
   final int pausedSeconds;
   final String notes;
   final bool markCaughtUp;
+  final List<TimerInterval> intervals;
 
   Map<String, dynamic> toJson() => {
         'sessionId': sessionId,
@@ -283,6 +333,8 @@ class FinishDraft {
         'pausedSeconds': pausedSeconds,
         'notes': notes,
         'markCaughtUp': markCaughtUp,
+        if (intervals.isNotEmpty)
+          'intervals': intervals.map((i) => i.toJson()).toList(),
       };
 
   String encode() => jsonEncode(toJson());
@@ -291,6 +343,13 @@ class FinishDraft {
     if (raw == null || raw.isEmpty) return null;
     try {
       final map = jsonDecode(raw) as Map<String, dynamic>;
+      final rawIntervals = map['intervals'];
+      final parsedIntervals = rawIntervals is List
+          ? rawIntervals
+              .map(TimerInterval.tryFromJson)
+              .whereType<TimerInterval>()
+              .toList()
+          : const <TimerInterval>[];
       return FinishDraft(
         sessionId: map['sessionId'] as String,
         startedIso: map['startedIso'] as String,
@@ -299,6 +358,7 @@ class FinishDraft {
         pausedSeconds: (map['pausedSeconds'] as num).toInt(),
         notes: (map['notes'] as String?) ?? '',
         markCaughtUp: map['markCaughtUp'] == true,
+        intervals: parsedIntervals,
       );
     } catch (_) {
       return null;

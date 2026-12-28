@@ -1793,6 +1793,7 @@ class WorkspaceController extends ChangeNotifier {
       roundStartMs: t.roundStartMs,
       runningSinceMs: t.runningSinceMs,
       pausedSinceMs: t.pausedSinceMs,
+      intervals: t.intervals,
     );
     await _persistTimer();
     notifyListeners();
@@ -1846,6 +1847,7 @@ class WorkspaceController extends ChangeNotifier {
       endedIso: DateTime.now().toUtc().toIso8601String(),
       seconds: secs,
       pausedSeconds: pausedSecs,
+      intervals: paused.intervals,
     );
     await _persistTimer();
     notifyListeners();
@@ -1889,6 +1891,8 @@ class WorkspaceController extends ChangeNotifier {
       'mode': focusModeLabel(t.mode),
       'purpose': effectivePurpose,
       'classification': 'independent-study',
+      if (draft.intervals.isNotEmpty)
+        'intervals': draft.intervals.map((i) => i.toIsoJson()).toList(),
       'reviewId': ?reviewEventId,
       'rating': ?rating,
       if (notes.trim().isNotEmpty) 'notes': notes.trim(),

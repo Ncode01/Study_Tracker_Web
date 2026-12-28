@@ -35,8 +35,20 @@ class ColomboTime {
 
   static String weekStart(String day) => shiftDay(day, -(weekdayOf(day) - 1));
 
+  static final Map<String, int> _dayStartMsCache = {};
+
   static DateTime startOfDayUtc(String day) =>
       DateTime.parse('${day}T00:00:00+05:30').toUtc();
+
+  /// Cached UTC epoch milliseconds for Colombo midnight at the start of [day].
+  static int startOfDayMs(String day) {
+    final hit = _dayStartMsCache[day];
+    if (hit != null) return hit;
+    final ms = startOfDayUtc(day).millisecondsSinceEpoch;
+    if (_dayStartMsCache.length > 400) _dayStartMsCache.clear();
+    _dayStartMsCache[day] = ms;
+    return ms;
+  }
 
   static int minutesNow([DateTime? instant]) {
     final local = nowColombo(instant);
@@ -302,63 +314,74 @@ class AlCalculations {
     );
   }
 
+  /// Exact seconds of [s] overlapping `[windowStartMs, windowEndMs]`.
+  /// Uses exact `s.data['intervals']` when available, otherwise proportional
+  /// active-time density across `[started, ended]`.
+  static double sessionSecondsInWindow(
+    StudyRecord s,
+    int windowStartMs,
+    int windowEndMs,
+  ) {
+    if (windowEndMs <= windowStartMs) return 0;
+    final started = DateTime.tryParse(s.started ?? '')?.millisecondsSinceEpoch;
+    final ended = DateTime.tryParse(s.ended ?? '')?.millisecondsSinceEpoch;
+    if (started == null || ended == null || ended <= started) return 0;
+    final rawIntervals = s.data['intervals'];
+    if (rawIntervals is List && rawIntervals.isNotEmpty) {
+      var total = 0.0;
+      for (final iv in rawIntervals) {
+        if (iv is! Map) continue;
+        final a = DateTime.tryParse(iv['start']?.toString() ?? '')
+            ?.millisecondsSinceEpoch;
+        final b = DateTime.tryParse(iv['end']?.toString() ?? '')
+            ?.millisecondsSinceEpoch;
+        if (a == null || b == null || b <= a) continue;
+        final overlap =
+            (b < windowEndMs ? b : windowEndMs) - (a > windowStartMs ? a : windowStartMs);
+        if (overlap > 0) total += overlap / 1000.0;
+      }
+      return total;
+    }
+    final spanLen = ended - started;
+    final density = ((s.seconds * 1000.0) / spanLen).clamp(0.0, 1.0);
+    final overlap =
+        (ended < windowEndMs ? ended : windowEndMs) -
+        (started > windowStartMs ? started : windowStartMs);
+    return overlap > 0 ? (overlap * density) / 1000.0 : 0;
+  }
+
   /// Exact Colombo-day study seconds for a given classification.
   static int secondsForDay(
     List<StudyRecord> sessions,
     String day, {
     String classification = 'independent-study',
   }) {
-    final startMs = ColomboTime.startOfDayUtc(day).millisecondsSinceEpoch;
+    final startMs = ColomboTime.startOfDayMs(day);
     final endMs = startMs + 86400000;
     var total = 0.0;
     for (final s in sessions) {
       if (s.classification != classification) continue;
-      final started = DateTime.tryParse(s.started ?? '')?.millisecondsSinceEpoch;
-      final ended = DateTime.tryParse(s.ended ?? '')?.millisecondsSinceEpoch;
-      if (started == null || ended == null || ended <= started) continue;
-      final rawIntervals = s.data['intervals'];
-      if (rawIntervals is List && rawIntervals.isNotEmpty) {
-        for (final iv in rawIntervals) {
-          if (iv is! Map) continue;
-          final a = DateTime.tryParse(iv['start']?.toString() ?? '')
-              ?.millisecondsSinceEpoch;
-          final b = DateTime.tryParse(iv['end']?.toString() ?? '')
-              ?.millisecondsSinceEpoch;
-          if (a == null || b == null || b <= a) continue;
-          final overlap = (b < endMs ? b : endMs) - (a > startMs ? a : startMs);
-          if (overlap > 0) total += overlap / 1000.0;
-        }
-      } else {
-        final spanLen = ended - started;
-        final density = ((s.seconds * 1000.0) / spanLen).clamp(0.0, 1.0);
-        final overlap =
-            (ended < endMs ? ended : endMs) - (started > startMs ? started : startMs);
-        if (overlap > 0) total += (overlap * density) / 1000.0;
-      }
+      total += sessionSecondsInWindow(s, startMs, endMs);
     }
     return total.floor();
   }
 
+  /// Exact Colombo-day study seconds grouped by subject (respects `intervals[]`
+  /// identically to [secondsForDay]).
   static Map<String, int> subjectSecondsForDay(
     List<StudyRecord> sessions,
     String day, {
     String classification = 'independent-study',
   }) {
-    final startMs = ColomboTime.startOfDayUtc(day).millisecondsSinceEpoch;
+    final startMs = ColomboTime.startOfDayMs(day);
     final endMs = startMs + 86400000;
     final map = <String, double>{};
     for (final s in sessions) {
       if (s.classification != classification) continue;
-      final started = DateTime.tryParse(s.started ?? '')?.millisecondsSinceEpoch;
-      final ended = DateTime.tryParse(s.ended ?? '')?.millisecondsSinceEpoch;
-      if (started == null || ended == null || ended <= started) continue;
-      final spanLen = ended - started;
-      final density = ((s.seconds * 1000.0) / spanLen).clamp(0.0, 1.0);
-      final overlap =
-          (ended < endMs ? ended : endMs) - (started > startMs ? started : startMs);
-      if (overlap > 0) {
+      final secs = sessionSecondsInWindow(s, startMs, endMs);
+      if (secs > 0) {
         final key = s.subject ?? 'other';
-        map[key] = (map[key] ?? 0) + (overlap * density) / 1000.0;
+        map[key] = (map[key] ?? 0) + secs;
       }
     }
     return map.map((k, v) => MapEntry(k, v.floor()));
