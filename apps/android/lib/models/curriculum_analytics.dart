@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
+
 import 'al_logic.dart';
 import 'journey_catalog.dart';
 import 'record_models.dart';
@@ -814,10 +816,7 @@ class CatchUpAnalytics {
         if (earliestCovered != null) {
           caughtUpDateByTopic[t.id] = earliestCovered;
         }
-      }
-      if ((hasOpenMissedSchool || hasOpenMissedClass) &&
-          !isReady &&
-          !coveredAnywhere) {
+      } else if (hasOpenMissedSchool || hasOpenMissedClass) {
         openDebtNow.add(t.id);
         catchUpDebtPeriods += p;
       }
@@ -1138,6 +1137,28 @@ class CatchUpAnalytics {
       ));
     }
 
+    if (kDebugMode) {
+      _logCatchUpTrace(
+        today: today,
+        scopedLeaves: scopedLeaves,
+        topicIndex: topicIndex,
+        lessonIndex: lessonIndex,
+        readyNow: readyNow,
+        openDebtNow: openDebtNow,
+        totalPeriods: totalPeriods,
+        readyPeriods: readyPeriods,
+        catchUpDebtPeriods: catchUpDebtPeriods,
+        schoolTaughtPeriods: schoolTaughtPeriods,
+        classTaughtPeriods: classTaughtPeriods,
+        burndownActual: burndownActual,
+        coverageReadyLine: coverageReadyLine,
+        coverageSchoolLine: coverageSchoolLine,
+        coverageClassLine: coverageClassLine,
+        todayIndex: todayIndex,
+        breakdowns: breakdowns,
+      );
+    }
+
     return CatchUpAnalytics(
       today: today,
       target: target,
@@ -1176,6 +1197,91 @@ class CatchUpAnalytics {
       breakdowns: breakdowns,
       topicPeriods: topicPeriods,
     );
+  }
+
+  static String? _lastTraceSig;
+
+  static void _logCatchUpTrace({
+    required String today,
+    required List<StudyRecord> scopedLeaves,
+    required TopicIndex topicIndex,
+    required LessonIndex lessonIndex,
+    required Set<String> readyNow,
+    required Set<String> openDebtNow,
+    required double totalPeriods,
+    required double readyPeriods,
+    required double catchUpDebtPeriods,
+    required double schoolTaughtPeriods,
+    required double classTaughtPeriods,
+    required List<double?> burndownActual,
+    required List<double?> coverageReadyLine,
+    required List<double?> coverageSchoolLine,
+    required List<double?> coverageClassLine,
+    required int todayIndex,
+    required List<SubjectPeriodBreakdown> breakdowns,
+  }) {
+    final allLessons = <String, StudyRecord>{};
+    for (final list in lessonIndex.bySubject.values) {
+      for (final l in list) {
+        allLessons[l.id] = l;
+      }
+    }
+    var missedCount = 0;
+    var attendedCount = 0;
+    var caughtUpMarks = 0;
+    var dismissedCount = 0;
+    var nonLeafRefs = 0;
+    var subjectMismatches = 0;
+    for (final l in allLessons.values) {
+      if (l.attendance == 'missed') missedCount++;
+      if (l.attendance == 'attended') attendedCount++;
+      if (l.recoveryDismissedOn != null) dismissedCount++;
+      caughtUpMarks += l.caughtUpTopicIds.length;
+      for (final tid in l.topicIds) {
+        final t = topicIndex.byId[tid];
+        if (t != null) {
+          if (t.subject != l.subject) subjectMismatches++;
+          if (!topicIndex.leafIds.contains(tid)) nonLeafRefs++;
+        }
+      }
+    }
+    final bdTail = burndownActual
+        .sublist(math.max(0, todayIndex - 4), todayIndex + 1)
+        .join(',');
+    final covTail = coverageReadyLine
+        .sublist(math.max(0, todayIndex - 4), todayIndex + 1)
+        .join(',');
+    final bk = breakdowns
+        .map((b) => '${b.label}:${b.readyPeriods}/${b.totalPeriods}(d=${b.taughtDebtPeriods})')
+        .join(' | ');
+    final sig =
+        '$today|${scopedLeaves.length}|${allLessons.length}|$missedCount|$attendedCount|$caughtUpMarks|$dismissedCount|$readyPeriods|$catchUpDebtPeriods|$bdTail|$covTail';
+    if (sig == _lastTraceSig) return;
+    _lastTraceSig = sig;
+    final sampleOpen = openDebtNow
+        .take(5)
+        .map((id) => topicIndex.byId[id]?.title ?? id)
+        .join(', ');
+    debugPrint(
+      '[CatchUpTrace] today=$today leaves=${scopedLeaves.length} '
+      'lessons=${allLessons.length} (att=$attendedCount missed=$missedCount '
+      'caughtUpMarks=$caughtUpMarks dismissed=$dismissedCount '
+      'nonLeafRefs=$nonLeafRefs subjMismatch=$subjectMismatches)',
+    );
+    debugPrint(
+      '[CatchUpTrace] periods: total=${_round1(totalPeriods)} '
+      'caughtUp=${_round1(readyPeriods)} (${readyNow.length}t) '
+      'debt=${_round1(catchUpDebtPeriods)} (${openDebtNow.length}t) '
+      'school=${_round1(schoolTaughtPeriods)} class=${_round1(classTaughtPeriods)}',
+    );
+    debugPrint(
+      '[CatchUpTrace] burndown(last5)=[$bdTail] covCaughtUp%(last5)=[$covTail] '
+      'covSch%=${coverageSchoolLine[todayIndex]} covCls%=${coverageClassLine[todayIndex]}',
+    );
+    debugPrint('[CatchUpTrace] breakdown: $bk');
+    if (sampleOpen.isNotEmpty) {
+      debugPrint('[CatchUpTrace] openDebtSample: $sampleOpen');
+    }
   }
 }
 

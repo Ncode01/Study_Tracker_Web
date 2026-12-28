@@ -538,6 +538,11 @@ class WorkspaceController extends ChangeNotifier {
     } else {
       next.remove(topicId);
     }
+    debugPrint(
+      '[CatchUpTrace] markTopicCaughtUp lesson=${lesson.id} source=${lesson.source} '
+      'date=${lesson.date} topic=$topicId done=$done nextCaughtUp=${next.toList()} '
+      'isLeaf=${topicIndex.leafIds.contains(topicId)}',
+    );
     await _repo?.put(lesson.copyWith({'caughtUpTopicIds': next.toList()}));
   }
 
@@ -989,6 +994,11 @@ class WorkspaceController extends ChangeNotifier {
       'quickCoverage': true,
       'created': _nowIso(),
     });
+    debugPrint(
+      '[CatchUpTrace] quickMarkCoverage subj=$subjectId source=$source '
+      'attendance=$attendance date=$today topicIds=$topicIds '
+      'nonLeaf=${topicIds.where((id) => !topicIndex.leafIds.contains(id)).toList()}',
+    );
     await _repo?.put(rec);
   }
 

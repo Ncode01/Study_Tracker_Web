@@ -378,10 +378,24 @@ class NotebookScreenState extends State<NotebookScreen>
     double subjectReadyPct(String subjectId) {
       final leaves = ctrl.topicIndex.under(subjectId);
       if (leaves.isEmpty) return 0;
-      final ready = leaves
-          .where((l) => l.learning == 'Practicing' || l.learning == 'Confident')
-          .length;
-      return ready / leaves.length;
+      var done = 0;
+      for (final l in leaves) {
+        if (l.learning == 'Practicing' || l.learning == 'Confident') {
+          done++;
+          continue;
+        }
+        final cov = ctrl.lessonIndex.coverageFor(l, ctrl.preferences);
+        final covered = cov.school.observations.any((obs) =>
+                obs.attendance == 'attended' ||
+                (obs.attendance == 'missed' &&
+                    obs.caughtUpTopicIds.contains(l.id))) ||
+            cov.tuition.observations.any((obs) =>
+                obs.attendance == 'attended' ||
+                (obs.attendance == 'missed' &&
+                    obs.caughtUpTopicIds.contains(l.id)));
+        if (covered) done++;
+      }
+      return done / leaves.length;
     }
 
     return NotebookGridBackground(
