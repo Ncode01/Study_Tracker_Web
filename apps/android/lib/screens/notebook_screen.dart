@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -25,7 +26,8 @@ class NotebookScreen extends StatefulWidget {
   State<NotebookScreen> createState() => NotebookScreenState();
 }
 
-class NotebookScreenState extends State<NotebookScreen> {
+class NotebookScreenState extends State<NotebookScreen>
+    with WidgetsBindingObserver {
   String _tab = 'journal'; // journal | coverage | catchup | performance | revision | papers
   String _range = '7'; // 7 | 14 | 30 | week | month
   String _subjectFilter = 'all'; // all | combined-maths | al-2028-subject-X
@@ -35,11 +37,49 @@ class NotebookScreenState extends State<NotebookScreen> {
   String? _lastSeenToday;
   int _extraDailyMinutes = 0; // What-if scenario slider for catch-up projections
   final Set<String> _expandedCatchupUnits = {};
+  Timer? _liveClockTimer;
+  bool _isForeground = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _syncLiveTimer();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _isForeground = state == AppLifecycleState.resumed;
+    _syncLiveTimer();
+  }
+
+  /// Lightweight 1-minute tick (pauses automatically off-tab / backgrounded).
+  /// Keeps Today's `Now` marker, pace projection, and active timer preview live
+  /// with virtually zero CPU or battery cost.
+  void _syncLiveTimer() {
+    final shouldRun = _isForeground && _tab == 'journal';
+    if (shouldRun && _liveClockTimer == null) {
+      _liveClockTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+        if (mounted) setState(() {});
+      });
+    } else if (!shouldRun && _liveClockTimer != null) {
+      _liveClockTimer?.cancel();
+      _liveClockTimer = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _liveClockTimer?.cancel();
+    super.dispose();
+  }
 
   /// Allows other tabs (Planner) to open a specific Notebook sub-tab directly.
   void selectTab(String tab) {
     if (_tab == tab) return;
     setState(() => _tab = tab);
+    _syncLiveTimer();
   }
 
   bool _matchesSubject(String? subjectId) {
@@ -402,7 +442,10 @@ class NotebookScreenState extends State<NotebookScreen> {
                           ('papers', 'Papers'),
                         ])
                           InkWell(
-                            onTap: () => setState(() => _tab = tab.$1),
+                            onTap: () {
+                              setState(() => _tab = tab.$1);
+                              _syncLiveTimer();
+                            },
                             child: Container(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 14, vertical: 10),
@@ -530,12 +573,22 @@ class NotebookScreenState extends State<NotebookScreen> {
                     final activePlannerDay = ctrl.plannerDays
                         .where((p) => p.date == activeDay)
                         .firstOrNull;
+                    final liveTimer = ctrl.activeTimer;
+                    final hasLiveSession = activeDay == today &&
+                        liveTimer != null &&
+                        liveTimer.isRunning &&
+                        ctrl.finishDraft == null &&
+                        _matchesSubject(liveTimer.subject);
+                    final liveExtraSecs = hasLiveSession
+                        ? (liveTimer.elapsedMs() ~/ 1000)
+                        : 0;
                     final todayPace = JournalAnalytics.computeTodayPace(
                       sessions: filteredSessions,
                       day: activeDay,
                       today: today,
                       prefs: ctrl.preferences,
                       plannerDay: activePlannerDay,
+                      liveActiveSeconds: liveExtraSecs,
                     );
                     final rangeStats = JournalAnalytics.computeRange(
                       days: days,
@@ -824,19 +877,25 @@ class NotebookScreenState extends State<NotebookScreen> {
                         ),
                         const SizedBox(height: 12),
 
-                        // 3. Today Intraday 3D Pace & Projection Chart
+                        // 3. Today Intraday Pace & Projection Chart (Live)
                         MultiLineAnalyticsChart(
                           title: todayPace.isToday
                               ? "Today's pace & projection"
                               : '${ColomboTime.formatShortDate(activeDay)} pace',
-                          subtitle:
-                              'Cumulative independent study vs Best day, Average day & Target pace',
+                          subtitle: hasLiveSession
+                              ? 'Live timer included · updates automatically'
+                              : todayPace.isToday
+                                  ? 'Cumulative independent study vs hour-fitted Best & Avg · auto-updates'
+                                  : 'Cumulative independent study vs hour-fitted Best day & Average day',
                           dates: List.filled(todayPace.labels.length, activeDay),
                           labels: todayPace.labels,
                           todayIndex:
                               todayPace.isToday ? todayPace.nowIndex : null,
                           todayLabel: 'Now',
                           unit: 'h',
+                          isLive: todayPace.isToday,
+                          animateLivePulse: hasLiveSession,
+                          liveBadgeLabel: hasLiveSession ? 'STUDYING' : 'LIVE',
                           referenceLines: paceRefs,
                           series: [
                             ChartSeries(
@@ -1293,6 +1352,31 @@ class NotebookScreenState extends State<NotebookScreen> {
                                   ),
                                 ],
                               ),
+                              if (analytics.totalPeriods > 0) ...[
+                                const SizedBox(height: 12),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(999),
+                                  child: TweenAnimationBuilder<double>(
+                                    duration: const Duration(milliseconds: 520),
+                                    curve: Curves.easeOutCubic,
+                                    tween: Tween<double>(
+                                      begin: 0,
+                                      end: ((analytics.totalPeriods -
+                                                  analytics.catchUpDebtPeriods) /
+                                              analytics.totalPeriods)
+                                          .clamp(0.0, 1.0),
+                                    ),
+                                    builder: (_, v, _) => LinearProgressIndicator(
+                                      value: v,
+                                      minHeight: 7,
+                                      backgroundColor: c.surfaceContainerHigh,
+                                      valueColor: AlwaysStoppedAnimation(
+                                        isOnTrack ? c.success : c.primary,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ),

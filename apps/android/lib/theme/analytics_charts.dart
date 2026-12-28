@@ -83,6 +83,9 @@ class MultiLineAnalyticsChart extends StatefulWidget {
     this.deadlineLabel = 'Target',
     this.fixedMaxY,
     this.height = 200,
+    this.isLive = false,
+    this.animateLivePulse = false,
+    this.liveBadgeLabel,
   });
 
   final String title;
@@ -98,14 +101,54 @@ class MultiLineAnalyticsChart extends StatefulWidget {
   final String deadlineLabel;
   final double? fixedMaxY;
   final double height;
+  /// Shows a crisp `LIVE` badge & endpoint dot at `todayIndex` of series 0.
+  final bool isLive;
+  /// Continuously pulses the live indicator while an active study timer runs.
+  final bool animateLivePulse;
+  final String? liveBadgeLabel;
 
   @override
   State<MultiLineAnalyticsChart> createState() =>
       _MultiLineAnalyticsChartState();
 }
 
-class _MultiLineAnalyticsChartState extends State<MultiLineAnalyticsChart> {
+class _MultiLineAnalyticsChartState extends State<MultiLineAnalyticsChart>
+    with TickerProviderStateMixin {
   int? _hoverIndex;
+  late final AnimationController _revealCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 620),
+  )..forward();
+  late final Animation<double> _revealCurve = CurvedAnimation(
+    parent: _revealCtrl,
+    curve: Curves.easeOutCubic,
+  );
+  AnimationController? _pulseCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncPulse();
+  }
+
+  void _syncPulse() {
+    if (widget.isLive && widget.animateLivePulse) {
+      _pulseCtrl ??= AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 1600),
+      )..repeat();
+    } else {
+      _pulseCtrl?.dispose();
+      _pulseCtrl = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _revealCtrl.dispose();
+    _pulseCtrl?.dispose();
+    super.dispose();
+  }
 
   List<String> get _axisLabels => widget.labels ?? widget.dates;
 
@@ -118,6 +161,15 @@ class _MultiLineAnalyticsChartState extends State<MultiLineAnalyticsChart> {
     } else if (oldWidget.labels != widget.labels &&
         (oldWidget.labels?.length != widget.labels?.length)) {
       _hoverIndex = null;
+    }
+    if (oldWidget.isLive != widget.isLive ||
+        oldWidget.animateLivePulse != widget.animateLivePulse) {
+      _syncPulse();
+    }
+    // Replay gentle stroke reveal when switching series count / timeframe.
+    if (oldWidget.dates.length != widget.dates.length ||
+        oldWidget.title != widget.title) {
+      _revealCtrl.forward(from: 0.0);
     }
   }
 
@@ -182,91 +234,133 @@ class _MultiLineAnalyticsChartState extends State<MultiLineAnalyticsChart> {
     final labels = _axisLabels;
 
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: c.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: c.outline),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: c.outline.withValues(alpha: 0.85)),
         boxShadow: [
           BoxShadow(
-            color: c.shadowColor.withValues(alpha: 0.08),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
+            color: c.shadowColor.withValues(alpha: c.isDark ? 0.24 : 0.08),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+          BoxShadow(
+            color: c.shadowColor.withValues(alpha: 0.04),
+            blurRadius: 2,
+            offset: const Offset(0, 1),
           ),
         ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(widget.title, style: TrululuTypography.titleMd(context)),
-          const SizedBox(height: 2),
-          Text(widget.subtitle, style: TrululuTypography.labelSm(context)),
-          const SizedBox(height: 10),
-
-          if (_hoverIndex != null && _hoverIndex! < labels.length) ...[
-            GestureDetector(
-              onTap: () => setState(() => _hoverIndex = null),
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                margin: const EdgeInsets.only(bottom: 8),
-                decoration: BoxDecoration(
-                  color: c.plannerLavender,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: c.outlineVariant),
-                ),
-                child: Wrap(
-                  spacing: 10,
-                  runSpacing: 4,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      _formatAxisLabel(_hoverIndex!),
-                      style:
-                          TrululuTypography.monoSm(context, color: c.primary),
-                    ),
-                    for (final s in widget.series)
-                      if (_hoverIndex! < s.values.length &&
-                          s.values[_hoverIndex!] != null)
-                        Text(
-                          '${s.label}: ${_fmt(s.values[_hoverIndex!]!)}${widget.unit}',
-                          style: TrululuTypography.labelSm(
-                            context,
-                            color: s.color,
-                          ),
-                        ),
+                    Text(widget.title, style: TrululuTypography.titleMd(context)),
+                    const SizedBox(height: 2),
+                    Text(widget.subtitle,
+                        style: TrululuTypography.labelSm(context)),
                   ],
                 ),
               ),
-            ),
-          ],
+              if (widget.isLive) ...[
+                const SizedBox(width: 8),
+                _LivePulseBadge(
+                  label: widget.liveBadgeLabel ?? 'LIVE',
+                  color: c.success,
+                  pulse: _pulseCtrl,
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          AnimatedSize(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            child: (_hoverIndex != null && _hoverIndex! < labels.length)
+                ? GestureDetector(
+                    onTap: () => setState(() => _hoverIndex = null),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 7),
+                      margin: const EdgeInsets.only(bottom: 10),
+                      decoration: BoxDecoration(
+                        color: c.plannerLavender,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: c.outlineVariant),
+                      ),
+                      child: Wrap(
+                        spacing: 10,
+                        runSpacing: 4,
+                        children: [
+                          Text(
+                            _formatAxisLabel(_hoverIndex!),
+                            style: TrululuTypography.monoSm(context,
+                                color: c.primary),
+                          ),
+                          for (final s in widget.series)
+                            if (_hoverIndex! < s.values.length &&
+                                s.values[_hoverIndex!] != null)
+                              Text(
+                                '${s.label}: ${_fmt(s.values[_hoverIndex!]!)}${widget.unit}',
+                                style: TrululuTypography.labelSm(
+                                  context,
+                                  color: s.color,
+                                ),
+                              ),
+                        ],
+                      ),
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
 
           LayoutBuilder(
             builder: (ctx, constraints) {
+              final listenables = <Listenable>[
+                _revealCurve,
+                ?_pulseCtrl,
+              ];
               return GestureDetector(
                 onTapDown: (d) =>
                     _updateHover(d.localPosition, constraints.maxWidth),
                 onHorizontalDragUpdate: (d) =>
                     _updateHover(d.localPosition, constraints.maxWidth),
-                child: SizedBox(
-                  width: constraints.maxWidth,
-                  height: widget.height,
-                  child: CustomPaint(
-                    painter: _MultiLinePainter(
-                      labels: labels,
-                      useDateFormatting: widget.labels == null,
-                      series: widget.series,
-                      referenceLines: widget.referenceLines,
-                      maxY: maxY,
-                      unit: widget.unit,
-                      todayIndex: widget.todayIndex,
-                      todayLabel: widget.todayLabel,
-                      deadlineIndex: widget.deadlineIndex,
-                      deadlineLabel: widget.deadlineLabel,
-                      hoverIndex: _hoverIndex,
-                      gridColor: c.outlineVariant,
-                      labelColor: c.onSurfaceVariant,
-                      todayColor: c.primary,
-                      deadlineColor: c.error,
+                child: RepaintBoundary(
+                  child: AnimatedBuilder(
+                    animation: Listenable.merge(listenables),
+                    builder: (_, _) => SizedBox(
+                      width: constraints.maxWidth,
+                      height: widget.height,
+                      child: CustomPaint(
+                        painter: _MultiLinePainter(
+                          labels: labels,
+                          useDateFormatting: widget.labels == null,
+                          series: widget.series,
+                          referenceLines: widget.referenceLines,
+                          maxY: maxY,
+                          unit: widget.unit,
+                          todayIndex: widget.todayIndex,
+                          todayLabel: widget.todayLabel,
+                          deadlineIndex: widget.deadlineIndex,
+                          deadlineLabel: widget.deadlineLabel,
+                          hoverIndex: _hoverIndex,
+                          revealProgress: _revealCurve.value,
+                          pulsePhase: _pulseCtrl?.value ?? -1,
+                          gridColor: c.outlineVariant,
+                          labelColor: c.onSurfaceVariant,
+                          todayColor: c.primary,
+                          deadlineColor: c.error,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -319,14 +413,32 @@ class StackedAreaAnalyticsChart extends StatefulWidget {
       _StackedAreaAnalyticsChartState();
 }
 
-class _StackedAreaAnalyticsChartState extends State<StackedAreaAnalyticsChart> {
+class _StackedAreaAnalyticsChartState extends State<StackedAreaAnalyticsChart>
+    with SingleTickerProviderStateMixin {
   int? _hoverIndex;
+  late final AnimationController _revealCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 580),
+  )..forward();
+  late final Animation<double> _revealCurve = CurvedAnimation(
+    parent: _revealCtrl,
+    curve: Curves.easeOutCubic,
+  );
+
+  @override
+  void dispose() {
+    _revealCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(covariant StackedAreaAnalyticsChart oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (_hoverIndex != null && _hoverIndex! >= widget.dates.length) {
       _hoverIndex = null;
+    }
+    if (oldWidget.dates.length != widget.dates.length) {
+      _revealCtrl.forward(from: 0.0);
     }
   }
 
@@ -361,16 +473,21 @@ class _StackedAreaAnalyticsChartState extends State<StackedAreaAnalyticsChart> {
     final maxY = _computeMaxY();
 
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: c.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: c.outline),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: c.outline.withValues(alpha: 0.85)),
         boxShadow: [
           BoxShadow(
-            color: c.shadowColor.withValues(alpha: 0.08),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
+            color: c.shadowColor.withValues(alpha: c.isDark ? 0.24 : 0.08),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+          BoxShadow(
+            color: c.shadowColor.withValues(alpha: 0.04),
+            blurRadius: 2,
+            offset: const Offset(0, 1),
           ),
         ],
       ),
@@ -380,17 +497,17 @@ class _StackedAreaAnalyticsChartState extends State<StackedAreaAnalyticsChart> {
           Text(widget.title, style: TrululuTypography.titleMd(context)),
           const SizedBox(height: 2),
           Text(widget.subtitle, style: TrululuTypography.labelSm(context)),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           if (_hoverIndex != null && _hoverIndex! < widget.dates.length) ...[
             GestureDetector(
               onTap: () => setState(() => _hoverIndex = null),
               child: Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                margin: const EdgeInsets.only(bottom: 8),
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                margin: const EdgeInsets.only(bottom: 10),
                 decoration: BoxDecoration(
                   color: c.plannerLavender,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: c.outlineVariant),
                 ),
                 child: Wrap(
@@ -422,19 +539,25 @@ class _StackedAreaAnalyticsChartState extends State<StackedAreaAnalyticsChart> {
                   _updateHover(d.localPosition, constraints.maxWidth),
               onHorizontalDragUpdate: (d) =>
                   _updateHover(d.localPosition, constraints.maxWidth),
-              child: SizedBox(
-                width: constraints.maxWidth,
-                height: widget.height,
-                child: CustomPaint(
-                  painter: _StackedAreaPainter(
-                    dates: widget.dates,
-                    layers: widget.layers,
-                    maxY: maxY,
-                    unit: widget.unit,
-                    hoverIndex: _hoverIndex,
-                    gridColor: c.outlineVariant,
-                    labelColor: c.onSurfaceVariant,
-                    todayColor: c.primary,
+              child: RepaintBoundary(
+                child: AnimatedBuilder(
+                  animation: _revealCurve,
+                  builder: (_, _) => SizedBox(
+                    width: constraints.maxWidth,
+                    height: widget.height,
+                    child: CustomPaint(
+                      painter: _StackedAreaPainter(
+                        dates: widget.dates,
+                        layers: widget.layers,
+                        maxY: maxY,
+                        unit: widget.unit,
+                        hoverIndex: _hoverIndex,
+                        revealProgress: _revealCurve.value,
+                        gridColor: c.outlineVariant,
+                        labelColor: c.onSurfaceVariant,
+                        todayColor: c.primary,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -490,6 +613,87 @@ class StackedSegmentBar extends StatelessWidget {
                     ),
                 ],
               ),
+      ),
+    );
+  }
+}
+
+class _LivePulseBadge extends StatelessWidget {
+  const _LivePulseBadge({
+    required this.label,
+    required this.color,
+    required this.pulse,
+  });
+
+  final String label;
+  final Color color;
+  final AnimationController? pulse;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.trululu;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: c.isDark ? 0.20 : 0.12),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withValues(alpha: 0.45)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 10,
+            height: 10,
+            child: pulse == null
+                ? Center(
+                    child: Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: color,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  )
+                : AnimatedBuilder(
+                    animation: pulse!,
+                    builder: (_, _) {
+                      final t = pulse!.value;
+                      return Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Container(
+                            width: 6 + t * 6,
+                            height: 6 + t * 6,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: color.withValues(alpha: (1 - t) * 0.45),
+                            ),
+                          ),
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: color,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+          ),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: TrululuTypography.monoSm(context, color: color).copyWith(
+              fontSize: 9.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.5,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -572,6 +776,8 @@ class _MultiLinePainter extends CustomPainter {
     required this.deadlineIndex,
     required this.deadlineLabel,
     required this.hoverIndex,
+    required this.revealProgress,
+    required this.pulsePhase,
     required this.gridColor,
     required this.labelColor,
     required this.todayColor,
@@ -589,6 +795,8 @@ class _MultiLinePainter extends CustomPainter {
   final int? deadlineIndex;
   final String deadlineLabel;
   final int? hoverIndex;
+  final double revealProgress;
+  final double pulsePhase; // -1 when not live
   final Color gridColor;
   final Color labelColor;
   final Color todayColor;
@@ -714,8 +922,11 @@ class _MultiLinePainter extends CustomPainter {
       tp.paint(canvas, Offset(padLeft + chartW - tp.width - 2, labelY));
     }
 
-    // 5. Series lines (with optional gradient fill under solid series)
-    for (final s in series) {
+    // 5. Series lines (monotone-safe smooth curves + stroke-draw reveal)
+    Offset? livePoint;
+    Color? liveColor;
+    for (var sIdx = 0; sIdx < series.length; sIdx++) {
+      final s = series[sIdx];
       final points = <Offset>[];
       final segments = <List<Offset>>[];
       for (var i = 0; i < math.min(count, s.values.length); i++) {
@@ -727,25 +938,36 @@ class _MultiLinePainter extends CustomPainter {
           }
           continue;
         }
-        points.add(Offset(xFor(i), yFor(v)));
+        final pt = Offset(xFor(i), yFor(v));
+        points.add(pt);
+        if (sIdx == 0 && todayIndex != null && i == todayIndex) {
+          livePoint = pt;
+          liveColor = s.color;
+        }
       }
       if (points.isNotEmpty) segments.add(points);
 
       for (final seg in segments) {
         if (seg.length == 1) {
-          canvas.drawCircle(seg.first, 2.5, Paint()..color = s.color);
+          canvas.drawCircle(seg.first, 2.8, Paint()..color = s.color);
           continue;
         }
 
+        final fullPath = _smoothMonotonePath(seg);
+
         if (s.fillBelow && s.style == LineStrokeStyle.solid) {
-          final fillPath = Path()
-            ..moveTo(seg.first.dx, padTop + chartH)
-            ..lineTo(seg.first.dx, seg.first.dy);
-          for (var k = 1; k < seg.length; k++) {
-            fillPath.lineTo(seg[k].dx, seg[k].dy);
+          canvas.save();
+          if (revealProgress < 1.0) {
+            canvas.clipRect(Rect.fromLTWH(
+              padLeft,
+              0,
+              chartW * revealProgress,
+              size.height,
+            ));
           }
-          fillPath
+          final fillPath = Path.from(fullPath)
             ..lineTo(seg.last.dx, padTop + chartH)
+            ..lineTo(seg.first.dx, padTop + chartH)
             ..close();
           canvas.drawPath(
             fillPath,
@@ -754,11 +976,24 @@ class _MultiLinePainter extends CustomPainter {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  s.color.withValues(alpha: 0.18),
+                  s.color.withValues(alpha: 0.22),
                   s.color.withValues(alpha: 0.01),
                 ],
               ).createShader(Rect.fromLTWH(padLeft, padTop, chartW, chartH)),
           );
+          canvas.restore();
+        }
+
+        Path pathToDraw = fullPath;
+        if (revealProgress < 1.0) {
+          final partial = Path();
+          for (final metric in fullPath.computeMetrics()) {
+            partial.addPath(
+              metric.extractPath(0.0, metric.length * revealProgress),
+              Offset.zero,
+            );
+          }
+          pathToDraw = partial;
         }
 
         final paint = Paint()
@@ -768,20 +1003,35 @@ class _MultiLinePainter extends CustomPainter {
           ..strokeCap = StrokeCap.round
           ..strokeJoin = StrokeJoin.round;
 
-        final path = Path()..moveTo(seg.first.dx, seg.first.dy);
-        for (var k = 1; k < seg.length; k++) {
-          path.lineTo(seg[k].dx, seg[k].dy);
-        }
-
         switch (s.style) {
           case LineStrokeStyle.solid:
-            canvas.drawPath(path, paint);
+            canvas.drawPath(pathToDraw, paint);
           case LineStrokeStyle.dashed:
-            _drawStyledPath(canvas, path, paint, dash: 7, gap: 5);
+            _drawStyledPath(canvas, pathToDraw, paint, dash: 7, gap: 5);
           case LineStrokeStyle.dotted:
-            _drawStyledPath(canvas, path, paint, dash: 1.5, gap: 5.5);
+            _drawStyledPath(canvas, pathToDraw, paint, dash: 1.5, gap: 5.5);
         }
       }
+    }
+
+    // 5b. Live pulsing beacon at Today/Now endpoint (only when active)
+    if (pulsePhase >= 0 && livePoint != null && liveColor != null && revealProgress > 0.9) {
+      final haloR = 4.5 + pulsePhase * 9.0;
+      canvas.drawCircle(
+        livePoint,
+        haloR,
+        Paint()..color = liveColor.withValues(alpha: (1 - pulsePhase) * 0.38),
+      );
+      canvas.drawCircle(
+        livePoint,
+        4.2,
+        Paint()..color = Colors.white,
+      );
+      canvas.drawCircle(
+        livePoint,
+        3.0,
+        Paint()..color = liveColor,
+      );
     }
 
     // 6. X-axis labels (start, today, end — clamped & non-overlapping)
@@ -834,6 +1084,8 @@ class _MultiLinePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _MultiLinePainter old) =>
       old.hoverIndex != hoverIndex ||
+      old.revealProgress != revealProgress ||
+      old.pulsePhase != pulsePhase ||
       old.maxY != maxY ||
       old.labels != labels ||
       old.useDateFormatting != useDateFormatting ||
@@ -857,6 +1109,7 @@ class _StackedAreaPainter extends CustomPainter {
     required this.maxY,
     required this.unit,
     required this.hoverIndex,
+    required this.revealProgress,
     required this.gridColor,
     required this.labelColor,
     required this.todayColor,
@@ -867,6 +1120,7 @@ class _StackedAreaPainter extends CustomPainter {
   final double maxY;
   final String unit;
   final int? hoverIndex;
+  final double revealProgress;
   final Color gridColor;
   final Color labelColor;
   final Color todayColor;
@@ -922,6 +1176,15 @@ class _StackedAreaPainter extends CustomPainter {
       final botVals = lIdx == 0
           ? List<double>.filled(count, 0.0)
           : cumulative[lIdx - 1];
+      canvas.save();
+      if (revealProgress < 1.0) {
+        canvas.clipRect(Rect.fromLTWH(
+          padLeft,
+          0,
+          chartW * revealProgress,
+          size.height,
+        ));
+      }
       final area = Path()..moveTo(xFor(0), yFor(botVals[0]));
       for (var i = 0; i < count; i++) {
         area.lineTo(xFor(i), yFor(topVals[i]));
@@ -946,6 +1209,7 @@ class _StackedAreaPainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeJoin = StrokeJoin.round,
       );
+      canvas.restore();
     }
 
     final indices = <int>{0, (count - 1) ~/ 2, count - 1}.toList()..sort();
@@ -979,6 +1243,7 @@ class _StackedAreaPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _StackedAreaPainter old) =>
       old.hoverIndex != hoverIndex ||
+      old.revealProgress != revealProgress ||
       old.maxY != maxY ||
       old.dates != dates ||
       old.layers != layers ||
@@ -1018,6 +1283,17 @@ void _drawStyledPath(
       dist += dash + gap;
     }
   }
+}
+
+Path _smoothMonotonePath(List<Offset> seg) {
+  final p = Path()..moveTo(seg.first.dx, seg.first.dy);
+  for (var k = 0; k < seg.length - 1; k++) {
+    final a = seg[k];
+    final b = seg[k + 1];
+    final midX = (a.dx + b.dx) / 2;
+    p.cubicTo(midX, a.dy, midX, b.dy, b.dx, b.dy);
+  }
+  return p;
 }
 
 void _drawText(

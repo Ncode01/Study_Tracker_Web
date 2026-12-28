@@ -85,18 +85,21 @@ class PaperCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: color ?? c.surfaceContainerLow,
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: borderColor ?? c.outline, width: borderWidth),
+        border: Border.all(
+          color: (borderColor ?? c.outline).withValues(alpha: borderColor != null ? 1.0 : 0.85),
+          width: borderWidth,
+        ),
         boxShadow: elevated
             ? [
                 BoxShadow(
-                  color: c.shadowColor,
-                  offset: const Offset(0, 2),
-                  blurRadius: 6,
+                  color: c.shadowColor.withValues(alpha: c.isDark ? 0.24 : 0.08),
+                  offset: const Offset(0, 5),
+                  blurRadius: 14,
                 ),
                 BoxShadow(
-                  color: c.shadowColor.withValues(alpha: 0.06),
+                  color: c.shadowColor.withValues(alpha: 0.04),
                   offset: const Offset(0, 1),
-                  blurRadius: 0,
+                  blurRadius: 1,
                 ),
               ]
             : null,
