@@ -340,13 +340,13 @@ void main() {
     expect(pace.targetHours, 4.0);
     expect(pace.bestDayHours, 4.0);
     expect(pace.bestDayDate, '2026-12-25');
-    expect(pace.activeDayCount, 3);
-    expect(pace.avgDayHours, closeTo(2.5, 0.01));
+    expect(pace.activeDayCount, 2); // Prior active days only (excludes today)
+    expect(pace.avgDayHours, closeTo(3.0, 0.01)); // (4.0 + 2.0) / 2
     // Verify Best & Avg curves are fitted hour-by-hour (not flat horizontal lines)
     expect(pace.bestDayCurve.first, closeTo(0.0, 0.01));
     expect(pace.bestDayCurve.last, closeTo(4.0, 0.01));
     expect(pace.avgDayCurve.first, closeTo(0.0, 0.01));
-    expect(pace.avgDayCurve.last, closeTo(2.5, 0.01));
+    expect(pace.avgDayCurve.last, closeTo(3.0, 0.01));
     // Pace = 1.5h / 3h = 30m/h -> projects 3.0h by 22:00 (< 4.0h target)
     expect(pace.currentPaceMinPerHr, closeTo(30.0, 0.1));
     expect(pace.projectedEndHours, closeTo(3.0, 0.01));
@@ -371,5 +371,58 @@ void main() {
     expect(range.totalAcademicHours, closeTo(9.0, 0.01));
     expect(range.focusPurityPct, isNotNull);
     expect(range.targetHitDays, 1);
+  });
+
+  test('subjectSecondsForDay respects intervals and future dates never corrupt pace', () {
+    const today = '2026-12-28';
+    const day = '2026-12-27';
+    final pausedSession = StudyRecord({
+      'id': 's-iv',
+      'kind': 'session',
+      'track': 'al-2028',
+      'subject': 'al-2028-subject-2',
+      'started': '2026-12-27T04:30:00Z', // 10:00 Colombo
+      'ended': '2026-12-27T07:30:00Z', // 13:00 Colombo (3h span)
+      'seconds': 3600, // 1h active only
+      'paused': 7200,
+      'mode': 'Stopwatch',
+      'classification': 'independent-study',
+      'intervals': [
+        {
+          'start': '2026-12-27T04:30:00Z', // 10:00-11:00 Colombo
+          'end': '2026-12-27T05:30:00Z',
+        },
+      ],
+      'created': '2026-12-27T07:30:00Z',
+    });
+    final futureSession = StudyRecord({
+      'id': 's-future',
+      'kind': 'session',
+      'track': 'al-2028',
+      'subject': 'al-2028-subject-2',
+      'started': '2026-12-30T04:30:00Z',
+      'ended': '2026-12-30T10:30:00Z',
+      'seconds': 21600,
+      'paused': 0,
+      'classification': 'independent-study',
+      'created': '2026-12-30T10:30:00Z',
+    });
+    final bySubj = AlCalculations.subjectSecondsForDay([pausedSession], day);
+    final total = AlCalculations.secondsForDay([pausedSession], day);
+    expect(bySubj['al-2028-subject-2'], total);
+    expect(total, 3600);
+
+    // Best day had morning session (10:00); window expands so curve starts at 0.0h!
+    final pace = JournalAnalytics.computeTodayPace(
+      sessions: [pausedSession, futureSession],
+      day: today,
+      today: today,
+      prefs: StudySchema.defaultPreferences(),
+      nowMinutesOverride: 17 * 60,
+    );
+    expect(pace.bestDayDate, day);
+    expect(pace.bestDayHours, 1.0); // Future 6h session ignored!
+    expect(pace.bestDayCurve.first, 0.0);
+    expect(pace.bestDayCurve.last, 1.0);
   });
 }

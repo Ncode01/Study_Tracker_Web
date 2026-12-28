@@ -32,6 +32,7 @@ class NotebookScreenState extends State<NotebookScreen> {
   int _squareUnitMins = 30; // 15 | 30 | 60
   bool _gapsOnly = false;
   String? _selectedDay;
+  String? _lastSeenToday;
   int _extraDailyMinutes = 0; // What-if scenario slider for catch-up projections
   final Set<String> _expandedCatchupUnits = {};
 
@@ -208,10 +209,10 @@ class NotebookScreenState extends State<NotebookScreen> {
         date: date,
         paper: paper,
         term: term,
-        score: (score != null && max != null && max > 0 && score <= max)
+        score: (score != null && max != null && max > 0 && score >= 0 && score <= max)
             ? score
             : null,
-        maximum: (score != null && max != null && max > 0 && score <= max)
+        maximum: (score != null && max != null && max > 0 && score >= 0 && score <= max)
             ? max
             : null,
         correction: paper == 'Class weekly paper' ? <String, dynamic>{} : null,
@@ -224,7 +225,12 @@ class NotebookScreenState extends State<NotebookScreen> {
     final c = context.trululu;
     final ctrl = WorkspaceScope.of(context);
     final today = ctrl.today;
-    final activeDay = _selectedDay ?? today;
+    // Reset stale day selection when Colombo midnight rolls over so the chart
+    // never gets stuck showing yesterday's data.
+    if (_lastSeenToday != null && _lastSeenToday != today) {
+      _selectedDay = null;
+    }
+    _lastSeenToday = today;
 
     final filteredSessions = ctrl.sessions
         .where((s) => _matchesSubject(s.subject))
@@ -249,6 +255,9 @@ class NotebookScreenState extends State<NotebookScreen> {
         (i) => ColomboTime.shiftDay(today, i - (dayCount - 1)),
       );
     }
+    // Keep selected day inside the active range (falls back to today).
+    final activeDay =
+        (_selectedDay != null && days.contains(_selectedDay)) ? _selectedDay! : today;
 
     final indSecs = AlCalculations.secondsForDay(filteredSessions, activeDay,
         classification: 'independent-study');
@@ -862,7 +871,7 @@ class NotebookScreenState extends State<NotebookScreen> {
                                 todayPace.projectedEndHours != null)
                               ChartSeries(
                                 label: 'Current pace',
-                                color: const Color(0xFF0EA5E9),
+                                color: const Color(0xFF7C3AED),
                                 values: todayPace.projectedHours,
                                 style: LineStrokeStyle.dotted,
                                 strokeWidth: 2.4,

@@ -1422,14 +1422,17 @@ class PlannerScreenState extends State<PlannerScreen> {
 
     final plannedMinutes = allDayTasks
             .where((t) => t.completed == null)
-            .fold<int>(0, (sum, t) => sum + (t.slotMinutes ?? 45)) +
+            .fold<int>(0, (sum, t) => sum + (t.slotMinutes ?? t.minutes ?? 45)) +
         ctrl.blocks
             .where((b) =>
                 (b.date ?? ctrl.today) == activeDate && b.completed == null)
             .fold<int>(
               0,
               (sum, b) =>
-                  sum + ((b.data['durationMinutes'] as num?)?.toInt() ?? 60),
+                  sum +
+                  ((b.data['durationMinutes'] as num?)?.toInt() ??
+                      b.minutes ??
+                      60),
             );
     final loggedMinutes =
         AlCalculations.secondsForDay(ctrl.sessions, activeDate) ~/ 60;
@@ -1439,19 +1442,37 @@ class PlannerScreenState extends State<PlannerScreen> {
     final schoolStartMin = routine.leaveMinute;
     final schoolOcc = ctrl.occurrenceFor('routine-school', activeDate);
 
-    // Track dates in the current week that have tasks/sessions for strip dots.
+    // Track dates in the current week that have tasks/sessions in a single pass.
     final stripWeekStart = ColomboTime.weekStart(activeDate);
+    final stripWeekEnd = ColomboTime.shiftDay(stripWeekStart, 6);
     final datesWithItems = <String>{};
-    for (var i = 0; i < 7; i++) {
-      final d = ColomboTime.shiftDay(stripWeekStart, i);
-      if (ctrl.tasks.any((t) => (t.date ?? ctrl.today) == d) ||
-          AlCalculations.secondsForDay(ctrl.sessions, d) > 0) {
+    for (final t in ctrl.tasks) {
+      final d = t.date ?? ctrl.today;
+      if (d.compareTo(stripWeekStart) >= 0 && d.compareTo(stripWeekEnd) <= 0) {
         datesWithItems.add(d);
+      }
+    }
+    final weekStartMs = ColomboTime.startOfDayMs(stripWeekStart);
+    final weekEndMs = weekStartMs + 7 * 86400000;
+    for (final s in ctrl.sessions) {
+      if (s.classification != 'independent-study') continue;
+      final sMs = DateTime.tryParse(s.started ?? '')?.millisecondsSinceEpoch;
+      final eMs = DateTime.tryParse(s.ended ?? '')?.millisecondsSinceEpoch;
+      if (sMs == null || eMs == null || eMs <= sMs) continue;
+      if (eMs <= weekStartMs || sMs >= weekEndMs) continue;
+      for (var i = 0; i < 7; i++) {
+        final d = ColomboTime.shiftDay(stripWeekStart, i);
+        if (datesWithItems.contains(d)) continue;
+        final ds = weekStartMs + i * 86400000;
+        if (AlCalculations.sessionSecondsInWindow(s, ds, ds + 86400000) > 0) {
+          datesWithItems.add(d);
+        }
       }
     }
 
     final activeTargetRec = ctrl.activeCatchUpTarget;
-    final catchUpSummary = activeTargetRec != null
+    // Only compute full NIE CatchUpAnalytics when the Targets tab is visible.
+    final catchUpSummary = (_view == 'longterm' && activeTargetRec != null)
         ? CatchUpAnalytics.compute(
             today: ctrl.today,
             target: CatchUpTargetConfig.fromRecord(activeTargetRec),

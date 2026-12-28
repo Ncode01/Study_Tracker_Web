@@ -778,23 +778,37 @@ class CatchUpAnalytics {
     final remainingPeriods = catchUpDebtPeriods;
     final daysLeft = math.max(1, ColomboTime.dayDistance(today, target.deadline));
 
-    // Study hours per day from real independent-study sessions
+    // Study hours per day from real independent-study sessions (split across
+    // Colombo midnight and respecting exact `intervals[]`).
     final hoursByDay = <String, double>{};
     double observedHoursWindow = 0;
     final windowStart = ColomboTime.shiftDay(today, -(historyDays - 1));
+    final winStartMs = ColomboTime.startOfDayMs(windowStart);
+    final winEndMs = ColomboTime.startOfDayMs(today) + 86400000;
     for (final s in sessions) {
       if (!matchesSubject(s.subject)) continue;
       if (s.classification != 'independent-study') continue;
-      final started = s.started;
-      if (started == null) continue;
-      final dt = DateTime.tryParse(started);
-      if (dt == null) continue;
-      final day = ColomboTime.dayKey(dt);
-      final h = s.seconds / 3600.0;
-      hoursByDay[day] = (hoursByDay[day] ?? 0) + h;
-      if (day.compareTo(windowStart) >= 0 && day.compareTo(today) <= 0) {
-        observedHoursWindow += h;
+      final sMs = DateTime.tryParse(s.started ?? '')?.millisecondsSinceEpoch;
+      final eMs = DateTime.tryParse(s.ended ?? '')?.millisecondsSinceEpoch;
+      if (sMs == null || eMs == null || eMs <= sMs) continue;
+      final startDay = ColomboTime.dayKey(
+        DateTime.fromMillisecondsSinceEpoch(sMs, isUtc: true),
+      );
+      final endDay = ColomboTime.dayKey(
+        DateTime.fromMillisecondsSinceEpoch(eMs - 1, isUtc: true),
+      );
+      for (var d = startDay;
+          d.compareTo(endDay) <= 0 && d.compareTo(today) <= 0;
+          d = ColomboTime.shiftDay(d, 1)) {
+        final ds = ColomboTime.startOfDayMs(d);
+        final secs = AlCalculations.sessionSecondsInWindow(s, ds, ds + 86400000);
+        if (secs > 0) {
+          final h = secs / 3600.0;
+          hoursByDay[d] = (hoursByDay[d] ?? 0) + h;
+        }
       }
+      final winSecs = AlCalculations.sessionSecondsInWindow(s, winStartMs, winEndMs);
+      if (winSecs > 0) observedHoursWindow += winSecs / 3600.0;
     }
     final observedHoursPerDay = observedHoursWindow / math.max(1, historyDays);
 
@@ -1189,70 +1203,87 @@ class JournalRangeAnalytics {
 class JournalAnalytics {
   static double _round2(double v) => (v * 100).roundToDouble() / 100;
 
-  /// Computes exact cumulative independent study seconds on [day] inside
-  /// `[0, cutoffMs]` (Colombo day bounds). Respects `intervals[]` when saved.
-  static double _cumulativeSecondsOnDay(
-    List<StudyRecord> sessions,
-    String day,
-    int cutoffMs,
-  ) {
-    final dayStartMs = ColomboTime.startOfDayUtc(day).millisecondsSinceEpoch;
-    final dayEndMs = math.min(dayStartMs + 86400000, cutoffMs);
-    if (dayEndMs <= dayStartMs) return 0;
-
-    var total = 0.0;
+  /// Pre-parsed independent-study session timestamps for fast, single-pass
+  /// hour-by-hour curve sampling (avoids repeated DateTime.tryParse in loops).
+  static List<_ParsedSession> _parseIndependent(List<StudyRecord> sessions) {
+    final out = <_ParsedSession>[];
     for (final s in sessions) {
       if (s.classification != 'independent-study') continue;
       final started = DateTime.tryParse(s.started ?? '')?.millisecondsSinceEpoch;
       final ended = DateTime.tryParse(s.ended ?? '')?.millisecondsSinceEpoch;
       if (started == null || ended == null || ended <= started) continue;
       final rawIntervals = s.data['intervals'];
+      List<({int start, int end})>? ivs;
       if (rawIntervals is List && rawIntervals.isNotEmpty) {
+        final list = <({int start, int end})>[];
         for (final iv in rawIntervals) {
           if (iv is! Map) continue;
           final a = DateTime.tryParse(iv['start']?.toString() ?? '')
               ?.millisecondsSinceEpoch;
           final b = DateTime.tryParse(iv['end']?.toString() ?? '')
               ?.millisecondsSinceEpoch;
-          if (a == null || b == null || b <= a) continue;
+          if (a != null && b != null && b > a) {
+            list.add((start: a, end: b));
+          }
+        }
+        if (list.isNotEmpty) ivs = list;
+      }
+      final spanLen = ended - started;
+      final density = ((s.seconds * 1000.0) / spanLen).clamp(0.0, 1.0);
+      out.add(_ParsedSession(
+        startedMs: started,
+        endedMs: ended,
+        density: density,
+        intervals: ivs,
+      ));
+    }
+    return out;
+  }
+
+  static double _parsedSecondsInWindow(
+    List<_ParsedSession> sessions,
+    int windowStartMs,
+    int windowEndMs,
+  ) {
+    if (windowEndMs <= windowStartMs) return 0;
+    var total = 0.0;
+    for (final s in sessions) {
+      if (s.endedMs <= windowStartMs || s.startedMs >= windowEndMs) continue;
+      final ivs = s.intervals;
+      if (ivs != null) {
+        for (final iv in ivs) {
           final overlap =
-              math.min(b, dayEndMs) - math.max(a, dayStartMs);
+              math.min(iv.end, windowEndMs) - math.max(iv.start, windowStartMs);
           if (overlap > 0) total += overlap / 1000.0;
         }
       } else {
-        final spanLen = ended - started;
-        final density = ((s.seconds * 1000.0) / spanLen).clamp(0.0, 1.0);
         final overlap =
-            math.min(ended, dayEndMs) - math.max(started, dayStartMs);
-        if (overlap > 0) total += (overlap * density) / 1000.0;
+            math.min(s.endedMs, windowEndMs) - math.max(s.startedMs, windowStartMs);
+        if (overlap > 0) total += (overlap * s.density) / 1000.0;
       }
     }
     return total;
   }
 
-  /// Collects per-day independent study totals (seconds) across all recorded
-  /// sessions so best-day, average-day, and streak stats reflect true history.
-  static Map<String, int> _dailyIndependentMap(List<StudyRecord> sessions) {
+  /// Collects per-day independent study totals (seconds) up to [maxDay]
+  /// (inclusive) across pre-parsed sessions.
+  static Map<String, int> _dailyIndependentMapParsed(
+    List<_ParsedSession> parsed, {
+    String? maxDay,
+  }) {
     final map = <String, double>{};
-    for (final s in sessions) {
-      if (s.classification != 'independent-study') continue;
-      final started = DateTime.tryParse(s.started ?? '')?.millisecondsSinceEpoch;
-      final ended = DateTime.tryParse(s.ended ?? '')?.millisecondsSinceEpoch;
-      if (started == null || ended == null || ended <= started) continue;
+    for (final s in parsed) {
       final startDay = ColomboTime.dayKey(
-        DateTime.fromMillisecondsSinceEpoch(started, isUtc: true),
+        DateTime.fromMillisecondsSinceEpoch(s.startedMs, isUtc: true),
       );
       final endDay = ColomboTime.dayKey(
-        DateTime.fromMillisecondsSinceEpoch(ended - 1, isUtc: true),
+        DateTime.fromMillisecondsSinceEpoch(s.endedMs - 1, isUtc: true),
       );
       for (var d = startDay;
-          d.compareTo(endDay) <= 0;
+          d.compareTo(endDay) <= 0 && (maxDay == null || d.compareTo(maxDay) <= 0);
           d = ColomboTime.shiftDay(d, 1)) {
-        final secs = _cumulativeSecondsOnDay(
-          [s],
-          d,
-          ColomboTime.startOfDayUtc(d).millisecondsSinceEpoch + 86400000,
-        );
+        final ds = ColomboTime.startOfDayMs(d);
+        final secs = _parsedSecondsInWindow([s], ds, ds + 86400000);
         if (secs > 0) map[d] = (map[d] ?? 0) + secs;
       }
     }
@@ -1284,22 +1315,74 @@ class JournalAnalytics {
     final targetMins = budgetMins ?? prefs.dailyTargetMinutes;
     final targetHours = math.max(0.0, targetMins / 60.0);
 
-    // Expand window so sessions outside planned hours are still plotted cleanly.
-    final dayStartMs = ColomboTime.startOfDayUtc(day).millisecondsSinceEpoch;
-    final dayEndMs = dayStartMs + 86400000;
-    for (final s in sessions) {
-      if (s.classification != 'independent-study') continue;
-      final started = DateTime.tryParse(s.started ?? '')?.millisecondsSinceEpoch;
-      final ended = DateTime.tryParse(s.ended ?? '')?.millisecondsSinceEpoch;
-      if (started == null || ended == null || ended <= started) continue;
-      if (ended <= dayStartMs || started >= dayEndMs) continue;
-      final sMin =
-          ((math.max(started, dayStartMs) - dayStartMs) ~/ 60000).clamp(0, 1440);
-      final eMin =
-          ((math.min(ended, dayEndMs) - dayStartMs) ~/ 60000).clamp(0, 1440);
-      if (sMin < winStart) winStart = sMin;
-      if (eMin > winEnd) winEnd = eMin;
+    // Pre-parse once & index by Colombo day (<= today so future dates never
+    // distort Best Day, Average Day, or curves).
+    final parsed = _parseIndependent(sessions);
+    final byDay = <String, List<_ParsedSession>>{};
+    final dailyRaw = <String, double>{};
+    for (final s in parsed) {
+      final sDay = ColomboTime.dayKey(
+        DateTime.fromMillisecondsSinceEpoch(s.startedMs, isUtc: true),
+      );
+      final eDay = ColomboTime.dayKey(
+        DateTime.fromMillisecondsSinceEpoch(s.endedMs - 1, isUtc: true),
+      );
+      for (var d = sDay;
+          d.compareTo(eDay) <= 0 && d.compareTo(today) <= 0;
+          d = ColomboTime.shiftDay(d, 1)) {
+        final ds = ColomboTime.startOfDayMs(d);
+        final secs = _parsedSecondsInWindow([s], ds, ds + 86400000);
+        if (secs > 0) {
+          (byDay[d] ??= []).add(s);
+          dailyRaw[d] = (dailyRaw[d] ?? 0) + secs;
+        }
+      }
     }
+
+    // Compare against prior active days when available so an incomplete morning
+    // today does not drag down the Average curve or hide a real prior record.
+    final allActiveDays = dailyRaw.entries
+        .where((e) => e.value >= 1.0)
+        .map((e) => e.key)
+        .toList();
+    final priorDays = allActiveDays.where((d) => d != day).toList();
+    final comparisonDays = priorDays.isNotEmpty ? priorDays : allActiveDays;
+
+    double? bestDayHours;
+    String? bestDayDate;
+    var activeSumSecs = 0.0;
+    for (final d in comparisonDays) {
+      final secs = dailyRaw[d] ?? 0;
+      activeSumSecs += secs;
+      final hrs = secs / 3600.0;
+      if (bestDayHours == null || hrs > bestDayHours) {
+        bestDayHours = hrs;
+        bestDayDate = d;
+      }
+    }
+    final activeDayCount = comparisonDays.length;
+    final avgDayHours = activeDayCount > 0
+        ? _round2((activeSumSecs / activeDayCount) / 3600.0)
+        : null;
+    if (bestDayHours != null) bestDayHours = _round2(bestDayHours);
+
+    // Expand window so sessions on BOTH [day] and [bestDayDate] start cleanly
+    // from 0h instead of jumping mid-air at the routine window start.
+    void expandForDay(String targetDay) {
+      final dStart = ColomboTime.startOfDayMs(targetDay);
+      final dEnd = dStart + 86400000;
+      for (final s in (byDay[targetDay] ?? const <_ParsedSession>[])) {
+        final sMin =
+            ((math.max(s.startedMs, dStart) - dStart) ~/ 60000).clamp(0, 1440);
+        final eMin =
+            ((math.min(s.endedMs, dEnd) - dStart) ~/ 60000).clamp(0, 1440);
+        if (sMin < winStart) winStart = sMin;
+        if (eMin > winEnd) winEnd = eMin;
+      }
+    }
+
+    expandForDay(day);
+    if (bestDayDate != null && bestDayDate != day) expandForDay(bestDayDate);
     if (isToday) {
       if (nowMin < winStart) winStart = nowMin;
       if (nowMin > winEnd) winEnd = nowMin;
@@ -1319,7 +1402,9 @@ class JournalAnalytics {
       ticks.add(m);
     }
     if (ticks.last != winEnd) ticks.add(winEnd);
-    final labels = ticks.map(ColomboTime.formatMinutesOfDay).toList();
+    final labels = ticks
+        .map((m) => m == 1440 ? '24:00' : ColomboTime.formatMinutesOfDay(m))
+        .toList();
 
     // Closest tick to current time (or end of day for past dates).
     int nowIndex;
@@ -1339,27 +1424,6 @@ class JournalAnalytics {
       }
     }
 
-    // Historical Best Day & Average Active Day references.
-    final dailyMap = _dailyIndependentMap(sessions);
-    double? bestDayHours;
-    String? bestDayDate;
-    var activeSumSecs = 0;
-    var activeDayCount = 0;
-    for (final entry in dailyMap.entries) {
-      if (entry.value <= 0) continue;
-      activeDayCount++;
-      activeSumSecs += entry.value;
-      final hrs = entry.value / 3600.0;
-      if (bestDayHours == null || hrs > bestDayHours) {
-        bestDayHours = hrs;
-        bestDayDate = entry.key;
-      }
-    }
-    final avgDayHours = activeDayCount > 0
-        ? _round2((activeSumSecs / activeDayCount) / 3600.0)
-        : null;
-    if (bestDayHours != null) bestDayHours = _round2(bestDayHours);
-
     // Build actual cumulative series + hour-fitted Best & Average curves.
     final actualHours = List<double?>.filled(ticks.length, null);
     final projectedHours = List<double?>.filled(ticks.length, null);
@@ -1367,39 +1431,14 @@ class JournalAnalytics {
     final bestDayCurve = List<double?>.filled(ticks.length, null);
     final avgDayCurve = List<double?>.filled(ticks.length, null);
 
-    // Group independent sessions by Colombo day for fast hour-by-hour lookup.
-    final activeDays = dailyMap.entries
-        .where((e) => e.value > 0)
-        .map((e) => e.key)
-        .toList();
-    final sessionsByDay = <String, List<StudyRecord>>{};
-    for (final s in sessions) {
-      if (s.classification != 'independent-study') continue;
-      final sMs = DateTime.tryParse(s.started ?? '')?.millisecondsSinceEpoch;
-      final eMs = DateTime.tryParse(s.ended ?? '')?.millisecondsSinceEpoch;
-      if (sMs == null || eMs == null || eMs <= sMs) continue;
-      final sDay = ColomboTime.dayKey(
-        DateTime.fromMillisecondsSinceEpoch(sMs, isUtc: true),
-      );
-      final eDay = ColomboTime.dayKey(
-        DateTime.fromMillisecondsSinceEpoch(eMs - 1, isUtc: true),
-      );
-      for (var d = sDay;
-          d.compareTo(eDay) <= 0;
-          d = ColomboTime.shiftDay(d, 1)) {
-        (sessionsByDay[d] ??= []).add(s);
-      }
-    }
-
     if (bestDayDate != null) {
-      final bdStartMs =
-          ColomboTime.startOfDayUtc(bestDayDate).millisecondsSinceEpoch;
-      final bdSessions = sessionsByDay[bestDayDate] ?? const <StudyRecord>[];
+      final bdStartMs = ColomboTime.startOfDayMs(bestDayDate);
+      final bdSessions = byDay[bestDayDate] ?? const <_ParsedSession>[];
       for (var i = 0; i < ticks.length; i++) {
         bestDayCurve[i] = _round2(
-          _cumulativeSecondsOnDay(
+          _parsedSecondsInWindow(
                 bdSessions,
-                bestDayDate,
+                bdStartMs,
                 bdStartMs + ticks[i] * 60000,
               ) /
               3600.0,
@@ -1407,35 +1446,39 @@ class JournalAnalytics {
       }
     }
 
-    if (activeDays.isNotEmpty) {
+    if (comparisonDays.isNotEmpty) {
       final startMsByDay = {
-        for (final d in activeDays)
-          d: ColomboTime.startOfDayUtc(d).millisecondsSinceEpoch,
+        for (final d in comparisonDays) d: ColomboTime.startOfDayMs(d),
       };
       for (var i = 0; i < ticks.length; i++) {
         final offsetMs = ticks[i] * 60000;
         var sumSecs = 0.0;
-        for (final d in activeDays) {
-          sumSecs += _cumulativeSecondsOnDay(
-            sessionsByDay[d] ?? const <StudyRecord>[],
-            d,
-            startMsByDay[d]! + offsetMs,
+        for (final d in comparisonDays) {
+          final ds = startMsByDay[d]!;
+          sumSecs += _parsedSecondsInWindow(
+            byDay[d] ?? const <_ParsedSession>[],
+            ds,
+            ds + offsetMs,
           );
         }
-        avgDayCurve[i] = _round2((sumSecs / activeDays.length) / 3600.0);
+        avgDayCurve[i] = _round2((sumSecs / comparisonDays.length) / 3600.0);
       }
     }
+
+    final dayStartMs = ColomboTime.startOfDayMs(day);
+    final dayEndMs = dayStartMs + 86400000;
+    final daySessions = byDay[day] ?? const <_ParsedSession>[];
 
     double actualSoFarHours = 0;
     if (!isFuture) {
       final nowCutoffMs = isToday ? dayStartMs + nowMin * 60000 : dayEndMs;
       actualSoFarHours =
-          _round2(_cumulativeSecondsOnDay(sessions, day, nowCutoffMs) / 3600.0);
+          _round2(_parsedSecondsInWindow(daySessions, dayStartMs, nowCutoffMs) / 3600.0);
       for (var i = 0; i <= nowIndex; i++) {
         final cutoffMs =
             i == nowIndex && isToday ? nowCutoffMs : dayStartMs + ticks[i] * 60000;
         actualHours[i] = _round2(
-          _cumulativeSecondsOnDay(sessions, day, cutoffMs) / 3600.0,
+          _parsedSecondsInWindow(daySessions, dayStartMs, cutoffMs) / 3600.0,
         );
       }
     }
@@ -1617,27 +1660,41 @@ class JournalAnalytics {
       }
     }
 
-    // Focus purity across timed (non-Manual) independent sessions in range.
-    final daySet = days.toSet();
-    var activeSecs = 0;
-    var pausedSecs = 0;
+    // Focus purity across timed (non-Manual) independent sessions overlapping
+    // the active range (handles sessions crossing Colombo midnight cleanly).
+    final rangeStartMs = days.isEmpty ? 0 : ColomboTime.startOfDayMs(days.first);
+    final rangeEndMs = days.isEmpty
+        ? 0
+        : ColomboTime.startOfDayMs(
+              days.last.compareTo(today) > 0 ? today : days.last,
+            ) +
+            86400000;
+    var activeSecs = 0.0;
+    var pausedSecs = 0.0;
     for (final s in scopedSessions) {
       if (s.classification != 'independent-study' || s.mode == 'Manual') {
         continue;
       }
-      final started = DateTime.tryParse(s.started ?? '');
-      if (started == null) continue;
-      final d = ColomboTime.dayKey(started);
-      if (!daySet.contains(d)) continue;
-      activeSecs += math.max(0, s.seconds);
-      pausedSecs += math.max(0, s.paused);
+      final startedMs = DateTime.tryParse(s.started ?? '')?.millisecondsSinceEpoch;
+      final endedMs = DateTime.tryParse(s.ended ?? '')?.millisecondsSinceEpoch;
+      if (startedMs == null || endedMs == null || endedMs <= startedMs) continue;
+      if (endedMs <= rangeStartMs || startedMs >= rangeEndMs) continue;
+      final clippedActive =
+          AlCalculations.sessionSecondsInWindow(s, rangeStartMs, rangeEndMs);
+      if (clippedActive <= 0) continue;
+      final spanLen = endedMs - startedMs;
+      final overlap =
+          math.min(endedMs, rangeEndMs) - math.max(startedMs, rangeStartMs);
+      activeSecs += clippedActive;
+      pausedSecs += math.max(0, s.paused) * (overlap / spanLen);
     }
     final focusPurityPct = (activeSecs + pausedSecs) > 0
         ? _round2((100.0 * activeSecs) / (activeSecs + pausedSecs))
         : null;
 
-    // All-time current & best study streaks.
-    final dailyMap = _dailyIndependentMap(scopedSessions);
+    // All-time current & best study streaks (capped at <= today).
+    final parsedAll = _parseIndependent(scopedSessions);
+    final dailyMap = _dailyIndependentMapParsed(parsedAll, maxDay: today);
     var currentStreak = 0;
     var cursor = (dailyMap[today] ?? 0) > 0 ? today : ColomboTime.shiftDay(today, -1);
     while ((dailyMap[cursor] ?? 0) > 0) {
@@ -1688,4 +1745,18 @@ class JournalAnalytics {
       eligibleTargetDays: eligibleTargets,
     );
   }
+}
+
+class _ParsedSession {
+  const _ParsedSession({
+    required this.startedMs,
+    required this.endedMs,
+    required this.density,
+    this.intervals,
+  });
+
+  final int startedMs;
+  final int endedMs;
+  final double density;
+  final List<({int start, int end})>? intervals;
 }

@@ -109,6 +109,18 @@ class _MultiLineAnalyticsChartState extends State<MultiLineAnalyticsChart> {
 
   List<String> get _axisLabels => widget.labels ?? widget.dates;
 
+  @override
+  void didUpdateWidget(covariant MultiLineAnalyticsChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final len = _axisLabels.length;
+    if (_hoverIndex != null && (len == 0 || _hoverIndex! >= len)) {
+      _hoverIndex = null;
+    } else if (oldWidget.labels != widget.labels &&
+        (oldWidget.labels?.length != widget.labels?.length)) {
+      _hoverIndex = null;
+    }
+  }
+
   String _formatAxisLabel(int idx) => widget.labels != null
       ? widget.labels![idx]
       : ColomboTime.formatDayMonth(widget.dates[idx]);
@@ -309,6 +321,14 @@ class StackedAreaAnalyticsChart extends StatefulWidget {
 
 class _StackedAreaAnalyticsChartState extends State<StackedAreaAnalyticsChart> {
   int? _hoverIndex;
+
+  @override
+  void didUpdateWidget(covariant StackedAreaAnalyticsChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_hoverIndex != null && _hoverIndex! >= widget.dates.length) {
+      _hoverIndex = null;
+    }
+  }
 
   double _computeMaxY() {
     var m = 0.0;
@@ -655,8 +675,11 @@ class _MultiLinePainter extends CustomPainter {
       );
     }
 
-    // 4. Horizontal reference lines (Best, Avg, Goal)
-    for (final ref in referenceLines) {
+    // 4. Horizontal reference lines (measured width, collision-safe)
+    final usedLabelYs = <double>[];
+    final sortedRefs = List<ChartReferenceLine>.from(referenceLines)
+      ..sort((a, b) => b.value.compareTo(a.value));
+    for (final ref in sortedRefs) {
       if (ref.value < 0 || ref.value > maxY) continue;
       final y = yFor(ref.value);
       final path = Path()
@@ -674,13 +697,21 @@ class _MultiLinePainter extends CustomPainter {
       } else {
         canvas.drawPath(path, paint);
       }
-      _drawText(
-        canvas,
-        ref.label,
-        Offset(padLeft + chartW - math.min(54, ref.label.length * 5.2), y - 12),
-        fontSize: 8.5,
-        color: ref.color,
-      );
+      final tp = TextPainter(
+        text: TextSpan(
+          text: ref.label,
+          style: TextStyle(fontSize: 8.5, color: ref.color),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      var labelY = (y - 12).clamp(padTop - 2, padTop + chartH - 12);
+      for (final prevY in usedLabelYs) {
+        if ((labelY - prevY).abs() < 11) {
+          labelY = (prevY + 11).clamp(padTop - 2, padTop + chartH - 12);
+        }
+      }
+      usedLabelYs.add(labelY);
+      tp.paint(canvas, Offset(padLeft + chartW - tp.width - 2, labelY));
     }
 
     // 5. Series lines (with optional gradient fill under solid series)
@@ -753,19 +784,23 @@ class _MultiLinePainter extends CustomPainter {
       }
     }
 
-    // 6. X-axis labels (start, today, end)
+    // 6. X-axis labels (start, today, end — clamped & non-overlapping)
     final labelIndices = <int>{0, ?todayIndex, count - 1}.toList()..sort();
+    double lastRight = -999;
     for (final idx in labelIndices) {
       if (idx < 0 || idx >= count) continue;
       final label = _fmtLabel(idx);
-      final x = (xFor(idx) - 16).clamp(padLeft, size.width - 42);
-      _drawText(
-        canvas,
-        label,
-        Offset(x, padTop + chartH + 6),
-        fontSize: 9,
-        color: labelColor,
-      );
+      final tp = TextPainter(
+        text: TextSpan(
+          text: label,
+          style: TextStyle(fontSize: 9, color: labelColor),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final x = (xFor(idx) - tp.width / 2).clamp(padLeft, size.width - tp.width - 2);
+      if (x < lastRight + 6) continue;
+      tp.paint(canvas, Offset(x, padTop + chartH + 6));
+      lastRight = x + tp.width;
     }
 
     // 7. Interactive hover crosshair
@@ -801,8 +836,18 @@ class _MultiLinePainter extends CustomPainter {
       old.hoverIndex != hoverIndex ||
       old.maxY != maxY ||
       old.labels != labels ||
+      old.useDateFormatting != useDateFormatting ||
       old.series != series ||
-      old.referenceLines != referenceLines;
+      old.referenceLines != referenceLines ||
+      old.unit != unit ||
+      old.todayIndex != todayIndex ||
+      old.todayLabel != todayLabel ||
+      old.deadlineIndex != deadlineIndex ||
+      old.deadlineLabel != deadlineLabel ||
+      old.gridColor != gridColor ||
+      old.labelColor != labelColor ||
+      old.todayColor != todayColor ||
+      old.deadlineColor != deadlineColor;
 }
 
 class _StackedAreaPainter extends CustomPainter {
@@ -936,7 +981,11 @@ class _StackedAreaPainter extends CustomPainter {
       old.hoverIndex != hoverIndex ||
       old.maxY != maxY ||
       old.dates != dates ||
-      old.layers != layers;
+      old.layers != layers ||
+      old.unit != unit ||
+      old.gridColor != gridColor ||
+      old.labelColor != labelColor ||
+      old.todayColor != todayColor;
 }
 
 void _drawDashedVertical(
