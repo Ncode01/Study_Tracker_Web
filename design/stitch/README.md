@@ -35,3 +35,7 @@
 - **Subject Colors:** Maths `#E99C49`, Physics `#E8D34F`, Chemistry `#C68DBB`, Other `#91AB91`
 - **Semantic Colors:** Highlighter `#E8D34F`, Success `#72A984`, Warning `#D8A15D`, Error `#A72D2D`
 - **Typography:** Lora (italic 600 display), DM Sans (UI/body), IBM Plex Mono (tabular numbers & meta)
+
+## Newer v2/v3 Studies References
+
+Icon-first Studies v2 and v3 mockups and HTML references live alongside this folder in [`../stitch-v2/`](../stitch-v2/) (`images/studies_v2_*.jpg`, `images/studies_v3_*_iconfirst.jpg`, and `screens/studies-syllabus/StudiesSyllabus.html`). See [docs/reference/design-system.md](../../docs/reference/design-system.md) for active Web and Android tokens.

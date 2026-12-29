@@ -20,7 +20,7 @@ Commit right after each working feature or bug fix instead of leaving 15+ modifi
 - `feat(android): ...` — new Android feature
 - `fix(android): ...` — Android bug fix
 - `feat(web): ...` / `fix(web): ...` — web app changes
-- `feat(curriculum): ...` — shared NIE syllabus/period weight updates
+- `feat(curriculum): ...` — shared NIE syllabus/period weight updates (`src/journey-*.txt` + `apps/android/assets/curriculum/`)
 - `docs: ...` / `chore: ...` — documentation, tooling, cleanups
 
 ## 4. Release & Milestone Tags
@@ -50,6 +50,7 @@ git push origin --tags
     Push-Location apps\android
     flutter run -d <pixel-device-id> --dart-define-from-file=dart_defines.local.json
     ```
+- **Docs-only changes:** verify all internal relative links resolve cleanly, run `git status` / `git diff --stat`, and confirm no code/schema files were unintentionally touched.
 
 ## 7. Daily Cheat Sheet
 ```powershell

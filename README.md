@@ -1,38 +1,55 @@
-# StudyForge
+# StudyForge (Trululu)
 
-A personal web workspace for Sri Lankan A/L 2028 Physical Science. Today, Syllabus, Focus, and Progress draw from your recorded study, school and tuition coverage, exam scopes, and topic reviews. A fresh workspace starts with four subjects and an empty syllabus.
+A personal academic workspace for Sri Lankan GCE A/L 2028 Physical Science (`Pure Mathematics`, `Applied Mathematics`, `Physics`, `Chemistry`). Track daily focus, syllabus coverage across school and tuition, spaced topic reviews, exams, planning, and honest study analytics — across both **Web** and **Android** on a single owner-only **Firebase Spark** backend.
 
-The Trululu pilot provides Today, Studies, Planner and Notebook for the configured pilot account. See [pilot features](docs/FEATURES.md#trululu-pilot) and [verification notes](docs/IMPLEMENTATION.md#phase-2-verification). Deploy the updated owner-only rules with the UI.
+Live web app: [studyforge-web-spyem6.web.app](https://studyforge-web-spyem6.web.app)
 
-Live app: [studyforge-web-spyem6.web.app](https://studyforge-web-spyem6.web.app)
+## Repository Layout
 
-## Local development
-
-Use Node.js 22.12 or newer.
-
-```sh
-npm ci
-npm run dev
+```text
+src/                 React 19 + TypeScript + Vite web app (routes, analytics, curriculum .txt)
+apps/android/        Flutter Android companion app ("trululu_studyforge")
+shared/schema/       Canonical contract.json (v3, 27 record kinds) & parity_fixtures.json
+design/              Stitch v1 & v2 HTML/image UI references
+tests/               Vitest unit/parity tests, Firestore rules tests, Playwright E2E
+scripts/             Guarded Firebase Hosting + rules deployment script
+docs/                Structured documentation, ADRs, and llms.txt map
 ```
 
-Configure Firebase before opening a workspace. The app accepts the two provisioned usernames, `nadula` and `hesara`, and stores their records separately in Firestore on Firebase Spark. Each workspace uses one live records listener and a persistent IndexedDB cache. Cached data is read-only while offline.
+## Quick Start — Web
 
-```sh
-npm run typecheck
-npm run lint
-npm test
-npx playwright install chromium
-npm run test:e2e
-npm run build
-npm run test:rules
+Requires **Node.js 22.12+**. Copy `.env.example` to `.env.local` and configure Firebase (see [docs/guides/firebase-and-deployment.md](docs/guides/firebase-and-deployment.md)).
+
+```powershell
+npm.cmd ci
+npm.cmd run dev
 ```
 
-Set `STUDYFORGE_CHROMIUM` to the executable path to use system Chromium. Browser and rules tests require Java 21 and access to download the Firestore emulator on the first run.
+Verification:
 
-See [Firebase setup](docs/FIREBASE_SETUP.md), [deployment](docs/DEPLOYMENT.md), [architecture](docs/ARCHITECTURE.md), and the [implementation status](docs/IMPLEMENTATION.md).
+```powershell
+npm.cmd run typecheck
+npm.cmd run lint
+npm.cmd test
+npm.cmd run build
+npm.cmd run test:rules   # Java 21; Firestore emulator
+npm.cmd run test:e2e     # Java 21 + Chromium; Auth & Firestore emulators
+```
 
-For a detailed guide to current workflows and their limits, see the [feature guide](docs/FEATURES.md).
+## Quick Start — Android (Flutter)
 
-## Android app (Trululu / Flutter)
+See [apps/android/README.md](apps/android/README.md) and [docs/reference/mobile-app.md](docs/reference/mobile-app.md).
 
-The repository also includes the Flutter Android app in [`apps/android/`](apps/android/), the shared cross-platform schema contract in [`shared/schema/`](shared/schema/), and the 9 extracted Stitch UI references in [`design/stitch/`](design/stitch/). See [mobile architecture and build instructions](docs/MOBILE_ARCHITECTURE.md).
+```powershell
+Push-Location apps\android
+flutter pub get
+flutter analyze
+flutter test
+flutter run -d <pixel-device-id> --dart-define-from-file=dart_defines.local.json
+```
+
+Without `dart_defines.local.json`, Android runs in **Local only** offline mode using atomic JSON persistence with the four canonical A/L subjects and no fabricated study records.
+
+## Documentation
+
+Start at [docs/README.md](docs/README.md) (human index) or [docs/llms.txt](docs/llms.txt) (AI-agent map). Contributors and AI agents must also read [AGENTS.md](AGENTS.md) and [docs/VERSION_CONTROL.md](docs/VERSION_CONTROL.md).

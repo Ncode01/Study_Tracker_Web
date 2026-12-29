@@ -1,0 +1,34 @@
+# StudyForge Docs Map
+
+> Personal Sri Lankan GCE A/L 2028 Physical Science study tracker (Web: React 19 + TypeScript + Vite; Android: Flutter/Dart) sharing one owner-only Firebase Spark Firestore backend (`users/{uid}/records/{recordId}`).
+
+## Agent Entry Points
+- [Root Agent Guide](../AGENTS.md): Commands, Always/Ask First/Never boundaries, task routing table.
+- [Android Agent Guide](../apps/android/AGENTS.md): Scoped Flutter, `dart_defines.local.json`, Pixel delivery, and parity rules.
+- [Docs Index](README.md): Diátaxis index and anti-rot update matrix.
+
+## Machine-Readable Contracts
+- [Schema Contract v3](../shared/schema/contract.json): Canonical 27 record kinds, enums, default subjects, intervals, timezone (`Asia/Colombo`).
+- [Parity Fixtures](../shared/schema/parity_fixtures.json): Test-only synthetic v3 fixtures validated by both Vitest and Flutter.
+- [Firestore Rules](../firestore.rules): Owner-only security rules (placeholders replaced at deploy time by `scripts/deploy.mjs`).
+
+## Guides
+- [Development & Testing](guides/development.md): Local setup, emulators, Playwright E2E, Vitest, Flutter checks.
+- [Firebase & Deployment](guides/firebase-and-deployment.md): Spark project (`studyforge-web-spyem6`), `.env.local`, deploy command, Android defines.
+- [Version Control](VERSION_CONTROL.md): Single checkout, short-lived branches, conventional commits, tags, Pixel delivery.
+
+## Reference
+- [Product & Features](reference/product-and-features.md): Core principles, accounts, Web and Android features.
+- [Architecture](reference/architecture.md): Sync, offline storage, relationship version guards, Backup v3, known limits.
+- [Data Model & Accounting](reference/data-model.md): Record identities, lifecycles, study classification, exact interval clipping, overlap dedup.
+- [Curriculum & Journey](reference/curriculum-and-journey.md): NIE 2017 syllabus files, counts, Term 1–2 boundaries, period weights, gaps.
+- [Notebook & Analytics](reference/notebook-analytics.md): Web NotebookIntelligence targets/forecasts and Android Journal/CatchUpAnalytics.
+- [Mobile App (Android)](reference/mobile-app.md): Flutter module layout, 5-tab nav, lean 2-tab Studies, Planner timeline, notifications.
+- [Design System](reference/design-system.md): Web CSS tokens, Android TrululuColors, fonts, Stitch v1/v2 references.
+
+## Architecture Decisions
+- [ADR Index](adr/README.md): Rationale behind core constraints.
+- [ADR-0001](adr/0001-firebase-spark-single-listener.md): Firebase Spark & single-listener owner-only sync.
+- [ADR-0002](adr/0002-shared-schema-contract-and-parity.md): Shared schema contract & cross-platform parity.
+- [ADR-0003](adr/0003-evidence-only-study-accounting.md): Evidence-only study accounting & Asia/Colombo boundaries.
+- [ADR-0004](adr/0004-web-and-android-offline-models.md): Web vs Android offline persistence models.
