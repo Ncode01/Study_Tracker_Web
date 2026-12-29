@@ -1523,26 +1523,33 @@ class JournalAnalytics {
       }
     }
 
-    // Compare against prior active days when available so an incomplete morning
-    // today does not drag down the Average curve or hide a real prior record.
+    // Keep Best day invariant across day selection (always the true all-time
+    // peak <= today so tapping your best day never hides it behind #2).
+    // For Average day, exclude an incomplete `today` when completed active
+    // days exist so every day compares against the same stable baseline.
     final allActiveDays = dailyRaw.entries
         .where((e) => e.value >= 1.0)
         .map((e) => e.key)
         .toList();
-    final priorDays = allActiveDays.where((d) => d != day).toList();
-    final comparisonDays = priorDays.isNotEmpty ? priorDays : allActiveDays;
+    final completedDays = allActiveDays.where((d) => d != today).toList();
+    final comparisonDays =
+        completedDays.isNotEmpty ? completedDays : allActiveDays;
 
     double? bestDayHours;
     String? bestDayDate;
-    var activeSumSecs = 0.0;
-    for (final d in comparisonDays) {
-      final secs = dailyRaw[d] ?? 0;
-      activeSumSecs += secs;
-      final hrs = secs / 3600.0;
-      if (bestDayHours == null || hrs > bestDayHours) {
+    for (final d in allActiveDays) {
+      final hrs = (dailyRaw[d] ?? 0) / 3600.0;
+      if (bestDayHours == null ||
+          hrs > bestDayHours ||
+          (hrs == bestDayHours &&
+              (bestDayDate == null || d.compareTo(bestDayDate) > 0))) {
         bestDayHours = hrs;
         bestDayDate = d;
       }
+    }
+    var activeSumSecs = 0.0;
+    for (final d in comparisonDays) {
+      activeSumSecs += dailyRaw[d] ?? 0;
     }
     final activeDayCount = comparisonDays.length;
     final avgDayHours = activeDayCount > 0

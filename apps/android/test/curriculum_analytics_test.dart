@@ -526,4 +526,83 @@ void main() {
     expect(livePace.actualSoFarHours, closeTo(0.5, 0.01));
     expect(livePace.actualHours[livePace.nowIndex], closeTo(0.5, 0.01));
   });
+
+  test('computeTodayPace keeps Best day and Average invariant when switching days', () {
+    const today = '2026-12-29';
+    final sessions = [
+      StudyRecord({
+        'id': 's-best',
+        'kind': 'session',
+        'track': 'al-2028',
+        'subject': 'al-2028-subject-2',
+        'started': '2026-12-25T10:30:00Z', // 16:00 Colombo
+        'ended': '2026-12-25T16:30:00Z', // 22:00 Colombo (6h)
+        'seconds': 6 * 3600,
+        'paused': 0,
+        'mode': 'Stopwatch',
+        'classification': 'independent-study',
+        'created': '2026-12-25T16:30:00Z',
+      }),
+      StudyRecord({
+        'id': 's-mid',
+        'kind': 'session',
+        'track': 'al-2028',
+        'subject': 'al-2028-subject-2',
+        'started': '2026-12-26T10:30:00Z', // 16:00 Colombo
+        'ended': '2026-12-26T13:30:00Z', // 19:00 Colombo (3h)
+        'seconds': 3 * 3600,
+        'paused': 0,
+        'mode': 'Stopwatch',
+        'classification': 'independent-study',
+        'created': '2026-12-26T13:30:00Z',
+      }),
+      StudyRecord({
+        'id': 's-low',
+        'kind': 'session',
+        'track': 'al-2028',
+        'subject': 'al-2028-subject-2',
+        'started': '2026-12-27T10:30:00Z', // 16:00 Colombo
+        'ended': '2026-12-27T12:30:00Z', // 18:00 Colombo (2h)
+        'seconds': 2 * 3600,
+        'paused': 0,
+        'mode': 'Stopwatch',
+        'classification': 'independent-study',
+        'created': '2026-12-27T12:30:00Z',
+      }),
+      // Incomplete today (1h) should not drag down the completed-day average
+      StudyRecord({
+        'id': 's-today',
+        'kind': 'session',
+        'track': 'al-2028',
+        'subject': 'al-2028-subject-2',
+        'started': '2026-12-29T03:00:00Z', // 08:30 Colombo
+        'ended': '2026-12-29T04:00:00Z', // 09:30 Colombo (1h)
+        'seconds': 3600,
+        'paused': 0,
+        'mode': 'Stopwatch',
+        'classification': 'independent-study',
+        'created': '2026-12-29T04:00:00Z',
+      }),
+    ];
+
+    final prefs = StudySchema.defaultPreferences();
+    for (final day in ['2026-12-25', '2026-12-26', '2026-12-27', '2026-12-28', today]) {
+      final pace = JournalAnalytics.computeTodayPace(
+        sessions: sessions,
+        day: day,
+        today: today,
+        prefs: prefs,
+        nowMinutesOverride: 10 * 60,
+      );
+      expect(pace.bestDayDate, '2026-12-25', reason: 'bestDayDate shifted on $day');
+      expect(pace.bestDayHours, 6.0, reason: 'bestDayHours shifted on $day');
+      expect(pace.activeDayCount, 3, reason: 'activeDayCount shifted on $day');
+      expect(pace.avgDayHours, closeTo(11.0 / 3.0, 0.01),
+          reason: 'avgDayHours shifted on $day');
+      expect(pace.bestDayCurve.last, closeTo(6.0, 0.01),
+          reason: 'bestDayCurve peak shifted on $day');
+      expect(pace.avgDayCurve.last, closeTo(11.0 / 3.0, 0.01),
+          reason: 'avgDayCurve end shifted on $day');
+    }
+  });
 }
