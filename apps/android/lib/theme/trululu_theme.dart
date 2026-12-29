@@ -162,6 +162,9 @@ class TrululuColors extends ThemeExtension<TrululuColors> {
     if (lower == 'al-2028-subject-3' || lower.contains('chem')) {
       return 'Chemistry';
     }
+    if (lower == 'al-2028-temp-ai-olympiad' || lower.contains('olympiad')) {
+      return 'AI Olympiad';
+    }
     return subjectIdOrName;
   }
 

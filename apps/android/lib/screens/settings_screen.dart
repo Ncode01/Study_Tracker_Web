@@ -616,7 +616,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       'attempt',
     };
     final legacyRecords = ctrl.records
-        .where((r) => r.track == 'ai-olympiads' || legacyKinds.contains(r.kind))
+        .where((r) =>
+            !StudySchema.isTempSubjectWorkItem(r) &&
+            (r.track == 'ai-olympiads' || legacyKinds.contains(r.kind)))
         .where((r) => switch (_legacyFilter) {
               'AI Olympiads' => r.track == 'ai-olympiads',
               'Flashcards' =>

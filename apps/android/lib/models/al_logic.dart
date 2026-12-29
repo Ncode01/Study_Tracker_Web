@@ -281,6 +281,18 @@ class AlCalculations {
     }).toList();
   }
 
+  /// Active workspace records including temporary-subject time/plan work only
+  /// (never syllabus, lessons, exams, reviews, or catch-up targets).
+  static List<StudyRecord> workspaceOnly(List<StudyRecord> records) {
+    final subjectIds = StudySchema.alSubjectIds;
+    return records.where((r) {
+      if (r.track != 'al-2028') return false;
+      if (StudySchema.isTempSubjectWorkItem(r)) return true;
+      if (r.kind == 'subject') return subjectIds.contains(r.id);
+      return r.subject == null || subjectIds.contains(r.subject);
+    }).toList();
+  }
+
   static List<StudyRecord> ofKind(List<StudyRecord> records, String kind) =>
       records.where((r) => r.kind == kind).toList();
 

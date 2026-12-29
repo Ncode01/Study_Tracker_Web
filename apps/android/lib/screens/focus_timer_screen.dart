@@ -132,22 +132,26 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
           children: [
             Text('Choose subject', style: TrululuTypography.headlineMd(ctx)),
             const SizedBox(height: 12),
-            for (final s in const [
-              ('al-2028-subject-0', 'Pure Mathematics'),
-              ('al-2028-subject-1', 'Applied Mathematics'),
-              ('al-2028-subject-2', 'Physics'),
-              ('al-2028-subject-3', 'Chemistry'),
-            ])
+            for (final s in ctrl.plannableSubjects(
+              ctrl.today,
+              includeSubjectId: currentSubject,
+            ))
               ListTile(
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12)),
-                selected: s.$1 == currentSubject,
-                leading: SubjectDot(color: c.subjectColor(s.$1), size: 12),
-                title: Text(s.$2),
-                trailing: s.$1 == currentSubject
+                selected: s.id == currentSubject,
+                leading: SubjectDot(color: c.subjectColor(s.id), size: 12),
+                title: Text(s.title ?? s.id),
+                subtitle: StudySchema.isTemporarySubjectId(s.id)
+                    ? Text(
+                        'Temporary · until 24 Jan · total time only',
+                        style: TrululuTypography.labelSm(ctx),
+                      )
+                    : null,
+                trailing: s.id == currentSubject
                     ? Icon(Icons.check, color: c.primary)
                     : null,
-                onTap: () => Navigator.pop(ctx, s.$1),
+                onTap: () => Navigator.pop(ctx, s.id),
               ),
           ],
         ),
@@ -478,12 +482,15 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
                             ? 'Focus phase · Recorded locally'
                             : 'Paused · Recorded locally';
 
+    final isTempSubject = StudySchema.isTemporarySubjectId(effectiveSubject);
     final subjectColor = c.subjectColor(effectiveSubject);
     final subjectShort = c.subjectShortLabel(effectiveSubject);
     final unitShort = _unitShortLabel(ctrl, activeTopic);
-    final headlineTitle = activeTopic?.title ??
-        timer?.topicTitle ??
-        '$subjectShort focus session';
+    final headlineTitle = isTempSubject
+        ? (timer?.topicTitle ?? 'AI Olympiad session')
+        : (activeTopic?.title ??
+            timer?.topicTitle ??
+            '$subjectShort focus session');
 
     final isEnrolled = activeTopic?.schedule != null;
     final hasMissedLesson = activeTopic != null &&
@@ -655,29 +662,42 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
                                 effectiveSubject,
                               ),
                             ),
-                            _ContextPill(
-                              leading: Icon(Icons.menu_book_rounded,
-                                  size: 13, color: c.primary),
-                              label: unitShort,
-                              onTap: () => _pickUnitSheet(
-                                context,
-                                ctrl,
-                                effectiveSubject,
-                                activeTopic?.parent,
+                            if (isTempSubject)
+                              _ContextPill(
+                                leading: Icon(Icons.timelapse_outlined,
+                                    size: 13, color: c.onSurfaceVariant),
+                                label: 'Until 24 Jan · Total time only',
+                                onTap: () => _pickSubjectSheet(
+                                  context,
+                                  ctrl,
+                                  effectiveSubject,
+                                ),
+                              )
+                            else ...[
+                              _ContextPill(
+                                leading: Icon(Icons.menu_book_rounded,
+                                    size: 13, color: c.primary),
+                                label: unitShort,
+                                onTap: () => _pickUnitSheet(
+                                  context,
+                                  ctrl,
+                                  effectiveSubject,
+                                  activeTopic?.parent,
+                                ),
                               ),
-                            ),
-                            _ContextPill(
-                              leading: Icon(Icons.description_outlined,
-                                  size: 13, color: c.onSurfaceVariant),
-                              label: effectivePurpose == 'Revising'
-                                  ? 'Revision'
-                                  : effectivePurpose,
-                              onTap: () => _pickPurposeSheet(
-                                context,
-                                ctrl,
-                                effectivePurpose,
+                              _ContextPill(
+                                leading: Icon(Icons.description_outlined,
+                                    size: 13, color: c.onSurfaceVariant),
+                                label: effectivePurpose == 'Revising'
+                                    ? 'Revision'
+                                    : effectivePurpose,
+                                onTap: () => _pickPurposeSheet(
+                                  context,
+                                  ctrl,
+                                  effectivePurpose,
+                                ),
                               ),
-                            ),
+                            ],
                           ],
                         ),
 
@@ -686,12 +706,14 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
                         // 3. Tappable serif topic title with caret
                         InkWell(
                           borderRadius: BorderRadius.circular(12),
-                          onTap: () => _pickTopicSheet(
-                            context,
-                            ctrl,
-                            effectiveSubject,
-                            effectiveTopicId,
-                          ),
+                          onTap: isTempSubject
+                              ? null
+                              : () => _pickTopicSheet(
+                                    context,
+                                    ctrl,
+                                    effectiveSubject,
+                                    effectiveTopicId,
+                                  ),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 8,
@@ -714,9 +736,11 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
                                     ).copyWith(fontStyle: FontStyle.italic),
                                   ),
                                 ),
-                                const SizedBox(width: 4),
-                                Icon(Icons.keyboard_arrow_down,
-                                    size: 20, color: c.onSurfaceVariant),
+                                if (!isTempSubject) ...[
+                                  const SizedBox(width: 4),
+                                  Icon(Icons.keyboard_arrow_down,
+                                      size: 20, color: c.onSurfaceVariant),
+                                ],
                               ],
                             ),
                           ),

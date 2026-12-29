@@ -772,81 +772,88 @@ class PlannerScreenState extends State<PlannerScreen> {
                     initialValue: subjectId,
                     isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Subject'),
-                    items: const [
-                      DropdownMenuItem(
-                          value: 'al-2028-subject-0', child: Text('Pure Maths')),
-                      DropdownMenuItem(
-                          value: 'al-2028-subject-1',
-                          child: Text('Applied Maths')),
-                      DropdownMenuItem(
-                          value: 'al-2028-subject-2', child: Text('Physics')),
-                      DropdownMenuItem(
-                          value: 'al-2028-subject-3', child: Text('Chemistry')),
+                    items: [
+                      for (final s in ctrl.plannableSubjects(
+                        taskDate,
+                        includeSubjectId: subjectId,
+                      ))
+                        DropdownMenuItem(
+                          value: s.id,
+                          child: Text(
+                            StudySchema.isTemporarySubjectId(s.id)
+                                ? '${s.title ?? 'AI Olympiad'} (until 24 Jan)'
+                                : ctx.trululu.subjectShortLabel(s.id),
+                          ),
+                        ),
                     ],
                     onChanged: (v) => setLocal(() {
                       subjectId = v ?? 'al-2028-subject-2';
                       topicId = null;
                     }),
                   ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String?>(
-                    initialValue: topicId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Link syllabus topic (optional)',
-                    ),
-                    items: [
-                      const DropdownMenuItem(
-                        value: null,
-                        child: Text('None (general study)'),
+                  if (!StudySchema.isTemporarySubjectId(subjectId)) ...[
+                    const SizedBox(height: 10),
+                    DropdownButtonFormField<String?>(
+                      initialValue: topicId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Link syllabus topic (optional)',
                       ),
-                      for (final t in leaves)
-                        DropdownMenuItem(
-                          value: t.id,
-                          child: Text(
-                            t.title ?? 'Topic',
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                      items: [
+                        const DropdownMenuItem(
+                          value: null,
+                          child: Text('None (general study)'),
                         ),
-                    ],
-                    onChanged: (v) => setLocal(() {
-                      topicId = v;
-                      if (v != null) {
-                        final picked = ctrl.topicIndex.byId[v];
-                        if (picked != null && titleCtrl.text.trim().isEmpty) {
-                          titleCtrl.text = picked.title ?? '';
+                        for (final t in leaves)
+                          DropdownMenuItem(
+                            value: t.id,
+                            child: Text(
+                              t.title ?? 'Topic',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: (v) => setLocal(() {
+                        topicId = v;
+                        if (v != null) {
+                          final picked = ctrl.topicIndex.byId[v];
+                          if (picked != null && titleCtrl.text.trim().isEmpty) {
+                            titleCtrl.text = picked.title ?? '';
+                          }
+                          if (picked != null) {
+                            final alloc = CurriculumPeriods.forTopic(
+                              picked,
+                              ctrl.topicIndex,
+                              ctrl.catalog,
+                            );
+                            final estMins =
+                                (alloc.periods * 45).round().clamp(30, 120);
+                            slotMinutes = estMins;
+                          }
                         }
-                        if (picked != null) {
-                          final alloc = CurriculumPeriods.forTopic(
-                            picked,
-                            ctrl.topicIndex,
-                            ctrl.catalog,
-                          );
-                          final estMins =
-                              (alloc.periods * 45).round().clamp(30, 120);
-                          slotMinutes = estMins;
-                        }
-                      }
-                    }),
-                  ),
+                      }),
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   Row(
                     children: [
-                      Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: purpose,
-                          isExpanded: true,
-                          decoration:
-                              const InputDecoration(labelText: 'Purpose'),
-                          items: StudySchema.purposes
-                              .map((p) =>
-                                  DropdownMenuItem(value: p, child: Text(p)))
-                              .toList(),
-                          onChanged: (v) =>
-                              setLocal(() => purpose = v ?? 'Learning'),
+                      if (!StudySchema.isTemporarySubjectId(subjectId)) ...[
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            initialValue: purpose,
+                            isExpanded: true,
+                            decoration:
+                                const InputDecoration(labelText: 'Purpose'),
+                            items: StudySchema.purposes
+                                .map((p) =>
+                                    DropdownMenuItem(value: p, child: Text(p)))
+                                .toList(),
+                            onChanged: (v) =>
+                                setLocal(() => purpose = v ?? 'Learning'),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
+                        const SizedBox(width: 8),
+                      ],
                       Expanded(
                         child: DropdownButtonFormField<String>(
                           initialValue: priority,
@@ -1008,27 +1015,29 @@ class PlannerScreenState extends State<PlannerScreen> {
         await ctrl.deleteRecord(existing.id);
       } else if (result.title.isNotEmpty) {
         if (existing != null) {
+          final isTemp = StudySchema.isTemporarySubjectId(subjectId);
           await ctrl.updateTask(
             existing,
             title: result.title,
             subjectId: subjectId,
-            topicId: topicId,
+            topicId: isTemp ? null : topicId,
             date: taskDate,
             startMinute: scheduledSlot ? startMinute : null,
             slotMinutes: scheduledSlot ? slotMinutes : null,
-            purpose: purpose,
+            purpose: isTemp ? null : purpose,
             priority: priority,
             locked: scheduledSlot ? locked : false,
           );
         } else {
+          final isTemp = StudySchema.isTemporarySubjectId(subjectId);
           await ctrl.addTask(
             title: result.title,
             subjectId: subjectId,
-            topicId: topicId,
+            topicId: isTemp ? null : topicId,
             date: taskDate,
             startMinute: scheduledSlot ? startMinute : null,
             slotMinutes: scheduledSlot ? slotMinutes : null,
-            purpose: purpose,
+            purpose: isTemp ? null : purpose,
             priority: priority,
           );
         }
@@ -1699,7 +1708,9 @@ class PlannerScreenState extends State<PlannerScreen> {
           (isPastDay || (isToday && effectiveStart + dur <= nowMinute));
 
       final metaParts = <String>[
-        task.purpose ?? 'Study',
+        StudySchema.isTemporarySubjectId(task.subject)
+            ? 'AI Olympiad'
+            : (task.purpose ?? 'Study'),
         if (conflict) 'Overlap',
         if (loggedMins > 0) 'Studied ${loggedMins}m',
         if (isOverdue) 'Past due',

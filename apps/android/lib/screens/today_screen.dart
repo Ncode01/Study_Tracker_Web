@@ -128,10 +128,12 @@ class _TodayScreenState extends State<TodayScreen> {
     // Study squares (1 sq = 30m, Combined Maths shares amber #E99C49)
     final combinedMathsSecs =
         (bySubject['al-2028-subject-0'] ?? 0) + (bySubject['al-2028-subject-1'] ?? 0);
+    final aiOlympiadSecs = bySubject[StudySchema.aiOlympiadSubjectId] ?? 0;
     final squareGroups = <(String, Color, int)>[
       ('Combined Maths', c.subjectMaths, combinedMathsSecs),
       ('Physics', c.subjectPhysics, bySubject['al-2028-subject-2'] ?? 0),
       ('Chemistry', c.subjectChemistry, bySubject['al-2028-subject-3'] ?? 0),
+      if (aiOlympiadSecs > 0) ('AI Olympiad', c.subjectOther, aiOlympiadSecs),
     ];
     final squares = <(Color, String)>[];
     for (final g in squareGroups) {
@@ -518,6 +520,10 @@ class _TodayScreenState extends State<TodayScreen> {
                                   color: c.subjectPhysics, label: 'Physics'),
                               _LegendItem(
                                   color: c.subjectChemistry, label: 'Chemistry'),
+                              if (aiOlympiadSecs > 0)
+                                _LegendItem(
+                                    color: c.subjectOther,
+                                    label: 'AI Olympiad'),
                             ],
                           ),
                           Text('1 sq = 30m',
@@ -825,8 +831,11 @@ class _TodayScreenState extends State<TodayScreen> {
                                 ),
                                 subtitle: Text(
                                   todayTasks[i].startMinute != null
-                                      ? '${ColomboTime.formatMinutesOfDay(todayTasks[i].startMinute!)}–${ColomboTime.formatMinutesOfDay(todayTasks[i].startMinute! + (todayTasks[i].slotMinutes ?? 45))} · ${todayTasks[i].purpose ?? 'Planned'}'
-                                      : (todayTasks[i].purpose ?? 'Planned'),
+                                      ? '${ColomboTime.formatMinutesOfDay(todayTasks[i].startMinute!)}–${ColomboTime.formatMinutesOfDay(todayTasks[i].startMinute! + (todayTasks[i].slotMinutes ?? 45))} · ${StudySchema.isTemporarySubjectId(todayTasks[i].subject) ? 'AI Olympiad' : (todayTasks[i].purpose ?? 'Planned')}'
+                                      : (StudySchema.isTemporarySubjectId(
+                                              todayTasks[i].subject)
+                                          ? 'AI Olympiad'
+                                          : (todayTasks[i].purpose ?? 'Planned')),
                                   style: TrululuTypography.monoSm(context),
                                 ),
                                 trailing: todayTasks[i].completed == null

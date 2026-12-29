@@ -117,6 +117,39 @@ class StudySchema {
     return true;
   }
 
+  static const String aiOlympiadSubjectId = 'al-2028-temp-ai-olympiad';
+  static const String aiOlympiadUntil = '2027-01-24';
+  static const Set<String> temporarySubjectIds = {aiOlympiadSubjectId};
+  static const Set<String> tempWorkKinds = {'subject', 'task', 'block', 'session'};
+
+  static bool isTemporarySubjectId(String? id) =>
+      id != null && temporarySubjectIds.contains(id);
+
+  static bool isSubjectActiveOn(StudyRecord subject, String date) {
+    final until = subject.until;
+    return until == null || date.compareTo(until) <= 0;
+  }
+
+  static List<StudyRecord> temporarySubjects() => [
+        StudyRecord({
+          'id': aiOlympiadSubjectId,
+          'kind': 'subject',
+          'track': 'al-2028',
+          'title': 'AI Olympiad',
+          'created': '2026-12-29T00:00:00.000Z',
+          'temporary': true,
+          'until': aiOlympiadUntil,
+        }),
+      ];
+
+  /// Active temporary subject work item (never syllabus/catch-up/reviews).
+  static bool isTempSubjectWorkItem(StudyRecord r) {
+    if (r.track != 'al-2028' || !tempWorkKinds.contains(r.kind)) return false;
+    return r.kind == 'subject'
+        ? isTemporarySubjectId(r.id)
+        : isTemporarySubjectId(r.subject);
+  }
+
   static List<StudyRecord> defaultSubjects() => List.generate(
         defaultSubjectTitles.length,
         (i) => StudyRecord({
@@ -130,6 +163,21 @@ class StudySchema {
 
   static Set<String> get alSubjectIds =>
       defaultSubjects().map((s) => s.id).toSet();
+
+  /// Subjects available for planning/focus on [date] (A/L subjects + active temporary subjects).
+  static List<StudyRecord> plannableSubjects(
+    List<StudyRecord> alSubjects,
+    String date, {
+    String? includeSubjectId,
+  }) {
+    final existingIds = alSubjects.map((s) => s.id).toSet();
+    final extras = temporarySubjects().where(
+      (s) =>
+          !existingIds.contains(s.id) &&
+          (isSubjectActiveOn(s, date) || s.id == includeSubjectId),
+    );
+    return [...alSubjects, ...extras];
+  }
 
   static StudyRecord defaultPreferences() => StudyRecord({
         'id': 'al-preferences',
@@ -313,6 +361,8 @@ class StudyRecord {
       data['work'] is Map ? Map<String, dynamic>.from(data['work'] as Map) : null;
 
   // Task / Planner fields
+  bool get isTemporary => data['temporary'] == true;
+  String? get until => data['until'] as String?;
   int? get startMinute => (data['startMinute'] as num?)?.toInt();
   int? get slotMinutes => (data['slotMinutes'] as num?)?.toInt();
   int? get minutes => (data['minutes'] as num?)?.toInt();

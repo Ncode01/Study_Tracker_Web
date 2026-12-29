@@ -189,18 +189,29 @@ class WorkspaceController extends ChangeNotifier {
     _repo = null;
   }
 
+  List<StudyRecord> plannableSubjects(
+    String date, {
+    String? includeSubjectId,
+  }) =>
+      StudySchema.plannableSubjects(
+        subjects,
+        date,
+        includeSubjectId: includeSubjectId,
+      );
+
   void _rebuildIndexes() {
     final al = AlCalculations.alOnly(records);
+    final ws = AlCalculations.workspaceOnly(records);
     subjects = AlCalculations.ofKind(al, 'subject');
     if (subjects.isEmpty) {
       subjects = StudySchema.defaultSubjects();
     }
     topics = AlCalculations.ofKind(al, 'topic');
-    sessions = AlCalculations.ofKind(al, 'session');
+    sessions = AlCalculations.ofKind(ws, 'session');
     lessons = AlCalculations.ofKind(al, 'lesson');
     exams = AlCalculations.ofKind(al, 'exam');
-    tasks = AlCalculations.ofKind(al, 'task');
-    blocks = AlCalculations.ofKind(al, 'block');
+    tasks = AlCalculations.ofKind(ws, 'task');
+    blocks = AlCalculations.ofKind(ws, 'block');
     events = AlCalculations.ofKind(al, 'event');
     assessments = AlCalculations.ofKind(al, 'assessment');
     notes = AlCalculations.ofKind(al, 'note');
@@ -641,6 +652,11 @@ class WorkspaceController extends ChangeNotifier {
       'locked': ?locked,
     };
     final removes = <String>{};
+    if (StudySchema.isTemporarySubjectId(subjectId)) {
+      removes.add('purpose');
+      removes.add('topic');
+      updates.remove('purpose');
+    }
     if (topicId != _keepTaskField) {
       if (topicId == null) {
         removes.add('topic');
@@ -1885,11 +1901,14 @@ class WorkspaceController extends ChangeNotifier {
     final draft = finishDraft;
     if (t == null || draft == null) return;
 
-    final effectivePurpose =
-        (reviewOutcome != null && reviewOutcome != 'Learned')
+    final isTempSubject = StudySchema.isTemporarySubjectId(t.subject);
+    final effectivePurpose = isTempSubject
+        ? null
+        : (reviewOutcome != null && reviewOutcome != 'Learned')
             ? 'Revising'
             : t.purpose;
-    final topic = t.topic != null ? topicIndex.byId[t.topic!] : null;
+    final topic =
+        !isTempSubject && t.topic != null ? topicIndex.byId[t.topic!] : null;
     final shouldReview = topic != null &&
         reviewOutcome != null &&
         ((reviewOutcome == 'Learned' && topic.schedule == null) ||
@@ -1901,14 +1920,15 @@ class WorkspaceController extends ChangeNotifier {
       'kind': 'session',
       'track': 'al-2028',
       'subject': t.subject,
-      if (t.topic != null) 'topic': t.topic,
+      if (!isTempSubject && t.topic != null) 'topic': t.topic,
       if (t.task != null) 'task': t.task,
       'started': draft.startedIso,
       'ended': draft.endedIso,
       'seconds': draft.seconds,
       'paused': draft.pausedSeconds,
       'mode': focusModeLabel(t.mode),
-      'purpose': effectivePurpose,
+      if (effectivePurpose != null && effectivePurpose.isNotEmpty)
+        'purpose': effectivePurpose,
       'classification': 'independent-study',
       if (draft.intervals.isNotEmpty)
         'intervals': draft.intervals.map((i) => i.toIsoJson()).toList(),
@@ -2015,7 +2035,7 @@ class WorkspaceController extends ChangeNotifier {
       }
     }
 
-    if (markCaughtUp && t.topic != null) {
+    if (markCaughtUp && !isTempSubject && t.topic != null) {
       final caughtDate = ColomboTime.dayKey(DateTime.parse(draft.endedIso));
       for (final lesson in lessons) {
         if (lesson.attendance == 'missed' &&
