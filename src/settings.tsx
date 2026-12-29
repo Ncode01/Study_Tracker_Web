@@ -23,7 +23,7 @@ import {
 } from "./backup";
 import { SeriesEditor } from "./commitment-editor";
 import { dayKey } from "./calculations";
-import { defaultPreferences, isAlItem } from "./al";
+import { defaultPreferences, isWorkspaceItem } from "./al";
 import { DEFAULT_PERSONAL_ROUTINE, clock } from "./planning";
 import { isPopulationPackage, preparePopulation } from "./population";
 import { download } from "./records";
@@ -114,7 +114,7 @@ export function Settings({
   );
   const archive = allRecords.filter(
     (item) =>
-      !isAlItem(item) ||
+      !isWorkspaceItem(item) ||
       legacyKinds.has(item.kind) ||
       ((item.kind === "note" || item.kind === "mistake") &&
         (!subjectIds.has(item.subject ?? "") ||

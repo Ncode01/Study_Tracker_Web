@@ -20,6 +20,7 @@ import { curriculumSources, starterPreview } from "./curriculum";
 import { PageHeader } from "./dashboard";
 import {
   backupSchema,
+  isTemporarySubjectId,
   itemsOf,
   makeBase,
   type Item,
@@ -65,9 +66,9 @@ export function Syllabus() {
   const [params] = useSearchParams();
   const { items, topics, lessons, prefs, username, user } = useWorkspace();
   const today = useToday();
-  const subjects = itemsOf(items, "subject").sort((a, b) =>
-    a.id.localeCompare(b.id),
-  );
+  const subjects = itemsOf(items, "subject")
+    .filter((s) => !isTemporarySubjectId(s.id))
+    .sort((a, b) => a.id.localeCompare(b.id));
   const selected = subjects.find((subject) => subject.id === id);
   const overdue = useMemo(
     () => new Set(dueRevisions(topics, today).map((topic) => topic.id)),

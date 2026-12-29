@@ -12,6 +12,8 @@ import {
   RefreshCw,
 } from "lucide-react";
 import {
+  isSubjectActiveOn,
+  isTemporarySubjectId,
   itemSchema,
   itemsOf,
   makeBase,
@@ -122,7 +124,9 @@ export function focusPlan(item: Item<"task" | "block">, items: Item[]) {
     planId: task?.id,
     task: task?.id,
     block: item.kind === "block" ? item.id : undefined,
-    purpose: task?.purpose ?? ("Learning" as const),
+    purpose: isTemporarySubjectId(item.subject ?? task?.subject)
+      ? undefined
+      : (task?.purpose ?? ("Learning" as const)),
     work: task?.work,
     reviewCycle: task?.revisionCycle,
   };
@@ -193,6 +197,7 @@ export function EntryForm({
   const linked =
     task && itemsOf(items, "block").some((b) => b.task === task.id);
   const lockedIdentity = plannerIdentityLocked(task, explicitDraftIdentity);
+  const isTempSubject = isTemporarySubjectId(subject);
   const explicitWorkSource = draft.work
     ? items.find((row) => row.id === draft.work?.id)
     : undefined;
@@ -309,14 +314,16 @@ export function EntryForm({
           kind,
           date: chosen || undefined,
           subject: subject || undefined,
-          topic: topic || undefined,
+          topic: isTempSubject ? undefined : topic || undefined,
           priority: str("priority") as Item<"task">["priority"],
           minutes: num("estimate") || undefined,
-          purpose: correctionId || retestOf || task?.retestOf
-            ? "Practicing"
-            : draft.revisionCycle !== undefined
-              ? "Revising"
-            : (str("purpose") as Item<"task">["purpose"]),
+          purpose: isTempSubject
+            ? undefined
+            : correctionId || retestOf || task?.retestOf
+              ? "Practicing"
+              : draft.revisionCycle !== undefined
+                ? "Revising"
+                : (str("purpose") as Item<"task">["purpose"]),
           startMinute: start ? minute(start) : undefined,
           slotMinutes: num("slot") || undefined,
           locked: data.has("locked"),
@@ -481,11 +488,27 @@ export function EntryForm({
                 }}
               >
                 <option value="">None</option>
-                {itemsOf(items, "subject").map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.title}
-                  </option>
-                ))}
+                {itemsOf(items, "subject")
+                  .filter(
+                    (s) =>
+                      !isTemporarySubjectId(s.id) ||
+                      (kind === "task" &&
+                        (isSubjectActiveOn(s, chosen || date) ||
+                          task?.subject === s.id)),
+                  )
+                  .sort(
+                    (a, b) =>
+                      Number(isTemporarySubjectId(a.id)) -
+                        Number(isTemporarySubjectId(b.id)) ||
+                      a.id.localeCompare(b.id),
+                  )
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {isTemporarySubjectId(s.id)
+                        ? `${s.title} (until ${s.until ?? "2027-01-24"})`
+                        : s.title}
+                    </option>
+                  ))}
               </select>
             </label>
           )}
@@ -536,7 +559,7 @@ export function EntryForm({
           )}
           {kind === "task" && (
             <>
-              {subject && !correctionId && !lockedIdentity && (
+              {subject && !isTempSubject && !correctionId && !lockedIdentity && (
                 <SingleTopic
                   key={subject}
                   subject={subject}
@@ -609,7 +632,7 @@ export function EntryForm({
                   day.
                 </p>
                 <div className="sf-fields">
-                  {!correctionId && (
+                  {!correctionId && !isTempSubject && (
                     <label>
                       Purpose
                       <select

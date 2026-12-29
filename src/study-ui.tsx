@@ -10,7 +10,7 @@ import {
 } from "react";
 import { useNavigate } from "react-router-dom";
 import { dayKey } from "./calculations";
-import { revisionCycleOf } from "./domain";
+import { isTemporarySubjectId, revisionCycleOf } from "./domain";
 import { focusWorkProblem } from "./focus-finish";
 import {
   breadcrumb,
@@ -319,7 +319,10 @@ export function useFocusLink() {
         planId: undefined,
         work: undefined,
         reviewCycle: undefined,
-        purpose: "Learning",
+        purpose:
+          selection.subject && isTemporarySubjectId(selection.subject)
+            ? undefined
+            : "Learning",
         ...selection,
         subject,
       });

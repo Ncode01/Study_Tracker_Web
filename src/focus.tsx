@@ -15,6 +15,8 @@ import {
 } from "./al";
 import { dayKey, formatDuration, shiftDay } from "./calculations";
 import {
+  isSubjectActiveOn,
+  isTemporarySubjectId,
   itemsOf,
   LEARNING,
   MAX_REVIEW_INTERVAL_DAYS,
@@ -85,13 +87,27 @@ export function Focus() {
     const id = window.setInterval(() => setClock(performance.now()), 200);
     return () => window.clearInterval(id);
   }, [active, finish, recovered]);
-  const subjects = itemsOf(items, "subject").sort((a, b) =>
-    a.id.localeCompare(b.id),
-  );
+  const todayKey = dayKey();
+  const subjects = itemsOf(items, "subject")
+    .filter(
+      (s) =>
+        !isTemporarySubjectId(s.id) ||
+        isSubjectActiveOn(s, todayKey) ||
+        active?.subject === s.id ||
+        config.subject === s.id,
+    )
+    .sort(
+      (a, b) =>
+        Number(isTemporarySubjectId(a.id)) - Number(isTemporarySubjectId(b.id)) ||
+        a.id.localeCompare(b.id),
+    );
   const subject =
     subjects.find((item) => item.id === config.subject) ?? subjects[0];
+  const configIsTemp = isTemporarySubjectId(subject?.id);
+  const activeIsTemp = isTemporarySubjectId(active?.subject);
   const selected = topics.byId.get(config.topic ?? "");
   const leaf =
+    !configIsTemp &&
     selected &&
     subject?.id === selected.subject &&
     !selected.archived &&
@@ -99,8 +115,10 @@ export function Focus() {
       ? selected
       : undefined;
   const purpose =
-    config.track === "al-2028" ? (config.purpose ?? "Learning") : "Learning";
-  const activeTopic = topics.byId.get(active?.topic ?? "");
+    !configIsTemp && config.track === "al-2028"
+      ? (config.purpose ?? "Learning")
+      : undefined;
+  const activeTopic = activeIsTemp ? undefined : topics.byId.get(active?.topic ?? "");
   const archived = active?.track === "ai-olympiads";
   const focusMs = active
     ? active.phase === "focus" && !recovered
@@ -124,11 +142,16 @@ export function Focus() {
     .map((value) => String(value).padStart(2, "0"))
     .join(":");
   const topicCanChange =
+    !activeIsTemp &&
     activeTopic &&
     !activeTopic.archived &&
     !topics.children.has(activeTopic.id);
   const revising =
-    !archived && active?.purpose === "Revising" && !finish?.practice && !finish?.partialReview;
+    !archived &&
+    !activeIsTemp &&
+    active?.purpose === "Revising" &&
+    !finish?.practice &&
+    !finish?.partialReview;
   const lesson = active?.work?.kind === "recovery"
     ? itemsOf(items, "lesson").find(({ id }) => id === active.work?.id)
     : undefined;
@@ -171,9 +194,9 @@ export function Focus() {
       begin({
         ...config,
         subject: subject.id,
-        topic: pilot ? config.topic : leaf?.id,
-        reviewCycle: usable ? config.reviewCycle : undefined,
-        purpose,
+        topic: configIsTemp ? undefined : pilot ? config.topic : leaf?.id,
+        reviewCycle: !configIsTemp && usable ? config.reviewCycle : undefined,
+        purpose: configIsTemp ? undefined : purpose,
         task: usable ? config.task : undefined,
         planId: usable ? config.planId : undefined,
         block: usable ? config.block : undefined,
@@ -557,9 +580,11 @@ export function Focus() {
                 : (activeSubject?.title ?? "Focus session")}
             </strong>
             <p>
-              {activePath ||
-                active.purpose ||
-                (active.mode === "Stopwatch" ? "Study session" : active.mode)}
+              {activeIsTemp
+                ? "Temporary · logs total time only"
+                : activePath ||
+                  active.purpose ||
+                  (active.mode === "Stopwatch" ? "Study session" : active.mode)}
             </p>
           </div>
         )}
@@ -636,7 +661,7 @@ export function Focus() {
                   </select>
                 </label>
               )}
-              {pilot && subject ? (
+              {!configIsTemp && (pilot && subject ? (
                 <SingleTopic
                   key={subject.id}
                   subject={subject.id}
@@ -666,23 +691,33 @@ export function Focus() {
                     ))}
                   </select>
                 </label>
-              )}{" "}
-              <label>
-                Purpose
-                <select
-                  value={purpose}
-                  onChange={(event) =>
-                    timer.setConfig({
-                      track: "al-2028",
-                      purpose: event.target.value as typeof purpose,
-                    })
-                  }
-                >
-                  {PURPOSES.map((value) => (
-                    <option key={value}>{value}</option>
-                  ))}
-                </select>
-              </label>
+              ))}{" "}
+              {configIsTemp ? (
+                <p>
+                  <small>
+                    Temporary subject until {subject?.until ?? "2027-01-24"} ·
+                    logs toward total study time only (excluded from A/L
+                    catch-up and syllabus).
+                  </small>
+                </p>
+              ) : (
+                <label>
+                  Purpose
+                  <select
+                    value={purpose ?? "Learning"}
+                    onChange={(event) =>
+                      timer.setConfig({
+                        track: "al-2028",
+                        purpose: event.target.value as typeof purpose,
+                      })
+                    }
+                  >
+                    {PURPOSES.map((value) => (
+                      <option key={value}>{value}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </div>
             {pilot && (
               <details>

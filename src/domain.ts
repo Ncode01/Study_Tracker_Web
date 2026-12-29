@@ -219,7 +219,10 @@ const sourceWork = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("recording"), id }),
 ]);
 export const models = {
-  subject: named,
+  subject: named.extend({
+    temporary: z.boolean().optional(),
+    until: date.optional(),
+  }),
   topic: named.extend({
     subject: id,
     parent: id.optional(),
@@ -765,6 +768,25 @@ export const makeBase = () => ({
   id: crypto.randomUUID(),
   created: new Date().toISOString(),
 });
+export const AI_OLYMPIAD_SUBJECT_ID = "al-2028-temp-ai-olympiad";
+export const AI_OLYMPIAD_UNTIL = "2027-01-24";
+export const isTemporarySubjectId = (id?: string) =>
+  id === AI_OLYMPIAD_SUBJECT_ID;
+export const isSubjectActiveOn = (
+  subject: Pick<Item<"subject">, "id" | "temporary" | "until">,
+  date: string,
+) => !subject.until || date <= subject.until;
+export const temporarySubjects = (): Item<"subject">[] => [
+  {
+    kind: "subject",
+    track: "al-2028",
+    title: "AI Olympiad",
+    id: AI_OLYMPIAD_SUBJECT_ID,
+    created: "2026-12-29T00:00:00.000Z",
+    temporary: true,
+    until: AI_OLYMPIAD_UNTIL,
+  },
+];
 export const defaultSubjects = (): Item<"subject">[] =>
   seedSubjects["al-2028"].map((title, index) => ({
     kind: "subject",

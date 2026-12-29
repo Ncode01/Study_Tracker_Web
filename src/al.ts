@@ -1,12 +1,15 @@
 import {
   DEFAULT_INTERVALS,
   defaultSubjects,
+  isSubjectActiveOn,
+  isTemporarySubjectId,
   itemsOf,
   sameTopicContext,
+  temporarySubjects,
   validApprovedReviewDue,
   type Item,
 } from "./domain";
-import { shiftDay } from "./calculations";
+import { dayKey, shiftDay } from "./calculations";
 
 type Topic = Item<"topic">;
 type Lesson = Item<"lesson">;
@@ -17,12 +20,32 @@ export const sources = ["school", "tuition"] as const;
 export const sourceLabels = { school: "School", tuition: "Class" };
 
 const alSubjectIds = new Set(defaultSubjects().map((subject) => subject.id));
+const tempWorkKinds = new Set<Item["kind"]>(["subject", "task", "block", "session"]);
 export const isAlItem = (item: Item) =>
   item.track === "al-2028" &&
   (item.kind === "subject"
     ? alSubjectIds.has(item.id)
     : !("subject" in item) || !item.subject || alSubjectIds.has(item.subject));
 export const alItems = (items: Item[]) => items.filter(isAlItem);
+export const isTempSubjectItem = (item: Item) =>
+  item.track === "al-2028" &&
+  tempWorkKinds.has(item.kind) &&
+  (item.kind === "subject"
+    ? isTemporarySubjectId(item.id)
+    : "subject" in item && isTemporarySubjectId(item.subject));
+export const isWorkspaceItem = (item: Item) =>
+  isAlItem(item) || isTempSubjectItem(item);
+/** Active workspace records: A/L items plus temporary-subject time/plan work only (never syllabus/catch-up/reviews). */
+export const workspaceItems = (items: Item[], date = dayKey()): Item[] => {
+  const kept = items.filter(isWorkspaceItem);
+  const existingIds = new Set(
+    kept.filter((item) => item.kind === "subject").map((item) => item.id),
+  );
+  const activeTemp = temporarySubjects().filter(
+    (subject) => !existingIds.has(subject.id) && isSubjectActiveOn(subject, date),
+  );
+  return activeTemp.length ? [...kept, ...activeTemp] : kept;
+};
 export function learningOf(topic: Topic): NonNullable<Topic["learning"]> {
   if (topic.learning) return topic.learning;
   if (topic.status === "Not started" || topic.status === "Learning")

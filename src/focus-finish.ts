@@ -1,6 +1,6 @@
 import { learningOf, learningStatus } from "./al";
 import { dayKey } from "./calculations";
-import { itemSchema, itemsOf, type Item } from "./domain";
+import { itemSchema, isTemporarySubjectId, itemsOf, type Item } from "./domain";
 import { recoveryRemaining, taskCompleted } from "./planning";
 import { commitmentOccurrences } from "./schedule";
 import { recordingFocusEvidence } from "./recording-focus-status";
@@ -93,6 +93,7 @@ export function freezeOrdinaryFinish(input: {
   allRecords: Item[];
 }): FinishCommitBundle {
   const { active, draft, goal, archived, leafTopicIds, allRecords } = input;
+  const tempSubject = isTemporarySubjectId(active.subject);
   const records = new Map(allRecords.map((record) => [record.id, record]));
   const topicRecord = records.get(active.topic ?? "");
   const sessionTopic = topicRecord?.kind === "topic" && topicRecord.track === active.track && topicRecord.subject === active.subject
@@ -140,16 +141,16 @@ export function freezeOrdinaryFinish(input: {
       leafTopicIds.has(id) && records.get(id)?.kind === "topic" &&
       (records.get(id) as Item<"topic">).subject === active.subject),
     resolved: recording && draft.completePlan ? true : undefined,
-    revisionCycle: active.purpose === "Revising" && !draft.practice
+    revisionCycle: !tempSubject && active.purpose === "Revising" && !draft.practice
       ? active.reviewCycle ?? active.revisionExpected
       : undefined,
     track: active.track,
     subject: active.subject,
-    topic: archived || sessionTopic ? active.topic : undefined,
+    topic: tempSubject ? undefined : archived || sessionTopic ? active.topic : undefined,
     task: active.task,
     block: active.block,
     planId: active.planId,
-    purpose: archived
+    purpose: archived || tempSubject
       ? undefined
       : draft.practice
         ? "Practicing"
@@ -192,12 +193,12 @@ export function freezeOrdinaryFinish(input: {
       baselines.push(unfinishedPlan);
     }
   }
-  if (draft.learned && (!topic || archived || topic.schedule)) {
+  if (!tempSubject && draft.learned && (!topic || archived || topic.schedule)) {
     blockOptional("The selected topic is no longer eligible for the requested enrollment.");
-  } else if (!draft.learned && draft.learning && !topic && !archived) {
+  } else if (!tempSubject && !draft.learned && draft.learning && !topic && !archived) {
     blockOptional("The selected topic is no longer an active leaf, so its requested learning status was not applied.");
   }
-  if (!draft.learned && draft.learning && topic && !archived && learningOf(topic) !== draft.learning) {
+  if (!tempSubject && !draft.learned && draft.learning && topic && !archived && learningOf(topic) !== draft.learning) {
     changes.push({
       ...topic,
       learning: draft.learning,

@@ -39,7 +39,7 @@ import {
 import { dayKey } from "./calculations";
 import { academicGraph, readyForStudy } from "./academic-graph";
 import { weightedByNode } from "./curriculum-weights";
-import { alItems, learningOf, learningStatus, TopicIndex, nextTopicSchedule, reviewChange } from "./al";
+import { workspaceItems, learningOf, learningStatus, TopicIndex, nextTopicSchedule, reviewChange } from "./al";
 
 import { applied, matchesMark, type MarkWrite } from "./marks";
 import { relationshipBucket, topicCoordinator } from "./topic-writes";
@@ -388,7 +388,7 @@ export const cloudRepository = (uid: string): Repository => {
       if (journeyIntent)
         validateJourneyPlan(changes, before, current, journeyIntent);
       if (revalidatePlan) {
-        validatePlanChanges(alItems(current), itemsOf(changes, "task"), before, new Date());
+        validatePlanChanges(workspaceItems(current), itemsOf(changes, "task"), before, new Date());
       }
       if (dependencyChange || journeyIntent) {
         const next = new Map(current.map((item) => [item.id, item]));

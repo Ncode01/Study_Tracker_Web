@@ -34,6 +34,7 @@ import { createTimer } from "./timer";
 import { TimerTabOwnership, type TimerOwnershipResult } from "./timer-ownership";
 import {
   hasTopicHistory,
+  isTemporarySubjectId,
   itemsOf,
   topicReferences,
   validateGraph,
@@ -41,7 +42,7 @@ import {
   type EditorKind,
 } from "./domain";
 import {
-  alItems,
+  workspaceItems,
   defaultPreferences,
   LessonIndex,
   TopicIndex,
@@ -349,10 +350,13 @@ function SignedInWorkspace({
     return repo.subscribe(setSnapshot, (failure) => setError(String(failure)));
   }, [repo, reload]);
   const allRecords = snapshot?.records;
-  const items = useMemo(() => alItems(allRecords ?? []), [allRecords]);
+  const items = useMemo(() => workspaceItems(allRecords ?? []), [allRecords]);
   const subjectRecords = useRecords(items, "subject");
   const subjects = useMemo(
-    () => [...subjectRecords].sort((a, b) => a.id.localeCompare(b.id)),
+    () =>
+      subjectRecords
+        .filter((item) => !isTemporarySubjectId(item.id))
+        .sort((a, b) => a.id.localeCompare(b.id)),
     [subjectRecords],
   );
   const topicRecords = useRecords(items, "topic");
