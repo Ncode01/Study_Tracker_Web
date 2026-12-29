@@ -50,3 +50,4 @@ Read only the doc relevant to your current task — do not load the entire `docs
 | Flutter Android app layout & conventions | [docs/reference/mobile-app.md](docs/reference/mobile-app.md) · [apps/android/AGENTS.md](apps/android/AGENTS.md) |
 | Visual tokens & typography (Web + Android + Stitch) | [docs/reference/design-system.md](docs/reference/design-system.md) |
 | *Why* core technical choices were made (ADRs) | [docs/adr/README.md](docs/adr/README.md) |
+| Prioritized bugs, parity gaps & next engineering work | [docs/BACKLOG.md](docs/BACKLOG.md) |

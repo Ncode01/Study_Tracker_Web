@@ -31,7 +31,7 @@ Flat native Flutter charts (`apps/android/lib/theme/analytics_charts.dart`) with
 
 - **Study square ledger:** Daily stacked subject squares (Combined Maths, Physics, Chemistry) with `15`/`30`/`60` min unit toggle.
 - **Personal stats strip:** All-time current & best study streak, non-rest daily target hit rate, focus purity (`seconds / (seconds + paused)`, excluding `Manual`), and planned-vs-actual adherence %.
-- **Today's pace & projection (`TodayPaceAnalytics`):** Cumulative independent study hours across the Colombo window (`intervals[]` when available, else proportional density), dotted current-pace projection, dashed needed-pace line to hit `plannerDay.focusBudgetMinutes ?? preferences.dailyTargetMinutes`, and horizontal best-day / avg-active-day / daily-goal reference lines.
+- **Today's pace & projection (`TodayPaceAnalytics`):** Cumulative independent study hours across the Colombo window (`intervals[]` when available, else proportional density), dotted current-pace projection, dashed needed-pace line to hit `plannerDay.focusBudgetMinutes ?? preferences.dailyTargetMinutes`, and horizontal best-day / avg-active-day / daily-goal reference lines. **Best day** stays invariant across day selection (true peak `<= today`, latest date breaks ties), and **Average day** excludes an incomplete `today` when completed active days exist.
 - **Planned vs reality (`JournalRangeAnalytics`):** Scheduled Planner durations (`slotMinutes ?? minutes`) vs recorded independent hours across the active range.
 - **Academic time breakdown:** `StackedAreaAnalyticsChart` + `StackedSegmentBar` stacking `independent-study`, `formal-class`, and `supervised-paper` hours.
 - **Catch-up analytics (`CatchUpAnalytics`):**

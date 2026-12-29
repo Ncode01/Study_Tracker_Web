@@ -20,6 +20,10 @@ Structured, code-verified system of record for both humans and AI coding agents.
 - [Mobile app (Android)](reference/mobile-app.md) — Flutter `apps/android/` structure, 5-tab navigation, lean 2-tab Studies, Planner timeline, notifications, local vs cloud repositories.
 - [Design system](reference/design-system.md) — Active Web CSS tokens, Android `TrululuColors`, typography, chart conventions, and Stitch v1/v2 references.
 
+## Planning & Backlog
+
+- [Engineering backlog](BACKLOG.md) — Prioritized, code-verified P0–P3 findings, parity gaps, and recommended execution order.
+
 ## Architecture Decision Records (`adr/`)
 
 Immutable records explaining *why* core decisions were made so future contributors and agents do not accidentally undo them:

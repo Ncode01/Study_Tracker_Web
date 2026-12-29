@@ -25,6 +25,7 @@
 - [Notebook & Analytics](reference/notebook-analytics.md): Web NotebookIntelligence targets/forecasts and Android Journal/CatchUpAnalytics.
 - [Mobile App (Android)](reference/mobile-app.md): Flutter module layout, 5-tab nav, lean 2-tab Studies, Planner timeline, notifications.
 - [Design System](reference/design-system.md): Web CSS tokens, Android TrululuColors, fonts, Stitch v1/v2 references.
+- [Engineering Backlog](BACKLOG.md): Code-verified P0–P3 bugs, parity gaps, CI/test gaps, and execution order.
 
 ## Architecture Decisions
 - [ADR Index](adr/README.md): Rationale behind core constraints.
