@@ -24,6 +24,13 @@ The machine-readable source of truth for schema version, enums, subjects, review
 | Analytics & targets | `learningEvidence`, `learningBaseline`, `academicTarget` | Append-only / immutable records powering Notebook Intelligence historical transitions, baseline snapshots, and versioned target forecasts. |
 | Legacy archive | `problem`, `attempt`, `note`, `deck`, `card`, `review`, `goal` | Preserved for lossless Backup v1/v2/v3 import/export and read-only Settings archive. |
 
+### Temporary Subject Convention (`al-2028-temp-ai-olympiad`)
+
+- **ID / metadata:** `al-2028-temp-ai-olympiad` (`AI Olympiad`, `track: 'al-2028'`, optional `temporary: true`, `until: '2027-01-24'`).
+- **Scope:** Allowed **only** on `subject`, `task`, `block`, and `session` records (via `workspaceItems` on Web / `AlCalculations.workspaceOnly` on Android). It stays excluded from `alItems` / `alOnly`, Syllabus, Academic Journey, spaced repetition, lessons, exams, and A/L Catch-up analytics.
+- **Accounting:** Focus sessions log with `classification: 'independent-study'` (no topic, no purpose) and count toward total study time under `Other` (`#91AB91`). Using `track: 'al-2028'` keeps full compatibility with existing `firestore.rules` without rules changes.
+- **Expiry:** Offered in Planner task creation and Focus selectors through `2027-01-24` inclusive (`Asia/Colombo`), while historical sessions and tasks remain intact afterward.
+
 ### Optional Android Extension: `lesson.caughtUpDates`
 
 - **Shape:** `caughtUpDates?: Record<topicId, YYYY-MM-DD>` (optional map on `lesson`).
