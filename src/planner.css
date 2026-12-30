@@ -1,38 +1,53 @@
-/* A quiet paper-and-ink treatment, contained to the planner route. */
+/* Unified Trululu paper-and-ink treatment for the planner route. */
 .plannerExperience {
-  --planner-paper: #fcf9f5;
-  --planner-ink: #182655;
-  --planner-blue: #304b91;
-  --planner-action: #263f78;
-  --planner-line: #a8b0cd;
-  --planner-muted: #596587;
-  --planner-lavender: #e9eafa;
-  --planner-note: #fff6df;
-  --planner-grid-line: #58689b12;
+  --planner-paper: var(--panel);
+  --planner-ink: var(--text);
+  --planner-blue: var(--accent);
+  --planner-action: var(--accent);
+  --planner-line: var(--border);
+  --planner-muted: var(--muted);
+  --planner-lavender: color-mix(in oklab, var(--accent-soft) 72%, var(--panel));
+  --planner-note: color-mix(in oklab, #fff6df 90%, var(--panel));
+  --planner-grid-line: color-mix(in oklab, var(--text) 7%, transparent);
   --planner-grid: linear-gradient(90deg, var(--planner-grid-line) 1px, transparent 1px),
     linear-gradient(var(--planner-grid-line) 1px, transparent 1px);
   --planner-hatch: repeating-linear-gradient(135deg, transparent 0 4px, currentColor 4.5px 5px, transparent 5.5px 9px);
   display: grid;
   gap: 16px;
   min-width: 0;
-  padding: 16px clamp(12px, 1.5vw, 24px) 28px;
+  padding: 18px clamp(12px, 1.8vw, 26px) 28px;
   color: var(--planner-ink);
   background-color: var(--planner-paper);
   background-image: url("./grain.svg"), var(--planner-grid);
-  background-size: 165px 165px, 18px 18px;
+  background-size: 165px 165px, 19px 19px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
   font-family: "DM Sans Variable", sans-serif;
 }
 
 :root[data-theme="dark"] .plannerExperience {
-  --planner-paper: #1b2137;
-  --planner-ink: #e8eaff;
-  --planner-blue: #455fa8;
-  --planner-action: #a6b8ff;
-  --planner-line: #6972a5;
-  --planner-muted: #c0c7e8;
-  --planner-lavender: #303653;
-  --planner-note: #342f38;
-  --planner-grid-line: #acb5ff13;
+  --planner-note: color-mix(in oklab, #332f22 88%, var(--panel));
+}
+
+.plannerNowLine {
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  height: 2px;
+  background: #dc2626;
+  border-radius: 999px;
+  z-index: 6;
+  pointer-events: none;
+}
+.plannerNowLine::before {
+  content: "";
+  position: absolute;
+  left: -3px;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #dc2626;
 }
 
 .plannerExperience button:not(.primary),

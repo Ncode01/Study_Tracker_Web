@@ -1,40 +1,74 @@
 @import "tailwindcss";
 :root {
-  color-scheme: dark;
-  --bg: #101311;
-  --sidebar: #121614;
-  --panel: #171b19;
-  --soft: #212824;
-  --field: #121613;
-  --border: #29332d;
-  --text: #edf3ee;
-  --muted: #9baaa0;
-  --dim: #829287;
-  --accent: #85e6b1;
-  --accent-ink: #10261a;
-  --accent-soft: #20382b;
-  --violet: #c2adfa;
-  --violet-soft: #302842;
-  --danger: #ffaaaa;
+  color-scheme: light dark;
+  --bg: #f9f6ed;
+  --sidebar: #f3efe5;
+  --panel: #fffdf6;
+  --soft: #f0eadd;
+  --field: #fcf9f5;
+  --border: #dedbd2;
+  --text: #2d416b;
+  --muted: #566276;
+  --dim: #667085;
+  --accent: #344c83;
+  --accent-ink: #ffffff;
+  --accent-soft: #e4eaf1;
+  --violet: #6646aa;
+  --violet-soft: #eee6fa;
+  --success: #2e7d52;
+  --warning: #b06f24;
+  --danger: #a72d2d;
+  --highlighter: #e8d34f;
+  --serif: "Lora Variable", Georgia, serif;
+  --hand: "Caveat Variable", Georgia, serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
   font-family: "DM Sans Variable", system-ui, sans-serif;
+  accent-color: var(--accent);
+  scrollbar-color: color-mix(in oklab, var(--muted) 55%, transparent) transparent;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #181f2b;
+  --sidebar: #1c2431;
+  --panel: #222b39;
+  --soft: #293343;
+  --field: #1c2431;
+  --border: #394354;
+  --text: #e7e1d6;
+  --muted: #b8c5da;
+  --dim: #9aaac4;
+  --accent: #b8c5da;
+  --accent-ink: #181f2b;
+  --accent-soft: #344052;
+  --violet: #c6b4f5;
+  --violet-soft: #302d45;
+  --success: #72a984;
+  --warning: #d8a15d;
+  --danger: #f08a8a;
+  --highlighter: #e8d34f99;
 }
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #f3f6f2;
-  --sidebar: #eaf0e9;
-  --panel: #fff;
-  --soft: #e7eee8;
-  --field: #f8fbf8;
-  --border: #d5e1d7;
-  --text: #17291e;
-  --muted: #52675a;
-  --dim: #5c7164;
-  --accent: #227749;
-  --accent-ink: #fff;
-  --accent-soft: #d9efe0;
-  --violet: #6646aa;
-  --violet-soft: #eee6fa;
-  --danger: #a72d2d;
+}
+@media (forced-colors: active) {
+  button,
+  input,
+  select,
+  textarea,
+  .nb-panel,
+  .card {
+    border-color: CanvasText;
+  }
+}
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in oklab, var(--muted) 45%, transparent);
+    border-radius: 999px;
+  }
 }
 * {
   box-sizing: border-box;
@@ -43,7 +77,46 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-size: 14px;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+p {
+  text-wrap: pretty;
+}
+.mono,
+time,
+[data-tabular] {
+  font-variant-numeric: tabular-nums;
+}
+.gate {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  color: var(--text);
+  font: 600 italic 1.5rem var(--serif);
+}
+.signin,
+.signin-shell {
+  min-height: 100dvh;
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(90deg, color-mix(in oklab, var(--text) 6%, transparent) 1px, transparent 1px),
+    linear-gradient(color-mix(in oklab, var(--text) 6%, transparent) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+.signin-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 2px 0 color-mix(in oklab, var(--border) 60%, transparent),
+    0 14px 36px color-mix(in oklab, var(--text) 7%, transparent);
 }
 a {
   color: inherit;

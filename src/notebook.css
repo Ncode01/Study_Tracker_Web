@@ -112,6 +112,16 @@
 .binding nav a:hover {
   background: color-mix(in srgb, var(--accent) 15%, var(--bg));
 }
+.navTimerDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--success, #2e7d52);
+  display: inline-block;
+  margin-left: auto;
+  flex: none;
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--success, #2e7d52) 22%, transparent);
+}
 .inkButton {
   background: var(--accent);
   color: var(--accent-ink);
@@ -235,12 +245,20 @@
     padding: 4px 2px calc(4px + env(safe-area-inset-bottom));
   }
   .binding nav a {
+    position: relative;
     flex: 1;
     flex-direction: column;
     gap: 3px;
     margin: 0;
-    font-size: 12px;
-    padding: 6px 0;
+    font-family: "DM Sans Variable", sans-serif;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 7px 2px;
+  }
+  .binding nav a .navTimerDot {
+    position: absolute;
+    top: 6px;
+    right: calc(50% - 14px);
   }
   .mast {
     gap: 0;
