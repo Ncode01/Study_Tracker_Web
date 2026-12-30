@@ -31,11 +31,11 @@ The machine-readable source of truth for schema version, enums, subjects, review
 - **Accounting:** Focus sessions log with `classification: 'independent-study'` (no topic, no purpose) and count toward total study time under `Other` (`#91AB91`). Using `track: 'al-2028'` keeps full compatibility with existing `firestore.rules` without rules changes.
 - **Expiry:** Offered in Planner task creation and Focus selectors through `2027-01-24` inclusive (`Asia/Colombo`), while historical sessions and tasks remain intact afterward.
 
-### Optional Android Extension: `lesson.caughtUpDates`
+### Optional Cross-Platform Field: `lesson.caughtUpDates`
 
 - **Shape:** `caughtUpDates?: Record<topicId, YYYY-MM-DD>` (optional map on `lesson`).
-- Written by Android when a missed topic is marked caught up (`markTopicCaughtUp` or Focus `markCaughtUp`).
-- Permitted by `firestore.rules` (no `hasOnly` on `lesson`) and safely ignored by Web's Zod schema (default strip mode).
+- Written by both Android (`markTopicCaughtUp`, Focus `markCaughtUp`) and Web (`catchUp` in `src/store.ts`) when a missed topic is marked caught up, and pruned automatically when `topicIds` shrinks on Android `updateLesson`.
+- Declared as optional in `src/domain.ts` (`models.lesson`) so Web saves and Backup v3 exports preserve per-date catch-up attribution without stripping it. Permitted by `firestore.rules` (no `hasOnly` on `lesson`).
 - Legacy `caughtUpTopicIds` entries without a saved date are credited as caught up as of `today` so Catch-up burndown charts drop on the current date instead of retroactively erasing past missed debt.
 
 ## Canonical Workload Identity

@@ -66,6 +66,8 @@ Firestore web transactions read discovered documents by ID; an external query be
 - **Older clients / direct writes:** Clients bypassing `relationshipVersions` markers can still introduce inconsistent references. Deploy Web UI and `firestore.rules` together.
 - **Planner preview race:** A block inserted on another device between preview and apply may evade the snapshot check (best-effort personal planner, no distributed calendar lock).
 - **Intermittent Studies sync contention:** Historically observed under heavy emulator load; manual catch-up shares the `agenda-0` guard with academic completion, though broader sync optimization remains open if needed.
+- **Android optimistic concurrency:** `putBatch` chunks at ≤400 ops and `replaceAll` diff-deletes non-immutable remote docs, while `relationshipVersions` marker stamping on Android remains tracked in [BACKLOG.md](../BACKLOG.md).
 - **Whole-workspace read scaling:** Single-listener startup reads scale with total record count per account.
 - **Long-note drafts (`src/note-drafts.ts`):** Unlike short notes, older local long-note drafts without baselines should be treated conservatively across concurrent tabs.
+- **Fault tolerance:** Web wraps routes in `AppErrorBoundary` (`src/main.tsx`); Android installs `FlutterError.onError`, `PlatformDispatcher.instance.onError`, and a fallback `ErrorWidget.builder` (`apps/android/lib/main.dart`). Local corrupt JSON files on Android are preserved (`.corrupt.<timestamp>`) and surfaced via `loadError` rather than overwritten.
 - **Curriculum research gaps:** Incomplete prerequisite auditing and later-syllabus practical/objective mappings; see [curriculum-and-journey.md](curriculum-and-journey.md).
