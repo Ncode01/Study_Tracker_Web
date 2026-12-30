@@ -10,9 +10,14 @@ Notebook unifies **Journal**, **Coverage**, **Catch-up**, **Performance**, **Rev
 - **Revision rounds:** `Confident` counts as a qualifying recall outcome per round; `Learned` is enrollment; `Struggled` and `Forgot` remain attempt evidence.
 - **Time attribution:** Uses exact interval clipping & overlap deduplication from [data-model.md](data-model.md). Attribution requires single-concept `Learning` sessions with ≥5 minutes in a reliable bucket; multi-concept or unmatched time is shown separately.
 
-## Web: `NotebookIntelligence` (`src/notebook-*.ts`)
+## Web: `NotebookIntelligence` (`src/notebook-*.ts`, `src/journal-analytics.ts`)
 
 - **URL-backed state:** Subject, curriculum scope, historical range (capped at 366 days), tuition source, and target selection.
+- **Journal parity charts (`src/journal-analytics.ts`):**
+  - **Personal stats strip:** All-time current & best study streak, non-rest daily target hit rate, focus purity (excluding `Manual`), and plan adherence %.
+  - **Today's pace & projection:** Cumulative independent study across the Colombo window (with live active timer preview + pulsing `STUDYING`/`LIVE` badge), current-pace projection, needed-pace line, and invariant `Best day` & completed-day `Avg day` curves.
+  - **Planned vs reality** with adherence % subtitle, **Daily study by subject** (including temporary `AI Olympiad` when hours > 0), and **Academic time breakdown** (stacked classification chart + rounded load split bar).
+- **Catch-up slider & `caughtUpDates`:** Paired range slider (`0–180m`, step 15) + numeric input for extra daily minutes and per-range `caughtUpDates` tally in `src/notebook-catch-up.tsx`.
 - **Historical evidence (`learningEvidence`, `learningBaseline`):**
   - Captures one owner-scoped baseline snapshot (`learningBaseline`) when historical tracking starts (zero completion credit).
   - Meaningful topic learning transitions save atomically with topic mutations across Studies, Focus, enrollment, and archive (`learningEvidence`).

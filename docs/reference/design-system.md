@@ -15,27 +15,31 @@ Used identically across Web (`src/pilot.ts`) and Android (`TrululuColors` in `tr
 
 ## Web Tokens (`src/styles.css`)
 
-Web defaults to **dark**; `:root[data-theme="light"]` supplies the light theme. Route-specific CSS refines paper treatments: `notebook.css`, `planner.css` (`.plannerExperience`), `studies.css`, `journey.css`, and `notebook-intelligence.css`.
+Web now uses the **same warm practical notebook palette as Android** globally across **Sign-In, loading gate, Today, Studies, Focus, Planner, Notebook, and Settings** (default light `#F9F6ED` cream paper + `#344C83` ink; dark `#181F2B` slate + `#E7E1D6` paper text). Route-specific CSS (`notebook.css`, `planner.css`, `studies.css`, `journey.css`, `notebook-intelligence.css`) builds on these shared tokens instead of overriding them with separate palettes.
 
-| Token | Dark (Default) | Light |
+| Token | Light | Dark |
 | --- | --- | --- |
-| `--bg` | `#101311` | `#f3f6f2` |
-| `--sidebar` | `#121614` | `#eaf0e9` |
-| `--panel` | `#171b19` | `#fff` |
-| `--soft` | `#212824` | `#e7eee8` |
-| `--field` | `#121613` | `#f8fbf8` |
-| `--border` | `#29332d` | `#d5e1d7` |
-| `--text` | `#edf3ee` | `#17291e` |
-| `--muted` | `#9baaa0` | `#52675a` |
-| `--dim` | `#829287` | `#5c7164` |
-| `--accent` | `#85e6b1` | `#227749` |
-| `--accent-ink` | `#10261a` | `#fff` |
-| `--accent-soft` | `#20382b` | `#d9efe0` |
-| `--violet` | `#c2adfa` | `#6646aa` |
-| `--violet-soft` | `#302842` | `#eee6fa` |
-| `--danger` | `#ffaaaa` | `#a72d2d` |
+| `--bg` | `#f9f6ed` | `#181f2b` |
+| `--sidebar` | `#f3efe5` | `#1c2431` |
+| `--panel` | `#fffdf6` | `#222b39` |
+| `--soft` | `#f0eadd` | `#293343` |
+| `--field` | `#fcf9f5` | `#1c2431` |
+| `--border` | `#dedbd2` | `#394354` |
+| `--text` | `#2d416b` | `#e7e1d6` |
+| `--muted` | `#566276` | `#b8c5da` |
+| `--dim` | `#667085` | `#9aaac4` |
+| `--accent` | `#344c83` | `#b8c5da` |
+| `--accent-ink` | `#ffffff` | `#181f2b` |
+| `--accent-soft` | `#e4eaf1` | `#344052` |
+| `--violet` | `#6646aa` | `#c6b4f5` |
+| `--violet-soft` | `#eee6fa` | `#302d45` |
+| `--success` | `#2e7d52` | `#72a984` |
+| `--warning` | `#b06f24` | `#d8a15d` |
+| `--danger` | `#a72d2d` | `#f08a8a` |
 
-**Typography (self-hosted `@fontsource*` in `src/main.tsx`):** DM Sans Variable (body/controls), Space Grotesk Variable (headings/emphasis), IBM Plex Mono (tabular numeric/meta), Lora Variable (serif notebook details), Caveat Variable (sparing handwritten accents and Planner title).
+Modern platform styling: `<meta name="color-scheme" content="light dark">`, `color-scheme` on `:root`, `accent-color`, `scrollbar-color` (with `@supports not` WebKit fallback), `@media (forced-colors: active)`, `color-mix(in oklab, ...)`, `text-wrap: balance`/`pretty`, `font-variant-numeric: tabular-nums`, and `dvh` viewport sizing.
+
+**Typography (self-hosted `@fontsource*` in `src/main.tsx`):** Lora Variable (italic serif display headings across Notebook & cards), DM Sans Variable (UI/body), IBM Plex Mono (tabular numeric/meta), Space Grotesk Variable (structural accents), Caveat Variable (sparing handwritten highlights).
 
 ## Android Tokens (`apps/android/lib/theme/trululu_theme.dart`)
 

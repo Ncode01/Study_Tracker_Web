@@ -29,8 +29,12 @@ StudyForge (branded **Trululu** in the personal notebook experience) is a person
 - **Academic Journey (`/syllabus/journey` on Web; `JourneyScreen` on Android):** Interactive NIE A/L 2017 curriculum atlas and prerequisite dependency map. Explorable catalog concepts never auto-create learner topics or mastery records. See [curriculum-and-journey.md](curriculum-and-journey.md).
 
 ### Planner & Commitments
-- **Web (`/planner`, Nadula profile):** Day/week/month/long-term planning, recurring commitments & occurrences, confirmed daily availability (`plannerDay`), personal routine defaults & date-type overrides (`school`, `absent`, `holiday`, `free`, `rest`, `custom`), explicit Replan preview with transactional apply (up to 100 changes).
+- **Web (`/planner`, Nadula profile):** Day/week/month/long-term planning, live current-time red indicator line on the daily timeline rail, recurring commitments & occurrences, confirmed daily availability (`plannerDay`), personal routine defaults & date-type overrides (`school`, `absent`, `holiday`, `free`, `rest`, `custom`), explicit Replan preview with transactional apply (up to 100 changes).
 - **Android (`Planner` tab):** `PlannerWeekStrip` + deduplicated Day/Week hour-grid timeline (`planner_timeline.dart`) with drag-and-drop rescheduling, live current-time red line, conflict indicators, and `ClassCheckInSheet` triggered by weekly `Asia/Colombo` post-class/school attendance notifications (`ClassNotificationService`).
+
+### Navigation Shell
+- **Web:** Sticky paper-grid sidebar on desktop and **5-tab fixed bottom nav** (`Today`, `Studies`, `Focus`, `Planner`, `Notebook`) on mobile (`<=760px`) with a live running-timer indicator dot on `Focus`.
+- **Android:** **5-tab bottom nav** (`Today`, `Studies`, `Focus`, `Planner`, `Notebook`) with live running-timer indicator dot.
 
 ### Notebook, Progress & Papers
 - **Web (`/progress`):** `NotebookIntelligence` (6 URL-backed tabs: `journal`, `coverage`, `catch-up`, `performance`, `revision`, `papers`) for the pilot profile; `?tab=history` and non-pilot profiles render `Analytics`/`Records` (CSV exports for history and assessments).

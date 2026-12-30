@@ -59,10 +59,10 @@ Remaining code-verified items across **Web (`src/`)**, **Android (`apps/android/
 - **Missing on Android (present on Web):** `timer-ownership.ts` single-owner coordination; `pendingMarks` queued mark reconciliation.
 - **Web UI for `caughtUpDates`:** Schema preservation and `catchUp()` updates are now live in `src/domain.ts` and `src/store.ts`; consider exposing per-date catch-up attribution directly in `src/notebook-catch-up.tsx` charts too.
 
-### P2-4 · Web initial bundle size & missing route-level code splitting
+### P2-4 · Web remaining bundle & static import splitting
 - **Where:** `src/main.tsx` and `dist/assets/`.
-- **Evidence:** Initial JS chunk exceeds 500 KB after minification (`index-*.js` ~1.33 MB raw / ~393 KB gzip, plus `firestore` ~577 KB and `BarChart` ~441 KB). Only `NotebookIntelligence`, `CatchUp`, and dashboard plots use `React.lazy()`. Unused Cyrillic font subsets (~167 KB) also ship in `dist/assets/`.
-- **Fix:** Lazy-load `Planner`, `AcademicJourney`, `Focus`, `Settings`, `Studies`, and `Assessments`; trim unneeded non-Latin font subsets if feasible.
+- **Evidence:** Route-level lazy loading cut the initial `index` chunk from `~1.33 MB` (`393 kB` gzip) down to `~707 kB` (`214 kB` gzip). `src/planner.tsx`, `src/academic-journey.tsx`, and `src/focus.tsx` are still statically imported by secondary modules (`pilot-today.tsx`, `today.tsx`, `pilot-map.tsx`, `syllabus.tsx`, `main.tsx` `TimerDriver`). Unused Cyrillic font subsets (~167 KB) also ship in `dist/assets/`.
+- **Fix:** Split `TimerDriver` out of `src/focus.tsx` and lazy-load remaining cross-imported subviews; trim unneeded non-Latin font subsets if feasible.
 
 ### P2-5 · Oversized monolithic source files (refactor opportunistically)
 Files exceeding 1,200 lines that slow down reviews and AI-agent context efficiency:
