@@ -40,5 +40,12 @@ describe("shared cross-platform schema contract", () => {
       records: fixture.records,
     });
     expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      const lesson = parsed.data.records.find((r) => r.kind === "lesson");
+      expect(lesson?.kind).toBe("lesson");
+      if (lesson?.kind === "lesson") {
+        expect(lesson.caughtUpDates).toEqual({ "fixture-topic-1": "2026-12-25" });
+      }
+    }
   });
 });

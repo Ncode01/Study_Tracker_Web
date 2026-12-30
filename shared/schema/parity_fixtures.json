@@ -107,7 +107,10 @@
       "date": "2026-12-24",
       "topicIds": ["fixture-topic-1"],
       "attendance": "missed",
-      "caughtUpTopicIds": [],
+      "caughtUpTopicIds": ["fixture-topic-1"],
+      "caughtUpDates": {
+        "fixture-topic-1": "2026-12-25"
+      },
       "created": "2026-12-24T09:00:00.000Z"
     },
     {
@@ -158,6 +161,17 @@
       "focusBudgetMinutes": 180,
       "blockMinutes": 45,
       "breakMinutes": 10,
+      "created": "2026-12-24T00:00:00.000Z"
+    },
+    {
+      "id": "fixture-block-meal",
+      "kind": "block",
+      "track": "al-2028",
+      "title": "Lunch break",
+      "category": "meal",
+      "date": "2026-12-24",
+      "time": "12:30",
+      "minutes": 30,
       "created": "2026-12-24T00:00:00.000Z"
     }
   ]

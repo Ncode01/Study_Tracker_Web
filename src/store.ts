@@ -857,7 +857,17 @@ export const cloudRepository = (uid: string): Repository => {
         const removedTopics = itemsOf(baselines, "topic").filter((topic) => deleted.includes(topic.id))
           .map((topic) => ({ ...topic, archived: true }));
         const transitions = [...changes, ...removedTopics];
-        if (changes.length + deleted.length + detached.size + itemsOf(transitions, "topic").length > 450)
+        // Reserve worst-case headroom for relationshipVersions marker writes
+        // (agenda-0: 1, assessment-*: <=32, tree-*: <=32, topics-*: <=32).
+        const maxMarkerWrites = 97;
+        if (
+          changes.length +
+            deleted.length +
+            detached.size +
+            itemsOf(transitions, "topic").length +
+            maxMarkerWrites >
+          500
+        )
           throw Error("Too many academic changes to save with learning history.");
         recordLearning(tx, transitions, baselines);
         next.forEach((data, id) => tx.set(ref(id), data));
@@ -892,15 +902,21 @@ export const cloudRepository = (uid: string): Repository => {
         const [topicDoc, ...docs] = await Promise.all(
           [topicId, ...ids].map((id) => transaction.get(ref(id))),
         );
+        if (!topicDoc.exists() || docs.some((snapshot) => !snapshot.exists()))
+          throw new Error(stale);
         const topic = itemSchema.parse(topicDoc.data());
         const lessons = docs.map((snapshot) => itemSchema.parse(snapshot.data()));
         const linked = await Promise.all(lessons.map((item) =>
           item.kind === "lesson" && item.occurrence
-            ? transaction.get(ref(item.occurrence)).then((snapshot) => itemSchema.parse(snapshot.data()))
+            ? transaction.get(ref(item.occurrence)).then((snapshot) => {
+                if (!snapshot.exists()) throw new Error(stale);
+                return itemSchema.parse(snapshot.data());
+              })
             : undefined,
         ));
         if (lessons.length) await transaction.get(agendaVersion);
         let changed = false;
+        const today = dayKey();
         for (const [index, item] of lessons.entries()) {
           const occurrence = linked[index];
           if (
@@ -917,7 +933,13 @@ export const cloudRepository = (uid: string): Repository => {
             ? [...new Set([...item.caughtUpTopicIds, topicId])]
             : item.caughtUpTopicIds.filter((id) => id !== topicId);
           if (!equal(caughtUpTopicIds, item.caughtUpTopicIds)) {
-            transaction.update(docs[index].ref, { caughtUpTopicIds });
+            const nextDates = { ...(item.caughtUpDates ?? {}) };
+            if (done) nextDates[topicId] = today;
+            else delete nextDates[topicId];
+            transaction.update(docs[index].ref, {
+              caughtUpTopicIds,
+              caughtUpDates: Object.keys(nextDates).length ? nextDates : deleteField(),
+            });
             changed = true;
           }
         }

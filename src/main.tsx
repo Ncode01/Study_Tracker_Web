@@ -1,7 +1,15 @@
 ﻿import { AcademicJourney } from "./academic-journey";
 import { Planner } from "./planner";
 import { Masthead } from "./notebook-ui";
-import { lazy, Suspense, useEffect, useState } from "react";
+import {
+  Component,
+  lazy,
+  Suspense,
+  useEffect,
+  useState,
+  type ErrorInfo,
+  type ReactNode,
+} from "react";
 import { createRoot } from "react-dom/client";
 import {
   BrowserRouter,
@@ -391,15 +399,52 @@ function Shell() {
     </div>
   );
 }
+class AppErrorBoundary extends Component<
+  { children: ReactNode },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error: null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("StudyForge render error:", error, info);
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <main style={{ maxWidth: 520, margin: "48px auto", padding: 24 }}>
+          <h1>Something went wrong</h1>
+          <p>{this.state.error.message || "An unexpected display error occurred."}</p>
+          <p>Your saved study records remain intact in the cloud.</p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            style={{ padding: "10px 16px", cursor: "pointer" }}
+          >
+            Reload StudyForge
+          </button>
+        </main>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function App() {
   return (
-    <BrowserRouter>
-      <WorkspaceProvider
-        editor={(draft, close) => <Editor draft={draft} close={close} />}
-      >
-        <Shell />
-      </WorkspaceProvider>
-    </BrowserRouter>
+    <AppErrorBoundary>
+      <BrowserRouter>
+        <WorkspaceProvider
+          editor={(draft, close) => <Editor draft={draft} close={close} />}
+        >
+          <Shell />
+        </WorkspaceProvider>
+      </BrowserRouter>
+    </AppErrorBoundary>
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);

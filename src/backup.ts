@@ -85,6 +85,12 @@ export function backupDependencies(item: Item): [string, Kind][] {
     case "topicReview":
       if (item.sessionId) links.push([item.sessionId, "session"]);
       break;
+    case "learningEvidence":
+      if (item.sessionId) links.push([item.sessionId, "session"]);
+      break;
+    case "academicTarget":
+      if (item.previous) links.push([item.previous, "academicTarget"]);
+      break;
     case "session":
       if (item.paperStudy) links.push([item.paperStudy.assessment, "assessment"]);
       if (item.work) links.push([item.work.id, item.work.kind === "recovery" ? "lesson" : "occurrence"]);
@@ -322,8 +328,12 @@ export function prepareImport(
     ...orderedTopics,
   ];
   const order: Kind[] = [
+    "preferences",
+    "learningBaseline",
     "commitment",
     "occurrence",
+    "lesson",
+    "exam",
     "assessment",
     "mistake",
     "retest",
@@ -334,10 +344,19 @@ export function prepareImport(
     "attempt",
     "task",
     "block",
+    "plannerDay",
+    "milestone",
+    "topicReview",
+    "learningEvidence",
+    "academicTarget",
   ];
+  const rank = (kind: Kind) => {
+    const idx = order.indexOf(kind);
+    return idx === -1 ? order.length : idx;
+  };
   const rest = independent
     .filter((item) => item.kind !== "subject" && item.kind !== "topic")
-    .sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
+    .sort((a, b) => rank(a.kind) - rank(b.kind));
   const groups = [
     ...batch(curriculum),
     ...[...reviewGroups.values()].filter(

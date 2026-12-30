@@ -430,6 +430,7 @@ export const models = {
     topicIds: topicIds(300),
     attendance: z.enum(["attended", "missed", "unknown"]),
     caughtUpTopicIds: topicIds(300),
+    caughtUpDates: z.record(id, date).optional(),
     recoveryMinutes: minutes.optional(),
     recoveryDismissedOn: date.optional(),
     recoveryDismissalReason: shortNote.optional(),
