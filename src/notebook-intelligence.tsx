@@ -42,6 +42,7 @@ import {
   computeJournalRangeStats,
   computeTodayPace,
 } from "./journal-analytics";
+import { TodayPaceChart } from "./today-pace-chart";
 import { cap, elapsed } from "./timer";
 import { useToday } from "./study-ui";
 import { useWorkspace } from "./workspace";
@@ -1260,21 +1261,6 @@ function JournalCharts({
       weekStart(row.date),
       (weeks.get(weekStart(row.date)) ?? 0) + row.actual,
     );
-  const paceSeries: Series[] = [
-    { key: "actual", name: "Actual", color: ink.blue },
-    ...(pace.bestDayHours && pace.bestDayHours > 0
-      ? [{ key: "best", name: `Best ${pace.bestDayHours.toFixed(1)}h`, color: ink.amber }]
-      : []),
-    ...(pace.avgDayHours && pace.avgDayHours > 0
-      ? [{ key: "avg", name: `Avg ${pace.avgDayHours.toFixed(1)}h`, color: "#0ea5e9" }]
-      : []),
-    ...(pace.isToday && pace.projectedEndHours !== null
-      ? [{ key: "projected", name: "Current pace", color: ink.purple }]
-      : []),
-    ...(pace.targetHours > 0
-      ? [{ key: "needed", name: "Needed pace", color: ink.green }]
-      : []),
-  ];
   const totalLoad = Math.max(0.001, rangeStats.totalAcademicHours);
   return (
     <div className="nb-grid nb-journal-charts">
@@ -1318,72 +1304,7 @@ function JournalCharts({
           />
         </div>
       </Panel>
-      <Panel
-        title={pace.isToday ? "Today's pace & projection" : `${selectedDate} pace`}
-        note={
-          hasLiveTimer
-            ? "Live timer included · updates automatically"
-            : pace.isToday
-              ? "Cumulative independent study vs invariant Best & Avg day curves"
-              : "Cumulative independent study vs invariant Best & Avg day curves"
-        }
-        wide
-      >
-        <div className="nb-pace-meta">
-          <span
-            className="nb-status-pill"
-            data-tone={
-              pace.statusLabel === "Target hit" || pace.statusLabel === "On pace"
-                ? "good"
-                : pace.statusLabel === "Behind pace" ||
-                    pace.statusLabel === "Window ended"
-                  ? "warn"
-                  : "neutral"
-            }
-          >
-            {hasLiveTimer && <i className="nb-live-dot" aria-hidden="true" />}
-            {hasLiveTimer ? "STUDYING · " : pace.isToday ? "LIVE · " : ""}
-            {pace.statusLabel}
-          </span>
-          <span>
-            So far <strong>{pace.actualSoFarHours.toFixed(2)}h</strong>
-          </span>
-          {pace.projectedEndHours !== null && (
-            <span>
-              Projected <strong>{pace.projectedEndHours.toFixed(2)}h</strong>
-            </span>
-          )}
-          {pace.currentPaceMinPerHr !== null && (
-            <span>
-              Current <strong>{Math.round(pace.currentPaceMinPerHr)}m/h</strong>
-            </span>
-          )}
-          {pace.neededPaceMinPerHr !== null && (
-            <span>
-              Needed <strong>{Math.round(pace.neededPaceMinPerHr)}m/h</strong>
-            </span>
-          )}
-          {pace.bestDayDate && pace.bestDayHours !== null && (
-            <span>
-              Best ({pace.bestDayDate.slice(5)}){" "}
-              <strong>{pace.bestDayHours.toFixed(2)}h</strong>
-            </span>
-          )}
-          {pace.avgDayHours !== null && (
-            <span>
-              Avg ({pace.activeDayCount}d){" "}
-              <strong>{pace.avgDayHours.toFixed(2)}h</strong>
-            </span>
-          )}
-        </div>
-        <Chart
-          mode="line"
-          category="label"
-          unit="Cumulative independent hours"
-          data={pace.points}
-          series={paceSeries}
-        />
-      </Panel>
+      <TodayPaceChart pace={pace} hasLiveTimer={hasLiveTimer} />
       <Panel title="Daily study by subject" wide>
         <Chart
           mode="stack"
