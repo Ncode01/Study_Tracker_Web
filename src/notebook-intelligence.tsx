@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import {
   BookOpen,
   ChartNoAxesColumnIncreasing,
@@ -38,6 +38,11 @@ import {
 import { agendaForRange, sessionMatchesTask } from "./planning";
 import { creditedSessions, occurrenceStudyCredits } from "./study-time";
 import { dayStart } from "./notebook-analytics";
+import {
+  computeJournalRangeStats,
+  computeTodayPace,
+} from "./journal-analytics";
+import { cap, elapsed } from "./timer";
 import { useToday } from "./study-ui";
 import { useWorkspace } from "./workspace";
 import "./notebook-intelligence.css";
@@ -1087,6 +1092,8 @@ function JournalCharts({
   subject,
   from,
   to,
+  prefs,
+  selectedDate,
   selectDate,
 }: {
   items: Item[];
@@ -1094,8 +1101,36 @@ function JournalCharts({
   subject: string;
   from: string;
   to: string;
+  prefs: Preferences;
+  selectedDate: string;
   selectDate: (day: string) => void;
 }) {
+  const { useTimer } = useWorkspace();
+  const activeTimer = useTimer((s) => s.active);
+  const timerFinish = useTimer((s) => s.finish);
+  const [, setLiveTick] = useState(0);
+  const hasLiveTimer =
+    selectedDate === index.today &&
+    activeTimer?.track === "al-2028" &&
+    !timerFinish &&
+    subjectMatches(activeTimer.subject, subject);
+  useEffect(() => {
+    if (!hasLiveTimer && selectedDate !== index.today) return;
+    const id = window.setInterval(() => setLiveTick((n) => n + 1), 60_000);
+    return () => window.clearInterval(id);
+  }, [hasLiveTimer, selectedDate, index.today]);
+  const liveActiveSeconds =
+    hasLiveTimer && activeTimer
+      ? Math.floor(
+          (activeTimer.phase === "break"
+            ? activeTimer.accumulated
+            : cap(activeTimer, elapsed(activeTimer, performance.now()))) / 1000,
+        )
+      : 0;
+  const aiOlympiadId = "al-2028-temp-ai-olympiad";
+  const showAiOlympiad =
+    subjectMatches(aiOlympiadId, subject) &&
+    index.sessions.some((s) => s.subject === aiOlympiadId);
   const totals = useMemo(() => {
     const data: {
       date: string;
@@ -1114,6 +1149,7 @@ function JournalCharts({
         actual: 0,
         planned: 0,
         ...Object.fromEntries(subjects.map(({ id }) => [id, 0])),
+        ...(showAiOlympiad ? { [aiOlympiadId]: 0 } : {}),
       };
       for (const { session, classification, seconds } of creditedSessions(
         index.sessions,
@@ -1164,13 +1200,54 @@ function JournalCharts({
       data.push(day);
     }
     return data;
-  }, [items, index, subject, from, to]);
+  }, [items, index, subject, from, to, showAiOlympiad]);
+  const plannerDay = useMemo(
+    () =>
+      itemsOf(items, "plannerDay").find((item) => item.date === selectedDate),
+    [items, selectedDate],
+  );
+  const pace = useMemo(
+    () =>
+      computeTodayPace({
+        sessions: index.sessions.filter((s) =>
+          subjectMatches(s.subject, subject),
+        ),
+        day: selectedDate,
+        today: index.today,
+        prefs,
+        plannerDay,
+        liveActiveSeconds,
+      }),
+    [index.sessions, index.today, subject, selectedDate, prefs, plannerDay, liveActiveSeconds],
+  );
+  const rangeStats = useMemo(
+    () =>
+      computeJournalRangeStats({
+        items,
+        from,
+        to,
+        today: index.today,
+        prefs,
+        matchesSubject: (id) => (id ? subjectMatches(id, subject) : subject === "all"),
+      }),
+    [items, from, to, index.today, prefs, subject],
+  );
   const palette = [ink.amber, ink.blue, ink.green, ink.purple];
-  const series = journeySubjects.flatMap((row, i) =>
+  const series: Series[] = journeySubjects.flatMap((row, i) =>
     subjectMatches(row.id, subject)
       ? [{ key: row.id, name: shortSubject(row.id), color: palette[i] }]
       : [],
   );
+  if (
+    showAiOlympiad &&
+    totals.some((row) => Number(row[aiOlympiadId] ?? 0) > 0)
+  ) {
+    series.push({
+      key: aiOlympiadId,
+      name: "AI Olympiad",
+      color: "#91AB91",
+    });
+  }
   if (totals.some((row) => Number(row.unassigned ?? 0) > 0))
     series.push({
       key: "unassigned",
@@ -1183,8 +1260,130 @@ function JournalCharts({
       weekStart(row.date),
       (weeks.get(weekStart(row.date)) ?? 0) + row.actual,
     );
+  const paceSeries: Series[] = [
+    { key: "actual", name: "Actual", color: ink.blue },
+    ...(pace.bestDayHours && pace.bestDayHours > 0
+      ? [{ key: "best", name: `Best ${pace.bestDayHours.toFixed(1)}h`, color: ink.amber }]
+      : []),
+    ...(pace.avgDayHours && pace.avgDayHours > 0
+      ? [{ key: "avg", name: `Avg ${pace.avgDayHours.toFixed(1)}h`, color: "#0ea5e9" }]
+      : []),
+    ...(pace.isToday && pace.projectedEndHours !== null
+      ? [{ key: "projected", name: "Current pace", color: ink.purple }]
+      : []),
+    ...(pace.targetHours > 0
+      ? [{ key: "needed", name: "Needed pace", color: ink.green }]
+      : []),
+  ];
+  const totalLoad = Math.max(0.001, rangeStats.totalAcademicHours);
   return (
     <div className="nb-grid nb-journal-charts">
+      <Panel title="Personal stats" wide>
+        <div className="nb-kpi-strip">
+          <Stat
+            label="Streak"
+            value={`${rangeStats.currentStreakDays}d`}
+            detail={`Best ${rangeStats.bestStreakDays}d`}
+          />
+          <Stat
+            label="Target hit"
+            value={
+              rangeStats.eligibleTargetDays > 0
+                ? `${rangeStats.targetHitDays}/${rangeStats.eligibleTargetDays}`
+                : "—"
+            }
+            detail="Non-rest days"
+          />
+          <Stat
+            label="Focus purity"
+            value={
+              rangeStats.focusPurityPct !== null
+                ? `${Math.round(rangeStats.focusPurityPct)}%`
+                : "—"
+            }
+            detail="Timed sessions"
+          />
+          <Stat
+            label="Plan adherence"
+            value={
+              rangeStats.adherencePct !== null
+                ? `${Math.round(rangeStats.adherencePct)}%`
+                : "—"
+            }
+            detail={
+              rangeStats.totalPlannedHours > 0
+                ? `${rangeStats.totalActualHours.toFixed(1)}h / ${rangeStats.totalPlannedHours.toFixed(1)}h`
+                : "No placed study"
+            }
+          />
+        </div>
+      </Panel>
+      <Panel
+        title={pace.isToday ? "Today's pace & projection" : `${selectedDate} pace`}
+        note={
+          hasLiveTimer
+            ? "Live timer included · updates automatically"
+            : pace.isToday
+              ? "Cumulative independent study vs invariant Best & Avg day curves"
+              : "Cumulative independent study vs invariant Best & Avg day curves"
+        }
+        wide
+      >
+        <div className="nb-pace-meta">
+          <span
+            className="nb-status-pill"
+            data-tone={
+              pace.statusLabel === "Target hit" || pace.statusLabel === "On pace"
+                ? "good"
+                : pace.statusLabel === "Behind pace" ||
+                    pace.statusLabel === "Window ended"
+                  ? "warn"
+                  : "neutral"
+            }
+          >
+            {hasLiveTimer && <i className="nb-live-dot" aria-hidden="true" />}
+            {hasLiveTimer ? "STUDYING · " : pace.isToday ? "LIVE · " : ""}
+            {pace.statusLabel}
+          </span>
+          <span>
+            So far <strong>{pace.actualSoFarHours.toFixed(2)}h</strong>
+          </span>
+          {pace.projectedEndHours !== null && (
+            <span>
+              Projected <strong>{pace.projectedEndHours.toFixed(2)}h</strong>
+            </span>
+          )}
+          {pace.currentPaceMinPerHr !== null && (
+            <span>
+              Current <strong>{Math.round(pace.currentPaceMinPerHr)}m/h</strong>
+            </span>
+          )}
+          {pace.neededPaceMinPerHr !== null && (
+            <span>
+              Needed <strong>{Math.round(pace.neededPaceMinPerHr)}m/h</strong>
+            </span>
+          )}
+          {pace.bestDayDate && pace.bestDayHours !== null && (
+            <span>
+              Best ({pace.bestDayDate.slice(5)}){" "}
+              <strong>{pace.bestDayHours.toFixed(2)}h</strong>
+            </span>
+          )}
+          {pace.avgDayHours !== null && (
+            <span>
+              Avg ({pace.activeDayCount}d){" "}
+              <strong>{pace.avgDayHours.toFixed(2)}h</strong>
+            </span>
+          )}
+        </div>
+        <Chart
+          mode="line"
+          category="label"
+          unit="Cumulative independent hours"
+          data={pace.points}
+          series={paceSeries}
+        />
+      </Panel>
       <Panel title="Daily study by subject" wide>
         <Chart
           mode="stack"
@@ -1204,13 +1403,75 @@ function JournalCharts({
           ]}
         />
       </Panel>
-      <Panel title="Planned and actual study">
+      <Panel
+        title="Planned vs reality"
+        note={
+          rangeStats.adherencePct !== null
+            ? `${rangeStats.totalActualHours.toFixed(1)}h actual / ${rangeStats.totalPlannedHours.toFixed(1)}h planned (${Math.round(rangeStats.adherencePct)}%)`
+            : "Placed study blocks vs recorded independent study"
+        }
+      >
         <Chart
           unit="Independent hours per selected day"
           data={totals}
           series={[
             { key: "planned", name: "Placed study", color: ink.purple },
             { key: "actual", name: "Recorded study", color: ink.green },
+          ]}
+          onSelect={selectDate}
+        />
+      </Panel>
+      <Panel
+        title="Academic time breakdown"
+        note={`${rangeStats.totalAcademicHours.toFixed(1)}h total recorded across independent, formal class, and supervised papers`}
+        wide
+      >
+        {rangeStats.totalAcademicHours > 0 && (
+          <div className="nb-load-split" aria-label="Academic time split">
+            <div className="nb-load-bar">
+              <span
+                style={{
+                  width: `${(100 * rangeStats.totalIndependentHours) / totalLoad}%`,
+                  background: ink.blue,
+                }}
+              />
+              <span
+                style={{
+                  width: `${(100 * rangeStats.totalFormalClassHours) / totalLoad}%`,
+                  background: ink.amber,
+                }}
+              />
+              <span
+                style={{
+                  width: `${(100 * rangeStats.totalSupervisedPaperHours) / totalLoad}%`,
+                  background: ink.purple,
+                }}
+              />
+            </div>
+            <div className="nb-load-legend">
+              <span>
+                <i style={{ background: ink.blue }} /> Independent{" "}
+                <strong>{rangeStats.totalIndependentHours.toFixed(1)}h</strong>
+              </span>
+              <span>
+                <i style={{ background: ink.amber }} /> Formal class{" "}
+                <strong>{rangeStats.totalFormalClassHours.toFixed(1)}h</strong>
+              </span>
+              <span>
+                <i style={{ background: ink.purple }} /> Supervised papers{" "}
+                <strong>{rangeStats.totalSupervisedPaperHours.toFixed(1)}h</strong>
+              </span>
+            </div>
+          </div>
+        )}
+        <Chart
+          mode="stack"
+          unit="Credited hours by classification"
+          data={rangeStats.breakdown}
+          series={[
+            { key: "independent", name: "Independent", color: ink.blue },
+            { key: "formal", name: "Formal class", color: ink.amber },
+            { key: "paper", name: "Supervised paper", color: ink.purple },
           ]}
           onSelect={selectDate}
         />
@@ -1225,7 +1486,7 @@ function JournalCharts({
             <button
               key={date}
               type="button"
-              title={`${date} ? ${label(actual)} hours`}
+              title={`${date} · ${label(actual)} hours`}
               aria-label={`${date}, ${label(actual)} independent hours`}
               data-study={Math.min(4, Math.ceil(actual / 1.5))}
               onClick={() => selectDate(date)}
@@ -1235,7 +1496,7 @@ function JournalCharts({
           ))}
         </div>
         <p className="nb-note">
-          Recent {Math.min(98, totals.length)} days in the selected range ?
+          Recent {Math.min(98, totals.length)} days in the selected range —
           darker cells indicate more independent study.
         </p>
       </Panel>
@@ -1451,6 +1712,8 @@ export function NotebookIntelligence() {
               subject={subject}
               from={range.from}
               to={range.to}
+              prefs={prefs}
+              selectedDate={params.get("date") ?? today}
               selectDate={(day) => {
                 set("date", day);
                 document

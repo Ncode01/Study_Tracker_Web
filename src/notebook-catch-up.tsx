@@ -992,19 +992,51 @@ function TargetDashboard({
         title="Completion scenarios"
         note="Extra study time uses available slack inside known Planner windows."
       >
-        <label className="nb-inline-option">
-          Extra minutes per eligible day{" "}
+        <label className="nb-slider-row">
+          <span>
+            Extra minutes per eligible day: <strong>+{extra}m/day</strong>
+          </span>
+          <input
+            type="range"
+            min={0}
+            max={180}
+            step={15}
+            value={Math.min(180, extra)}
+            onChange={(event) =>
+              setExtra(Math.min(240, Math.max(0, Number(event.target.value))))
+            }
+          />
           <input
             type="number"
             min={0}
             max={240}
             step={5}
+            aria-label="Extra minutes per eligible day"
             value={extra}
             onChange={(event) =>
               setExtra(Math.min(240, Math.max(0, Number(event.target.value))))
             }
           />
         </label>
+        {(() => {
+          const datedCaughtUp = itemsOf(items, "lesson").reduce((count, lesson) => {
+            if (!lesson.caughtUpTopicIds.length) return count;
+            return (
+              count +
+              lesson.caughtUpTopicIds.filter((tid) => {
+                const d = lesson.caughtUpDates?.[tid] ?? index.today;
+                return d >= from && d <= through;
+              }).length
+            );
+          }, 0);
+          return datedCaughtUp > 0 ? (
+            <p className="nb-note">
+              Caught up in selected range:{" "}
+              <strong>{datedCaughtUp} topic mark{datedCaughtUp === 1 ? "" : "s"}</strong>{" "}
+              (dated via <code>caughtUpDates</code>).
+            </p>
+          ) : null;
+        })()}
         <Chart
           horizontal
           data={[

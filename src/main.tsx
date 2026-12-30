@@ -1,6 +1,4 @@
-﻿import { AcademicJourney } from "./academic-journey";
-import { Planner } from "./planner";
-import { Masthead } from "./notebook-ui";
+﻿import { Masthead } from "./notebook-ui";
 import {
   Component,
   lazy,
@@ -38,9 +36,9 @@ import {
 import { Analytics } from "./dashboard";
 import { Today } from "./today";
 import { Academic } from "./academic";
-import { Focus, TimerDriver } from "./focus";
+import { TimerDriver } from "./focus";
 import { Records } from "./records";
-import { Settings, type Theme } from "./settings";
+import { type Theme } from "./settings";
 import { WorkspaceProvider, useWorkspace } from "./workspace";
 import { Editor } from "./editor";
 import "@fontsource-variable/dm-sans";
@@ -58,6 +56,18 @@ import { profileFor, recall, remember } from "./pilot";
 
 const NotebookIntelligence = lazy(async () => ({
   default: (await import("./notebook-intelligence")).NotebookIntelligence,
+}));
+const AcademicJourney = lazy(async () => ({
+  default: (await import("./academic-journey")).AcademicJourney,
+}));
+const Planner = lazy(async () => ({
+  default: (await import("./planner")).Planner,
+}));
+const Focus = lazy(async () => ({
+  default: (await import("./focus")).Focus,
+}));
+const Settings = lazy(async () => ({
+  default: (await import("./settings")).Settings,
 }));
 
 const navigation = [
@@ -297,10 +307,24 @@ function Shell() {
           )}
           <Routes>
             <Route path="/" element={<Today />} />
-            <Route path="/syllabus/journey" element={<AcademicJourney />} />
+            <Route
+              path="/syllabus/journey"
+              element={
+                <Suspense fallback={<p role="status">Opening Journey…</p>}>
+                  <AcademicJourney />
+                </Suspense>
+              }
+            />
             <Route path="/syllabus/:subject?" element={<Academic />} />
             <Route path="/track/al-2028/:subject?" element={<OldSyllabus />} />
-            <Route path="/timer" element={<Focus />} />
+            <Route
+              path="/timer"
+              element={
+                <Suspense fallback={<p role="status">Opening Focus…</p>}>
+                  <Focus />
+                </Suspense>
+              }
+            />
             <Route path="/progress" element={<Progress />} />
             {["/track/ai-olympiads/*", "/problems", "/flashcards/*"].map(
               (path) => (
@@ -313,7 +337,16 @@ function Shell() {
                 />
               ),
             )}
-            {pilot && <Route path="/planner" element={<Planner />} />}
+            {pilot && (
+              <Route
+                path="/planner"
+                element={
+                  <Suspense fallback={<p role="status">Opening Planner…</p>}>
+                    <Planner />
+                  </Suspense>
+                }
+              />
+            )}
             {(pilot
               ? ["/tasks", "/events"]
               : ["/planner", "/tasks", "/events"]
@@ -380,10 +413,9 @@ function Shell() {
             <Route
               path="/settings"
               element={
-                <>
-                  {pilot && <Link to="/planner">Planner availability</Link>}
+                <Suspense fallback={<p role="status">Opening Settings…</p>}>
                   <Settings theme={theme} setTheme={setTheme} />
-                </>
+                </Suspense>
               }
             />
             <Route path="*" element={<Navigate to="/" replace />} />

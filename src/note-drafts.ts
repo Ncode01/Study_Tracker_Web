@@ -48,11 +48,16 @@ type NoteState = {
 };
 type SaveNote = (next: Topic, baseline: Topic) => Promise<void>;
 export function editedTopic(draft: Draft): Topic {
+  const parsedMinutes = Number(draft.minutes);
+  const reviewMinutes =
+    draft.minutes.trim() !== "" && Number.isFinite(parsedMinutes) && parsedMinutes > 0
+      ? Math.round(parsedMinutes)
+      : undefined;
   return {
     ...draft.baseline,
     studyNote: draft.note || undefined,
     practiceReference: draft.reference || undefined,
-    reviewMinutes: Number(draft.minutes) || undefined,
+    reviewMinutes,
   };
 }
 // A single writer per account and topic survives remounts during a request.
@@ -120,6 +125,9 @@ export class NoteSession {
   }
 }
 const sessions = new Map<string, NoteSession>();
+export function clearNoteDraftSessions() {
+  sessions.clear();
+}
 export function noteSession(key: string) {
   let session = sessions.get(key);
   if (!session) {

@@ -22,7 +22,9 @@ export const isReady = (state?: Item<"topic">["learning"]) =>
   state === "Practicing" || state === "Confident";
 export const dayStart = (date: string) => Date.parse(`${date}T00:00:00+05:30`);
 export const subjectName = (id: string) =>
-  journeySubjects.find((subject) => subject.id === id)?.title ?? id;
+  id === "al-2028-temp-ai-olympiad"
+    ? "AI Olympiad"
+    : (journeySubjects.find((subject) => subject.id === id)?.title ?? id);
 export const periodsOf = (row: { periods: number | null }) => row.periods ?? 0;
 export const rounded = (value: number) => Math.round(value * 10) / 10;
 export const percent = (done: number, total: number) =>

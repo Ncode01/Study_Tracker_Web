@@ -1493,6 +1493,27 @@ export function Agenda({
                   {actualRows.map(({ key, start, end, session, exact }) => (
                     <i className={exact ? "actual" : "estimated"} key={key} style={railStyle(start, end, session.subject)} />
                   ))}
+                  {date === today && (() => {
+                    const p = new Intl.DateTimeFormat("en-GB", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      hour12: false,
+                      timeZone: "Asia/Colombo",
+                    }).formatToParts(new Date());
+                    const nowMin =
+                      (Number(p.find((x) => x.type === "hour")?.value ?? 0) % 24) * 60 +
+                      Number(p.find((x) => x.type === "minute")?.value ?? 0);
+                    if (nowMin < firstMinute || nowMin > lastMinute) return null;
+                    const topPct =
+                      ((nowMin - firstMinute) / Math.max(1, lastMinute - firstMinute)) * 100;
+                    return (
+                      <i
+                        className="plannerNowLine"
+                        title={`Now · ${clock(nowMin)}`}
+                        style={{ top: `${topPct}%` }}
+                      />
+                    );
+                  })()}
                 </div>
               </div>
             )}

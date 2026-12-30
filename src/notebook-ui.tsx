@@ -5,6 +5,7 @@ import {
   Sun,
   BookOpen,
   CalendarDays,
+  Clock3,
   NotebookPen,
   Settings,
   Play,
@@ -15,6 +16,7 @@ import type { WorkspaceProfile } from "./pilot";
 const tabs = [
   ["/", "Today", Sun],
   ["/syllabus", "Studies", BookOpen],
+  ["/timer", "Focus", Clock3],
   ["/planner", "Planner", CalendarDays],
   ["/progress", "Notebook", NotebookPen],
 ] as const;
@@ -63,6 +65,8 @@ function TimerLink() {
 }
 export function Binding({ profile }: { profile: WorkspaceProfile }) {
   const here = useLocation().pathname;
+  const { useTimer } = useWorkspace();
+  const hasActiveTimer = useTimer((s) => s.active?.track === "al-2028");
   return (
     <aside className="binding">
       <Link to="/" className="scriptBrand">
@@ -80,7 +84,10 @@ export function Binding({ profile }: { profile: WorkspaceProfile }) {
         {tabs.map(([to, title, Icon]) => (
           <NavLink key={to} to={to} end={to === "/"}>
             <Icon strokeWidth={1.5} />
-            {title}
+            <span>{title}</span>
+            {to === "/timer" && hasActiveTimer && (
+              <i className="navTimerDot" aria-label="Timer active" />
+            )}
           </NavLink>
         ))}
       </nav>
