@@ -6,7 +6,8 @@ Personal academic workspace for Sri Lankan GCE A/L 2028 Physical Science (`Pure 
 
 Run from repo root (use `npm.cmd` on Windows PowerShell):
 
-- **Web / shared checks:** `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`
+- **Web checks:** `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`
+- **Web deploy:** `npm run deploy -- studyforge-web-spyem6` (always deploy after completing web updates)
 - **Firestore rules test:** `npm run test:rules` (requires Java 21; downloads emulator once)
 - **Web E2E tests:** `npm run test:e2e` (requires Java 21 + Playwright Chromium or `STUDYFORGE_CHROMIUM`)
 - **Android checks:** `Push-Location apps\android; flutter analyze; flutter test`
@@ -23,7 +24,7 @@ Run from repo root (use `npm.cmd` on Windows PowerShell):
 - Update the relevant doc in `docs/` in the same commit when changing architecture, schema, curriculum, analytics, or setup commands.
 
 ### Ask First
-- Deploying to production (`npm run deploy -- PROJECT_ID`), modifying `firestore.rules` allowlists, or changing Firebase project config.
+- Modifying `firestore.rules` allowlists or changing Firebase project config.
 - Deleting unmerged branches, adding paid dependencies, or altering historical/legacy record compatibility (`ai-olympiads` archive, backup v1/v2 import).
 
 ### Never

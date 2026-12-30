@@ -36,11 +36,12 @@ git push origin --tags
 - Never fabricate study records.
 
 ## 6. Verification & Pixel Run Before Delivery
-- **Web checks** (when touching web/shared code or before merging to `main`):
+- **Web checks & deploy** (when touching web/shared code or before merging to `main`):
   - `npm.cmd run typecheck`
   - `npm.cmd run lint`
   - `npm.cmd test`
   - `npm.cmd run build`
+  - Deploy after web updates: `npm.cmd run deploy -- studyforge-web-spyem6`
 - **Android checks** (when touching `apps/android/`):
   - `flutter analyze`
   - `flutter test`
