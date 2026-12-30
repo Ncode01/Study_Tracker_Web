@@ -13,12 +13,14 @@ class RepositorySnapshot {
     required this.invalidCount,
     required this.fromCache,
     required this.pendingWrites,
+    this.loadError,
   });
 
   final List<StudyRecord> records;
   final int invalidCount;
   final bool fromCache;
   final bool pendingWrites;
+  final String? loadError;
 }
 
 abstract class RecordRepository {
@@ -72,19 +74,33 @@ class FirestoreRecordRepository implements RecordRepository {
     await _collection.doc(record.id).set(record.toJson());
   }
 
+  static const _immutableKinds = {
+    'learningEvidence',
+    'learningBaseline',
+    'academicTarget',
+  };
+  static const _batchChunkSize = 400;
+
   @override
   Future<void> putBatch(
     List<StudyRecord> records, {
     List<String> deleteIds = const [],
   }) async {
-    final batch = FirebaseFirestore.instance.batch();
-    for (final rec in records) {
-      batch.set(_collection.doc(rec.id), rec.toJson());
+    final ops = <void Function(WriteBatch)>[
+      for (final rec in records)
+        (b) => b.set(_collection.doc(rec.id), rec.toJson()),
+      for (final id in deleteIds) (b) => b.delete(_collection.doc(id)),
+    ];
+    for (var i = 0; i < ops.length; i += _batchChunkSize) {
+      final end = (i + _batchChunkSize < ops.length)
+          ? i + _batchChunkSize
+          : ops.length;
+      final batch = FirebaseFirestore.instance.batch();
+      for (var j = i; j < end; j++) {
+        ops[j](batch);
+      }
+      await batch.commit();
     }
-    for (final id in deleteIds) {
-      batch.delete(_collection.doc(id));
-    }
-    await batch.commit();
   }
 
   @override
@@ -94,11 +110,26 @@ class FirestoreRecordRepository implements RecordRepository {
 
   @override
   Future<void> replaceAll(List<StudyRecord> records) async {
-    const chunkSize = 400;
-    for (var i = 0; i < records.length; i += chunkSize) {
-      final end = (i + chunkSize < records.length) ? i + chunkSize : records.length;
-      await putBatch(records.sublist(i, end));
+    final existingSnap = await _collection.get();
+    final incomingIds = records.map((r) => r.id).toSet();
+    final existingImmutableIds = <String>{};
+    final deleteIds = <String>[];
+    for (final doc in existingSnap.docs) {
+      final kind = doc.data()['kind']?.toString();
+      if (_immutableKinds.contains(kind)) {
+        existingImmutableIds.add(doc.id);
+        continue;
+      }
+      if (!incomingIds.contains(doc.id)) {
+        deleteIds.add(doc.id);
+      }
     }
+    final toWrite = records
+        .where((r) =>
+            !(_immutableKinds.contains(r.kind) &&
+                existingImmutableIds.contains(r.id)))
+        .toList();
+    await putBatch(toWrite, deleteIds: deleteIds);
   }
 
   @override
@@ -109,16 +140,23 @@ class FirestoreRecordRepository implements RecordRepository {
 /// Initializes strictly with the 4 canonical default A/L subjects and NO
 /// fabricated study records.
 class LocalRecordRepository implements RecordRepository {
-  LocalRecordRepository({required this.workspaceKey, this._overrideFile});
+  LocalRecordRepository({required this.workspaceKey, this.overrideFile});
+
+  static const _immutableKinds = {
+    'learningEvidence',
+    'learningBaseline',
+    'academicTarget',
+  };
 
   final String workspaceKey;
-  final File? _overrideFile;
+  final File? overrideFile;
   final _controller = StreamController<RepositorySnapshot>.broadcast();
   final Map<String, StudyRecord> _records = {};
   Future<void>? _loadFuture;
+  String? lastLoadError;
 
   Future<File> _resolveFile() async {
-    if (_overrideFile != null) return _overrideFile;
+    if (overrideFile != null) return overrideFile!;
     final dir = await getApplicationDocumentsDirectory();
     return File('${dir.path}/trululu_records_$workspaceKey.json');
   }
@@ -136,8 +174,20 @@ class LocalRecordRepository implements RecordRepository {
         for (final rec in payload.records) {
           _records[rec.id] = rec;
         }
-      } catch (_) {
-        // Keep clean defaults if unreadable
+      } catch (e) {
+        // Never overwrite an unreadable file silently: preserve a backup copy
+        // and surface the error so the learner can recover their data.
+        final stamp = DateTime.now().toUtc().millisecondsSinceEpoch;
+        final backupPath = '${file.path}.corrupt.$stamp';
+        try {
+          await file.rename(backupPath);
+          lastLoadError =
+              'Local records file could not be read and was preserved at $backupPath ($e).';
+        } catch (_) {
+          lastLoadError =
+              'Local records file could not be read ($e). Check ${file.path}.';
+        }
+        return;
       }
     }
     if (_records.isEmpty) {
@@ -145,6 +195,20 @@ class LocalRecordRepository implements RecordRepository {
         _records[subj.id] = subj;
       }
       await _persist();
+    }
+  }
+
+  void _checkImmutableWrite(StudyRecord record) {
+    final existing = _records[record.id];
+    if (existing != null && _immutableKinds.contains(existing.kind)) {
+      throw StateError('${existing.kind} record ${record.id} is immutable.');
+    }
+  }
+
+  void _checkImmutableDelete(String id) {
+    final existing = _records[id];
+    if (existing != null && _immutableKinds.contains(existing.kind)) {
+      throw StateError('${existing.kind} record $id cannot be deleted.');
     }
   }
 
@@ -171,6 +235,7 @@ class LocalRecordRepository implements RecordRepository {
       invalidCount: 0,
       fromCache: true,
       pendingWrites: false,
+      loadError: lastLoadError,
     ));
   }
 
@@ -186,6 +251,7 @@ class LocalRecordRepository implements RecordRepository {
   @override
   Future<void> put(StudyRecord record) async {
     await _ensureLoaded();
+    _checkImmutableWrite(record);
     _records[record.id] = record;
     await _persist();
     _emit();
@@ -197,6 +263,12 @@ class LocalRecordRepository implements RecordRepository {
     List<String> deleteIds = const [],
   }) async {
     await _ensureLoaded();
+    for (final rec in records) {
+      _checkImmutableWrite(rec);
+    }
+    for (final id in deleteIds) {
+      _checkImmutableDelete(id);
+    }
     for (final rec in records) {
       _records[rec.id] = rec;
     }
@@ -210,6 +282,7 @@ class LocalRecordRepository implements RecordRepository {
   @override
   Future<void> delete(String id) async {
     await _ensureLoaded();
+    _checkImmutableDelete(id);
     _records.remove(id);
     await _persist();
     _emit();

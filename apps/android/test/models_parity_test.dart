@@ -35,12 +35,20 @@ void main() {
     final payload = BackupPayload.parse(raw);
 
     expect(payload.version, 3);
-    expect(payload.records.length, 11);
+    expect(payload.records.length, 12);
 
     final topic = payload.records.firstWhere((r) => r.kind == 'topic');
     expect(topic.learning, 'Practicing');
     expect(topic.schedule?.stage, 0);
     expect(topic.schedule?.due, '2026-12-25');
+
+    final lesson = payload.records.firstWhere((r) => r.kind == 'lesson');
+    expect(lesson.data['caughtUpDates'], {'fixture-topic-1': '2026-12-25'});
+
+    final block = payload.records.firstWhere((r) => r.kind == 'block');
+    expect(block.category, 'meal');
+    expect(block.data['time'], '12:30');
+    expect(block.data['minutes'], 30);
 
     // Re-encode and verify lossless round-trip
     final roundTrip = BackupPayload.parse(payload.encode());

@@ -60,6 +60,36 @@ class StudySchema {
     'logistics',
   ];
 
+  static const List<String> categories = [
+    'study',
+    'school',
+    'tuition',
+    'commute',
+    'meal',
+    'rest',
+    'personal',
+    'sleep',
+  ];
+
+  static const List<String> attendanceStates = [
+    'attended',
+    'missed',
+    'unknown',
+  ];
+
+  static const List<String> scopeStatuses = [
+    'unknown',
+    'tentative',
+    'confirmed',
+  ];
+
+  static const List<String> topicReviewOutcomes = [
+    'Learned',
+    'Forgot',
+    'Struggled',
+    'Confident',
+  ];
+
   static const Set<String> allKinds = {
     'subject',
     'topic',
@@ -487,13 +517,40 @@ class StudyRecord {
     }
     if (kind == 'session') {
       if (!StudySchema.isValidId(raw['subject'])) return null;
-      if (raw['seconds'] is! num || (raw['seconds'] as num) <= 0) return null;
+      if (raw['seconds'] is! int || (raw['seconds'] as int) <= 0) return null;
       if (raw['started'] is! String || raw['ended'] is! String) return null;
+    }
+    if (kind == 'block') {
+      if (!StudySchema.isValidDate(raw['date'])) return null;
+      if (raw['title'] is! String || (raw['title'] as String).trim().isEmpty) {
+        return null;
+      }
+      final time = raw['time'];
+      if (time is! String || !RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(time)) {
+        return null;
+      }
+      final mins = raw['minutes'];
+      if (mins is! int || mins < 1 || mins > 1440) return null;
+      final cat = raw['category'];
+      if (cat != null && !StudySchema.categories.contains(cat)) return null;
+      if (cat != null && cat != 'study') {
+        if (raw['subject'] != null || raw['topic'] != null || raw['task'] != null) {
+          return null;
+        }
+      }
     }
     if (kind == 'lesson') {
       if (!StudySchema.isValidId(raw['subject'])) return null;
       if (!StudySchema.isValidDate(raw['date'])) return null;
       if (raw['source'] != 'school' && raw['source'] != 'tuition') return null;
+      final att = raw['attendance'];
+      if (!StudySchema.attendanceStates.contains(att)) return null;
+      final tIds = raw['topicIds'];
+      final cIds = raw['caughtUpTopicIds'];
+      if (tIds is List && cIds is List) {
+        final tSet = tIds.map((e) => e.toString()).toSet();
+        if (cIds.any((e) => !tSet.contains(e.toString()))) return null;
+      }
     }
     if (kind == 'preferences') {
       if (id != 'al-preferences') return null;
@@ -504,6 +561,13 @@ class StudyRecord {
       if (raw['title'] is! String || (raw['title'] as String).trim().isEmpty) {
         return null;
       }
+      if (raw['scopeStatus'] != null &&
+          !StudySchema.scopeStatuses.contains(raw['scopeStatus'])) {
+        return null;
+      }
+      if (raw['date'] != null && !StudySchema.isValidDate(raw['date'])) {
+        return null;
+      }
     }
     if (kind == 'topicReview') {
       if (!StudySchema.isValidId(raw['subject']) ||
@@ -511,10 +575,40 @@ class StudyRecord {
           !StudySchema.isValidDate(raw['date'])) {
         return null;
       }
+      if (!StudySchema.topicReviewOutcomes.contains(raw['outcome'])) return null;
+      if (raw['sequence'] is! int || (raw['sequence'] as int) < 1) return null;
+      if (raw['after'] is! Map) return null;
     }
     if (kind == 'plannerDay') {
       if (!StudySchema.isValidDate(raw['date']) ||
           id != 'planner-day-${raw['date']}') {
+        return null;
+      }
+      final s = raw['startMinute'];
+      final e = raw['endMinute'];
+      if (s is! int || e is! int || s < 0 || e > 1440 || e <= s) return null;
+    }
+    if (kind == 'academicTarget') {
+      final start = raw['start'];
+      final deadline = raw['deadline'];
+      if (!StudySchema.isValidDate(start) || !StudySchema.isValidDate(deadline)) {
+        return null;
+      }
+      if ((start as String).compareTo(deadline as String) > 0) return null;
+      final scope = raw['scope'];
+      if (scope is! List || scope.isEmpty) return null;
+    }
+    if (kind == 'learningBaseline') {
+      if (id != 'learning-baseline') return null;
+      if (raw['ready'] is! List) return null;
+    }
+    if (kind == 'learningEvidence') {
+      if (!StudySchema.isValidId(raw['topicIdentity']) ||
+          !StudySchema.isValidId(raw['subject'])) {
+        return null;
+      }
+      if (!StudySchema.learningStates.contains(raw['previous']) ||
+          !StudySchema.learningStates.contains(raw['resulting'])) {
         return null;
       }
     }

@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
@@ -55,6 +58,7 @@ class WorkspaceController extends ChangeNotifier {
   bool fromCache = false;
   bool pendingWrites = false;
   int invalidCount = 0;
+  String? loadError;
 
   ThemeMode themeMode = ThemeMode.light;
   List<StudyRecord> records = const [];
@@ -172,6 +176,7 @@ class WorkspaceController extends ChangeNotifier {
         fromCache = snap.fromCache;
         pendingWrites = snap.pendingWrites;
         invalidCount = snap.invalidCount;
+        loadError = snap.loadError;
         _rebuildIndexes();
         notifyListeners();
       },
@@ -490,6 +495,11 @@ class WorkspaceController extends ChangeNotifier {
       );
     }
 
+    final nextLearning = (outcome == 'Confident' ||
+            (outcome == 'Learned' && topic.learning == 'Confident'))
+        ? 'Confident'
+        : 'Practicing';
+    final nowIso = _nowIso();
     final review = StudyRecord({
       'id': eventId,
       'kind': 'topicReview',
@@ -507,14 +517,34 @@ class WorkspaceController extends ChangeNotifier {
       'sessionId': ?sessionId,
       'minutes': ?minutes,
       if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
-      'created': _nowIso(),
+      'created': nowIso,
     });
     final updatedTopic = topic.copyWith({
       'schedule': after.toMap(),
       'revisionSeq': nextSeq,
+      'learning': nextLearning,
+      'status': nextLearning == 'Confident' ? 'Completed' : nextLearning,
       if (outcome != 'Learned') 'revised': date,
     });
-    await _repo?.putBatch([review, updatedTopic]);
+    final writes = <StudyRecord>[review, updatedTopic];
+    if (nextLearning != topic.learning) {
+      writes.add(StudyRecord({
+        'id': _newId(),
+        'kind': 'learningEvidence',
+        'track': 'al-2028',
+        'topicIdentity': topic.id,
+        if (topic.curriculumKey != null) 'curriculumKey': topic.curriculumKey,
+        'subject': topic.subject,
+        'previous': topic.learning,
+        'resulting': nextLearning,
+        'source': sessionId != null
+            ? 'focus'
+            : (outcome == 'Learned' ? 'enrollment' : 'studies'),
+        'sessionId': ?sessionId,
+        'created': nowIso,
+      }));
+    }
+    await _repo?.putBatch(writes);
   }
 
   /// Log a school or tuition lesson record.
@@ -555,18 +585,20 @@ class WorkspaceController extends ChangeNotifier {
       next.remove(topicId);
       nextDates.remove(topicId);
     }
-    debugPrint(
-      '[CatchUpTrace] markTopicCaughtUp lesson=${lesson.id} source=${lesson.source} '
-      'date=${lesson.date} topic=$topicId done=$done nextCaughtUp=${next.toList()} '
-      'caughtUpDate=${nextDates[topicId]} isLeaf=${topicIndex.leafIds.contains(topicId)}',
-    );
+    if (kDebugMode) {
+      debugPrint(
+        '[CatchUpTrace] markTopicCaughtUp lesson=${lesson.id} source=${lesson.source} '
+        'date=${lesson.date} topic=$topicId done=$done nextCaughtUp=${next.toList()} '
+        'caughtUpDate=${nextDates[topicId]} isLeaf=${topicIndex.leafIds.contains(topicId)}',
+      );
+    }
     await _repo?.put(lesson.copyWith({
       'caughtUpTopicIds': next.toList(),
       'caughtUpDates': nextDates.isEmpty ? null : nextDates,
     }));
   }
 
-  /// Add a planner study task.
+  /// Add a schema-valid planner block (mirrors Web `models.block`).
   Future<StudyRecord> addBlock({
     required String date,
     required int startMinute,
@@ -576,16 +608,18 @@ class WorkspaceController extends ChangeNotifier {
     String? subjectId,
     String? notes,
   }) async {
+    final safeStart = startMinute.clamp(0, 1439);
+    final safeMins = durationMinutes.clamp(1, 1440);
     final rec = StudyRecord({
       'id': _newId(),
       'kind': 'block',
       'track': 'al-2028',
       'date': date,
-      'startMinute': startMinute,
-      'durationMinutes': durationMinutes,
+      'time': ColomboTime.formatMinutesOfDay(safeStart),
+      'minutes': safeMins,
       'title': title.trim(),
       'category': category,
-      'subject': ?subjectId,
+      if (category == 'study' && subjectId != null) 'subject': subjectId,
       if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
       'created': _nowIso(),
     });
@@ -984,6 +1018,14 @@ class WorkspaceController extends ChangeNotifier {
     final nextCaughtUp = lesson.caughtUpTopicIds
         .where((id) => nextTopics.contains(id))
         .toList();
+    final rawDates = lesson.data['caughtUpDates'];
+    final nextDates = rawDates is Map
+        ? Map<String, String>.fromEntries(
+            rawDates.entries
+                .where((e) => nextTopics.contains(e.key.toString()))
+                .map((e) => MapEntry(e.key.toString(), e.value.toString())),
+          )
+        : null;
     final effAttendance = attendance ?? lesson.attendance;
     await _repo?.put(lesson.copyWith({
       'source': source ?? lesson.source,
@@ -991,6 +1033,8 @@ class WorkspaceController extends ChangeNotifier {
       'attendance': effAttendance,
       'topicIds': nextTopics,
       'caughtUpTopicIds': nextCaughtUp,
+      if (rawDates is Map)
+        'caughtUpDates': (nextDates == null || nextDates.isEmpty) ? null : nextDates,
       if (notes != null) 'notes': notes.trim().isEmpty ? null : notes.trim(),
     }));
   }
@@ -1019,11 +1063,13 @@ class WorkspaceController extends ChangeNotifier {
       'quickCoverage': true,
       'created': _nowIso(),
     });
-    debugPrint(
-      '[CatchUpTrace] quickMarkCoverage subj=$subjectId source=$source '
-      'attendance=$attendance date=$today topicIds=$topicIds '
-      'nonLeaf=${topicIds.where((id) => !topicIndex.leafIds.contains(id)).toList()}',
-    );
+    if (kDebugMode) {
+      debugPrint(
+        '[CatchUpTrace] quickMarkCoverage subj=$subjectId source=$source '
+        'attendance=$attendance date=$today topicIds=$topicIds '
+        'nonLeaf=${topicIds.where((id) => !topicIndex.leafIds.contains(id)).toList()}',
+      );
+    }
     await _repo?.put(rec);
   }
 
@@ -1244,7 +1290,10 @@ class WorkspaceController extends ChangeNotifier {
     if (schedule == null || schedule.lastReviewed != null) return false;
     final reviews = topicReviews.where((r) => r.topic == topic.id).toList();
     if (reviews.length != 1 || reviews.first.outcome != 'Learned') return false;
-    final updated = topic.copyWith({}, remove: {'schedule', 'revisionSeq'});
+    final updated = topic.copyWith(
+      {'revisionSeq': topic.revisionSeq + 1},
+      remove: {'schedule'},
+    );
     await _repo?.putBatch([updated], deleteIds: [reviews.first.id]);
     return true;
   }
@@ -1260,27 +1309,40 @@ class WorkspaceController extends ChangeNotifier {
     final latest = reviews.last;
     if (latest.outcome == 'Learned') return;
     final beforeStage = latest.beforeSchedule?.stage ?? 0;
+    final rawIntervals = latest.data['intervalsUsed'];
+    final usedIntervals = rawIntervals is List &&
+            StudySchema.isValidIntervals(rawIntervals)
+        ? rawIntervals.map((e) => (e as num).toInt()).toList()
+        : preferences.intervals;
     final calc = AlCalculations.nextTopicSchedule(
       currentStage: beforeStage,
       outcome: newOutcome,
       reviewedOn: latest.date ?? today,
-      intervals: preferences.intervals,
+      intervals: usedIntervals,
     );
+    final approvedDue = latest.data['approvedDue']?.toString();
+    final nextSeq = topic.revisionSeq + 1;
     final newAfter = TopicSchedule(
       stage: calc.stage,
       enrolled: latest.afterSchedule?.enrolled ?? (latest.date ?? today),
-      due: calc.due,
+      due: (approvedDue != null && StudySchema.isValidDate(approvedDue))
+          ? approvedDue
+          : calc.due,
       lastReviewed: latest.date ?? today,
       lastEventId: latest.id,
-      cycle: latest.afterSchedule?.cycle,
+      cycle: latest.afterSchedule?.cycle ?? latest.sequence,
     );
     final updatedReview = latest.copyWith({
       'outcome': newOutcome,
       'after': newAfter.toMap(),
       'intervalDays': calc.intervalDays,
+      'sequence': nextSeq,
       'correctionId': _newId(),
     });
-    final updatedTopic = topic.copyWith({'schedule': newAfter.toMap()});
+    final updatedTopic = topic.copyWith({
+      'schedule': newAfter.toMap(),
+      'revisionSeq': nextSeq,
+    });
     await _repo?.putBatch([updatedReview, updatedTopic]);
   }
 
@@ -1497,6 +1559,7 @@ class WorkspaceController extends ChangeNotifier {
   }
 
   Future<void> recordLearningBaseline() async {
+    if (records.any((r) => r.id == 'learning-baseline')) return;
     final readyKeys = topics
         .where((t) =>
             !t.archived &&
@@ -1504,7 +1567,8 @@ class WorkspaceController extends ChangeNotifier {
             (t.learning == 'Practicing' || t.learning == 'Confident'))
         .map((t) => t.curriculumKey!)
         .toSet()
-        .toList();
+        .toList()
+      ..sort();
     final rec = StudyRecord({
       'id': 'learning-baseline',
       'kind': 'learningBaseline',
@@ -1633,11 +1697,14 @@ class WorkspaceController extends ChangeNotifier {
 
     final allocated = CurriculumPeriods.allocateAll(leaves, topicIndex, catalog);
     final scopeList = <Map<String, dynamic>>[];
+    final seenKeys = <String>{};
     double baselinePeriods = 0.0;
     for (final t in leaves.take(2000)) {
-      final p = allocated[t.id] ?? 1.0;
+      final key = t.curriculumKey ?? 'topic/${t.id}';
+      if (!seenKeys.add(key)) continue;
+      final p = (allocated[t.id] ?? 1.0).clamp(0.001, 610.0);
       scopeList.add({
-        'key': t.curriculumKey ?? 'topic/${t.id}',
+        'key': key,
         'subject': t.subject ?? 'al-2028-subject-2',
         'periods': p,
       });
@@ -1655,10 +1722,15 @@ class WorkspaceController extends ChangeNotifier {
       });
     }
 
-    final safeDeadline = RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(deadline.trim())
+    final startDate = existing?.data['start']?.toString() ?? today;
+    var safeDeadline = RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(deadline.trim())
         ? deadline.trim()
-        : ColomboTime.shiftDay(today, 30);
+        : ColomboTime.shiftDay(startDate, 30);
+    if (safeDeadline.compareTo(startDate) < 0) {
+      safeDeadline = startDate;
+    }
 
+    final trimmedTitle = title.trim().isEmpty ? 'Catch-up target' : title.trim();
     final rec = StudyRecord({
       'id': newId,
       'kind': 'academicTarget',
@@ -1666,9 +1738,8 @@ class WorkspaceController extends ChangeNotifier {
       'created': _nowIso(),
       'target': ownerTarget,
       if (existing != null) 'previous': existing.id,
-      'title': (title.trim().isEmpty ? 'Catch-up target' : title.trim())
-          .substring(0, mathMin(200, title.trim().isEmpty ? 15 : title.trim().length)),
-      'start': existing?.data['start']?.toString() ?? today,
+      'title': trimmedTitle.substring(0, math.min(200, trimmedTitle.length)),
+      'start': startDate,
       'deadline': safeDeadline,
       'subjectScope': subjectScope,
       'curriculumScope': existing?.data['curriculumScope']?.toString() ?? 't1t2',
@@ -1689,8 +1760,6 @@ class WorkspaceController extends ChangeNotifier {
     });
     await _repo?.put(rec);
   }
-
-  static int mathMin(int a, int b) => a < b ? a : b;
 
   Future<void> addMilestone({
     required String title,
@@ -1991,18 +2060,42 @@ class WorkspaceController extends ChangeNotifier {
         'sessionId': draft.sessionId,
         'created': draft.endedIso,
       }));
+      final reviewLearning = (reviewOutcome == 'Confident' ||
+              (reviewOutcome == 'Learned' && workingTopic.learning == 'Confident'))
+          ? 'Confident'
+          : 'Practicing';
       workingTopic = workingTopic.copyWith({
         'schedule': after.toMap(),
         'revisionSeq': nextSeq,
+        'learning': learningUpdate ?? reviewLearning,
+        'status': (learningUpdate ?? reviewLearning) == 'Confident'
+            ? 'Completed'
+            : (learningUpdate ?? reviewLearning),
         if (reviewOutcome != 'Learned') 'revised': date,
       });
+      if (learningUpdate == null && reviewLearning != topic.learning) {
+        writes.add(StudyRecord({
+          'id': _newId(),
+          'kind': 'learningEvidence',
+          'track': 'al-2028',
+          'topicIdentity': workingTopic.id,
+          if (workingTopic.curriculumKey != null)
+            'curriculumKey': workingTopic.curriculumKey,
+          'subject': workingTopic.subject,
+          'previous': topic.learning,
+          'resulting': reviewLearning,
+          'source': 'focus',
+          'sessionId': draft.sessionId,
+          'created': draft.endedIso,
+        }));
+      }
     }
 
     if (workingTopic != null &&
         learningUpdate != null &&
-        learningUpdate != workingTopic.learning &&
+        learningUpdate != (topic?.learning ?? workingTopic.learning) &&
         StudySchema.learningStates.contains(learningUpdate)) {
-      final prev = workingTopic.learning;
+      final prev = topic?.learning ?? workingTopic.learning;
       workingTopic = workingTopic.copyWith({
         'learning': learningUpdate,
         'status': learningUpdate == 'Confident' ? 'Completed' : learningUpdate,
@@ -2079,6 +2172,9 @@ class WorkspaceController extends ChangeNotifier {
       ).encode();
 
   Future<int> importBackupJson(String rawJson, {bool replace = false}) async {
+    if (utf8.encode(rawJson).length > 30000000) {
+      throw const FormatException('Backup exceeds the 30 MB limit.');
+    }
     final payload = BackupPayload.parse(rawJson);
     if (replace) {
       await _repo?.replaceAll(payload.records);

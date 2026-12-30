@@ -1222,6 +1222,7 @@ class CatchUpAnalytics {
     required int todayIndex,
     required List<SubjectPeriodBreakdown> breakdowns,
   }) {
+    if (!kDebugMode) return;
     final allLessons = <String, StudyRecord>{};
     for (final list in lessonIndex.bySubject.values) {
       for (final l in list) {

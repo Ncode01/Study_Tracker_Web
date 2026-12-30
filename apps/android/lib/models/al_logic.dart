@@ -362,7 +362,120 @@ class AlCalculations {
     return overlap > 0 ? (overlap * density) / 1000.0 : 0;
   }
 
-  /// Exact Colombo-day study seconds for a given classification.
+  /// Assigns each overlapping timed instant inside `[windowStartMs, windowEndMs]`
+  /// to at most one session (matching Web `creditedSessions` in `src/study-time.ts`):
+  /// exact `intervals[]` beats proportional density, then higher density, then
+  /// stable descending ID tie-break.
+  static Map<String, double> creditedSecondsInWindow(
+    List<StudyRecord> sessions,
+    int windowStartMs,
+    int windowEndMs, {
+    String classification = 'independent-study',
+  }) {
+    if (windowEndMs <= windowStartMs) return const {};
+    final spans = <({
+      int start,
+      int end,
+      double density,
+      bool hasIntervals,
+      StudyRecord session,
+    })>[];
+
+    for (final s in sessions) {
+      if (s.classification != classification) continue;
+      if (s.classification == 'logistics') continue;
+      final started = DateTime.tryParse(s.started ?? '')?.millisecondsSinceEpoch;
+      final ended = DateTime.tryParse(s.ended ?? '')?.millisecondsSinceEpoch;
+      if (started == null || ended == null || ended <= started) continue;
+
+      final rawIntervals = s.data['intervals'];
+      final rawSpans = <(int, int)>[];
+      var hasIntervals = false;
+      if (rawIntervals is List && rawIntervals.isNotEmpty) {
+        hasIntervals = true;
+        for (final iv in rawIntervals) {
+          if (iv is! Map) continue;
+          final a = DateTime.tryParse(iv['start']?.toString() ?? '')
+              ?.millisecondsSinceEpoch;
+          final b = DateTime.tryParse(iv['end']?.toString() ?? '')
+              ?.millisecondsSinceEpoch;
+          if (a != null && b != null && b > a) rawSpans.add((a, b));
+        }
+      } else {
+        rawSpans.add((started, ended));
+      }
+
+      var totalLen = 0;
+      for (final sp in rawSpans) {
+        totalLen += sp.$2 - sp.$1;
+      }
+      final density =
+          totalLen > 0 ? ((s.seconds * 1000.0) / totalLen).clamp(0.0, 1.0) : 0.0;
+
+      for (final sp in rawSpans) {
+        final a = sp.$1 > windowStartMs ? sp.$1 : windowStartMs;
+        final b = sp.$2 < windowEndMs ? sp.$2 : windowEndMs;
+        if (b > a) {
+          spans.add((
+            start: a,
+            end: b,
+            density: density,
+            hasIntervals: hasIntervals,
+            session: s,
+          ));
+        }
+      }
+    }
+
+    if (spans.isEmpty) return const {};
+    spans.sort((a, b) {
+      final c = a.start.compareTo(b.start);
+      return c != 0 ? c : a.end.compareTo(b.end);
+    });
+
+    final boundarySet = <int>{};
+    for (final sp in spans) {
+      boundarySet.add(sp.start);
+      boundarySet.add(sp.end);
+    }
+    final boundaries = boundarySet.toList()..sort();
+
+    final credits = <String, double>{};
+    final active = <({
+      int start,
+      int end,
+      double density,
+      bool hasIntervals,
+      StudyRecord session,
+    })>[];
+    var next = 0;
+    for (var i = 0; i + 1 < boundaries.length; i++) {
+      final from = boundaries[i];
+      final to = boundaries[i + 1];
+      active.removeWhere((sp) => sp.end <= from);
+      while (next < spans.length && spans[next].start == from) {
+        active.add(spans[next++]);
+      }
+      if (active.isEmpty) continue;
+      var best = active[0];
+      for (var j = 1; j < active.length; j++) {
+        final cand = active[j];
+        final ivCmp = (cand.hasIntervals ? 1 : 0) - (best.hasIntervals ? 1 : 0);
+        final densCmp = ivCmp != 0 ? ivCmp : cand.density.compareTo(best.density);
+        final cmp = densCmp != 0
+            ? densCmp
+            : best.session.id.compareTo(cand.session.id);
+        if (cmp > 0) best = cand;
+      }
+      final secs = (to - from) * best.density / 1000.0;
+      if (secs > 0) {
+        credits[best.session.id] = (credits[best.session.id] ?? 0) + secs;
+      }
+    }
+    return credits;
+  }
+
+  /// Exact Colombo-day study seconds for a given classification (overlap-deduplicated).
   static int secondsForDay(
     List<StudyRecord> sessions,
     String day, {
@@ -370,16 +483,21 @@ class AlCalculations {
   }) {
     final startMs = ColomboTime.startOfDayMs(day);
     final endMs = startMs + 86400000;
+    final credits = creditedSecondsInWindow(
+      sessions,
+      startMs,
+      endMs,
+      classification: classification,
+    );
     var total = 0.0;
-    for (final s in sessions) {
-      if (s.classification != classification) continue;
-      total += sessionSecondsInWindow(s, startMs, endMs);
+    for (final secs in credits.values) {
+      total += secs;
     }
     return total.floor();
   }
 
-  /// Exact Colombo-day study seconds grouped by subject (respects `intervals[]`
-  /// identically to [secondsForDay]).
+  /// Exact Colombo-day study seconds grouped by subject (overlap-deduplicated,
+  /// using the same credited pool as [secondsForDay]).
   static Map<String, int> subjectSecondsForDay(
     List<StudyRecord> sessions,
     String day, {
@@ -387,15 +505,18 @@ class AlCalculations {
   }) {
     final startMs = ColomboTime.startOfDayMs(day);
     final endMs = startMs + 86400000;
+    final credits = creditedSecondsInWindow(
+      sessions,
+      startMs,
+      endMs,
+      classification: classification,
+    );
+    final byId = {for (final s in sessions) s.id: s};
     final map = <String, double>{};
-    for (final s in sessions) {
-      if (s.classification != classification) continue;
-      final secs = sessionSecondsInWindow(s, startMs, endMs);
-      if (secs > 0) {
-        final key = s.subject ?? 'other';
-        map[key] = (map[key] ?? 0) + secs;
-      }
-    }
+    credits.forEach((id, secs) {
+      final key = byId[id]?.subject ?? 'other';
+      map[key] = (map[key] ?? 0) + secs;
+    });
     return map.map((k, v) => MapEntry(k, v.floor()));
   }
 
