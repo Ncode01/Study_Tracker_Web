@@ -6,9 +6,9 @@
 .ft-stage-wrap {
   max-width: 1000px;
   width: 100%;
-  margin: 0 auto 48px;
+  margin: 0 auto 12px;
   display: grid;
-  gap: 16px;
+  gap: 8px;
 }
 
 /* Top Tactical Desk Header */
@@ -128,7 +128,7 @@
   font-weight: 600;
 }
 
-/* Centered 520px Tactical Hero Stack */
+/* Centered 520px Tactical Hero Stack — Height-aware for zero-scroll fit */
 .ft-hero-stack {
   width: 100%;
   max-width: 520px;
@@ -136,7 +136,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: 8px;
 }
 
 /* 1. Liquid-Morphing Mode Switcher (Spring Slider Pill) */
@@ -145,8 +145,8 @@
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   width: 100%;
-  padding: 5px;
-  border-radius: 14px;
+  padding: 4px;
+  border-radius: 12px;
   background: var(--soft-deep);
   border: 1px solid var(--border);
   box-shadow:
@@ -157,11 +157,11 @@
 
 .ft-mode-slider {
   position: absolute;
-  top: 5px;
-  bottom: 5px;
-  left: 5px;
-  width: calc((100% - 10px) / 3);
-  border-radius: 10px;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc((100% - 8px) / 3);
+  border-radius: 9px;
   background: var(--panel);
   border: 1px solid var(--border);
   box-shadow:
@@ -176,8 +176,8 @@
 .ft-mode-track button {
   position: relative;
   z-index: 1;
-  padding: 9px 6px;
-  border-radius: 10px;
+  padding: 6px 6px;
+  border-radius: 9px;
   border: 0;
   background: transparent;
   font-family: var(--mono);
@@ -218,15 +218,15 @@
   align-items: center;
   justify-content: space-between;
   gap: 7px;
-  padding: 8px 12px;
+  padding: 6px 10px;
   min-width: 0;
   border: 0;
   background: transparent;
   color: var(--text);
   font-family: var(--sans);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
-  border-radius: 10px;
+  border-radius: 9px;
   transition: background-color 140ms ease-out;
 }
 
@@ -350,19 +350,19 @@
   font-style: italic;
   font-weight: 700;
   font-variation-settings: "SOFT" 65, "WONK" 1;
-  font-size: clamp(24px, 3vw, 31px);
+  font-size: clamp(20px, 2.3vw, 27px);
   letter-spacing: -0.02em;
   color: var(--text);
   text-decoration: underline;
   text-decoration-color: var(--highlighter);
-  text-decoration-thickness: 5px;
-  text-underline-offset: 4px;
+  text-decoration-thickness: 4px;
+  text-underline-offset: 3px;
   margin: 0;
 }
 
 .ft-heading-block p {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -374,18 +374,18 @@
 .ft-chrono-card {
   position: relative;
   width: 100%;
-  padding: 26px 24px;
+  padding: 14px 18px;
   border-radius: 16px;
   background: var(--sidebar);
   border: 1px solid var(--border);
   box-shadow:
-    0 8px 0 var(--lip-card),
-    0 22px 42px -12px var(--shadow-ambient),
+    0 6px 0 var(--lip-card),
+    0 18px 36px -12px var(--shadow-ambient),
     inset 0 2px 0 var(--specular);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 18px;
+  gap: 10px;
 }
 
 /* Corner HUD Brackets & Machined Fastener Dots */
@@ -435,20 +435,26 @@
   color: var(--muted);
 }
 
-/* Dual-Orbit 60-Tick Mechanical Dial Bezel + Conic Progress Ring */
+@media (max-height: 780px) {
+  .ft-chrono-strip {
+    display: none;
+  }
+}
+
+/* Dual-Orbit 60-Tick Mechanical Dial Bezel + Conic Progress Ring (Fluid viewport-height fit) */
 .ft-dial-bezel {
   position: relative;
-  width: 284px;
-  height: 284px;
-  padding: 16px;
+  width: clamp(192px, 31dvh, 260px);
+  height: clamp(192px, 31dvh, 260px);
+  padding: 12px;
   border-radius: 50%;
   background: var(--soft);
   border: 1px solid var(--border);
   display: grid;
   place-items: center;
   box-shadow:
-    0 8px 0 var(--lip-card),
-    0 20px 40px -10px var(--shadow-ambient-strong),
+    0 7px 0 var(--lip-card),
+    0 18px 36px -10px var(--shadow-ambient-strong),
     inset 0 3px 6px var(--specular),
     inset 0 -4px 10px var(--well-inset-soft);
 }
@@ -654,7 +660,7 @@
 
 .ft-clock {
   font-family: var(--mono);
-  font-size: clamp(32px, 6.5vw, 44px);
+  font-size: clamp(24px, 4.4dvh, 40px);
   font-weight: 700;
   line-height: 1;
   letter-spacing: -0.04em;
@@ -672,61 +678,68 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Idle Mechanical Stepper & 4-Key Preset Switchbank */
+/* Idle Mechanical Stepper & 4-Key Preset Switchbank — Side-by-side on desktop to halve height */
 .ft-duration-bank {
   width: 100%;
   display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px;
+}
+
+@media (max-width: 500px) {
+  .ft-duration-bank {
+    grid-template-columns: 1fr;
+  }
 }
 
 .ft-stepper-tray {
   width: 100%;
-  padding: 6px;
-  border-radius: 12px;
+  padding: 4px;
+  border-radius: 11px;
   background: var(--soft-deep);
   border: 1px solid var(--border);
   box-shadow: inset 0 3px 8px var(--well-inset), 0 1.5px 0 var(--specular);
   display: grid;
-  grid-template-columns: 44px 1fr 44px;
+  grid-template-columns: 36px 1fr 36px;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .ft-step-key {
-  height: 40px;
-  border-radius: 8px;
+  height: 34px;
+  border-radius: 7px;
   background: var(--panel);
   border: 1px solid var(--border);
   color: var(--text);
   font-family: var(--mono);
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 700;
   display: grid;
   place-items: center;
-  box-shadow: 0 4px 0 var(--lip-key), 0 6px 12px -4px var(--shadow-ambient), inset 0 2px 0 var(--specular);
+  box-shadow: 0 3px 0 var(--lip-key), 0 5px 10px -4px var(--shadow-ambient), inset 0 2px 0 var(--specular);
   transition: transform 90ms var(--spring-press), box-shadow 90ms var(--spring-press);
 }
 
 .ft-step-key:active {
-  transform: translateY(3px);
+  transform: translateY(2px);
   box-shadow: 0 1px 0 var(--lip-key);
 }
 
 .ft-target-readout {
-  height: 40px;
-  border-radius: 8px;
+  height: 34px;
+  border-radius: 7px;
   background: var(--sidebar);
   border: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
   box-shadow: inset 0 2px 5px var(--well-inset-soft);
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .ft-target-readout span {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 9.5px;
   font-weight: 600;
   color: var(--muted);
   text-transform: uppercase;
@@ -734,7 +747,7 @@
 
 .ft-target-readout strong {
   font-family: var(--mono);
-  font-size: 16px;
+  font-size: 13.5px;
   font-weight: 700;
   color: var(--text);
   font-variant-numeric: tabular-nums;
@@ -742,26 +755,26 @@
 
 .ft-preset-tray {
   width: 100%;
-  padding: 6px;
-  border-radius: 12px;
+  padding: 4px;
+  border-radius: 11px;
   background: var(--soft-deep);
   border: 1px solid var(--border);
   box-shadow: inset 0 3px 8px var(--well-inset), 0 1.5px 0 var(--specular);
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
+  gap: 4px;
 }
 
 .ft-preset-tray button {
-  padding: 8px 4px;
-  border-radius: 8px;
+  padding: 6px 2px;
+  border-radius: 7px;
   background: var(--sidebar);
   border: 1px solid var(--border);
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   color: var(--muted);
-  box-shadow: 0 3px 0 var(--lip-key), inset 0 1.5px 0 var(--specular);
+  box-shadow: 0 2.5px 0 var(--lip-key), inset 0 1.5px 0 var(--specular);
   transition: transform 90ms var(--spring-press), box-shadow 90ms var(--spring-press), color 140ms ease-out;
 }
 
@@ -779,41 +792,41 @@
 /* 5. Centered Mechanical Transport Deck */
 .ft-transport {
   width: 100%;
-  padding: 8px;
-  border-radius: 14px;
+  padding: 5px;
+  border-radius: 12px;
   background: var(--soft-deep);
   border: 1px solid var(--border);
   box-shadow: inset 0 3px 8px var(--well-inset), 0 1.5px 0 var(--specular);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .ft-trash-btn {
-  width: 48px;
-  height: 48px;
+  width: 42px;
+  height: 42px;
   flex: none;
-  border-radius: 10px;
+  border-radius: 9px;
   background: var(--panel);
   border: 1px solid var(--border);
   color: var(--danger);
   display: grid;
   place-items: center;
-  box-shadow: 0 4px 0 var(--lip-key), 0 8px 16px -4px var(--shadow-ambient), inset 0 2px 0 var(--specular);
+  box-shadow: 0 3px 0 var(--lip-key), 0 6px 12px -4px var(--shadow-ambient), inset 0 2px 0 var(--specular);
   transition: transform 90ms var(--spring-press), box-shadow 90ms var(--spring-press);
 }
 
 .ft-trash-btn:active {
-  transform: translateY(3px);
+  transform: translateY(2px);
   box-shadow: 0 1px 0 var(--lip-key);
 }
 
 .ft-transport > .primary,
 .ft-transport > .secondary {
   flex: 1;
-  height: 48px;
-  min-height: 48px;
-  border-radius: 10px;
+  height: 42px;
+  min-height: 42px;
+  border-radius: 9px;
   font-family: var(--mono);
   font-size: 12px;
   font-weight: 700;
@@ -828,8 +841,8 @@
 /* 6. Telemetry Strip + Quota Liquid Bar + Collapsible Red-Margin Field Notes */
 .ft-telemetry-card {
   width: 100%;
-  padding: 16px;
-  border-radius: 14px;
+  padding: 10px 14px;
+  border-radius: 13px;
   background: var(--panel);
   border: 1px solid var(--border);
   box-shadow:
@@ -837,20 +850,20 @@
     0 12px 24px -8px var(--shadow-ambient),
     inset 0 1.5px 0 var(--specular);
   display: grid;
-  gap: 12px;
+  gap: 8px;
   text-align: left;
 }
 
 .ft-metrics-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  gap: 6px;
   text-align: center;
 }
 
 .ft-metric-box {
-  padding: 7px 6px;
-  border-radius: 9px;
+  padding: 5px 6px;
+  border-radius: 8px;
   background: var(--sidebar);
   border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
   box-shadow: inset 0 2px 5px var(--well-inset-soft);
@@ -1020,8 +1033,8 @@
     border-top: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
   }
   .ft-dial-bezel {
-    width: 248px;
-    height: 248px;
+    width: clamp(192px, 30dvh, 248px);
+    height: clamp(192px, 30dvh, 248px);
   }
 }
 

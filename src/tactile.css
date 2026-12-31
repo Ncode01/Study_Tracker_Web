@@ -514,6 +514,13 @@ textarea:focus {
   grid-template-columns: 222px minmax(0, 1fr);
 }
 
+/* --------------------------------------------------------------------------
+   Global Compact Vertical Rhythm (Fits more above the fold on all displays)
+   -------------------------------------------------------------------------- */
+[data-workspace] .content {
+  padding: 10px clamp(14px, 2vw, 24px) 22px;
+}
+
 .binding {
   background-color: var(--sidebar);
   background-image:
@@ -524,8 +531,8 @@ textarea:focus {
   box-shadow:
     4px 0 18px -6px var(--shadow-ambient),
     inset -1px 0 0 var(--specular);
-  padding: 20px 14px;
-  gap: 18px;
+  padding: 14px 12px;
+  gap: 12px;
 }
 
 .scriptBrand {
@@ -533,7 +540,7 @@ textarea:focus {
   font-style: italic;
   font-weight: 700;
   font-variation-settings: "SOFT" 70, "WONK" 1;
-  font-size: 28px;
+  font-size: 25px;
   color: var(--text);
   letter-spacing: -0.03em;
 }
@@ -541,10 +548,21 @@ textarea:focus {
 .scriptBrand small {
   font-family: var(--hand);
   font-style: normal;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--muted);
-  margin: 2px 0 4px;
+  margin: 1px 0 2px;
+}
+
+@media (max-height: 760px) and (min-width: 761px) {
+  .binding {
+    padding: 10px 10px;
+    gap: 8px;
+  }
+  .scriptBrand svg,
+  .binding em {
+    display: none;
+  }
 }
 
 .scriptBrand svg {
@@ -554,19 +572,19 @@ textarea:focus {
 
 .binding nav {
   display: grid;
-  gap: 6px;
+  gap: 4px;
 }
 
 .binding nav a {
   font-family: var(--sans);
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 600;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
   color: var(--muted);
   margin: 0;
-  gap: 12px;
+  gap: 10px;
   transition:
     transform 100ms var(--spring-press),
     background-color 140ms ease-out,
@@ -732,27 +750,35 @@ textarea:focus {
    -------------------------------------------------------------------------- */
 .mast {
   border-bottom: 1px solid var(--border);
-  padding-bottom: 14px;
-  margin-bottom: 18px;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
 }
 
-.mast h1 {
+.mast h1,
+[data-workspace="nadula"] .mast h1 {
   font-family: var(--serif);
   font-variation-settings: "SOFT" 65, "WONK" 1;
   font-weight: 700;
+  font-size: clamp(23px, 2.3vw, 31px);
   color: var(--text);
+}
+
+[data-workspace="nadula"] .mast svg {
+  max-height: 54px;
+  max-width: 112px;
 }
 
 .mast small {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 10.5px;
   letter-spacing: 0.14em;
   color: var(--accent);
+  margin: 2px 0;
 }
 
 .mast em {
   font-family: var(--hand);
-  font-size: 21px;
+  font-size: 19px;
   color: var(--muted);
 }
 
@@ -760,15 +786,15 @@ textarea:focus {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 12px;
+  padding: 5px 11px;
   border-radius: 999px;
   background: var(--panel);
   border: 1px solid var(--border);
   box-shadow: 0 2px 0 var(--lip-key), inset 0 1px 0 var(--specular);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--accent);
-  margin-bottom: 12px;
+  margin-bottom: 8px;
   transition: transform 95ms var(--spring-press), box-shadow 95ms var(--spring-press);
 }
 
@@ -776,20 +802,29 @@ textarea:focus {
   transform: translateY(-1px);
 }
 
+.todayPage {
+  gap: 14px;
+}
+
+.todayLeft {
+  gap: 12px;
+}
+
 [data-workspace] .panel {
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 18px 20px;
+  padding: 13px 16px;
   box-shadow:
-    0 5px 0 var(--lip-card),
-    0 16px 32px -10px var(--shadow-ambient),
+    0 4px 0 var(--lip-card),
+    0 12px 24px -10px var(--shadow-ambient),
     inset 0 1.5px 0 var(--specular);
 }
 
 .todayPage > .sf-stack {
   border-left: 0;
   padding-left: 0;
+  gap: 12px;
 }
 
 .nextSheet {
@@ -798,25 +833,30 @@ textarea:focus {
   background: var(--panel);
   border: 1px solid var(--border);
   border-left: 6px solid var(--marker, var(--accent));
-  border-radius: var(--radius-xl);
-  padding: 20px 24px;
+  border-radius: var(--radius-lg);
+  padding: 14px 18px;
   box-shadow:
-    0 7px 0 var(--lip-card),
-    0 22px 40px -12px var(--shadow-ambient-strong),
+    0 5px 0 var(--lip-card),
+    0 16px 30px -12px var(--shadow-ambient-strong),
     inset 0 2px 0 var(--specular);
 }
 
 .nextSheet .eyebrow {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 10.5px;
   letter-spacing: 0.14em;
   color: var(--accent);
 }
 
 .nextSheet h2 {
   font-family: var(--serif);
-  font-size: clamp(24px, 2.3vw, 32px);
+  font-size: clamp(20px, 2vw, 26px);
   font-variation-settings: "SOFT" 60, "WONK" 1;
+  margin: 4px 0;
+}
+
+.metrics {
+  margin-bottom: 12px;
 }
 
 /* Recessed Enamel Study-Block Tray (Today summary strip only) */
@@ -1277,15 +1317,80 @@ textarea:focus {
 }
 
 /* --------------------------------------------------------------------------
-   Sign In — Sculpted Centered Notebook Card
+   Sign In — Sculpted Centered Notebook Card (Fixes .gate italic leak!)
    -------------------------------------------------------------------------- */
 .gate-card,
 .signin-card {
+  font-style: normal;
+  font-family: var(--sans);
   border-radius: var(--radius-xl);
   box-shadow:
     0 8px 0 var(--lip-card),
     0 28px 54px -14px var(--shadow-ambient-strong),
     inset 0 2px 0 var(--specular);
+}
+
+.gate-card :is(label, input, button, p),
+.signin-card :is(label, input, button, p) {
+  font-style: normal;
+  font-family: var(--sans);
+}
+
+.gate-card h1,
+.signin-card h1 {
+  font-family: var(--serif);
+  font-style: normal;
+  font-variation-settings: "SOFT" 60, "WONK" 1;
+}
+
+/* Additional compact vertical polish across Studies, Planner & Notebook */
+.studyTitle {
+  min-height: 54px;
+  padding-bottom: 4px;
+}
+
+.studyTitle h1 {
+  font-size: clamp(28px, 3vw, 36px);
+}
+
+.pencilTabs {
+  gap: 8px;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+}
+
+.pencilTabs a {
+  min-height: 36px;
+}
+
+.plannerExperience {
+  padding: 12px clamp(12px, 1.5vw, 20px) 16px;
+  gap: 10px;
+}
+
+.nb-panel {
+  padding: 13px 16px;
+}
+
+.nb-chart {
+  height: 185px;
+}
+
+.nb-wide > .nb-chart {
+  height: 210px;
+}
+
+.nb-nav {
+  margin-bottom: 10px;
+}
+
+.nb-filter {
+  margin-bottom: 10px;
+  padding: 8px 12px;
+}
+
+.page-header {
+  margin-bottom: 12px;
 }
 
 /* Print safety — keep clean light A4 landscape ledger */
