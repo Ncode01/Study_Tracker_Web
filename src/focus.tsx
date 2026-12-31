@@ -1,21 +1,20 @@
-import { Minus, Pause, Play, Plus, RotateCcw, Sparkles, Check, Trash2, Lock } from "lucide-react";
+﻿import { ArrowLeft, BookOpen, CheckCircle2, ChevronDown, Edit3, FileText, Lock, Minus, Pause, Play, Plus, RotateCcw, Save, Trash2, X } from "lucide-react";
 import { useLeaveGuard } from "./use-leave-guard";
 import { useStartFocus } from "./study-ui";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import type { FinishDraft } from "./timer";
 import { freezeOrdinaryFinish, inspectFrozenFinish, measuredFocusSession } from "./focus-finish";
 import { SingleTopic } from "./topic-picker";
 import { palette, profileFor } from "./pilot";
 import { subjectGroup } from "./notebook-data";
 import { useEffect, useRef, useState } from "react";
-import { PageHeader } from "./dashboard";
 import {
   breadcrumb,
   learningOf,
   nextTopicSchedule,
   reviewEstimate,
 } from "./al";
-import { dayKey, formatDuration, shiftDay } from "./calculations";
+import { dayKey, formatDuration, independentSecondsForDay, shiftDay } from "./calculations";
 import {
   isSubjectActiveOn,
   isTemporarySubjectId,
@@ -75,7 +74,9 @@ export function Focus() {
   const timer = useTimer();
   const { active, config, recovered, finish } = timer;
   const [clock, setClock] = useState(0),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [contextOpen, setContextOpen] = useState(false),
+    [notesOpen, setNotesOpen] = useState(false);
   const begin = useStartFocus();
   const [details, update] = useState<Partial<FinishDraft>>({});
   const savingFinish = useRef(false);
@@ -449,7 +450,7 @@ export function Focus() {
         <textarea
           className="lined-notes"
           maxLength={500}
-          placeholder="Jot key insights, mistakes, or where you left off…"
+          placeholder="Jot key insights, mistakes, or where you left offâ€¦"
           value={values.notes ?? ""}
           disabled={busy || values.saveStarted}
           onChange={(event) => patch({ notes: event.target.value })}
@@ -546,121 +547,168 @@ export function Focus() {
       currentElapsedMs > activeGoalMs,
   );
   const overtimeSeconds = isOvertime ? Math.floor((currentElapsedMs - activeGoalMs) / 1000) : 0;
-  const fillPercent = !active
-    ? 18
+  const progressRatio = !active
+    ? 0
     : active.phase === "break"
-      ? Math.max(8, Math.min(100, (currentElapsedMs / Math.max(1, activeGoalMs)) * 100))
-      : Math.max(10, Math.min(96, (currentElapsedMs / Math.max(1, activeGoalMs || idleGoalMs)) * 100));
-  const statusTone = isOvertime
-    ? "overtime"
-    : isRunning
-      ? "running"
-      : isPaused
-        ? "paused"
-        : "idle";
-  const statusLabel = !active
-    ? "Ready to focus"
-    : finish
-      ? "Session frozen · ready to save"
-      : recovered
-        ? "Interrupted · review time"
-        : isOvertime
-          ? `Overtime · +${Math.floor(overtimeSeconds / 60)}:${String(overtimeSeconds % 60).padStart(2, "0")} bonus`
-          : active.phase === "break"
-            ? `Break · ${active.rest}m rest`
-            : isRunning
-              ? `${active.mode} · recording`
-              : `${active.mode} · paused`;
+      ? Math.max(0, Math.min(1, currentElapsedMs / Math.max(1, activeGoalMs)))
+      : Math.max(0, Math.min(1, currentElapsedMs / Math.max(1, activeGoalMs || idleGoalMs)));
+  const ringDegrees = Math.round(progressRatio * 360);
+  const liquidTranslateY = Math.round((1 - Math.max(0.14, Math.min(0.92, progressRatio))) * 100);
+  const pausedSecondsNow = active
+    ? Math.floor(
+        (active.paused +
+          (active.pauseWall === null ? 0 : Math.max(0, Date.now() - active.pauseWall))) /
+          1000,
+      )
+    : 0;
+  const elapsedDisplaySec = finish?.seconds ?? Math.floor(currentElapsedMs / 1000);
+  const fmtMS = (s: number) =>
+    `${String(Math.floor(Math.max(0, s) / 60)).padStart(2, "0")}:${String(Math.max(0, s) % 60).padStart(2, "0")}`;
+  const todayLoggedMins = Math.round(independentSecondsForDay(items, todayKey) / 60);
+  const quotaTargetMins = Math.max(1, prefs.dailyTargetMinutes || 120);
+  const quotaPct = Math.min(100, Math.round((todayLoggedMins / quotaTargetMins) * 100));
+  const modeIndex = (active?.mode ?? config.mode) === "Stopwatch" ? 0 : (active?.mode ?? config.mode) === "Countdown" ? 1 : 2;
   const clockDisplay = !active
     ? `${String(config.focus).padStart(2, "0")}:00`
-    : time;
-  const dialSubLabel = !active
-    ? `${config.mode} target`
+    : seconds >= 3600
+      ? time
+      : `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+  const phaseTone = isOvertime ? "overtime" : isPaused ? "paused" : "running";
+  const phaseLabel = !active
+    ? "Ready"
     : finish
-      ? "Locked duration"
-      : active.mode === "Stopwatch"
-        ? `Goal ${active.focus}m`
-        : active.phase === "break"
-          ? "Rest remaining"
-          : "Time remaining";
+      ? "Frozen"
+      : recovered
+        ? "Interrupted"
+        : isOvertime
+          ? `+${fmtMS(overtimeSeconds)} bonus`
+          : active.phase === "break"
+            ? "Break phase"
+            : isRunning
+              ? "Focus phase"
+              : "Paused";
+  const headingTitle = active
+    ? archived
+      ? "Legacy timer"
+      : `${activeSubject?.title ?? "Focus"} focus session`
+    : `${subject?.title ?? "Study"} focus session`;
+  const subheadingText = !active
+    ? `${config.mode} Â· ${config.focus}m target`
+    : finish
+      ? `Locked ${fmtMS(finish.seconds)} Â· ready to save`
+      : isOvertime
+        ? `Overtime Â· +${fmtMS(overtimeSeconds)} beyond ${active.focus}m goal`
+        : `${phaseLabel} Â· ${fmtMS(Math.floor(currentElapsedMs / 1000))} elapsed Â· ${active.phase === "break" ? active.rest : active.focus}m goal`;
+  const currentTopicLabel = active
+    ? (activeIsTemp ? "Temporary Â· total time only" : (activeTopic?.title ?? "General study"))
+    : (configIsTemp ? "Temporary Â· total time only" : (leaf?.title ?? "Choose topic"));
   const tickIndices = Array.from({ length: 60 }, (_, i) => i);
 
   if (!timer.timerWritable) {
     const controlled = timerOwnership === "other";
     return (
-      <>
-        <PageHeader title="Focus" />
+      <div className="ft-stage-wrap">
         <section
-          className="fs-shell"
+          className="ft-alert-card"
           role={controlled || timerOwnership === "error" ? "alert" : "status"}
         >
-          <div className="fs-alert-card">
-            <div className="fs-status-badge" data-tone="paused">
-              <Lock size={13} aria-hidden="true" />
-              <span>{controlled ? "Tab locked" : "Checking control"}</span>
-            </div>
-            <h2>{controlled ? "Timer is controlled in another tab" : "Checking timer control"}</h2>
-            <p>
-              {controlled
-                ? "Close or sign out of the tab controlling this timer, then retry here. Your timer draft is protected from changes in this tab."
-                : timerOwnership === "error"
-                  ? "Timer ownership could not be checked. Retry before using Focus."
-                  : "Focus controls stay unavailable until this tab can safely read the timer draft."}
-            </p>
-            <div className="fs-actions">
-              <button
-                className="secondary"
-                onClick={() => edit("session", { date: dayKey(), subject: subject?.id })}
-              >
-                Manual entry
-              </button>
-              {(controlled || timerOwnership === "error") && (
-                <button className="primary" onClick={retryTimerOwnership}>
-                  <RotateCcw size={16} aria-hidden="true" />
-                  Retry timer control
-                </button>
-              )}
-            </div>
+          <div className="ft-phase-pill" data-tone="paused">
+            <Lock size={12} aria-hidden="true" />
+            <span>{controlled ? "Tab locked" : "Checking control"}</span>
           </div>
-        </section>
-      </>
-    );
-  }
-  return (
-    <>
-      <PageHeader title="Focus" />
-      <section
-        className="fs-shell sf-focus"
-        data-setup={pilot && !active ? true : undefined}
-        style={{ "--dial-color": dialSubjectColor } as React.CSSProperties}
-      >
-        <div className="fs-topbar">
-          <span className="fs-status-badge" data-tone={statusTone}>
-            {isOvertime ? (
-              <Sparkles size={13} aria-hidden="true" />
-            ) : (
-              <i className="fs-dot" aria-hidden="true" />
-            )}
-            <span>{statusLabel}</span>
-          </span>
-          {!active && (
+          <h2>{controlled ? "Timer is controlled in another tab" : "Checking timer control"}</h2>
+          <p>
+            {controlled
+              ? "Close or sign out of the tab controlling this timer, then retry here. Your timer draft is protected from changes in this tab."
+              : timerOwnership === "error"
+                ? "Timer ownership could not be checked. Retry before using Focus."
+                : "Focus controls stay unavailable until this tab can safely read the timer draft."}
+          </p>
+          <div className="actions">
             <button
-              className="secondary compact"
+              className="secondary"
               onClick={() => edit("session", { date: dayKey(), subject: subject?.id })}
             >
               Manual entry
             </button>
-          )}
-        </div>
+            {(controlled || timerOwnership === "error") && (
+              <button className="primary" onClick={retryTimerOwnership}>
+                <RotateCcw size={16} aria-hidden="true" />
+                Retry timer control
+              </button>
+            )}
+          </div>
+        </section>
+      </div>
+    );
+  }
 
-        {/* Mode Segmented Tray (Timer Off Setup) */}
-        {!active && (
-          <div className="fs-mode-tray" role="group" aria-label="Timer mode">
+  return (
+    <div
+      className="ft-stage-wrap"
+      style={{ "--dial-color": dialSubjectColor, "--ring-color": isOvertime ? "#f2b05e" : dialSubjectColor } as React.CSSProperties}
+    >
+      {/* Top Tactical Desk Header */}
+      <header className="ft-header">
+        <div className="ft-header-left">
+          <Link to="/" className="ft-chip-btn" title="Return to Today while keeping timer active">
+            <ArrowLeft size={14} aria-hidden="true" />
+            <span>Today</span>
+          </Link>
+          <span className="ft-safe-pill">
+            <i className="ft-pulse-dot" data-tone={isOvertime ? "overtime" : isPaused ? "amber" : undefined} aria-hidden="true" />
+            <span>LOCAL TIMER SAFE Â· ASIA/COLOMBO</span>
+          </span>
+        </div>
+        <div className="ft-header-left">
+          {!active && (
+            <button
+              type="button"
+              className="ft-chip-btn"
+              onClick={() => edit("session", { date: dayKey(), subject: subject?.id })}
+            >
+              <span>Manual entry</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="ft-chip-btn"
+            aria-pressed={notesOpen}
+            onClick={() => setNotesOpen((v) => !v)}
+          >
+            <FileText size={14} aria-hidden="true" />
+            <span>Field notes</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Status Confirmation Toast */}
+      {message && (
+        <div className="ft-banner" role="status">
+          <p>{message}</p>
+          <button type="button" className="icon-button" aria-label="Dismiss notice" onClick={() => setMessage("")}>
+            <X size={15} />
+          </button>
+        </div>
+      )}
+
+      {/* Centered 520px Tactical Hero Stack */}
+      {!finish && (
+        <div className="ft-hero-stack" data-setup={pilot && !active ? true : undefined}>
+          {/* 1. Liquid-Morphing Mode Switcher */}
+          <div className="ft-mode-track" role="tablist" aria-label="Timer mode">
+            <div
+              className="ft-mode-slider"
+              style={{ transform: `translateX(${modeIndex * 100}%)` }}
+              aria-hidden="true"
+            />
             {(["Stopwatch", "Countdown", "Pomodoro"] as const).map((mode) => (
               <button
                 type="button"
+                role="tab"
                 key={mode}
-                aria-pressed={config.mode === mode}
+                aria-selected={(active?.mode ?? config.mode) === mode}
+                disabled={Boolean(active)}
                 onClick={() => {
                   timer.setConfig({
                     mode,
@@ -673,253 +721,120 @@ export function Focus() {
               </button>
             ))}
           </div>
-        )}
 
-        {/* Active Session Context Headline */}
-        {active && (
-          <div className="fs-headline">
-            {pilot && active.goal && <p className="scribble">{active.goal}</p>}
-            <h2>
-              {archived
-                ? "Legacy timer"
-                : (activeSubject?.title ?? "Focus session")}
-            </h2>
-            <p>
-              {activeIsTemp
-                ? "Temporary · logs total time only"
-                : activePath ||
-                  active.purpose ||
-                  (active.mode === "Stopwatch" ? "Study session" : active.mode)}
-            </p>
-            {resource && (
-              <a className="text-link" href={resource} target="_blank" rel="noreferrer">
-                Open recording or lesson resource
-              </a>
-            )}
-            {recordingSeries && <p>{recordingSeries.title}</p>}
-            {active.work && (lesson?.topicIds ?? recording?.topicIds)?.length ? (
-              <small>
-                {(lesson?.topicIds ?? recording?.topicIds)
-                  ?.map((id) => topics.byId.get(id)?.title)
-                  .filter(Boolean)
-                  .join(" · ")}
-              </small>
-            ) : null}
-          </div>
-        )}
-
-        {/* 3D Liquid-Wave Tactical Dial */}
-        <div
-          className="fs-dial-stage"
-          data-running={isRunning || undefined}
-          data-overtime={isOvertime || undefined}
-          style={{ "--fill": `${fillPercent.toFixed(1)}%` } as React.CSSProperties}
-        >
-          <svg className="fs-orbit-outer" viewBox="0 0 264 264" aria-hidden="true">
-            <circle cx="132" cy="132" r="128" fill="none" stroke="currentColor" strokeWidth="1.2" strokeDasharray="16 8 4 8" />
-          </svg>
-          <svg className="fs-orbit-inner" viewBox="0 0 250 250" aria-hidden="true">
-            <circle cx="125" cy="125" r="121" fill="none" stroke="currentColor" strokeWidth="1.4" strokeDasharray="28 52" />
-          </svg>
-          <svg className="fs-ticks" viewBox="0 0 240 240" aria-hidden="true">
-            {tickIndices.map((i) => (
-              <line
-                key={i}
-                x1="120"
-                y1={i % 5 === 0 ? "3" : "5"}
-                x2="120"
-                y2={i % 5 === 0 ? "13" : "10"}
-                stroke="currentColor"
-                strokeWidth={i % 5 === 0 ? "1.8" : "1"}
-                transform={`rotate(${i * 6} 120 120)`}
-              />
-            ))}
-          </svg>
-          <div className="fs-dial-bezel">
-            <div className="fs-dial-face">
-              <div className="fs-liquid" aria-hidden="true">
-                <svg className="fs-wave fs-wave-back" viewBox="0 0 1200 120" preserveAspectRatio="none">
-                  <path d="M0,48 C150,92 300,8 450,48 C600,88 750,12 900,48 C1050,84 1150,24 1200,48 L1200,120 L0,120 Z" />
-                </svg>
-                <svg className="fs-wave fs-wave-front" viewBox="0 0 1200 120" preserveAspectRatio="none">
-                  <path d="M0,56 C180,14 360,96 540,56 C720,16 900,92 1080,56 C1140,44 1175,50 1200,56 L1200,120 L0,120 Z" />
-                </svg>
-                <div className="fs-bubbles">
-                  <span />
-                  <span />
-                  <span />
-                </div>
-              </div>
-              <div className="fs-dial-readout">
-                <div className="fs-clock" aria-label="Focus time">
-                  {clockDisplay}
-                </div>
-                <span className="fs-clock-sub">{dialSubLabel}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Timer Off — Duration Stepper, Presets & Context Tray */}
-        {!active && (
-          <>
-            <div className="fs-stepper" role="group" aria-label="Target duration">
-              <button
-                type="button"
-                className="fs-step-btn"
-                aria-label="Decrease duration by 5 minutes"
-                onClick={() => timer.setConfig({ focus: Math.max(5, config.focus - 5) })}
-              >
-                <Minus size={18} aria-hidden="true" />
-              </button>
-              <span className="mono" style={{ fontWeight: 700, fontSize: 15 }}>
-                {config.focus} min
+          {/* 2. Segmented 3-Column Context Bar */}
+          <div className="ft-context-bar" role="group" aria-label="Session context">
+            <button
+              type="button"
+              onClick={() => !active && setContextOpen((v) => !v)}
+              aria-expanded={!active && contextOpen}
+            >
+              <span className="ft-context-inner">
+                <i className="ft-subj-dot" style={{ "--dot-color": dialSubjectColor } as React.CSSProperties} aria-hidden="true" />
+                <span>{(active ? activeSubject?.title : subject?.title)?.replace("Mathematics", "Maths") ?? "Subject"}</span>
               </span>
-              <button
-                type="button"
-                className="fs-step-btn"
-                aria-label="Increase duration by 5 minutes"
-                onClick={() => timer.setConfig({ focus: Math.min(240, config.focus + 5) })}
-              >
-                <Plus size={18} aria-hidden="true" />
-              </button>
-            </div>
+              {!active && <ChevronDown size={15} aria-hidden="true" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => !active && setContextOpen((v) => !v)}
+              aria-expanded={!active && contextOpen}
+            >
+              <span className="ft-context-inner">
+                <BookOpen size={15} style={{ color: "var(--accent)" }} aria-hidden="true" />
+                <span className="ft-truncate">{currentTopicLabel}</span>
+              </span>
+              {!active && <ChevronDown size={15} aria-hidden="true" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => !active && setContextOpen((v) => !v)}
+              aria-expanded={!active && contextOpen}
+            >
+              <span className="ft-context-inner">
+                <Edit3 size={14} style={{ color: "var(--secondary)" }} aria-hidden="true" />
+                <span>{(active ? active.purpose : purpose) ?? "Study"}</span>
+              </span>
+              {!active && <ChevronDown size={15} aria-hidden="true" />}
+            </button>
+          </div>
 
-            <div className="fs-presets" role="group" aria-label="Quick duration presets">
-              {[25, 45, 60, 90].map((m) => (
-                <button
-                  type="button"
-                  key={m}
-                  aria-pressed={config.focus === m}
-                  onClick={() => timer.setConfig({ focus: m })}
-                >
-                  {m}m
-                </button>
-              ))}
-            </div>
-
-            <div className="fs-setup-tray">
-              {pilot ? (
-                <div className="fs-pills" role="group" aria-label="Subject">
-                  {subjects.map((s) => (
-                    <button
-                      type="button"
-                      key={s.id}
-                      className="fs-pill"
-                      style={{ "--pill-color": palette[subjectGroup(s.id)] } as React.CSSProperties}
-                      aria-pressed={s.id === subject?.id}
-                      onClick={() => {
-                        if (s.id !== subject?.id) {
-                          const linked = items.find(
-                            (i) => i.id === (config.task ?? config.block),
-                          );
-                          const generalPlan =
-                            linked &&
-                            (linked.kind === "task" ||
-                              linked.kind === "block") &&
-                            !linked.subject;
-                          timer.setConfig({
-                            subject: s.id,
-                            topic: undefined,
-                            ...(!generalPlan
-                              ? {
-                                  planId: undefined,
-                                  task: undefined,
-                                  block: undefined,
-                                }
-                              : {}),
-                          });
-                        }
-                        setError("");
-                      }}
-                    >
-                      <i className="fs-subj-dot" aria-hidden="true" />
-                      <span>{s.title}</span>
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <label>
-                  Subject
-                  <select
-                    value={subject?.id ?? ""}
-                    onChange={(event) =>
-                      timer.setConfig({
-                        subject: event.target.value,
-                        topic: undefined,
-                        planId: undefined,
-                        task: undefined,
-                        block: undefined,
-                      })
-                    }
+          {/* Expandable Context Picker Drawer (Setup only) */}
+          {!active && contextOpen && (
+            <div className="ft-context-drawer">
+              <div className="ft-subj-chips" role="group" aria-label="Choose subject">
+                {subjects.map((s) => (
+                  <button
+                    type="button"
+                    key={s.id}
+                    className="ft-subj-chip"
+                    style={{ "--dot-color": palette[subjectGroup(s.id)] } as React.CSSProperties}
+                    aria-pressed={s.id === subject?.id}
+                    onClick={() => {
+                      if (s.id !== subject?.id) {
+                        const linked = items.find((i) => i.id === (config.task ?? config.block));
+                        const generalPlan = linked && (linked.kind === "task" || linked.kind === "block") && !linked.subject;
+                        timer.setConfig({
+                          subject: s.id,
+                          topic: undefined,
+                          ...(!generalPlan ? { planId: undefined, task: undefined, block: undefined } : {}),
+                        });
+                      }
+                      setError("");
+                    }}
                   >
-                    {!subjects.length && (
-                      <option value="">No subject available</option>
-                    )}
-                    {subjects.map((row) => (
-                      <option key={row.id} value={row.id}>
-                        {row.title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-
-              {!configIsTemp && (pilot && subject ? (
-                <SingleTopic
-                  key={subject.id}
-                  subject={subject.id}
-                  topics={topics}
-                  value={config.topic}
-                  onChange={(id) => {
-                    timer.setConfig({ topic: id || undefined });
-                    setError("");
-                  }}
-                />
-              ) : (
-                <label>
-                  Topic
-                  <select
-                    value={leaf?.id ?? ""}
-                    onChange={(event) =>
-                      timer.setConfig({
-                        topic: event.target.value || undefined,
-                      })
-                    }
-                  >
-                    <option value="">General subject study</option>
-                    {(subject ? topics.under(subject.id) : []).map((topic) => (
-                      <option value={topic.id} key={topic.id}>
-                        {breadcrumb(topic.id, topics)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ))}
+                    <i className="ft-subj-dot" aria-hidden="true" />
+                    <span>{s.title}</span>
+                  </button>
+                ))}
+              </div>
 
               {configIsTemp ? (
                 <small>
-                  Temporary subject until {subject?.until ?? "2027-01-24"} ·
-                  logs toward total study time only (excluded from A/L
-                  catch-up and syllabus).
+                  Temporary subject until {subject?.until ?? "2027-01-24"} Â· logs total time only (excluded from A/L catch-up and syllabus).
                 </small>
               ) : (
-                <label>
-                  Purpose
-                  <select
-                    value={purpose ?? "Learning"}
-                    onChange={(event) =>
-                      timer.setConfig({
-                        track: "al-2028",
-                        purpose: event.target.value as typeof purpose,
-                      })
-                    }
-                  >
+                <>
+                  <div className="ft-purpose-switch" role="group" aria-label="Choose purpose">
                     {PURPOSES.map((value) => (
-                      <option key={value}>{value}</option>
+                      <button
+                        type="button"
+                        key={value}
+                        aria-pressed={(purpose ?? "Learning") === value}
+                        onClick={() => timer.setConfig({ track: "al-2028", purpose: value })}
+                      >
+                        {value}
+                      </button>
                     ))}
-                  </select>
-                </label>
+                  </div>
+                  {pilot && subject ? (
+                    <SingleTopic
+                      key={subject.id}
+                      subject={subject.id}
+                      topics={topics}
+                      value={config.topic}
+                      onChange={(id) => {
+                        timer.setConfig({ topic: id || undefined });
+                        setError("");
+                      }}
+                    />
+                  ) : (
+                    <label>
+                      Topic
+                      <select
+                        value={leaf?.id ?? ""}
+                        onChange={(event) => timer.setConfig({ topic: event.target.value || undefined })}
+                      >
+                        <option value="">General subject study</option>
+                        {(subject ? topics.under(subject.id) : []).map((topic) => (
+                          <option value={topic.id} key={topic.id}>
+                            {breadcrumb(topic.id, topics)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </>
               )}
 
               {pilot && (
@@ -934,267 +849,544 @@ export function Focus() {
                 </label>
               )}
             </div>
+          )}
 
-            <div className="fs-actions">
-              <button className="primary" onClick={start} disabled={!subject}>
-                <Play size={18} aria-hidden="true" />
-                Start focus
-              </button>
-            </div>
-          </>
-        )}
-
-        {/* Interrupted / Crash Recovery Card */}
-        {active && recovered && (
-          <div className="fs-alert-card">
-            <p>
-              The timer was interrupted. Count the elapsed time since the last
-              checkpoint?
-            </p>
-            <div className="fs-actions">
-              <button className="primary" onClick={() => timer.resolve(true)}>
-                Count elapsed time
-              </button>
-              <button
-                className="secondary"
-                onClick={() => timer.resolve(false)}
-              >
-                Keep previous time
-              </button>
-            </div>
+          {/* 3. Centered Highlighter-Underlined Serif Heading */}
+          <div className="ft-heading-block">
+            {pilot && active?.goal && <p className="scribble">{active.goal}</p>}
+            <h1>{headingTitle}</h1>
+            <p>{activePath && !activeIsTemp ? `${activePath} · ${subheadingText}` : subheadingText}</p>
+            {resource && (
+              <a className="text-link" href={resource} target="_blank" rel="noreferrer">
+                Open recording or lesson resource
+              </a>
+            )}
+            {recordingSeries && <small>{recordingSeries.title}</small>}
           </div>
-        )}
 
-        {/* Timer On — Running / Paused Tactile Action Row */}
-        {active && !finish && !recovered && (
-          <div className="fs-actions">
-            <button
-              className="secondary"
-              onClick={() => {
-                setClock(performance.now());
-                if (active.runMono === null) timer.resume();
-                else timer.pause();
-              }}
+          {/* 4. HERO CENTERPIECE: Tactical Mechanical 3D Chronometer */}
+          <section className="ft-chrono-card" aria-label="Focus timer dial">
+            <span className="ft-bracket tl" aria-hidden="true" />
+            <span className="ft-bracket tr" aria-hidden="true" />
+            <span className="ft-bracket bl" aria-hidden="true" />
+            <span className="ft-bracket br" aria-hidden="true" />
+            <span className="ft-rivet tl" aria-hidden="true" />
+            <span className="ft-rivet tr" aria-hidden="true" />
+            <span className="ft-rivet bl" aria-hidden="true" />
+            <span className="ft-rivet br" aria-hidden="true" />
+
+            {!active && (
+              <div className="ft-chrono-strip">
+                <span>CHRONO Â· 01</span>
+                <span>60-TICK CAL</span>
+              </div>
+            )}
+
+            <div
+              className="ft-dial-bezel"
+              data-running={isRunning || undefined}
+              data-overtime={isOvertime || undefined}
             >
-              {active.runMono === null ? (
-                <>
+              <svg className="ft-orbit-outer" viewBox="0 0 264 264" aria-hidden="true">
+                <circle cx="132" cy="132" r="128" fill="none" stroke="currentColor" strokeOpacity="0.26" strokeWidth="1" strokeDasharray="16 8 4 8" />
+              </svg>
+              <svg className="ft-orbit-inner" viewBox="0 0 250 250" aria-hidden="true">
+                <circle cx="125" cy="125" r="121" fill="none" stroke="currentColor" strokeOpacity="0.24" strokeWidth="1.2" strokeDasharray="28 52" />
+              </svg>
+              <svg className="ft-ticks" viewBox="0 0 240 240" aria-hidden="true">
+                {tickIndices.map((i) => (
+                  <line
+                    key={i}
+                    x1="120"
+                    y1={i % 5 === 0 ? "3" : "4"}
+                    x2="120"
+                    y2={i % 5 === 0 ? "13" : "11"}
+                    stroke="currentColor"
+                    strokeOpacity={i % 5 === 0 ? "0.72" : "0.35"}
+                    strokeWidth={i % 5 === 0 ? "2" : "1.2"}
+                    strokeLinecap="round"
+                    transform={`rotate(${i * 6} 120 120)`}
+                  />
+                ))}
+              </svg>
+
+              <div
+                className="ft-conic-ring"
+                style={{ "--ring-deg": `${isOvertime ? 360 : ringDegrees}deg` } as React.CSSProperties}
+              >
+                <div className="ft-dial-face">
+                  <span className="ft-cross-h" aria-hidden="true" />
+                  <span className="ft-cross-v" aria-hidden="true" />
+
+                  <div
+                    className="ft-liquid-wrap"
+                    style={{ "--liquid-y": `${liquidTranslateY}%` } as React.CSSProperties}
+                    aria-hidden="true"
+                  >
+                    <svg className="ft-wave ft-wave-back" viewBox="0 0 1200 120" preserveAspectRatio="none">
+                      <path d="M0,48 C150,90 300,10 450,48 C600,86 750,12 900,48 C1050,84 1150,24 1200,48 L1200,120 L0,120 Z" />
+                    </svg>
+                    <svg className="ft-wave ft-wave-mid" viewBox="0 0 1200 120" preserveAspectRatio="none">
+                      <path d="M0,50 C200,84 340,18 520,50 C700,82 860,20 1040,50 C1120,64 1160,36 1200,50 L1200,120 L0,120 Z" />
+                    </svg>
+                    <svg className="ft-wave ft-wave-front" viewBox="0 0 1200 120" preserveAspectRatio="none">
+                      <path d="M0,54 C180,14 320,92 500,54 C680,16 820,88 1000,54 C1100,34 1160,64 1200,54 L1200,120 L0,120 Z" />
+                    </svg>
+                    <div className="ft-liquid-body">
+                      <span />
+                      <span />
+                      <span />
+                      <span />
+                    </div>
+                  </div>
+
+                  <div className="ft-dial-content">
+                    <div className="ft-phase-pill" data-tone={phaseTone}>
+                      <i className="ft-pulse-dot" data-tone={isOvertime ? "overtime" : isPaused ? "amber" : undefined} aria-hidden="true" />
+                      <span>{phaseLabel}</span>
+                    </div>
+                    <p className="ft-clock" aria-label="Focus time">{clockDisplay}</p>
+                    <p className="ft-subreadout">
+                      {!active
+                        ? `${config.focus}m ${config.mode.toLowerCase()} goal`
+                        : `${fmtMS(Math.floor(currentElapsedMs / 1000))} elapsed Â· ${active.phase === "break" ? active.rest : active.focus}m goal`}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Idle Mechanical Stepper & 4-Key Preset Switchbank */}
+            {!active && (
+              <div className="ft-duration-bank">
+                <div className="ft-stepper-tray">
+                  <button
+                    type="button"
+                    className="ft-step-key"
+                    aria-label="Decrease target 5 minutes"
+                    onClick={() => timer.setConfig({ focus: Math.max(5, config.focus - 5) })}
+                  >
+                    <Minus size={18} aria-hidden="true" />
+                  </button>
+                  <div className="ft-target-readout">
+                    <span>Target</span>
+                    <strong>{config.focus} min</strong>
+                  </div>
+                  <button
+                    type="button"
+                    className="ft-step-key"
+                    aria-label="Increase target 5 minutes"
+                    onClick={() => timer.setConfig({ focus: Math.min(240, config.focus + 5) })}
+                  >
+                    <Plus size={18} aria-hidden="true" />
+                  </button>
+                </div>
+
+                <div className="ft-preset-tray" role="group" aria-label="Quick duration presets">
+                  {[25, 45, 60, 90].map((m) => (
+                    <button
+                      type="button"
+                      key={m}
+                      aria-pressed={config.focus === m}
+                      onClick={() => timer.setConfig({ focus: m })}
+                    >
+                      {m}m
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Crash Recovery Alert */}
+          {active && recovered && (
+            <div className="ft-alert-card">
+              <p>The timer was interrupted. Count the elapsed time since the last checkpoint?</p>
+              <div className="actions">
+                <button className="primary" onClick={() => timer.resolve(true)}>
+                  Count elapsed time
+                </button>
+                <button className="secondary" onClick={() => timer.resolve(false)}>
+                  Keep previous time
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* 5. Centered Mechanical Transport Deck */}
+          {!recovered && (
+            <div className="ft-transport">
+              {active && (
+                <button
+                  type="button"
+                  className="ft-trash-btn"
+                  aria-label="Discard session"
+                  disabled={busy}
+                  onClick={() => {
+                    if (confirm("Discard this timer?")) {
+                      update({});
+                      timer.clear();
+                      if (pilot)
+                        timer.setConfig({
+                          goal: "",
+                          planId: undefined,
+                          block: undefined,
+                          task: undefined,
+                          purpose: "Learning",
+                        });
+                      setError("");
+                    }
+                  }}
+                >
+                  <Trash2 size={18} aria-hidden="true" />
+                </button>
+              )}
+
+              {!active ? (
+                <button type="button" className="primary" onClick={start} disabled={!subject}>
+                  <i className="ft-pulse-dot" aria-hidden="true" />
                   <Play size={18} aria-hidden="true" />
-                  Resume
-                </>
+                  <span>Start focus</span>
+                </button>
               ) : (
                 <>
-                  <Pause size={18} aria-hidden="true" />
-                  Pause
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => {
+                      setClock(performance.now());
+                      if (active.runMono === null) timer.resume();
+                      else timer.pause();
+                    }}
+                  >
+                    <i className="ft-pulse-dot" data-tone={isRunning ? "amber" : undefined} aria-hidden="true" />
+                    {active.runMono === null ? (
+                      <>
+                        <Play size={18} aria-hidden="true" />
+                        <span>Resume</span>
+                      </>
+                    ) : (
+                      <>
+                        <Pause size={18} aria-hidden="true" />
+                        <span>Pause</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={() => {
+                      setError("");
+                      try {
+                        if (useTimer.getState().finish) return;
+                        timer.freeze();
+                        if (pilot && !archived) {
+                          timer.updateFinish(details);
+                          if ((!revising || details.partialReview) && !active.work && !details.learned &&
+                              !unfinishedPlan?.assessment && !(active.purpose === "Learning" && topicCanChange)) {
+                            if (sync === "Offline" || sync === "Cached") timer.updateFinish({ saveStarted: true });
+                            else void saveFinish();
+                          }
+                        }
+                      } catch (failure) {
+                        setError(String(failure));
+                      }
+                    }}
+                  >
+                    <CheckCircle2 size={18} aria-hidden="true" />
+                    <span>Finish &amp; log</span>
+                  </button>
                 </>
               )}
-            </button>
-            <button
-              className="primary"
-              onClick={() => {
-                setError("");
-                try {
-                  if (useTimer.getState().finish) return;
-                  timer.freeze();
-                  if (pilot && !archived) {
-                    timer.updateFinish(details);
-                    if ((!revising || details.partialReview) && !active.work && !details.learned &&
-                        !unfinishedPlan?.assessment && !(active.purpose === "Learning" && topicCanChange)) {
-                      if (sync === "Offline" || sync === "Cached") timer.updateFinish({ saveStarted: true });
-                      else void saveFinish();
+            </div>
+          )}
+
+          {/* 6. Telemetry Strip, Quota Liquid Bar & Collapsible Red-Margin Field Notes */}
+          <section className="ft-telemetry-card" aria-label="Session telemetry and notes">
+            <div className="ft-metrics-grid">
+              <div className="ft-metric-box">
+                <span>ELAPSED</span>
+                <strong>{fmtMS(elapsedDisplaySec)}</strong>
+              </div>
+              <div className="ft-metric-box">
+                <span>PAUSED</span>
+                <strong>{fmtMS(pausedSecondsNow)}</strong>
+              </div>
+              <div className="ft-metric-box is-goal">
+                <span>GOAL</span>
+                <strong>{active ? `${active.focus}:00` : `${config.focus}:00`}</strong>
+              </div>
+            </div>
+
+            <div className="ft-quota-row">
+              <span>QUOTA</span>
+              <div className="ft-quota-track" aria-hidden="true">
+                <div className="ft-quota-fill" style={{ width: `${quotaPct}%` }} />
+              </div>
+              <span>{todayLoggedMins}/{quotaTargetMins}m</span>
+            </div>
+
+            {notesOpen && (
+              <div className="ft-notes-drawer">
+                {active && !archived && !recovered ? (
+                  detailFields
+                ) : (
+                  <label>
+                    Field notebook notes
+                    <textarea
+                      className="lined-notes"
+                      maxLength={500}
+                      placeholder="Jot down derivations, page numbers, or questionsâ€¦"
+                      value={values.notes ?? ""}
+                      disabled={busy}
+                      onChange={(event) => patch({ notes: event.target.value })}
+                    />
+                  </label>
+                )}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* 7. Frozen Finish Draft Panel (2-Column Stitch FocusTacticalV5 Layout) */}
+      {finish && (
+        <section className="ft-finish-panel" aria-label="Frozen finish draft">
+          <div className="ft-finish-head">
+            <div>
+              <span className="ft-finish-pill">
+                <Lock size={12} aria-hidden="true" />
+                <span>Frozen finish draft</span>
+              </span>
+              <h2>{activeTopic?.title ?? activeSubject?.title ?? "Focus session"}</h2>
+              <p>
+                {activeSubject?.title ?? "Study"} Â· {active?.purpose ?? "Practicing"} Â· independent-study
+              </p>
+            </div>
+            <div className="ft-finish-stats">
+              <div>
+                <span>Locked duration</span>
+                <strong>{fmtMS(finish.seconds)}</strong>
+              </div>
+              <div>
+                <span>Paused</span>
+                <strong>{fmtMS(finish.paused)}</strong>
+              </div>
+            </div>
+          </div>
+
+          <div className="ft-finish-body">
+            <div className="sf-form">
+              {detailFields}
+            </div>
+
+            <div className="sf-stack">
+              {pilot &&
+                revising &&
+                activeTopic?.schedule &&
+                !reviewError &&
+                !finish.saveStarted && (
+                  <div className="sf-stack">
+                    <strong>Spaced revision outcome</strong>
+                    <small>
+                      {finish.approvedDue
+                        ? "Choose an outcome to save with your chosen date."
+                        : "Choose an outcome to save with its suggested date."}
+                    </small>
+                    <small>
+                      Estimated next revision Â·{" "}
+                      {formatDuration(reviewEstimate(activeTopic, prefs) * 60)}
+                    </small>
+                    <div className="ft-outcome-grid">
+                      {REVIEW_OUTCOMES.map((outcome) => (
+                        <button
+                          type="button"
+                          key={outcome}
+                          data-outcome={outcome}
+                          disabled={
+                            busy ||
+                            invalidApprovedDue ||
+                            sync === "Offline" ||
+                            sync === "Cached" ||
+                            sync === "Error"
+                          }
+                          onClick={() => {
+                            timer.updateFinish({ outcome });
+                            void saveFinish();
+                          }}
+                        >
+                          <span>{outcome}</span>
+                          <small className="mono">
+                            {nextTopicSchedule(activeTopic?.schedule?.stage ?? 0, outcome, today, prefs.intervals).due}
+                          </small>
+                        </button>
+                      ))}
+                    </div>
+                    <details>
+                      <summary>
+                        {finish.approvedDue
+                          ? "Chosen date Â· " + finish.approvedDue
+                          : "Choose a different date"}
+                      </summary>
+                      <label>
+                        Next revision date
+                        <input
+                          type="date"
+                          min={shiftDay(today, 1)}
+                          max={shiftDay(today, MAX_REVIEW_INTERVAL_DAYS)}
+                          value={finish.approvedDue ?? ""}
+                          disabled={busy}
+                          onChange={(event) => {
+                            timer.updateFinish({ approvedDue: event.target.value || undefined });
+                            setError("");
+                          }}
+                        />
+                      </label>
+                    </details>
+                    {invalidApprovedDue && <p>{approvedDueError}</p>}
+                  </div>
+                )}
+
+              {!pilot && revising && !reviewError && (
+                <label>
+                  Review outcome
+                  <select
+                    value={finish.outcome ?? ""}
+                    disabled={busy || finish.saveStarted}
+                    onChange={(event) =>
+                      timer.updateFinish({ outcome: event.target.value as typeof finish.outcome })
                     }
-                  }
-                } catch (failure) {
-                  setError(String(failure));
+                  >
+                    <option value="" disabled>Choose outcome</option>
+                    {REVIEW_OUTCOMES.map((outcome) => (
+                      <option key={outcome}>{outcome}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              {pilot && finish.outcome && (
+                <p>Review outcome Â· <strong>{finish.outcome}</strong></p>
+              )}
+              {pilot && revising && finish.saveStarted && finish.approvedDue && (
+                <p>Chosen date Â· <span className="mono">{finish.approvedDue}</span></p>
+              )}
+              {reviewError && (
+                <p>Review is unavailable because this topic changed, was reviewed today, or is no longer active.</p>
+              )}
+              {legacySavedSession && (
+                <p role="status">
+                  The measured session is already saved. Its original evidence was left unchanged.
+                  {finish?.learned && " Use the topic page if you want to make a separate enrollment decision."}
+                  {finish?.learning && !finish.learned && topicCanChange && (
+                    <span>
+                      <small>Current topic status: {learningOf(activeTopic)}. Selected status: {finish.learning}.</small>
+                      <button className="secondary" disabled={busy} onClick={() => void applyLegacyTopicChoice()}>
+                        Review and apply selected topic status separately
+                      </button>
+                    </span>
+                  )}
+                </p>
+              )}
+              {revising &&
+                !finish.commitBundle &&
+                !workspace.allRecords.some((item) => item.id === active?.id) && (
+                  <button
+                    className="secondary"
+                    disabled={busy || (!!pilot && (sync === "Offline" || sync === "Cached"))}
+                    onClick={() => {
+                      timer.updateFinish({
+                        practice: true,
+                        saveStarted: false,
+                        reviewSave: undefined,
+                        approvedDue: undefined,
+                      });
+                      if (pilot) void saveFinish();
+                      setError("");
+                    }}
+                  >
+                    Save as practice instead
+                  </button>
+                )}
+              {(enrolling || (!pilot && revising && !reviewError && finish.outcome)) && (
+                <>
+                  <p>
+                    Suggested next revision Â· <span className="mono">{enrolling
+                      ? shiftDay(today, 1)
+                      : nextTopicSchedule(activeTopic?.schedule?.stage ?? 0, finish.outcome!, today, prefs.intervals).due}</span>
+                  </p>
+                  <label>
+                    Choose a different date
+                    <input
+                      type="date"
+                      min={shiftDay(today, 1)}
+                      max={shiftDay(today, MAX_REVIEW_INTERVAL_DAYS)}
+                      value={finish.approvedDue ?? ""}
+                      disabled={busy || finish.saveStarted}
+                      onChange={(event) => patch({ approvedDue: event.target.value || undefined })}
+                    />
+                  </label>
+                  {invalidApprovedDue && <p>{approvedDueError}</p>}
+                </>
+              )}
+              {(sync === "Offline" || sync === "Cached") && (
+                <p>Timer saved on this device. Connect to save the session.</p>
+              )}
+              {finish.commitBundle && (finish.commitBundle.changes.length > 1 || finish.commitBundle.blockedOptional ||
+                finish.commitBundle.session.resolved || finish.commitBundle.session.recoveredTopicIds?.length) && (
+                <div className="sf-stack">
+                  {finish.commitBundle.blockedOptional && <p role="alert">{finish.commitBundle.blockedOptional}</p>}
+                  {measuredOnlyDisposition === "session-saved-optional-diff" && (
+                    <p role="status">Session already saved; optional state differs. Review before making a separate change.</p>
+                  )}
+                  <small>
+                    This action leaves optional topic and plan records untouched.
+                  </small>
+                  <button className="secondary" disabled={busy || sync !== "Synced" || measuredOnlyDisposition === "session-conflict"} onClick={() => void saveMeasuredOnly()}>
+                    {measuredOnlyDisposition === "all-saved" ? "Acknowledge saved updates and close draft"
+                      : measuredOnlyDisposition === "session-saved-optional-diff" ? "Close saved session and review optional state"
+                        : "Save measured time only"}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="ft-finish-foot">
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy}
+              style={{ color: "var(--danger)" }}
+              onClick={() => {
+                if (
+                  confirm(
+                    finish.saveStarted
+                      ? "Clear this local timer draft? Any saved session will remain."
+                      : "Discard this timer?",
+                  )
+                ) {
+                  update({});
+                  timer.clear();
+                  if (pilot)
+                    timer.setConfig({
+                      goal: "",
+                      planId: undefined,
+                      block: undefined,
+                      task: undefined,
+                      purpose: "Learning",
+                    });
+                  setError("");
                 }
               }}
             >
-              <Check size={18} aria-hidden="true" />
-              Finish
+              <Trash2 size={15} aria-hidden="true" />
+              <span>{finish.saveStarted ? "Clear timer draft" : "Discard timer"}</span>
             </button>
-          </div>
-        )}
 
-        {pilot && active && !archived && !recovered && !finish && (
-          <details className="fs-notes-box">
-            <summary>Session details & notes (optional)</summary>
-            {detailFields}
-          </details>
-        )}
-
-        {/* Frozen Finish Draft Card */}
-        {finish && (
-          <div className="fs-finish-card sf-form">
-            {pilot &&
-              revising &&
-              activeTopic?.schedule &&
-              !reviewError &&
-              !finish.saveStarted && (
-                <div className="sf-stack">
-                  <strong>How did it go?</strong>
-                  <small>
-                    {finish.approvedDue
-                      ? "Choose an outcome to save with your chosen date."
-                      : "Choose an outcome to save with its suggested date."}
-                  </small>
-                  <small>
-                    Estimated next revision ·{" "}
-                    {formatDuration(reviewEstimate(activeTopic, prefs) * 60)}
-                  </small>
-                  <details>
-                    <summary>
-                      {finish.approvedDue
-                        ? "Chosen date · " + finish.approvedDue
-                        : "Choose a different date"}
-                    </summary>
-                    <label>
-                      Next revision date
-                      <input
-                        type="date"
-                        min={shiftDay(today, 1)}
-                        max={shiftDay(today, MAX_REVIEW_INTERVAL_DAYS)}
-                        value={finish.approvedDue ?? ""}
-                        disabled={busy}
-                        onChange={(event) => {
-                          timer.updateFinish({
-                            approvedDue: event.target.value || undefined,
-                          });
-                          setError("");
-                        }}
-                      />
-                    </label>
-                    <small>Leave blank to use the suggested date.</small>
-                  </details>
-                  {invalidApprovedDue && <p>{approvedDueError}</p>}
-                  <div className="fs-outcome-grid">
-                    {REVIEW_OUTCOMES.map((outcome) => (
-                      <button
-                        key={outcome}
-                        data-outcome={outcome}
-                        disabled={
-                          busy ||
-                          invalidApprovedDue ||
-                          sync === "Offline" ||
-                          sync === "Cached" ||
-                          sync === "Error"
-                        }
-                        onClick={() => {
-                          timer.updateFinish({ outcome });
-                          void saveFinish();
-                        }}
-                      >
-                        <span>{outcome}</span>
-                        <small className="mono">
-                          {
-                            nextTopicSchedule(
-                              activeTopic?.schedule?.stage ?? 0,
-                              outcome,
-                              today,
-                              prefs.intervals,
-                            ).due
-                          }
-                        </small>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            {!pilot && revising && !reviewError && (
-              <label>
-                Review outcome
-                <select
-                  value={finish.outcome ?? ""}
-                  disabled={busy || finish.saveStarted}
-                  onChange={(event) =>
-                    timer.updateFinish({
-                      outcome: event.target.value as typeof finish.outcome,
-                    })
-                  }
-                >
-                  <option value="" disabled>
-                    Choose outcome
-                  </option>
-                  {REVIEW_OUTCOMES.map((outcome) => (
-                    <option key={outcome}>{outcome}</option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {pilot && finish.outcome && (
-              <p>Review outcome · <strong>{finish.outcome}</strong></p>
-            )}
-            {pilot && revising && finish.saveStarted && finish.approvedDue && (
-              <p>Chosen date · <span className="mono">{finish.approvedDue}</span></p>
-            )}
-            {reviewError && (
-              <p>
-                Review is unavailable because this topic changed, was reviewed
-                today, or is no longer active.
-              </p>
-            )}
-            {legacySavedSession && (
-              <p role="status">
-                The measured session is already saved. Its original evidence was left unchanged.
-                {finish?.learned && " Use the topic page if you want to make a separate enrollment decision."}
-                {finish?.learning && !finish.learned && topicCanChange && (
-                  <span>
-                    <small>Current topic status: {learningOf(activeTopic)}. Selected status: {finish.learning}.</small>
-                    <button className="secondary" disabled={busy} onClick={() => void applyLegacyTopicChoice()}>
-                      Review and apply selected topic status separately
-                    </button>
-                  </span>
-                )}
-              </p>
-            )}
-            {revising &&
-              !finish.commitBundle &&
-              !workspace.allRecords.some((item) => item.id === active?.id) && (
-                <button
-                  className="secondary"
-                  disabled={
-                    busy ||
-                    (!!pilot && (sync === "Offline" || sync === "Cached"))
-                  }
-                  onClick={() => {
-                    timer.updateFinish({
-                      practice: true,
-                      saveStarted: false,
-                      reviewSave: undefined,
-                      approvedDue: undefined,
-                    });
-                    if (pilot) void saveFinish();
-                    setError("");
-                  }}
-                >
-                  Save as practice instead
-                </button>
-              )}
-            {detailFields}
-            {(enrolling || (!pilot && revising && !reviewError && finish.outcome)) && (
-              <>
-                <p>
-                  Suggested next revision · <span className="mono">{enrolling
-                    ? shiftDay(today, 1)
-                    : nextTopicSchedule(activeTopic?.schedule?.stage ?? 0, finish.outcome!, today, prefs.intervals).due}</span>
-                </p>
-                <label>
-                  Choose a different date
-                  <input
-                    type="date"
-                    min={shiftDay(today, 1)}
-                    max={shiftDay(today, MAX_REVIEW_INTERVAL_DAYS)}
-                    value={finish.approvedDue ?? ""}
-                    disabled={busy || finish.saveStarted}
-                    onChange={(event) => patch({ approvedDue: event.target.value || undefined })}
-                  />
-                </label>
-                {invalidApprovedDue && <p>{approvedDueError}</p>}
-              </>
-            )}
-            {(sync === "Offline" || sync === "Cached") && (
-              <p>Timer saved on this device. Connect to save the session.</p>
-            )}
             {(!pilot || !revising || finish.saveStarted) && (
               <button
+                type="button"
                 className="primary"
                 disabled={
                   legacySavedSession ||
@@ -1206,63 +1398,18 @@ export function Focus() {
                 }
                 onClick={() => void saveFinish()}
               >
-                {busy ? "Saving…" : finish.saveStarted ? "Retry save" :
-                  enrolling ? "Save session and revision date" : "Save session"}
+                <Save size={16} aria-hidden="true" />
+                <span>
+                  {busy ? "Savingâ€¦" : finish.saveStarted ? "Retry save" :
+                    enrolling ? "Save session and revision date" : "Save study session"}
+                </span>
               </button>
             )}
-            {finish.commitBundle && (finish.commitBundle.changes.length > 1 || finish.commitBundle.blockedOptional ||
-              finish.commitBundle.session.resolved || finish.commitBundle.session.recoveredTopicIds?.length) && (
-              <div className="sf-stack">
-                {finish.commitBundle.blockedOptional && <p role="alert">{finish.commitBundle.blockedOptional}</p>}
-                {measuredOnlyDisposition === "session-saved-optional-diff" && (
-                  <p role="status">Session already saved; optional state differs. Review before making a separate change.</p>
-                )}
-                <small>
-                  This action leaves optional topic and plan records untouched. If the session is already saved, it will report that and leave current optional state for review.
-                </small>
-                <button className="secondary" disabled={busy || sync !== "Synced" || measuredOnlyDisposition === "session-conflict"} onClick={() => void saveMeasuredOnly()}>
-                  {measuredOnlyDisposition === "all-saved" ? "Acknowledge saved updates and close draft"
-                    : measuredOnlyDisposition === "session-saved-optional-diff" ? "Close saved session and review optional state"
-                      : "Save measured time only"}
-                </button>
-              </div>
-            )}
           </div>
-        )}
-        {active && (
-          <button
-            className="secondary compact"
-            disabled={busy}
-            style={{ margin: "0 auto", color: "var(--danger)" }}
-            onClick={() => {
-              if (
-                confirm(
-                  finish?.saveStarted
-                    ? "Clear this local timer draft? Any saved session will remain."
-                    : "Discard this timer?",
-                )
-              ) {
-                update({});
-                timer.clear();
-                if (pilot)
-                  timer.setConfig({
-                    goal: "",
-                    planId: undefined,
-                    block: undefined,
-                    task: undefined,
-                    purpose: "Learning",
-                  });
-                setError("");
-              }
-            }}
-          >
-            <Trash2 size={14} aria-hidden="true" />
-            {finish?.saveStarted ? "Clear timer draft" : "Discard timer"}
-          </button>
-        )}
-        {error && <p className="error" role="alert">{error}</p>}
-        {message && <p role="status">{message}</p>}
-      </section>
-    </>
+        </section>
+      )}
+
+      {error && <p className="error" role="alert" style={{ maxWidth: 520, margin: "0 auto" }}>{error}</p>}
+    </div>
   );
 }
