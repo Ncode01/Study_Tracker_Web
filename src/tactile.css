@@ -819,8 +819,9 @@ textarea:focus {
   font-variation-settings: "SOFT" 60, "WONK" 1;
 }
 
-/* Recessed Enamel Study-Block Tray */
-.squares {
+/* Recessed Enamel Study-Block Tray (Today summary strip only) */
+.todayStats .squares {
+  height: 36px;
   background: var(--soft-deep);
   border-radius: var(--radius-sm);
   padding: 5px;
@@ -831,23 +832,60 @@ textarea:focus {
     0 1px 0 var(--specular);
 }
 
-.squares::after {
+.todayStats .squares::after {
   display: none;
 }
 
-.squares i {
+.todayStats .squares i {
   border-radius: var(--radius-tile);
   box-shadow:
     0 2px 0 rgba(0, 0, 0, 0.22),
     inset 0 1.5px 0 rgba(255, 255, 255, 0.45);
 }
 
-.todayStats .squares {
-  height: 36px;
+/* Classic Colored Boxes in a Notebook — Monthly Study Ledger (exact original look) */
+.graphRow .squares {
+  display: flex;
+  position: relative;
+  height: 100%;
+  padding: 0;
+  gap: 0;
+  border: 0;
+  border-right: 1px solid #76849b66;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
-.legend i,
+.graphRow .squares::after {
+  content: "";
+  display: block;
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #68748a66 1px, transparent 1px) 0 0 /
+    var(--cell) 100%;
+  border-block: 1px solid #68748a44;
+  border-top: none;
+}
+
+.graphRow:first-of-type .squares,
+.scale {
+  border-bottom: 1px solid #76849b66;
+}
+
+.graphRow .squares i {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.notebook .legend i,
 .ledger aside i {
+  border-radius: 0;
+  border: 1px solid #0003;
+  box-shadow: none;
+}
+
+.todayStats .legend i {
   border-radius: 4px;
   border: 0;
   box-shadow:
