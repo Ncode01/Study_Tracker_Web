@@ -6,9 +6,9 @@
 .ft-stage-wrap {
   max-width: 1000px;
   width: 100%;
-  margin: 0 auto 12px;
+  margin: 0 auto 6px;
   display: grid;
-  gap: 8px;
+  gap: 6px;
 }
 
 /* Top Tactical Desk Header */
@@ -374,7 +374,7 @@
 .ft-chrono-card {
   position: relative;
   width: 100%;
-  padding: 14px 18px;
+  padding: 12px 18px 16px;
   border-radius: 16px;
   background: var(--sidebar);
   border: 1px solid var(--border);
@@ -385,37 +385,39 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
 }
 
 /* Corner HUD Brackets & Machined Fastener Dots */
 .ft-bracket {
   position: absolute;
-  width: 14px;
-  height: 14px;
-  border-color: color-mix(in oklab, var(--accent) 48%, transparent);
+  width: 11px;
+  height: 11px;
+  border-color: color-mix(in oklab, var(--accent) 44%, transparent);
   border-style: solid;
   pointer-events: none;
+  z-index: 0;
 }
 
-.ft-bracket.tl { top: 12px; left: 12px; border-width: 2px 0 0 2px; border-top-left-radius: 3px; }
-.ft-bracket.tr { top: 12px; right: 12px; border-width: 2px 2px 0 0; border-top-right-radius: 3px; }
-.ft-bracket.bl { bottom: 12px; left: 12px; border-width: 0 0 2px 2px; border-bottom-left-radius: 3px; }
-.ft-bracket.br { bottom: 12px; right: 12px; border-width: 0 2px 2px 0; border-bottom-right-radius: 3px; }
+.ft-bracket.tl { top: 8px; left: 8px; border-width: 2px 0 0 2px; border-top-left-radius: 3px; }
+.ft-bracket.tr { top: 8px; right: 8px; border-width: 2px 2px 0 0; border-top-right-radius: 3px; }
+.ft-bracket.bl { bottom: 8px; left: 8px; border-width: 0 0 2px 2px; border-bottom-left-radius: 3px; }
+.ft-bracket.br { bottom: 8px; right: 8px; border-width: 0 2px 2px 0; border-bottom-right-radius: 3px; }
 
 .ft-rivet {
   position: absolute;
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   background: var(--border);
   pointer-events: none;
+  z-index: 0;
 }
 
-.ft-rivet.tl { top: 17px; left: 17px; }
-.ft-rivet.tr { top: 17px; right: 17px; }
-.ft-rivet.bl { bottom: 17px; left: 17px; }
-.ft-rivet.br { bottom: 17px; right: 17px; }
+.ft-rivet.tl { top: 12px; left: 12px; }
+.ft-rivet.tr { top: 12px; right: 12px; }
+.ft-rivet.bl { bottom: 12px; left: 12px; }
+.ft-rivet.br { bottom: 12px; right: 12px; }
 
 .ft-chrono-strip {
   width: 100%;
@@ -444,9 +446,10 @@
 /* Dual-Orbit 60-Tick Mechanical Dial Bezel + Conic Progress Ring (Fluid viewport-height fit) */
 .ft-dial-bezel {
   position: relative;
-  width: clamp(192px, 31dvh, 260px);
-  height: clamp(192px, 31dvh, 260px);
-  padding: 12px;
+  z-index: 1;
+  width: clamp(176px, 29.5dvh, 256px);
+  height: clamp(176px, 29.5dvh, 256px);
+  padding: 11px;
   border-radius: 50%;
   background: var(--soft);
   border: 1px solid var(--border);
@@ -680,6 +683,8 @@
 
 /* Idle Mechanical Stepper & 4-Key Preset Switchbank — Side-by-side on desktop to halve height */
 .ft-duration-bank {
+  position: relative;
+  z-index: 1;
   width: 100%;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -803,8 +808,8 @@
 }
 
 .ft-trash-btn {
-  width: 42px;
-  height: 42px;
+  width: 40px;
+  height: 40px;
   flex: none;
   border-radius: 9px;
   background: var(--panel);
@@ -824,8 +829,8 @@
 .ft-transport > .primary,
 .ft-transport > .secondary {
   flex: 1;
-  height: 42px;
-  min-height: 42px;
+  height: 40px;
+  min-height: 40px;
   border-radius: 9px;
   font-family: var(--mono);
   font-size: 12px;
@@ -841,7 +846,7 @@
 /* 6. Telemetry Strip + Quota Liquid Bar + Collapsible Red-Margin Field Notes */
 .ft-telemetry-card {
   width: 100%;
-  padding: 10px 14px;
+  padding: 8px 12px;
   border-radius: 13px;
   background: var(--panel);
   border: 1px solid var(--border);
@@ -850,7 +855,7 @@
     0 12px 24px -8px var(--shadow-ambient),
     inset 0 1.5px 0 var(--specular);
   display: grid;
-  gap: 8px;
+  gap: 6px;
   text-align: left;
 }
 

@@ -284,7 +284,7 @@ export function TodayPaceChart({
       </div>
 
       <div className="nb-pace-chart-wrap">
-        <ResponsiveContainer width="100%" height={300}>
+        <ResponsiveContainer width="100%" height={240}>
           <ComposedChart
             data={pace.points}
             margin={{ top: 18, right: 20, left: -10, bottom: 6 }}

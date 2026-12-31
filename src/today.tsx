@@ -430,16 +430,22 @@ export function Today() {
               </p>
             )}
             {budget.overflowTopic && (
-              <p>
-                {budget.overflowTopic.title} needs {budget.overflow} min more than the remaining budget.
-                <button className="secondary" onClick={() => focus({
-                  subject: budget.overflowTopic!.subject,
-                  topic: budget.overflowTopic!.id,
-                  purpose: "Revising",
-                })}>
+              <div className="sf-stack" style={{ gap: 6, marginTop: 6 }}>
+                <p style={{ margin: 0 }}>
+                  {budget.overflowTopic.title} needs {budget.overflow} min more than the remaining budget.
+                </p>
+                <button
+                  className="secondary"
+                  style={{ width: "fit-content" }}
+                  onClick={() => focus({
+                    subject: budget.overflowTopic!.subject,
+                    topic: budget.overflowTopic!.id,
+                    purpose: "Revising",
+                  })}
+                >
                   Start this review manually
                 </button>
-              </p>
+              </div>
             )}
             {pilot ? (
               <details>

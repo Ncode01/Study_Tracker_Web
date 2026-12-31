@@ -642,6 +642,14 @@ textarea:focus {
   gap: 10px;
 }
 
+.binding .inkSync {
+  margin: -2px 0 0;
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+
 .binding .signature b {
   width: 34px;
   height: 34px;
@@ -884,6 +892,12 @@ textarea:focus {
 }
 
 /* Classic Colored Boxes in a Notebook — Monthly Study Ledger (exact original look) */
+.graphScroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0 16px 4px 0;
+}
+
 .graphRow .squares {
   display: flex;
   position: relative;
@@ -1345,31 +1359,98 @@ textarea:focus {
 
 /* Additional compact vertical polish across Studies, Planner & Notebook */
 .studyTitle {
-  min-height: 54px;
-  padding-bottom: 4px;
+  min-height: 46px;
+  padding-bottom: 2px;
 }
 
 .studyTitle h1 {
-  font-size: clamp(28px, 3vw, 36px);
+  font-size: clamp(24px, 2.6vw, 32px);
+}
+
+/* Fix Studies Atlas Search inner input clipping from global recessed input rules */
+.atlasSearch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--field);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0 10px;
+  box-shadow:
+    inset 0 2.5px 5px var(--well-inset-soft),
+    inset 0 1px 1.5px var(--well-inset),
+    0 1px 0 var(--specular);
+}
+
+.atlasSearch:focus-within {
+  background: var(--panel);
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 3px color-mix(in oklab, var(--accent) 18%, transparent),
+    inset 0 1.5px 3px var(--well-inset-soft);
+}
+
+:root:has([data-workspace]) .atlasSearch input[type="search"] {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 7px 0;
+  font-size: 13px;
+}
+
+:root:has([data-workspace]) .atlasSearch input[type="search"]:focus {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
 
 .pencilTabs {
   gap: 8px;
-  padding-bottom: 8px;
-  margin-bottom: 10px;
+  padding-bottom: 6px;
+  margin-bottom: 8px;
 }
 
 .pencilTabs a {
-  min-height: 36px;
+  min-height: 34px;
+  padding: 6px 12px;
+  font-size: 13.5px;
+}
+
+.atlas {
+  max-height: calc(100dvh - 185px);
 }
 
 .plannerExperience {
-  padding: 12px clamp(12px, 1.5vw, 20px) 16px;
-  gap: 10px;
+  padding: 10px clamp(12px, 1.5vw, 20px) 14px;
+  gap: 8px;
+}
+
+/* Fix Planner clipped date picker input */
+.plannerDatePicker input {
+  width: auto;
+  min-width: 128px;
+  height: 32px;
+  padding: 2px 8px;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+@media (min-width: 900px) {
+  .plannerWork {
+    max-height: calc(100dvh - 165px);
+    overflow-y: auto;
+  }
+}
+
+.plannerWorkItem {
+  padding: 5px 0 7px;
 }
 
 .nb-panel {
-  padding: 13px 16px;
+  padding: 12px 15px;
 }
 
 .nb-chart {
@@ -1381,16 +1462,26 @@ textarea:focus {
 }
 
 .nb-nav {
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .nb-filter {
-  margin-bottom: 10px;
-  padding: 8px 12px;
+  margin-bottom: 8px;
+  padding: 7px 12px;
+  width: fit-content;
+  max-width: 100%;
 }
 
 .page-header {
-  margin-bottom: 12px;
+  margin-bottom: 10px;
+}
+
+.todayPage .sf-row {
+  padding-block: 6px;
+}
+
+.todayStats {
+  gap: 6px;
 }
 
 /* Print safety — keep clean light A4 landscape ledger */

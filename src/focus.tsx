@@ -450,7 +450,7 @@ export function Focus() {
         <textarea
           className="lined-notes"
           maxLength={500}
-          placeholder="Jot key insights, mistakes, or where you left offâ€¦"
+          placeholder="Jot key insights, mistakes, or where you left off…"
           value={values.notes ?? ""}
           disabled={busy || values.saveStarted}
           onChange={(event) => patch({ notes: event.target.value })}
@@ -593,15 +593,15 @@ export function Focus() {
       : `${activeSubject?.title ?? "Focus"} focus session`
     : `${subject?.title ?? "Study"} focus session`;
   const subheadingText = !active
-    ? `${config.mode} Â· ${config.focus}m target`
+    ? `${config.mode} · ${config.focus}m target`
     : finish
-      ? `Locked ${fmtMS(finish.seconds)} Â· ready to save`
+      ? `Locked ${fmtMS(finish.seconds)} · ready to save`
       : isOvertime
-        ? `Overtime Â· +${fmtMS(overtimeSeconds)} beyond ${active.focus}m goal`
-        : `${phaseLabel} Â· ${fmtMS(Math.floor(currentElapsedMs / 1000))} elapsed Â· ${active.phase === "break" ? active.rest : active.focus}m goal`;
+        ? `Overtime · +${fmtMS(overtimeSeconds)} beyond ${active.focus}m goal`
+        : `${phaseLabel} · ${fmtMS(Math.floor(currentElapsedMs / 1000))} elapsed · ${active.phase === "break" ? active.rest : active.focus}m goal`;
   const currentTopicLabel = active
-    ? (activeIsTemp ? "Temporary Â· total time only" : (activeTopic?.title ?? "General study"))
-    : (configIsTemp ? "Temporary Â· total time only" : (leaf?.title ?? "Choose topic"));
+    ? (activeIsTemp ? "Temporary · total time only" : (activeTopic?.title ?? "General study"))
+    : (configIsTemp ? "Temporary · total time only" : (leaf?.title ?? "Choose topic"));
   const tickIndices = Array.from({ length: 60 }, (_, i) => i);
 
   if (!timer.timerWritable) {
@@ -657,7 +657,7 @@ export function Focus() {
           </Link>
           <span className="ft-safe-pill">
             <i className="ft-pulse-dot" data-tone={isOvertime ? "overtime" : isPaused ? "amber" : undefined} aria-hidden="true" />
-            <span>LOCAL TIMER SAFE Â· ASIA/COLOMBO</span>
+            <span>LOCAL TIMER SAFE · ASIA/COLOMBO</span>
           </span>
         </div>
         <div className="ft-header-left">
@@ -791,7 +791,7 @@ export function Focus() {
 
               {configIsTemp ? (
                 <small>
-                  Temporary subject until {subject?.until ?? "2027-01-24"} Â· logs total time only (excluded from A/L catch-up and syllabus).
+                  Temporary subject until {subject?.until ?? "2027-01-24"} · logs total time only (excluded from A/L catch-up and syllabus).
                 </small>
               ) : (
                 <>
@@ -877,7 +877,7 @@ export function Focus() {
 
             {!active && (
               <div className="ft-chrono-strip">
-                <span>CHRONO Â· 01</span>
+                <span>CHRONO · 01</span>
                 <span>60-TICK CAL</span>
               </div>
             )}
@@ -949,7 +949,7 @@ export function Focus() {
                     <p className="ft-subreadout">
                       {!active
                         ? `${config.focus}m ${config.mode.toLowerCase()} goal`
-                        : `${fmtMS(Math.floor(currentElapsedMs / 1000))} elapsed Â· ${active.phase === "break" ? active.rest : active.focus}m goal`}
+                        : `${fmtMS(Math.floor(currentElapsedMs / 1000))} elapsed · ${active.phase === "break" ? active.rest : active.focus}m goal`}
                     </p>
                   </div>
                 </div>
@@ -1136,7 +1136,7 @@ export function Focus() {
                     <textarea
                       className="lined-notes"
                       maxLength={500}
-                      placeholder="Jot down derivations, page numbers, or questionsâ€¦"
+                      placeholder="Jot down derivations, page numbers, or questions…"
                       value={values.notes ?? ""}
                       disabled={busy}
                       onChange={(event) => patch({ notes: event.target.value })}
@@ -1160,7 +1160,7 @@ export function Focus() {
               </span>
               <h2>{activeTopic?.title ?? activeSubject?.title ?? "Focus session"}</h2>
               <p>
-                {activeSubject?.title ?? "Study"} Â· {active?.purpose ?? "Practicing"} Â· independent-study
+                {activeSubject?.title ?? "Study"} · {active?.purpose ?? "Practicing"} · independent-study
               </p>
             </div>
             <div className="ft-finish-stats">
@@ -1194,7 +1194,7 @@ export function Focus() {
                         : "Choose an outcome to save with its suggested date."}
                     </small>
                     <small>
-                      Estimated next revision Â·{" "}
+                      Estimated next revision ·{" "}
                       {formatDuration(reviewEstimate(activeTopic, prefs) * 60)}
                     </small>
                     <div className="ft-outcome-grid">
@@ -1225,7 +1225,7 @@ export function Focus() {
                     <details>
                       <summary>
                         {finish.approvedDue
-                          ? "Chosen date Â· " + finish.approvedDue
+                          ? "Chosen date · " + finish.approvedDue
                           : "Choose a different date"}
                       </summary>
                       <label>
@@ -1266,10 +1266,10 @@ export function Focus() {
               )}
 
               {pilot && finish.outcome && (
-                <p>Review outcome Â· <strong>{finish.outcome}</strong></p>
+                <p>Review outcome · <strong>{finish.outcome}</strong></p>
               )}
               {pilot && revising && finish.saveStarted && finish.approvedDue && (
-                <p>Chosen date Â· <span className="mono">{finish.approvedDue}</span></p>
+                <p>Chosen date · <span className="mono">{finish.approvedDue}</span></p>
               )}
               {reviewError && (
                 <p>Review is unavailable because this topic changed, was reviewed today, or is no longer active.</p>
@@ -1311,7 +1311,7 @@ export function Focus() {
               {(enrolling || (!pilot && revising && !reviewError && finish.outcome)) && (
                 <>
                   <p>
-                    Suggested next revision Â· <span className="mono">{enrolling
+                    Suggested next revision · <span className="mono">{enrolling
                       ? shiftDay(today, 1)
                       : nextTopicSchedule(activeTopic?.schedule?.stage ?? 0, finish.outcome!, today, prefs.intervals).due}</span>
                   </p>
@@ -1400,7 +1400,7 @@ export function Focus() {
               >
                 <Save size={16} aria-hidden="true" />
                 <span>
-                  {busy ? "Savingâ€¦" : finish.saveStarted ? "Retry save" :
+                  {busy ? "Saving…" : finish.saveStarted ? "Retry save" :
                     enrolling ? "Save session and revision date" : "Save study session"}
                 </span>
               </button>
