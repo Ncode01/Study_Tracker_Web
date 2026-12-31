@@ -1,10 +1,12 @@
+import { Minus, Pause, Play, Plus, RotateCcw, Sparkles, Check, Trash2, Lock } from "lucide-react";
 import { useLeaveGuard } from "./use-leave-guard";
 import { useStartFocus } from "./study-ui";
 import { useLocation } from "react-router-dom";
 import type { FinishDraft } from "./timer";
 import { freezeOrdinaryFinish, inspectFrozenFinish, measuredFocusSession } from "./focus-finish";
 import { SingleTopic } from "./topic-picker";
-import { profileFor } from "./pilot";
+import { palette, profileFor } from "./pilot";
+import { subjectGroup } from "./notebook-data";
 import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "./dashboard";
 import {
@@ -445,7 +447,9 @@ export function Focus() {
       <label>
         Session note
         <textarea
+          className="lined-notes"
           maxLength={500}
+          placeholder="Jot key insights, mistakes, or where you left off…"
           value={values.notes ?? ""}
           disabled={busy || values.saveStarted}
           onChange={(event) => patch({ notes: event.target.value })}
@@ -523,34 +527,101 @@ export function Focus() {
       )}
     </div>
   );
+  const dialSubjectColor = palette[subjectGroup(active?.subject ?? subject?.id)];
+  const isRunning = Boolean(active && !finish && !recovered && active.runMono !== null);
+  const isPaused = Boolean(active && !finish && !recovered && active.runMono === null);
+  const activeGoalMs = (active?.phase === "break" ? (active.rest || 5) : (active?.focus || 60)) * 60000;
+  const idleGoalMs = (config.mode === "Pomodoro" ? (config.focus || 25) : (config.focus || 60)) * 60000;
+  const currentElapsedMs = active
+    ? active.phase === "break"
+      ? Math.max(0, active.rest * 60000 - (clock - (active.runMono ?? clock)))
+      : focusMs - active.roundStart
+    : 0;
+  const isOvertime = Boolean(
+    active &&
+      !finish &&
+      active.phase === "focus" &&
+      active.mode === "Stopwatch" &&
+      active.focus > 0 &&
+      currentElapsedMs > activeGoalMs,
+  );
+  const overtimeSeconds = isOvertime ? Math.floor((currentElapsedMs - activeGoalMs) / 1000) : 0;
+  const fillPercent = !active
+    ? 18
+    : active.phase === "break"
+      ? Math.max(8, Math.min(100, (currentElapsedMs / Math.max(1, activeGoalMs)) * 100))
+      : Math.max(10, Math.min(96, (currentElapsedMs / Math.max(1, activeGoalMs || idleGoalMs)) * 100));
+  const statusTone = isOvertime
+    ? "overtime"
+    : isRunning
+      ? "running"
+      : isPaused
+        ? "paused"
+        : "idle";
+  const statusLabel = !active
+    ? "Ready to focus"
+    : finish
+      ? "Session frozen · ready to save"
+      : recovered
+        ? "Interrupted · review time"
+        : isOvertime
+          ? `Overtime · +${Math.floor(overtimeSeconds / 60)}:${String(overtimeSeconds % 60).padStart(2, "0")} bonus`
+          : active.phase === "break"
+            ? `Break · ${active.rest}m rest`
+            : isRunning
+              ? `${active.mode} · recording`
+              : `${active.mode} · paused`;
+  const clockDisplay = !active
+    ? `${String(config.focus).padStart(2, "0")}:00`
+    : time;
+  const dialSubLabel = !active
+    ? `${config.mode} target`
+    : finish
+      ? "Locked duration"
+      : active.mode === "Stopwatch"
+        ? `Goal ${active.focus}m`
+        : active.phase === "break"
+          ? "Rest remaining"
+          : "Time remaining";
+  const tickIndices = Array.from({ length: 60 }, (_, i) => i);
+
   if (!timer.timerWritable) {
     const controlled = timerOwnership === "other";
     return (
       <>
         <PageHeader title="Focus" />
         <section
-          className="panel inset sf-focus sf-stack"
+          className="fs-shell"
           role={controlled || timerOwnership === "error" ? "alert" : "status"}
         >
-          <h2>{controlled ? "Timer is controlled in another tab" : "Checking timer control"}</h2>
-          <p>
-            {controlled
-              ? "Close or sign out of the tab controlling this timer, then retry here. Your timer draft is protected from changes in this tab."
-              : timerOwnership === "error"
-                ? "Timer ownership could not be checked. Retry before using Focus."
-                : "Focus controls stay unavailable until this tab can safely read the timer draft."}
-          </p>
-          <button
-            className="secondary"
-            onClick={() => edit("session", { date: dayKey(), subject: subject?.id })}
-          >
-            Manual entry
-          </button>
-          {(controlled || timerOwnership === "error") && (
-            <button className="secondary" onClick={retryTimerOwnership}>
-              Retry timer control
-            </button>
-          )}
+          <div className="fs-alert-card">
+            <div className="fs-status-badge" data-tone="paused">
+              <Lock size={13} aria-hidden="true" />
+              <span>{controlled ? "Tab locked" : "Checking control"}</span>
+            </div>
+            <h2>{controlled ? "Timer is controlled in another tab" : "Checking timer control"}</h2>
+            <p>
+              {controlled
+                ? "Close or sign out of the tab controlling this timer, then retry here. Your timer draft is protected from changes in this tab."
+                : timerOwnership === "error"
+                  ? "Timer ownership could not be checked. Retry before using Focus."
+                  : "Focus controls stay unavailable until this tab can safely read the timer draft."}
+            </p>
+            <div className="fs-actions">
+              <button
+                className="secondary"
+                onClick={() => edit("session", { date: dayKey(), subject: subject?.id })}
+              >
+                Manual entry
+              </button>
+              {(controlled || timerOwnership === "error") && (
+                <button className="primary" onClick={retryTimerOwnership}>
+                  <RotateCcw size={16} aria-hidden="true" />
+                  Retry timer control
+                </button>
+              )}
+            </div>
+          </div>
         </section>
       </>
     );
@@ -559,26 +630,60 @@ export function Focus() {
     <>
       <PageHeader title="Focus" />
       <section
-        className="panel inset sf-focus sf-stack"
+        className="fs-shell sf-focus"
         data-setup={pilot && !active ? true : undefined}
+        style={{ "--dial-color": dialSubjectColor } as React.CSSProperties}
       >
-        {!active && <button className="secondary" onClick={() => edit("session", { date: dayKey(), subject: subject?.id })}>
-          Manual entry
-        </button>}
-        {resource && <a href={resource} target="_blank" rel="noreferrer">Open recording or lesson resource</a>}
-        {recordingSeries && <p>{recordingSeries.title}</p>}
-        {active?.work && (lesson?.topicIds ?? recording?.topicIds)?.length ? (
-          <small>{(lesson?.topicIds ?? recording?.topicIds)?.map((id) => topics.byId.get(id)?.title).filter(Boolean).join(" · ")}</small>
-        ) : null}
+        <div className="fs-topbar">
+          <span className="fs-status-badge" data-tone={statusTone}>
+            {isOvertime ? (
+              <Sparkles size={13} aria-hidden="true" />
+            ) : (
+              <i className="fs-dot" aria-hidden="true" />
+            )}
+            <span>{statusLabel}</span>
+          </span>
+          {!active && (
+            <button
+              className="secondary compact"
+              onClick={() => edit("session", { date: dayKey(), subject: subject?.id })}
+            >
+              Manual entry
+            </button>
+          )}
+        </div>
 
+        {/* Mode Segmented Tray (Timer Off Setup) */}
+        {!active && (
+          <div className="fs-mode-tray" role="group" aria-label="Timer mode">
+            {(["Stopwatch", "Countdown", "Pomodoro"] as const).map((mode) => (
+              <button
+                type="button"
+                key={mode}
+                aria-pressed={config.mode === mode}
+                onClick={() => {
+                  timer.setConfig({
+                    mode,
+                    focus: mode === "Pomodoro" ? 25 : config.focus === 25 ? 60 : config.focus,
+                    rest: 5,
+                  });
+                }}
+              >
+                {mode}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Active Session Context Headline */}
         {active && (
-          <div>
+          <div className="fs-headline">
             {pilot && active.goal && <p className="scribble">{active.goal}</p>}
-            <strong>
+            <h2>
               {archived
                 ? "Legacy timer"
                 : (activeSubject?.title ?? "Focus session")}
-            </strong>
+            </h2>
             <p>
               {activeIsTemp
                 ? "Temporary · logs total time only"
@@ -586,25 +691,122 @@ export function Focus() {
                   active.purpose ||
                   (active.mode === "Stopwatch" ? "Study session" : active.mode)}
             </p>
+            {resource && (
+              <a className="text-link" href={resource} target="_blank" rel="noreferrer">
+                Open recording or lesson resource
+              </a>
+            )}
+            {recordingSeries && <p>{recordingSeries.title}</p>}
+            {active.work && (lesson?.topicIds ?? recording?.topicIds)?.length ? (
+              <small>
+                {(lesson?.topicIds ?? recording?.topicIds)
+                  ?.map((id) => topics.byId.get(id)?.title)
+                  .filter(Boolean)
+                  .join(" · ")}
+              </small>
+            ) : null}
           </div>
         )}
-        <div className="sf-clock" aria-label="Focus time">
-          {time}
+
+        {/* 3D Liquid-Wave Tactical Dial */}
+        <div
+          className="fs-dial-stage"
+          data-running={isRunning || undefined}
+          data-overtime={isOvertime || undefined}
+          style={{ "--fill": `${fillPercent.toFixed(1)}%` } as React.CSSProperties}
+        >
+          <svg className="fs-orbit-outer" viewBox="0 0 264 264" aria-hidden="true">
+            <circle cx="132" cy="132" r="128" fill="none" stroke="currentColor" strokeWidth="1.2" strokeDasharray="16 8 4 8" />
+          </svg>
+          <svg className="fs-orbit-inner" viewBox="0 0 250 250" aria-hidden="true">
+            <circle cx="125" cy="125" r="121" fill="none" stroke="currentColor" strokeWidth="1.4" strokeDasharray="28 52" />
+          </svg>
+          <svg className="fs-ticks" viewBox="0 0 240 240" aria-hidden="true">
+            {tickIndices.map((i) => (
+              <line
+                key={i}
+                x1="120"
+                y1={i % 5 === 0 ? "3" : "5"}
+                x2="120"
+                y2={i % 5 === 0 ? "13" : "10"}
+                stroke="currentColor"
+                strokeWidth={i % 5 === 0 ? "1.8" : "1"}
+                transform={`rotate(${i * 6} 120 120)`}
+              />
+            ))}
+          </svg>
+          <div className="fs-dial-bezel">
+            <div className="fs-dial-face">
+              <div className="fs-liquid" aria-hidden="true">
+                <svg className="fs-wave fs-wave-back" viewBox="0 0 1200 120" preserveAspectRatio="none">
+                  <path d="M0,48 C150,92 300,8 450,48 C600,88 750,12 900,48 C1050,84 1150,24 1200,48 L1200,120 L0,120 Z" />
+                </svg>
+                <svg className="fs-wave fs-wave-front" viewBox="0 0 1200 120" preserveAspectRatio="none">
+                  <path d="M0,56 C180,14 360,96 540,56 C720,16 900,92 1080,56 C1140,44 1175,50 1200,56 L1200,120 L0,120 Z" />
+                </svg>
+                <div className="fs-bubbles">
+                  <span />
+                  <span />
+                  <span />
+                </div>
+              </div>
+              <div className="fs-dial-readout">
+                <div className="fs-clock" aria-label="Focus time">
+                  {clockDisplay}
+                </div>
+                <span className="fs-clock-sub">{dialSubLabel}</span>
+              </div>
+            </div>
+          </div>
         </div>
+
+        {/* Timer Off — Duration Stepper, Presets & Context Tray */}
         {!active && (
           <>
-            <div className="sf-fields">
-              {pilot ? (
-                <div
-                  className="actions focusSubjects"
-                  role="group"
-                  aria-label="Subject"
+            <div className="fs-stepper" role="group" aria-label="Target duration">
+              <button
+                type="button"
+                className="fs-step-btn"
+                aria-label="Decrease duration by 5 minutes"
+                onClick={() => timer.setConfig({ focus: Math.max(5, config.focus - 5) })}
+              >
+                <Minus size={18} aria-hidden="true" />
+              </button>
+              <span className="mono" style={{ fontWeight: 700, fontSize: 15 }}>
+                {config.focus} min
+              </span>
+              <button
+                type="button"
+                className="fs-step-btn"
+                aria-label="Increase duration by 5 minutes"
+                onClick={() => timer.setConfig({ focus: Math.min(240, config.focus + 5) })}
+              >
+                <Plus size={18} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="fs-presets" role="group" aria-label="Quick duration presets">
+              {[25, 45, 60, 90].map((m) => (
+                <button
+                  type="button"
+                  key={m}
+                  aria-pressed={config.focus === m}
+                  onClick={() => timer.setConfig({ focus: m })}
                 >
+                  {m}m
+                </button>
+              ))}
+            </div>
+
+            <div className="fs-setup-tray">
+              {pilot ? (
+                <div className="fs-pills" role="group" aria-label="Subject">
                   {subjects.map((s) => (
                     <button
                       type="button"
                       key={s.id}
-                      className="secondary"
+                      className="fs-pill"
+                      style={{ "--pill-color": palette[subjectGroup(s.id)] } as React.CSSProperties}
                       aria-pressed={s.id === subject?.id}
                       onClick={() => {
                         if (s.id !== subject?.id) {
@@ -631,7 +833,8 @@ export function Focus() {
                         setError("");
                       }}
                     >
-                      {s.title}
+                      <i className="fs-subj-dot" aria-hidden="true" />
+                      <span>{s.title}</span>
                     </button>
                   ))}
                 </div>
@@ -661,6 +864,7 @@ export function Focus() {
                   </select>
                 </label>
               )}
+
               {!configIsTemp && (pilot && subject ? (
                 <SingleTopic
                   key={subject.id}
@@ -691,15 +895,14 @@ export function Focus() {
                     ))}
                   </select>
                 </label>
-              ))}{" "}
+              ))}
+
               {configIsTemp ? (
-                <p>
-                  <small>
-                    Temporary subject until {subject?.until ?? "2027-01-24"} ·
-                    logs toward total study time only (excluded from A/L
-                    catch-up and syllabus).
-                  </small>
-                </p>
+                <small>
+                  Temporary subject until {subject?.until ?? "2027-01-24"} ·
+                  logs toward total study time only (excluded from A/L
+                  catch-up and syllabus).
+                </small>
               ) : (
                 <label>
                   Purpose
@@ -718,12 +921,10 @@ export function Focus() {
                   </select>
                 </label>
               )}
-            </div>
-            {pilot && (
-              <details>
-                <summary>Intention (optional)</summary>
+
+              {pilot && (
                 <label>
-                  Intention
+                  Intention (optional)
                   <input
                     maxLength={160}
                     placeholder="What would you like to work on?"
@@ -731,21 +932,27 @@ export function Focus() {
                     onChange={(e) => timer.setConfig({ goal: e.target.value })}
                   />
                 </label>
-              </details>
-            )}
-            <button className="primary" onClick={start} disabled={!subject}>
-              Start focus
-            </button>
+              )}
+            </div>
+
+            <div className="fs-actions">
+              <button className="primary" onClick={start} disabled={!subject}>
+                <Play size={18} aria-hidden="true" />
+                Start focus
+              </button>
+            </div>
           </>
         )}
+
+        {/* Interrupted / Crash Recovery Card */}
         {active && recovered && (
-          <div className="recovery sf-stack">
+          <div className="fs-alert-card">
             <p>
               The timer was interrupted. Count the elapsed time since the last
               checkpoint?
             </p>
-            <div className="actions">
-              <button className="secondary" onClick={() => timer.resolve(true)}>
+            <div className="fs-actions">
+              <button className="primary" onClick={() => timer.resolve(true)}>
                 Count elapsed time
               </button>
               <button
@@ -757,8 +964,10 @@ export function Focus() {
             </div>
           </div>
         )}
+
+        {/* Timer On — Running / Paused Tactile Action Row */}
         {active && !finish && !recovered && (
-          <div className="actions">
+          <div className="fs-actions">
             <button
               className="secondary"
               onClick={() => {
@@ -767,7 +976,17 @@ export function Focus() {
                 else timer.pause();
               }}
             >
-              {active.runMono === null ? "Resume" : "Pause"}
+              {active.runMono === null ? (
+                <>
+                  <Play size={18} aria-hidden="true" />
+                  Resume
+                </>
+              ) : (
+                <>
+                  <Pause size={18} aria-hidden="true" />
+                  Pause
+                </>
+              )}
             </button>
             <button
               className="primary"
@@ -789,18 +1008,22 @@ export function Focus() {
                 }
               }}
             >
+              <Check size={18} aria-hidden="true" />
               Finish
             </button>
           </div>
         )}
+
         {pilot && active && !archived && !recovered && !finish && (
-          <details>
-            <summary>Session details (optional)</summary>
+          <details className="fs-notes-box">
+            <summary>Session details & notes (optional)</summary>
             {detailFields}
           </details>
         )}
+
+        {/* Frozen Finish Draft Card */}
         {finish && (
-          <div className="sf-form">
+          <div className="fs-finish-card sf-form">
             {pilot &&
               revising &&
               activeTopic?.schedule &&
@@ -842,10 +1065,11 @@ export function Focus() {
                     <small>Leave blank to use the suggested date.</small>
                   </details>
                   {invalidApprovedDue && <p>{approvedDueError}</p>}
-                  <div className="actions">
+                  <div className="fs-outcome-grid">
                     {REVIEW_OUTCOMES.map((outcome) => (
                       <button
                         key={outcome}
+                        data-outcome={outcome}
                         disabled={
                           busy ||
                           invalidApprovedDue ||
@@ -853,21 +1077,22 @@ export function Focus() {
                           sync === "Cached" ||
                           sync === "Error"
                         }
-                        className="secondary"
                         onClick={() => {
                           timer.updateFinish({ outcome });
                           void saveFinish();
                         }}
                       >
-                        {outcome} ·{" "}
-                        {
-                          nextTopicSchedule(
-                            activeTopic?.schedule?.stage ?? 0,
-                            outcome,
-                            today,
-                            prefs.intervals,
-                          ).due
-                        }
+                        <span>{outcome}</span>
+                        <small className="mono">
+                          {
+                            nextTopicSchedule(
+                              activeTopic?.schedule?.stage ?? 0,
+                              outcome,
+                              today,
+                              prefs.intervals,
+                            ).due
+                          }
+                        </small>
                       </button>
                     ))}
                   </div>
@@ -895,10 +1120,10 @@ export function Focus() {
               </label>
             )}
             {pilot && finish.outcome && (
-              <p>Review outcome · {finish.outcome}</p>
+              <p>Review outcome · <strong>{finish.outcome}</strong></p>
             )}
             {pilot && revising && finish.saveStarted && finish.approvedDue && (
-              <p>Chosen date · {finish.approvedDue}</p>
+              <p>Chosen date · <span className="mono">{finish.approvedDue}</span></p>
             )}
             {reviewError && (
               <p>
@@ -943,13 +1168,13 @@ export function Focus() {
                   Save as practice instead
                 </button>
               )}
-            {detailFields}{" "}
+            {detailFields}
             {(enrolling || (!pilot && revising && !reviewError && finish.outcome)) && (
               <>
                 <p>
-                  Suggested next revision · {enrolling
+                  Suggested next revision · <span className="mono">{enrolling
                     ? shiftDay(today, 1)
-                    : nextTopicSchedule(activeTopic?.schedule?.stage ?? 0, finish.outcome!, today, prefs.intervals).due}
+                    : nextTopicSchedule(activeTopic?.schedule?.stage ?? 0, finish.outcome!, today, prefs.intervals).due}</span>
                 </p>
                 <label>
                   Choose a different date
@@ -1006,8 +1231,9 @@ export function Focus() {
         )}
         {active && (
           <button
-            className="secondary"
+            className="secondary compact"
             disabled={busy}
+            style={{ margin: "0 auto", color: "var(--danger)" }}
             onClick={() => {
               if (
                 confirm(
@@ -1030,10 +1256,11 @@ export function Focus() {
               }
             }}
           >
+            <Trash2 size={14} aria-hidden="true" />
             {finish?.saveStarted ? "Clear timer draft" : "Discard timer"}
           </button>
         )}
-        {error && <p role="alert">{error}</p>}
+        {error && <p className="error" role="alert">{error}</p>}
         {message && <p role="status">{message}</p>}
       </section>
     </>

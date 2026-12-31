@@ -18,10 +18,10 @@ export const profileFor = (username: string): WorkspaceProfile | undefined =>
       }
     : undefined;
 export const palette = {
-  Maths: "#E99C49",
-  Chemistry: "#C68DBB",
-  Physics: "#E8D34F",
-  Other: "#91AB91",
+  Maths: "#F2B05E",
+  Chemistry: "#D186C5",
+  Physics: "#6898F8",
+  Other: "#4CA888",
 };
 export function recall(key: string) {
   try {

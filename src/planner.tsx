@@ -1308,7 +1308,7 @@ export function Agenda({
     const subject = itemsOf(items, "subject").find(
       (s) => s.id === (item.subject ?? task?.subject),
     );
-    const color = study ? palette[subjectGroup(subject?.id)] : "#91AB91";
+    const color = study ? palette[subjectGroup(subject?.id)] : "#4CA888";
     const conflict =
       timeConflict ||
       (item.kind === "block" && item.task && task?.date !== date);

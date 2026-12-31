@@ -1,0 +1,1281 @@
+/* ==========================================================================
+   StudyForge (Trululu) — Analog Tactical 3D Notebook Design System
+   Palette: Cool Slate-Indigo Stationery (#F8F9FF light / #0B0E14 dark)
+   Typography: "Field Press" — Fraunces Variable + Bricolage Grotesque Variable
+               + Space Mono + Caveat Variable (sparingly)
+   Motion: Compositor-only CSS liquid waves, flowing gradients, spring keycaps,
+           View Transitions & @starting-style reveals (reduced-motion safe).
+   ========================================================================== */
+
+:root,
+:root[data-theme="light"],
+:root[data-theme="light"]:has([data-workspace="nadula"]) {
+  color-scheme: light;
+  /* Core stationery surface ramp */
+  --bg: #f8f9ff;
+  --sidebar: #f0f3fe;
+  --panel: #ffffff;
+  --soft: #e9eefa;
+  --soft-deep: #e3e8f5;
+  --highest: #dce3f2;
+  --field: #f0f3fe;
+  --border: #d3dae9;
+  --edge: #abb2c0;
+  --outline: #747b88;
+
+  /* Ink hierarchy */
+  --text: #2b333e;
+  --muted: #585f6c;
+  --dim: #667085;
+
+  /* Accents — Slate-Indigo + Sienna + Teal-Jade */
+  --accent: #525d8c;
+  --accent-deep: #343f6d;
+  --accent-ink: #faf8ff;
+  --accent-soft: #e9eefa;
+  --accent-container: #bcc7fd;
+  --secondary: #984900;
+  --secondary-deep: #692b00;
+  --secondary-soft: #ffdbc7;
+  --tertiary: #006b63;
+  --tertiary-soft: #a7fef3;
+  --violet: #525d8c;
+  --violet-soft: #e9eefa;
+
+  /* Semantic */
+  --success: #006b63;
+  --success-bright: #4ca888;
+  --warning: #984900;
+  --warning-bright: #f2b05e;
+  --danger: #c00815;
+  --danger-deep: #82000a;
+  --highlighter: #f6df78;
+  --now-red: #dc2626;
+
+  /* Shared Subject Reporting Palette */
+  --subj-maths: #f2b05e;
+  --subj-maths-lip: #c18332;
+  --subj-physics: #6898f8;
+  --subj-physics-lip: #3668cc;
+  --subj-chemistry: #d186c5;
+  --subj-chemistry-lip: #9d5491;
+  --subj-other: #4ca888;
+  --subj-other-lip: #2b7b60;
+
+  /* Paper & Grid tokens */
+  --sheet: rgba(255, 255, 255, 0.88);
+  --wash: #e9eefa;
+  --rule: 1px solid #d3dae9;
+  --faint: 1px solid rgba(82, 93, 140, 0.14);
+  --focus: #525d8c;
+  --pending: #984900;
+  --covered: #006b63;
+  --flag: #984900;
+  --error: #c00815;
+
+  /* Engineering graph-paper grid (20px minor + 100px major) */
+  --grid-minor: rgba(82, 93, 140, 0.045);
+  --grid-major: rgba(82, 93, 140, 0.09);
+  --margin-red: rgba(192, 8, 21, 0.18);
+  --ruled-blue: rgba(82, 93, 140, 0.13);
+
+  /* Sculpted 3D lips, specular rims & ambient shadows */
+  --lip-card: #d3dae9;
+  --lip-key: #b6bfd3;
+  --lip-primary: #343f6d;
+  --specular: rgba(255, 255, 255, 0.96);
+  --specular-btn: rgba(255, 255, 255, 0.34);
+  --shadow-ambient: rgba(43, 51, 62, 0.12);
+  --shadow-ambient-strong: rgba(43, 51, 62, 0.18);
+  --well-inset: rgba(43, 51, 62, 0.10);
+  --well-inset-soft: rgba(43, 51, 62, 0.06);
+
+  /* Typography — "Field Press" */
+  --serif: "Fraunces Variable", Georgia, serif;
+  --sans: "Bricolage Grotesque Variable", "Noto Sans Sinhala", system-ui, sans-serif;
+  --mono: "Space Mono", ui-monospace, monospace;
+  --hand: "Caveat Variable", Georgia, serif;
+
+  /* Shape & Motion */
+  --radius-tile: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
+  --spring-press: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --spring-settle: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-liquid: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring-bouncy: linear(
+    0, 0.016 0.6%, 0.08 1.5%, 0.32 3.8%, 0.92 10%, 1.08 14.5%,
+    1.03 20%, 0.99 28%, 1.005 40%, 1
+  );
+
+  font-family: var(--sans);
+  accent-color: var(--accent);
+}
+
+:root[data-theme="dark"],
+:root:has([data-workspace="nadula"]) {
+  color-scheme: dark;
+}
+
+:root[data-theme="dark"],
+:root[data-theme="dark"]:has([data-workspace="nadula"]) {
+  --bg: #0b0e14;
+  --sidebar: #0f141b;
+  --panel: #141a22;
+  --soft: #1a2029;
+  --soft-deep: #1f2631;
+  --highest: #252d38;
+  --field: #0f141b;
+  --border: #2a3342;
+  --edge: #414854;
+  --outline: #6e7683;
+
+  --text: #dee6f5;
+  --muted: #a4abb9;
+  --dim: #7f899c;
+
+  --accent: #bdc4ee;
+  --accent-deep: #495174;
+  --accent-ink: #141926;
+  --accent-soft: #1f2634;
+  --accent-container: #495174;
+  --secondary: #ffb689;
+  --secondary-deep: #693000;
+  --secondary-soft: #3a2315;
+  --tertiary: #a4fbf0;
+  --tertiary-soft: #122c2a;
+  --violet: #bdc4ee;
+  --violet-soft: #202536;
+
+  --success: #4ca888;
+  --success-bright: #6bd0ac;
+  --warning: #ffb689;
+  --warning-bright: #f2b05e;
+  --danger: #ff7165;
+  --danger-deep: #7f1418;
+  --highlighter: rgba(246, 223, 120, 0.36);
+  --now-red: #f87171;
+
+  --sheet: rgba(20, 26, 34, 0.90);
+  --wash: #1f2634;
+  --rule: 1px solid #2b3444;
+  --faint: 1px solid rgba(189, 196, 238, 0.12);
+  --focus: #bdc4ee;
+  --pending: #ffb689;
+  --covered: #6bd0ac;
+  --flag: #f2b05e;
+  --error: #ff7165;
+
+  --grid-minor: rgba(189, 196, 238, 0.038);
+  --grid-major: rgba(189, 196, 238, 0.075);
+  --margin-red: rgba(255, 113, 101, 0.22);
+  --ruled-blue: rgba(189, 196, 238, 0.11);
+
+  --lip-card: #06080c;
+  --lip-key: #05070a;
+  --lip-primary: #636fa8;
+  --specular: rgba(255, 255, 255, 0.09);
+  --specular-btn: rgba(255, 255, 255, 0.42);
+  --shadow-ambient: rgba(0, 0, 0, 0.46);
+  --shadow-ambient-strong: rgba(0, 0, 0, 0.62);
+  --well-inset: rgba(0, 0, 0, 0.48);
+  --well-inset-soft: rgba(0, 0, 0, 0.28);
+}
+
+/* Re-assert pilot light theme when light is chosen (beats notebook.css) */
+:root[data-theme="light"]:has([data-workspace="nadula"]) {
+  --bg: #f8f9ff;
+  --sidebar: #f0f3fe;
+  --panel: #ffffff;
+  --soft: #e9eefa;
+  --field: #f0f3fe;
+  --border: #d3dae9;
+  --text: #2b333e;
+  --muted: #585f6c;
+  --dim: #667085;
+  --accent: #525d8c;
+  --accent-ink: #faf8ff;
+  --accent-soft: #e9eefa;
+  --violet: #525d8c;
+  --violet-soft: #e9eefa;
+}
+
+/* --------------------------------------------------------------------------
+   Base Canvas — Engineering Graph-Paper Studio Desk
+   -------------------------------------------------------------------------- */
+body {
+  font-family: var(--sans);
+  background-color: var(--bg);
+  color: var(--text);
+}
+
+.app,
+[data-workspace].app,
+.signin,
+.signin-shell,
+.gate {
+  font-family: var(--sans);
+  color: var(--text);
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(to right, var(--grid-minor) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-minor) 1px, transparent 1px),
+    linear-gradient(to right, var(--grid-major) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-major) 1px, transparent 1px);
+  background-size: 20px 20px, 20px 20px, 100px 100px, 100px 100px;
+}
+
+/* Pressed-ink Fraunces display headings */
+h1,
+h2,
+[data-workspace] :is(h1, h2),
+:root:has([data-workspace]) dialog h2,
+.dialog h2 {
+  font-family: var(--serif);
+  font-weight: 700;
+  font-style: normal;
+  font-variation-settings: "SOFT" 55, "WONK" 1;
+  letter-spacing: -0.025em;
+  line-height: 1.12;
+}
+
+.mono,
+time,
+[data-tabular],
+.sf-clock,
+.timer-display,
+.nb-pace-kpi strong,
+.nb-live-chip {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------------------
+   Liquid & Tactical Keyframes (Compositor-Only)
+   -------------------------------------------------------------------------- */
+@keyframes tf-liquid-bar {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+
+@keyframes tf-liquid-drift-a {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+@keyframes tf-liquid-drift-b {
+  0% { transform: translateX(-50%); }
+  100% { transform: translateX(0); }
+}
+
+@keyframes tf-liquid-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+@keyframes tf-bubble-rise {
+  0% { transform: translateY(0) scale(0.7); opacity: 0; }
+  20% { opacity: 0.72; }
+  100% { transform: translateY(-110px) scale(1.18); opacity: 0; }
+}
+
+@keyframes tf-orbit {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes tf-orbit-rev {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@keyframes tf-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(1.25); }
+}
+
+@keyframes tf-page-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.994); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Route entrance animation (reduced-motion safe) */
+@media (prefers-reduced-motion: no-preference) {
+  main.content > * {
+    animation: tf-page-in 260ms var(--spring-settle) both;
+  }
+}
+
+/* View Transitions polish */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 210ms;
+    animation-timing-function: var(--spring-settle);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Tactile 3D Utility Surfaces & Mechanical Keycaps
+   -------------------------------------------------------------------------- */
+.panel,
+[data-workspace] .nb-panel,
+.signin-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    0 5px 0 var(--lip-card),
+    0 16px 32px -10px var(--shadow-ambient),
+    inset 0 1.5px 0 var(--specular);
+}
+
+/* Recessed input & well trays */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+select,
+textarea,
+:root:has([data-workspace]) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) {
+  background: var(--field);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  box-shadow:
+    inset 0 2.5px 5px var(--well-inset-soft),
+    inset 0 1px 1.5px var(--well-inset),
+    0 1px 0 var(--specular);
+  transition: border-color 150ms ease-out, box-shadow 150ms ease-out, background-color 150ms ease-out;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
+select:focus,
+textarea:focus {
+  background: var(--panel);
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 3px color-mix(in oklab, var(--accent) 18%, transparent),
+    inset 0 1.5px 3px var(--well-inset-soft);
+}
+
+/* Field Notebook Lined Paper with Red Margin Rule */
+.lined-notes,
+:root .inkDetail .studyNotes textarea {
+  background-color: var(--panel);
+  background-image:
+    linear-gradient(
+      to right,
+      transparent 30px,
+      var(--margin-red) 30px,
+      var(--margin-red) 31px,
+      transparent 31px
+    ),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 25px,
+      var(--ruled-blue) 25px,
+      var(--ruled-blue) 26px
+    );
+  padding-left: 42px;
+  line-height: 26px;
+}
+
+/* Tactile 3D Push Buttons (Primary / Secondary / Icon) */
+.primary,
+[data-workspace] .primary,
+.inkButton {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border: 1px solid color-mix(in oklab, var(--accent-deep) 55%, transparent);
+  border-radius: var(--radius-sm);
+  font-family: var(--sans);
+  font-weight: 600;
+  box-shadow:
+    0 4px 0 var(--lip-primary),
+    0 10px 20px -6px color-mix(in oklab, var(--accent-deep) 45%, transparent),
+    inset 0 1.5px 0 var(--specular-btn);
+  transition:
+    transform 95ms var(--spring-press),
+    box-shadow 95ms var(--spring-press),
+    filter 140ms ease-out;
+}
+
+.primary:hover:not(:disabled),
+[data-workspace] .primary:hover:not(:disabled),
+.inkButton:hover {
+  transform: translateY(-1.5px);
+  filter: brightness(1.04);
+  box-shadow:
+    0 5.5px 0 var(--lip-primary),
+    0 14px 24px -6px color-mix(in oklab, var(--accent-deep) 52%, transparent),
+    inset 0 1.5px 0 var(--specular-btn);
+}
+
+.primary:active:not(:disabled),
+[data-workspace] .primary:active:not(:disabled),
+.inkButton:active {
+  transform: translateY(3px);
+  box-shadow:
+    0 1px 0 var(--lip-primary),
+    0 3px 8px -2px color-mix(in oklab, var(--accent-deep) 35%, transparent),
+    inset 0 1px 0 var(--specular-btn);
+}
+
+.secondary,
+[data-workspace] .secondary,
+.icon-button {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--sans);
+  font-weight: 600;
+  box-shadow:
+    0 3px 0 var(--lip-key),
+    0 6px 14px -5px var(--shadow-ambient),
+    inset 0 1.5px 0 var(--specular);
+  transition:
+    transform 95ms var(--spring-press),
+    box-shadow 95ms var(--spring-press),
+    background-color 140ms ease-out,
+    border-color 140ms ease-out;
+}
+
+.secondary:hover:not(:disabled),
+[data-workspace] .secondary:hover:not(:disabled),
+.icon-button:hover:not(:disabled) {
+  background: var(--soft);
+  border-color: var(--edge);
+  transform: translateY(-1px);
+  box-shadow:
+    0 4px 0 var(--lip-key),
+    0 9px 18px -5px var(--shadow-ambient-strong),
+    inset 0 1.5px 0 var(--specular);
+}
+
+.secondary:active:not(:disabled),
+[data-workspace] .secondary:active:not(:disabled),
+.icon-button:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow:
+    0 1px 0 var(--lip-key),
+    0 2px 5px -2px var(--shadow-ambient);
+}
+
+/* Segmented Controls — Recessed Tray + Elevated Keycap Tab */
+.switcher,
+.segmented,
+.nb-nav,
+.plannerToolbar .switcher {
+  background: var(--soft-deep);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 4px;
+  gap: 4px;
+  box-shadow:
+    inset 0 2.5px 6px var(--well-inset),
+    0 1px 0 var(--specular);
+}
+
+.switcher button,
+.segmented button,
+.nb-nav a,
+.plannerToolbar .switcher button {
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  font-family: var(--sans);
+  font-weight: 600;
+  color: var(--muted);
+  transition:
+    transform 120ms var(--spring-press),
+    background-color 150ms ease-out,
+    color 150ms ease-out,
+    box-shadow 150ms ease-out;
+}
+
+.switcher button[aria-pressed="true"],
+.segmented .selected,
+.nb-nav a[aria-current="page"],
+.plannerToolbar .switcher button[aria-pressed="true"] {
+  background: var(--panel);
+  color: var(--accent);
+  border-color: var(--border);
+  box-shadow:
+    0 3px 0 var(--lip-key),
+    0 6px 14px -4px var(--shadow-ambient),
+    inset 0 1.5px 0 var(--specular);
+}
+
+/* --------------------------------------------------------------------------
+   Navigation Shell — Bound Notebook Spine (Desktop) & Floating Dock (Mobile)
+   -------------------------------------------------------------------------- */
+[data-workspace].app {
+  grid-template-columns: 222px minmax(0, 1fr);
+}
+
+.binding {
+  background-color: var(--sidebar);
+  background-image:
+    linear-gradient(to right, var(--grid-minor) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-minor) 1px, transparent 1px);
+  background-size: 20px 20px;
+  border-right: 1px solid var(--border);
+  box-shadow:
+    4px 0 18px -6px var(--shadow-ambient),
+    inset -1px 0 0 var(--specular);
+  padding: 20px 14px;
+  gap: 18px;
+}
+
+.scriptBrand {
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 700;
+  font-variation-settings: "SOFT" 70, "WONK" 1;
+  font-size: 28px;
+  color: var(--text);
+  letter-spacing: -0.03em;
+}
+
+.scriptBrand small {
+  font-family: var(--hand);
+  font-style: normal;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--muted);
+  margin: 2px 0 4px;
+}
+
+.scriptBrand svg {
+  color: var(--accent);
+  opacity: 0.7;
+}
+
+.binding nav {
+  display: grid;
+  gap: 6px;
+}
+
+.binding nav a {
+  font-family: var(--sans);
+  font-size: 15px;
+  font-weight: 600;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  color: var(--muted);
+  margin: 0;
+  gap: 12px;
+  transition:
+    transform 100ms var(--spring-press),
+    background-color 140ms ease-out,
+    color 140ms ease-out,
+    box-shadow 140ms ease-out;
+}
+
+.binding nav a:hover {
+  background: var(--soft);
+  color: var(--text);
+}
+
+.binding nav a.active {
+  background: var(--panel);
+  color: var(--accent);
+  border-color: var(--border);
+  box-shadow:
+    0 3px 0 var(--lip-key),
+    0 8px 16px -6px var(--shadow-ambient),
+    inset 0 1.5px 0 var(--specular);
+}
+
+.navTimerDot {
+  background: var(--success-bright);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--success-bright) 28%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .navTimerDot {
+    animation: tf-pulse 1.8s ease-in-out infinite;
+  }
+}
+
+.binding .inkButton {
+  margin-top: 8px;
+  padding: 11px 12px;
+  border-radius: var(--radius-md);
+  font-family: var(--sans);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.binding .signature {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  margin-top: auto;
+  box-shadow:
+    0 3px 0 var(--lip-card),
+    inset 0 1.5px 0 var(--specular);
+  font-family: var(--sans);
+  font-size: 14px;
+  font-weight: 600;
+  gap: 10px;
+}
+
+.binding .signature b {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 10px;
+  background: var(--subj-maths);
+  color: #2b1a00;
+  font-family: var(--serif);
+  font-size: 16px;
+  box-shadow: 0 2px 0 var(--subj-maths-lip), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.binding em {
+  font-family: var(--hand);
+  font-size: 20px;
+  color: var(--muted);
+  border-bottom: none;
+  margin: 0 auto 2px;
+  transform: rotate(-3deg);
+}
+
+/* Standard profile sidebar & topbar alignment */
+.sidebar {
+  background-color: var(--sidebar);
+  background-image:
+    linear-gradient(to right, var(--grid-minor) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-minor) 1px, transparent 1px);
+  background-size: 20px 20px;
+  border-right: 1px solid var(--border);
+  box-shadow: 4px 0 18px -6px var(--shadow-ambient);
+}
+
+.topbar {
+  background: color-mix(in oklab, var(--sidebar) 90%, transparent);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+
+.connection {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  box-shadow: 0 2px 0 var(--lip-card), inset 0 1px 0 var(--specular);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+/* Mobile floating tactile 5-tab dock */
+@media (max-width: 760px) {
+  [data-workspace].app {
+    display: block;
+  }
+
+  .binding {
+    box-shadow: 0 3px 12px -4px var(--shadow-ambient);
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    padding: 10px 14px;
+  }
+
+  .binding nav {
+    display: flex;
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    padding: 6px;
+    border-radius: 20px;
+    background: color-mix(in oklab, var(--panel) 92%, transparent);
+    backdrop-filter: blur(14px);
+    border: 1px solid var(--border);
+    box-shadow:
+      0 6px 0 var(--lip-card),
+      0 18px 34px -8px var(--shadow-ambient-strong),
+      inset 0 1.5px 0 var(--specular);
+    gap: 4px;
+  }
+
+  .binding nav a {
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 8px 4px;
+    gap: 3px;
+    font-size: 11px;
+    border-radius: 14px;
+  }
+
+  .binding nav a.active {
+    background: var(--soft);
+    box-shadow:
+      inset 0 2px 4px var(--well-inset-soft),
+      0 1px 0 var(--specular);
+  }
+
+  [data-workspace] .content {
+    padding-bottom: calc(108px + env(safe-area-inset-bottom));
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Masthead & Today — Tactile Notebook & Enamel Study-Block Tray
+   -------------------------------------------------------------------------- */
+.mast {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 14px;
+  margin-bottom: 18px;
+}
+
+.mast h1 {
+  font-family: var(--serif);
+  font-variation-settings: "SOFT" 65, "WONK" 1;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.mast small {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--accent);
+}
+
+.mast em {
+  font-family: var(--hand);
+  font-size: 21px;
+  color: var(--muted);
+}
+
+.todayJourneyLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: 0 2px 0 var(--lip-key), inset 0 1px 0 var(--specular);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  margin-bottom: 12px;
+  transition: transform 95ms var(--spring-press), box-shadow 95ms var(--spring-press);
+}
+
+.todayJourneyLink:hover {
+  transform: translateY(-1px);
+}
+
+[data-workspace] .panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+  box-shadow:
+    0 5px 0 var(--lip-card),
+    0 16px 32px -10px var(--shadow-ambient),
+    inset 0 1.5px 0 var(--specular);
+}
+
+.todayPage > .sf-stack {
+  border-left: 0;
+  padding-left: 0;
+}
+
+.nextSheet {
+  position: relative;
+  overflow: hidden;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 6px solid var(--marker, var(--accent));
+  border-radius: var(--radius-xl);
+  padding: 20px 24px;
+  box-shadow:
+    0 7px 0 var(--lip-card),
+    0 22px 40px -12px var(--shadow-ambient-strong),
+    inset 0 2px 0 var(--specular);
+}
+
+.nextSheet .eyebrow {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--accent);
+}
+
+.nextSheet h2 {
+  font-family: var(--serif);
+  font-size: clamp(24px, 2.3vw, 32px);
+  font-variation-settings: "SOFT" 60, "WONK" 1;
+}
+
+/* Recessed Enamel Study-Block Tray */
+.squares {
+  background: var(--soft-deep);
+  border-radius: var(--radius-sm);
+  padding: 5px;
+  gap: 5px;
+  border: 1px solid var(--border);
+  box-shadow:
+    inset 0 2.5px 6px var(--well-inset),
+    0 1px 0 var(--specular);
+}
+
+.squares::after {
+  display: none;
+}
+
+.squares i {
+  border-radius: var(--radius-tile);
+  box-shadow:
+    0 2px 0 rgba(0, 0, 0, 0.22),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.45);
+}
+
+.todayStats .squares {
+  height: 36px;
+}
+
+.legend i,
+.ledger aside i {
+  border-radius: 4px;
+  border: 0;
+  box-shadow:
+    0 1.5px 0 rgba(0, 0, 0, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.metrics > div {
+  font-family: var(--sans);
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.metrics b {
+  font-family: var(--mono);
+  font-style: normal;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: -0.03em;
+}
+
+/* Liquid animated progress bars across the workspace */
+.nb-pace-progress,
+[data-workspace] progress {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--soft-deep);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 1.5px 3px var(--well-inset-soft);
+}
+
+.nb-pace-progress i {
+  background: linear-gradient(
+    90deg,
+    var(--accent) 0%,
+    var(--subj-physics) 45%,
+    var(--subj-other) 78%,
+    var(--accent) 100%
+  );
+  background-size: 200% 100%;
+  transition: width 420ms var(--ease-liquid);
+}
+
+.nb-pace-progress i[data-tone="good"] {
+  background: linear-gradient(90deg, var(--tertiary) 0%, var(--success-bright) 50%, var(--tertiary) 100%);
+  background-size: 200% 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nb-pace-progress i {
+    animation: tf-liquid-bar 4s linear infinite;
+  }
+}
+
+/* Agenda & Time-Rail */
+.agendaLine .highlight {
+  background: color-mix(in oklab, var(--marker, var(--accent)) 16%, var(--panel));
+  border: 1px solid color-mix(in oklab, var(--marker, var(--accent)) 45%, var(--border));
+  border-left: 4px solid var(--marker, var(--accent));
+  border-radius: var(--radius-md);
+  box-shadow:
+    0 3px 0 color-mix(in oklab, var(--marker, var(--accent)) 28%, var(--lip-card)),
+    inset 0 1px 0 var(--specular);
+}
+
+.agendaLine .highlight strong {
+  font-family: var(--sans);
+  font-style: normal;
+  font-weight: 700;
+}
+
+/* --------------------------------------------------------------------------
+   Studies — Tactical Syllabus & Topic Vault
+   -------------------------------------------------------------------------- */
+.pencilTabs a {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-family: var(--sans);
+  font-weight: 600;
+  color: var(--text);
+  box-shadow:
+    0 4px 0 var(--lip-key),
+    0 10px 18px -6px var(--shadow-ambient),
+    inset 0 1.5px 0 var(--specular);
+  transition: transform 95ms var(--spring-press), box-shadow 95ms var(--spring-press);
+}
+
+.pencilTabs a::before {
+  opacity: 0.12;
+}
+
+.pencilTabs a:hover {
+  transform: translateY(-1.5px);
+}
+
+.pencilTabs a[aria-current] {
+  background: color-mix(in oklab, var(--pencil, var(--accent)) 20%, var(--panel));
+  border-color: color-mix(in oklab, var(--pencil, var(--accent)) 65%, var(--border));
+  box-shadow:
+    0 4px 0 color-mix(in oklab, var(--pencil, var(--accent)) 55%, var(--lip-key)),
+    0 12px 20px -6px var(--shadow-ambient-strong),
+    inset 0 1.5px 0 var(--specular);
+}
+
+.atlas,
+.inkDetail,
+.inkTable {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    0 5px 0 var(--lip-card),
+    0 14px 28px -10px var(--shadow-ambient),
+    inset 0 1.5px 0 var(--specular);
+}
+
+.inkTable th {
+  background: var(--soft);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.inkSelection {
+  border-radius: var(--radius-lg);
+  background: color-mix(in oklab, var(--panel) 95%, transparent);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  box-shadow:
+    0 6px 0 var(--lip-card),
+    0 18px 34px -8px var(--shadow-ambient-strong),
+    inset 0 1.5px 0 var(--specular);
+}
+
+.outcomes button {
+  border-radius: var(--radius-sm);
+  box-shadow: 0 3px 0 var(--lip-key), inset 0 1px 0 var(--specular);
+  transition: transform 95ms var(--spring-press), box-shadow 95ms var(--spring-press);
+}
+
+.outcomes button:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--lip-key);
+}
+
+.learningSquares i {
+  border-radius: 5px;
+}
+
+/* --------------------------------------------------------------------------
+   Planner — Weekly Time-Blocks & Commitments
+   -------------------------------------------------------------------------- */
+.plannerExperience {
+  --planner-paper: var(--panel);
+  --planner-ink: var(--text);
+  --planner-blue: var(--accent);
+  --planner-action: var(--accent);
+  --planner-line: var(--border);
+  --planner-muted: var(--muted);
+  --planner-lavender: var(--soft);
+  --planner-note: color-mix(in oklab, var(--highlighter) 22%, var(--panel));
+  --planner-grid-line: var(--grid-minor);
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(to right, var(--grid-minor) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-minor) 1px, transparent 1px),
+    linear-gradient(to right, var(--grid-major) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-major) 1px, transparent 1px);
+  background-size: 20px 20px, 20px 20px, 100px 100px, 100px 100px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow:
+    0 6px 0 var(--lip-card),
+    0 20px 40px -12px var(--shadow-ambient),
+    inset 0 1.5px 0 var(--specular);
+}
+
+.plannerHeading {
+  font-family: var(--serif);
+  font-size: clamp(30px, 3.3vw, 42px);
+  font-variation-settings: "SOFT" 60, "WONK" 1;
+  text-decoration-color: var(--highlighter);
+  text-decoration-thickness: 6px;
+}
+
+.plannerPaper,
+.plannerAttention,
+.plannerWeekView > article {
+  background-color: var(--panel);
+  background-image: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    0 4px 0 var(--lip-card),
+    0 12px 24px -8px var(--shadow-ambient),
+    inset 0 1.5px 0 var(--specular);
+}
+
+.plannerPaper h2,
+.plannerAttention h2,
+.plannerWork > h2,
+.plannerWeekHeading {
+  font-family: var(--serif);
+  font-style: normal;
+}
+
+.plannerNowLine,
+.plannerNowLine::before {
+  background: var(--now-red);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .plannerNowLine::before {
+    animation: tf-pulse 1.8s ease-in-out infinite;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Notebook / Progress — Tactile Analytics Cards & Enamel Squares
+   -------------------------------------------------------------------------- */
+.nb-intelligence,
+.nb-nav {
+  --nb-green: var(--subj-other);
+  --nb-purple: var(--subj-chemistry);
+  --nb-blue: var(--subj-physics);
+  --nb-amber: var(--subj-maths);
+  --nb-red: var(--danger);
+}
+
+.nb-panel {
+  background-image: none;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    0 5px 0 var(--lip-card),
+    0 16px 32px -10px var(--shadow-ambient),
+    inset 0 1.5px 0 var(--specular);
+}
+
+[data-workspace] .nb-panel h2 {
+  font-family: var(--serif);
+  font-weight: 700;
+  font-style: normal;
+  font-variation-settings: "SOFT" 50, "WONK" 1;
+}
+
+.nb-pace-kpi,
+.nb-stat {
+  background: var(--soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow:
+    inset 0 2px 5px var(--well-inset-soft),
+    0 1px 0 var(--specular);
+}
+
+.nb-pace-pill {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: 0 2px 0 var(--lip-key), inset 0 1px 0 var(--specular);
+  transition: transform 95ms var(--spring-press), opacity 150ms ease-out;
+}
+
+.nb-pace-pill:active {
+  transform: translateY(1.5px);
+  box-shadow: 0 1px 0 var(--lip-key);
+}
+
+.nb-live-dot {
+  animation: tf-pulse 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nb-live-dot {
+    animation: none;
+  }
+}
+
+.nb-heatmap button {
+  border-radius: 6px;
+  font-family: var(--mono);
+  border: 1px solid var(--border);
+  box-shadow: 0 2px 0 var(--lip-card), inset 0 1px 0 var(--specular);
+  transition: transform 95ms var(--spring-press);
+}
+
+.nb-heatmap button:hover {
+  transform: translateY(-1.5px);
+}
+
+.nb-heatmap button[data-study="4"] {
+  background: var(--subj-other);
+  color: #0b221b;
+  border-color: var(--subj-other-lip);
+  box-shadow: 0 2px 0 var(--subj-other-lip), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.nb-filter {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    0 4px 0 var(--lip-card),
+    0 12px 24px -10px var(--shadow-ambient),
+    inset 0 1.5px 0 var(--specular);
+}
+
+/* --------------------------------------------------------------------------
+   Academic Journey — Tactical Cartographer Canvas
+   -------------------------------------------------------------------------- */
+.journeyCanvas,
+.journeyNotebook,
+.journeyHistory {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    0 5px 0 var(--lip-card),
+    0 16px 32px -10px var(--shadow-ambient),
+    inset 0 1.5px 0 var(--specular);
+}
+
+.journeyViewport {
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(to right, var(--grid-minor) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-minor) 1px, transparent 1px),
+    linear-gradient(to right, var(--grid-major) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-major) 1px, transparent 1px);
+  background-size: 20px 20px, 20px 20px, 100px 100px, 100px 100px;
+}
+
+.journeyNode {
+  border-radius: var(--radius-md);
+  font-family: var(--sans);
+  box-shadow:
+    0 4px 0 color-mix(in oklab, var(--route, var(--accent)) 45%, var(--lip-card)),
+    0 10px 18px -6px var(--shadow-ambient),
+    inset 0 1.5px 0 var(--specular);
+  transition: transform 110ms var(--spring-press), box-shadow 110ms var(--spring-press);
+}
+
+.journeyNode:hover {
+  transform: translateY(-2px);
+}
+
+/* --------------------------------------------------------------------------
+   Dialogs, Popovers & Top-Layer Smooth Reveals
+   -------------------------------------------------------------------------- */
+.dialog,
+.sf-dialog,
+.inkPopup {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow:
+    0 8px 0 var(--lip-card),
+    0 28px 60px -14px var(--shadow-ambient-strong),
+    inset 0 2px 0 var(--specular);
+}
+
+.dialog::backdrop {
+  background: rgba(11, 14, 20, 0.45);
+  backdrop-filter: blur(4px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dialog[open],
+  .sf-dialog[open] {
+    transition: opacity 200ms var(--spring-settle), transform 220ms var(--spring-settle), overlay 200ms allow-discrete, display 200ms allow-discrete;
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  @starting-style {
+    .dialog[open],
+    .sf-dialog[open] {
+      opacity: 0;
+      transform: translateY(12px) scale(0.97);
+    }
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Sign In — Sculpted Centered Notebook Card
+   -------------------------------------------------------------------------- */
+.gate-card,
+.signin-card {
+  border-radius: var(--radius-xl);
+  box-shadow:
+    0 8px 0 var(--lip-card),
+    0 28px 54px -14px var(--shadow-ambient-strong),
+    inset 0 2px 0 var(--specular);
+}
+
+/* Print safety — keep clean light A4 landscape ledger */
+@media print {
+  :root,
+  body,
+  .app,
+  [data-workspace].app {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #1a2941 !important;
+    box-shadow: none !important;
+  }
+
+  .panel,
+  .nb-panel {
+    box-shadow: none !important;
+    border-color: #999 !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .panel,
+  .primary,
+  .secondary,
+  .nb-panel,
+  .nextSheet {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+}

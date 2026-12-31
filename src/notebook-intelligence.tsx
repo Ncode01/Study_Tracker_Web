@@ -1246,7 +1246,7 @@ function JournalCharts({
     series.push({
       key: aiOlympiadId,
       name: "AI Olympiad",
-      color: "#91AB91",
+      color: "#4CA888",
     });
   }
   if (totals.some((row) => Number(row.unassigned ?? 0) > 0))

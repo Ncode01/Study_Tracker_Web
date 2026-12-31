@@ -1,0 +1,562 @@
+/* ==========================================================================
+   Focus Studio — Centered Tactical Notebook (inspired by FocusTacticalV5 + Mobile)
+   Separate sculpted states: Setup (Off), Running/Paused (Liquid Wave Dial),
+   Overtime Bonus, Crash Recovery, Tab-Locked, Finish Drafts.
+   ========================================================================== */
+
+.fs-shell {
+  max-width: 560px;
+  margin: 4px auto 40px;
+  padding: 24px clamp(16px, 3vw, 30px) 28px;
+  border-radius: 26px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow:
+    0 9px 0 var(--lip-card),
+    0 28px 54px -14px var(--shadow-ambient-strong),
+    inset 0 2px 0 var(--specular);
+  display: grid;
+  gap: 18px;
+  text-align: center;
+}
+
+.fs-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.fs-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--soft);
+  border: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  box-shadow: inset 0 1.5px 3px var(--well-inset-soft), 0 1px 0 var(--specular);
+}
+
+.fs-status-badge[data-tone="running"] {
+  color: var(--tertiary);
+  background: color-mix(in oklab, var(--success-bright) 16%, var(--panel));
+  border-color: color-mix(in oklab, var(--success-bright) 50%, var(--border));
+}
+
+.fs-status-badge[data-tone="paused"] {
+  color: var(--warning);
+  background: color-mix(in oklab, var(--warning-bright) 16%, var(--panel));
+  border-color: color-mix(in oklab, var(--warning-bright) 55%, var(--border));
+}
+
+.fs-status-badge[data-tone="overtime"] {
+  color: #843e00;
+  background: linear-gradient(90deg, #fef3c7, #d1fae5);
+  border-color: #f2b05e;
+}
+
+:root[data-theme="dark"] .fs-status-badge[data-tone="overtime"] {
+  color: #fde68a;
+  background: linear-gradient(90deg, rgba(242, 176, 94, 0.24), rgba(76, 168, 136, 0.24));
+  border-color: #f2b05e;
+}
+
+.fs-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fs-status-badge[data-tone="running"] .fs-dot,
+  .fs-status-badge[data-tone="overtime"] .fs-dot {
+    animation: tf-pulse 1.8s ease-in-out infinite;
+  }
+}
+
+/* Segmented Mode Tray (Stopwatch | Countdown | Pomodoro) */
+.fs-mode-tray {
+  display: inline-flex;
+  margin: 0 auto;
+  padding: 5px;
+  border-radius: 999px;
+  background: var(--soft-deep);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 2.5px 6px var(--well-inset), 0 1px 0 var(--specular);
+  gap: 4px;
+}
+
+.fs-mode-tray button {
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  background: transparent;
+  transition:
+    transform 110ms var(--spring-press),
+    background-color 140ms ease-out,
+    color 140ms ease-out,
+    box-shadow 140ms ease-out;
+}
+
+.fs-mode-tray button[aria-pressed="true"] {
+  background: var(--panel);
+  color: var(--accent);
+  border-color: var(--border);
+  box-shadow:
+    0 3px 0 var(--lip-key),
+    0 6px 14px -4px var(--shadow-ambient),
+    inset 0 1.5px 0 var(--specular);
+}
+
+/* Context Pills Row (Subject · Topic · Purpose) */
+.fs-pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.fs-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  box-shadow:
+    0 3px 0 var(--lip-key),
+    0 6px 12px -4px var(--shadow-ambient),
+    inset 0 1.5px 0 var(--specular);
+  transition: transform 95ms var(--spring-press), box-shadow 95ms var(--spring-press);
+}
+
+.fs-pill:hover {
+  transform: translateY(-1px);
+  background: var(--soft);
+}
+
+.fs-pill[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--pill-color, var(--accent)) 18%, var(--panel));
+  border-color: color-mix(in oklab, var(--pill-color, var(--accent)) 65%, var(--border));
+  box-shadow:
+    0 3px 0 color-mix(in oklab, var(--pill-color, var(--accent)) 52%, var(--lip-key)),
+    inset 0 1.5px 0 var(--specular);
+}
+
+.fs-subj-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--pill-color, var(--accent));
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.55);
+}
+
+/* Topic Headline */
+.fs-headline h2 {
+  font-family: var(--serif);
+  font-size: clamp(24px, 3vw, 31px);
+  font-variation-settings: "SOFT" 65, "WONK" 1;
+  font-weight: 700;
+  margin: 2px 0 4px;
+}
+
+.fs-headline p {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* 3D Liquid-Wave Tactical Dial */
+.fs-dial-stage {
+  position: relative;
+  width: 268px;
+  height: 268px;
+  margin: 4px auto;
+  display: grid;
+  place-items: center;
+}
+
+.fs-orbit-outer,
+.fs-orbit-inner,
+.fs-ticks {
+  position: absolute;
+  pointer-events: none;
+}
+
+.fs-orbit-outer {
+  inset: -6px;
+  width: calc(100% + 12px);
+  height: calc(100% + 12px);
+  color: var(--accent);
+  opacity: 0.34;
+}
+
+.fs-orbit-inner {
+  inset: 4px;
+  width: calc(100% - 8px);
+  height: calc(100% - 8px);
+  color: var(--subj-physics);
+  opacity: 0.36;
+}
+
+.fs-ticks {
+  inset: 12px;
+  width: calc(100% - 24px);
+  height: calc(100% - 24px);
+  color: var(--muted);
+  opacity: 0.42;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fs-dial-stage[data-running="true"] .fs-orbit-outer {
+    animation: tf-orbit 44s linear infinite;
+  }
+  .fs-dial-stage[data-running="true"] .fs-orbit-inner {
+    animation: tf-orbit-rev 28s linear infinite;
+  }
+  .fs-dial-stage[data-running="true"] .fs-dial-face {
+    animation: tf-liquid-bob 4.2s ease-in-out infinite;
+  }
+}
+
+.fs-dial-bezel {
+  position: relative;
+  width: 224px;
+  height: 224px;
+  border-radius: 50%;
+  background: var(--soft);
+  border: 1px solid var(--border);
+  display: grid;
+  place-items: center;
+  box-shadow:
+    0 8px 0 var(--lip-card),
+    0 22px 42px -12px var(--shadow-ambient-strong),
+    inset 0 3px 6px var(--specular),
+    inset 0 -5px 12px var(--well-inset-soft);
+}
+
+.fs-dial-stage[data-overtime="true"] .fs-dial-bezel {
+  border-color: #f2b05e;
+  box-shadow:
+    0 8px 0 #c18332,
+    0 0 36px -4px rgba(242, 176, 94, 0.42),
+    0 22px 42px -12px var(--shadow-ambient-strong),
+    inset 0 3px 6px var(--specular);
+}
+
+.fs-dial-face {
+  position: relative;
+  width: 184px;
+  height: 184px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  display: grid;
+  place-items: center;
+  box-shadow:
+    0 10px 24px -6px var(--shadow-ambient),
+    0 4px 0 var(--lip-card),
+    inset 0 2px 0 var(--specular);
+}
+
+/* Rising liquid container inside the dial face */
+.fs-liquid {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: var(--fill, 18%);
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--dial-color, var(--subj-physics)) 26%, transparent) 0%,
+    color-mix(in oklab, var(--dial-color, var(--subj-physics)) 42%, var(--accent)) 100%
+  );
+  transition: height 560ms var(--ease-liquid);
+  pointer-events: none;
+}
+
+.fs-dial-stage[data-overtime="true"] .fs-liquid {
+  background: linear-gradient(
+    180deg,
+    rgba(242, 176, 94, 0.34) 0%,
+    rgba(76, 168, 136, 0.44) 100%
+  );
+}
+
+.fs-wave {
+  position: absolute;
+  left: 0;
+  top: -15px;
+  width: 200%;
+  height: 22px;
+  fill: color-mix(in oklab, var(--dial-color, var(--subj-physics)) 30%, transparent);
+}
+
+.fs-wave-back {
+  top: -19px;
+  fill: color-mix(in oklab, var(--accent) 20%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fs-dial-stage[data-running="true"] .fs-wave-front {
+    animation: tf-liquid-drift-b 5s linear infinite;
+  }
+  .fs-dial-stage[data-running="true"] .fs-wave-back {
+    animation: tf-liquid-drift-a 9s linear infinite;
+  }
+}
+
+.fs-bubbles span {
+  position: absolute;
+  bottom: 8px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.55);
+  width: 7px;
+  height: 7px;
+  pointer-events: none;
+}
+
+.fs-bubbles span:nth-child(1) { left: 26%; }
+.fs-bubbles span:nth-child(2) { left: 52%; width: 5px; height: 5px; }
+.fs-bubbles span:nth-child(3) { left: 72%; width: 8px; height: 8px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .fs-dial-stage[data-running="true"] .fs-bubbles span:nth-child(1) {
+    animation: tf-bubble-rise 4s ease-in infinite;
+  }
+  .fs-dial-stage[data-running="true"] .fs-bubbles span:nth-child(2) {
+    animation: tf-bubble-rise 5.2s ease-in 1s infinite;
+  }
+  .fs-dial-stage[data-running="true"] .fs-bubbles span:nth-child(3) {
+    animation: tf-bubble-rise 3.6s ease-in 1.9s infinite;
+  }
+}
+
+/* Clock Readout floating cleanly over the liquid glass */
+.fs-dial-readout {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  gap: 3px;
+  padding: 6px 10px;
+}
+
+.fs-clock {
+  font-family: var(--mono);
+  font-size: clamp(26px, 6vw, 34px);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 0 var(--specular);
+}
+
+.fs-clock-sub {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* Stepper & Presets (Idle Setup) */
+.fs-stepper {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin: 0 auto;
+}
+
+.fs-step-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  display: grid;
+  place-items: center;
+  color: var(--text);
+  box-shadow:
+    0 3px 0 var(--lip-key),
+    0 6px 12px -4px var(--shadow-ambient),
+    inset 0 1.5px 0 var(--specular);
+  transition: transform 95ms var(--spring-press), box-shadow 95ms var(--spring-press);
+}
+
+.fs-step-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--lip-key);
+}
+
+.fs-presets {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.fs-presets button {
+  padding: 7px 15px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--soft);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  box-shadow: inset 0 1.5px 3px var(--well-inset-soft);
+  transition: transform 95ms var(--spring-press), background-color 140ms ease-out;
+}
+
+.fs-presets button[aria-pressed="true"] {
+  background: var(--panel);
+  color: var(--accent);
+  border-color: var(--accent);
+  box-shadow:
+    0 3px 0 var(--lip-key),
+    0 6px 12px -4px var(--shadow-ambient),
+    inset 0 1.5px 0 var(--specular);
+}
+
+/* Action Row */
+.fs-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.fs-actions > .primary,
+.fs-actions > .secondary {
+  flex: 1 1 150px;
+  min-height: 52px;
+  border-radius: 14px;
+  font-size: 15px;
+}
+
+/* Setup Field Tray & Notes */
+.fs-setup-tray {
+  text-align: left;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background: var(--soft);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 2.5px 6px var(--well-inset-soft), 0 1px 0 var(--specular);
+  display: grid;
+  gap: 12px;
+}
+
+.fs-notes-box {
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  background: var(--panel);
+  box-shadow: inset 0 2px 4px var(--well-inset-soft);
+}
+
+.fs-notes-box summary {
+  font-weight: 600;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.fs-notes-box textarea {
+  width: 100%;
+  min-height: 84px;
+  margin-top: 8px;
+}
+
+/* Finish Draft, Recovery & Tab-Lock Cards */
+.fs-finish-card,
+.fs-alert-card {
+  text-align: left;
+  padding: 18px;
+  border-radius: var(--radius-lg);
+  background: var(--soft);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 2px 6px var(--well-inset-soft), 0 1px 0 var(--specular);
+  display: grid;
+  gap: 12px;
+}
+
+.fs-alert-card {
+  border-color: var(--warning-bright);
+  background: color-mix(in oklab, var(--warning-bright) 12%, var(--panel));
+}
+
+.fs-outcome-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.fs-outcome-grid button {
+  padding: 12px 8px;
+  border-radius: var(--radius-md);
+  display: grid;
+  gap: 2px;
+  text-align: center;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  box-shadow: 0 3px 0 var(--lip-key), inset 0 1.5px 0 var(--specular);
+  font-weight: 700;
+  transition: transform 95ms var(--spring-press), box-shadow 95ms var(--spring-press);
+}
+
+.fs-outcome-grid button:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--lip-key);
+}
+
+.fs-outcome-grid button[data-outcome="Forgot"] {
+  background: color-mix(in oklab, var(--danger) 12%, var(--panel));
+  border-color: color-mix(in oklab, var(--danger) 40%, var(--border));
+}
+
+.fs-outcome-grid button[data-outcome="Struggled"] {
+  background: color-mix(in oklab, var(--subj-maths) 16%, var(--panel));
+  border-color: color-mix(in oklab, var(--subj-maths) 48%, var(--border));
+}
+
+.fs-outcome-grid button[data-outcome="Confident"] {
+  background: color-mix(in oklab, var(--subj-other) 16%, var(--panel));
+  border-color: color-mix(in oklab, var(--subj-other) 48%, var(--border));
+}
+
+@media (max-width: 480px) {
+  .fs-shell {
+    padding: 18px 14px 22px;
+    border-radius: 20px;
+  }
+  .fs-dial-stage {
+    width: 242px;
+    height: 242px;
+  }
+  .fs-dial-bezel {
+    width: 204px;
+    height: 204px;
+  }
+  .fs-dial-face {
+    width: 168px;
+    height: 168px;
+  }
+  .fs-outcome-grid {
+    grid-template-columns: 1fr;
+  }
+}
