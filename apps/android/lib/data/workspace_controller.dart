@@ -15,6 +15,7 @@ import '../models/record_models.dart';
 import '../models/timer_models.dart';
 import 'class_notification_service.dart';
 import 'firebase_config.dart';
+import 'live_timer_sync.dart';
 import 'record_repository.dart';
 
 enum WorkspaceMode { signedOut, cloud, local }
@@ -36,13 +37,48 @@ class WorkspaceController extends ChangeNotifier {
   static const _prefTimer = 'studyforge-active-timer';
   static const _prefFinishDraft = 'studyforge-finish-draft';
   static const _prefLocalSignedIn = 'studyforge-local-workspace';
+  static const _prefDeviceId = 'studyforge-device-id';
 
   SharedPreferences? _prefs;
   RecordRepository? _repo;
   StreamSubscription<RepositorySnapshot>? _sub;
+  FirestoreLiveTimerSync? _liveTimerSync;
+  StreamSubscription<LiveTimerSnapshot?>? _liveTimerSub;
   Timer? _tickTimer;
   bool _disposed = false;
+  bool _isForeground = true;
+  int _lastRemoteTimerVersion = 0;
+  String deviceId = 'android-ephemeral';
+  String liveTimerSyncState = 'off'; // 'off' | 'synced' | 'syncing' | 'offline' | 'error'
+  String? remoteTimerUpdatedBy;
+  String? remoteTimerUpdatedByLabel;
+  String? remoteTimerStatus;
+  LiveFinishMeta? remoteFinishMeta;
   String? _lastNotifSignature;
+
+  bool get isRemoteFinishedByOther =>
+      activeTimer != null &&
+      finishDraft == null &&
+      remoteTimerStatus == 'finished' &&
+      remoteFinishMeta != null &&
+      remoteFinishMeta!.sessionId == activeTimer!.id &&
+      remoteFinishMeta!.controller != deviceId;
+
+  String get liveTimerBadgeLabel {
+    if (mode != WorkspaceMode.cloud || liveTimerSyncState == 'off') {
+      return 'Local timer safe';
+    }
+    if (liveTimerSyncState == 'syncing') return 'Syncing timer';
+    if (liveTimerSyncState == 'offline') return 'Offline · local safe';
+    if (liveTimerSyncState == 'error') return 'Sync retry · local safe';
+    if (activeTimer != null &&
+        remoteTimerUpdatedBy != null &&
+        remoteTimerUpdatedBy != deviceId &&
+        remoteTimerUpdatedByLabel != null) {
+      return 'Live from $remoteTimerUpdatedByLabel';
+    }
+    return 'Synced · live';
+  }
 
   @override
   void notifyListeners() {
@@ -112,6 +148,13 @@ class WorkspaceController extends ChangeNotifier {
     }
 
     username = _prefs?.getString(_prefUsername) ?? 'nadula';
+    final storedDeviceId = _prefs?.getString(_prefDeviceId);
+    if (storedDeviceId != null && storedDeviceId.length >= 4) {
+      deviceId = storedDeviceId;
+    } else {
+      deviceId = 'android-${_uuid.v4().replaceAll('-', '').substring(0, 16)}';
+      await _prefs?.setString(_prefDeviceId, deviceId);
+    }
     activeTimer = ActiveTimerState.tryDecode(_prefs?.getString(_prefTimer));
     finishDraft = FinishDraft.tryDecode(_prefs?.getString(_prefFinishDraft));
     if (finishDraft != null && activeTimer == null) {
@@ -185,9 +228,112 @@ class WorkspaceController extends ChangeNotifier {
         notifyListeners();
       },
     );
+
+    if (targetMode == WorkspaceMode.cloud && uid != null) {
+      final liveSync = FirestoreLiveTimerSync(uid!);
+      _liveTimerSync = liveSync;
+      liveTimerSyncState = 'syncing';
+      _liveTimerSub = liveSync.watch().listen(
+        (remote) {
+          if (remote == null) {
+            liveTimerSyncState = 'synced';
+            notifyListeners();
+            return;
+          }
+          if (remote.hasPendingWrites) {
+            liveTimerSyncState = 'syncing';
+            notifyListeners();
+            return;
+          }
+          liveTimerSyncState = remote.fromCache ? 'offline' : 'synced';
+          if (remote.version <= _lastRemoteTimerVersion) {
+            notifyListeners();
+            return;
+          }
+          _lastRemoteTimerVersion = remote.version;
+          remoteTimerUpdatedBy = remote.updatedBy;
+          remoteTimerUpdatedByLabel = remote.updatedByLabel;
+          remoteTimerStatus = remote.status;
+          remoteFinishMeta = remote.finishMeta;
+
+          // Echo suppression for writes originated by this device
+          if (remote.updatedBy == deviceId) {
+            notifyListeners();
+            return;
+          }
+
+          if (remote.status == 'idle') {
+            if (!remote.fromCache) {
+              activeTimer = null;
+              finishDraft = null;
+              _stopTicker();
+              unawaited(_persistTimer());
+            }
+            notifyListeners();
+            return;
+          }
+
+          final activeMap = remote.active;
+          if (activeMap == null) return;
+          final remoteSessionId = activeMap['id']?.toString() ?? '';
+          // Belt-and-suspenders: ignore stale active state already saved as a session
+          if (sessions.any((s) => s.id == remoteSessionId)) {
+            return;
+          }
+
+          final decoded = decodeLiveActive(
+            activeMap,
+            serverClockOffsetMs: remote.serverClockOffsetMs,
+          );
+          activeTimer = decoded;
+          if (remote.status == 'finished' && remote.finishMeta != null) {
+            _stopTicker();
+            if (remote.finishMeta!.controller == deviceId) {
+              finishDraft = FinishDraft(
+                sessionId: decoded.id,
+                startedIso: DateTime.fromMillisecondsSinceEpoch(
+                  decoded.startedMs,
+                  isUtc: true,
+                ).toIso8601String(),
+                endedIso: remote.finishMeta!.ended,
+                seconds: remote.finishMeta!.seconds,
+                pausedSeconds: remote.finishMeta!.paused,
+                intervals: decoded.intervals,
+              );
+            } else {
+              finishDraft = null;
+            }
+          } else {
+            finishDraft = null;
+            if (decoded.isRunning && _isForeground) {
+              _startTicker();
+            } else {
+              _stopTicker();
+            }
+          }
+          unawaited(_persistTimer());
+          notifyListeners();
+        },
+        onError: (_) {
+          liveTimerSyncState = 'error';
+          notifyListeners();
+        },
+      );
+    } else {
+      liveTimerSyncState = 'off';
+    }
   }
 
   Future<void> _detachRepository() async {
+    await _liveTimerSub?.cancel();
+    _liveTimerSub = null;
+    _liveTimerSync = null;
+    remoteTimerUpdatedBy = null;
+    remoteTimerUpdatedByLabel = null;
+    remoteTimerStatus = null;
+    remoteFinishMeta = null;
+    _lastRemoteTimerVersion = 0;
+    liveTimerSyncState = 'off';
     await _sub?.cancel();
     _sub = null;
     await _repo?.dispose();
@@ -1782,17 +1928,134 @@ class WorkspaceController extends ChangeNotifier {
   }
 
   // =========================================================================
-  // FOCUS TIMER ENGINE (Persisted locally on device)
+  // FOCUS TIMER ENGINE (Persisted locally + event-driven cloud timestamp sync)
   // =========================================================================
+
+  /// Pause the 1-second UI ticker when backgrounded to minimize battery use;
+  /// on resume, elapsed time is recalculated instantaneously from `runningSinceMs`.
+  void setForeground(bool foreground) {
+    _isForeground = foreground;
+    if (!foreground) {
+      _stopTicker();
+      return;
+    }
+    if (activeTimer?.isRunning == true && finishDraft == null) {
+      _startTicker();
+    }
+    notifyListeners();
+  }
+
+  void _pushLiveTimer({
+    String? status,
+    ActiveTimerState? active,
+    bool overrideActive = false,
+    LiveFinishMeta? finishMeta,
+    bool overrideFinishMeta = false,
+    bool Function(LiveTimerSnapshot? current)? skipIf,
+  }) {
+    final sync = _liveTimerSync;
+    if (sync == null || mode != WorkspaceMode.cloud) return;
+    final nextActive = overrideActive ? active : activeTimer;
+    final nextStatus = status ??
+        (nextActive == null
+            ? 'idle'
+            : finishDraft != null
+                ? 'finished'
+                : nextActive.isRunning
+                    ? 'running'
+                    : 'paused');
+    final nextFinishMeta = overrideFinishMeta
+        ? finishMeta
+        : (nextStatus == 'finished' && nextActive != null && finishDraft != null)
+            ? LiveFinishMeta(
+                sessionId: nextActive.id,
+                ended: finishDraft!.endedIso,
+                seconds: finishDraft!.seconds,
+                paused: finishDraft!.pausedSeconds,
+                controller: deviceId,
+              )
+            : null;
+    liveTimerSyncState = 'syncing';
+    notifyListeners();
+    unawaited(
+      sync
+          .pushTransition(
+            deviceId: deviceId,
+            status: nextStatus,
+            active: nextActive,
+            finishMeta: nextFinishMeta,
+            skipIf: skipIf,
+          )
+          .then((version) {
+        if (version != null) {
+          if (version > _lastRemoteTimerVersion) {
+            _lastRemoteTimerVersion = version;
+          }
+          remoteTimerUpdatedBy = deviceId;
+          remoteTimerUpdatedByLabel = 'Android';
+          remoteTimerStatus = nextStatus;
+          remoteFinishMeta = nextFinishMeta;
+        }
+        liveTimerSyncState = 'synced';
+        notifyListeners();
+      }).catchError((_) {
+        liveTimerSyncState = 'offline';
+        notifyListeners();
+      }),
+    );
+  }
+
+  Future<void> takeOverRemoteFinish() async {
+    final t = activeTimer;
+    final meta = remoteFinishMeta;
+    if (t == null || meta == null || t.id != meta.sessionId) return;
+    finishDraft = FinishDraft(
+      sessionId: meta.sessionId,
+      startedIso:
+          DateTime.fromMillisecondsSinceEpoch(t.startedMs, isUtc: true)
+              .toIso8601String(),
+      endedIso: meta.ended,
+      seconds: meta.seconds,
+      pausedSeconds: meta.paused,
+      intervals: t.intervals,
+    );
+    await _persistTimer();
+    _pushLiveTimer(
+      status: 'finished',
+      active: t,
+      overrideActive: true,
+      finishMeta: LiveFinishMeta(
+        sessionId: meta.sessionId,
+        ended: meta.ended,
+        seconds: meta.seconds,
+        paused: meta.paused,
+        controller: deviceId,
+      ),
+      overrideFinishMeta: true,
+    );
+    notifyListeners();
+  }
 
   void _startTicker() {
     _tickTimer?.cancel();
+    if (!_isForeground) return;
     _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       final t = activeTimer;
       if (t != null && t.isRunning && t.isComplete()) {
-        activeTimer = t.pause();
+        final paused = t.pause();
+        activeTimer = paused;
         _stopTicker();
         unawaited(_persistTimer());
+        _pushLiveTimer(
+          status: 'paused',
+          active: paused,
+          overrideActive: true,
+          finishMeta: null,
+          overrideFinishMeta: true,
+          skipIf: (cur) =>
+              cur?.active?['id']?.toString() == paused.id &&
+              cur?.status == 'paused',
+        );
       }
       notifyListeners();
     });
@@ -1841,6 +2104,7 @@ class WorkspaceController extends ChangeNotifier {
     );
     await _persistTimer();
     _startTicker();
+    _pushLiveTimer(status: 'running', finishMeta: null, overrideFinishMeta: true);
     notifyListeners();
   }
 
@@ -1855,6 +2119,7 @@ class WorkspaceController extends ChangeNotifier {
       _startTicker();
     }
     await _persistTimer();
+    _pushLiveTimer(finishMeta: null, overrideFinishMeta: true);
     notifyListeners();
   }
 
@@ -1863,6 +2128,7 @@ class WorkspaceController extends ChangeNotifier {
     if (t == null) return;
     activeTimer = t.switchMode(nextMode);
     await _persistTimer();
+    _pushLiveTimer();
     notifyListeners();
   }
 
@@ -1900,6 +2166,7 @@ class WorkspaceController extends ChangeNotifier {
       intervals: t.intervals,
     );
     await _persistTimer();
+    _pushLiveTimer();
     notifyListeners();
   }
 
@@ -1912,6 +2179,7 @@ class WorkspaceController extends ChangeNotifier {
     activeTimer = next.isRunning ? next : next.resume();
     await _persistTimer();
     _startTicker();
+    _pushLiveTimer(status: 'running', finishMeta: null, overrideFinishMeta: true);
     notifyListeners();
   }
 
@@ -1922,6 +2190,7 @@ class WorkspaceController extends ChangeNotifier {
     activeTimer = t.switchPhase(phase);
     await _persistTimer();
     _startTicker();
+    _pushLiveTimer(status: 'running', finishMeta: null, overrideFinishMeta: true);
     notifyListeners();
   }
 
@@ -1932,6 +2201,7 @@ class WorkspaceController extends ChangeNotifier {
     activeTimer = t.isRunning ? t : t.resume();
     await _persistTimer();
     _startTicker();
+    _pushLiveTimer(status: 'running', finishMeta: null, overrideFinishMeta: true);
     notifyListeners();
   }
 
@@ -1954,6 +2224,7 @@ class WorkspaceController extends ChangeNotifier {
       intervals: paused.intervals,
     );
     await _persistTimer();
+    _pushLiveTimer(status: 'finished');
     notifyListeners();
   }
 
@@ -2151,6 +2422,13 @@ class WorkspaceController extends ChangeNotifier {
     finishDraft = null;
     _stopTicker();
     await _persistTimer();
+    _pushLiveTimer(
+      status: 'idle',
+      active: null,
+      overrideActive: true,
+      finishMeta: null,
+      overrideFinishMeta: true,
+    );
     notifyListeners();
   }
 
@@ -2159,6 +2437,13 @@ class WorkspaceController extends ChangeNotifier {
     finishDraft = null;
     _stopTicker();
     await _persistTimer();
+    _pushLiveTimer(
+      status: 'idle',
+      active: null,
+      overrideActive: true,
+      finishMeta: null,
+      overrideFinishMeta: true,
+    );
     notifyListeners();
   }
 

@@ -253,7 +253,7 @@ function LegacyPicker({
   );
 }
 export function useStartFocus() {
-  const { useTimer, topics, user, items, username } = useWorkspace();
+  const { useTimer, topics, user, items, username, pushLiveTimer } = useWorkspace();
   return (config: TimerConfig) => {
     const timer = useTimer.getState();
     if (!timer.timerWritable)
@@ -282,12 +282,13 @@ export function useStartFocus() {
     timer.setConfig({
       ...config,
       track: "al-2028",
-      mode: "Stopwatch",
+      mode: config.mode ?? "Stopwatch",
       revisionExpected: leaf?.revisionSeq ?? 0,
       reviewCycle: config.purpose === "Revising" && leaf ? revisionCycleOf(leaf) : undefined,
       goal: profileFor(username) ? config.goal : "",
     });
     timer.start(user.uid);
+    pushLiveTimer();
     return "";
   };
 }

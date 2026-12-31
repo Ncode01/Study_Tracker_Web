@@ -24,13 +24,23 @@ import {
   accounts,
   auth,
   cloudRepository,
+  firestore,
   isUsername,
   validateSave,
   type Snapshot,
   type ReviewInput,
   type Correction,
 } from "./store";
-import { createTimer } from "./timer";
+import {
+  decodeLiveActive,
+  getWebDeviceId,
+  pushLiveTimerTransition,
+  subscribeLiveTimer,
+  type LiveFinishMeta,
+  type LiveTimerDoc,
+  type LiveTimerStatus,
+} from "./live-timer-sync";
+import { createTimer, type Active } from "./timer";
 import { TimerTabOwnership, type TimerOwnershipResult } from "./timer-ownership";
 import {
   hasTopicHistory,
@@ -113,6 +123,21 @@ type Workspace = {
   useTimer: ReturnType<typeof createTimer>;
   timerOwnership: TimerOwnershipResult["status"];
   retryTimerOwnership: () => void;
+  webDeviceId: string;
+  liveTimerSync: "off" | "synced" | "syncing" | "offline" | "error";
+  remoteTimerMeta: {
+    updatedBy: string;
+    updatedByLabel: "Web" | "Android";
+    status: LiveTimerStatus;
+    finishMeta: LiveFinishMeta | null;
+  } | null;
+  pushLiveTimer: (options?: {
+    status?: LiveTimerStatus;
+    active?: Active | null;
+    finishMeta?: LiveFinishMeta | null;
+    skipIf?: (current: LiveTimerDoc | null) => boolean;
+  }) => void;
+  takeOverRemoteFinish: () => void;
   username: keyof typeof accounts;
   logout: () => Promise<void>;
 };
@@ -303,6 +328,15 @@ function SignedInWorkspace({
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const online = useOnline();
+  const [webDeviceId] = useState(() => getWebDeviceId());
+  const [liveTimerSync, setLiveTimerSync] = useState<
+    "off" | "synced" | "syncing" | "offline" | "error"
+  >(firestore ? "syncing" : "off");
+  const [remoteTimerMeta, setRemoteTimerMeta] = useState<Workspace["remoteTimerMeta"]>(null);
+  const lastRemoteVersionRef = useRef(0);
+  const serverClockOffsetRef = useRef(0);
+  const topicsRef = useRef<TopicIndex | null>(null);
+  const allRecordsRef = useRef<Item[]>([]);
 
   useEffect(() => {
     let mounted = true;
@@ -349,6 +383,181 @@ function SignedInWorkspace({
     setError("");
     return repo.subscribe(setSnapshot, (failure) => setError(String(failure)));
   }, [repo, reload]);
+
+  // Keep refs fresh for live timer listener & push helper (zero re-subscriptions)
+  useEffect(() => {
+    if (!firestore) return;
+    setLiveTimerSync(online ? "syncing" : "offline");
+    return subscribeLiveTimer(
+      firestore,
+      user.uid,
+      (remote, meta) => {
+        serverClockOffsetRef.current = meta.serverClockOffsetMs;
+        if (meta.hasPendingWrites) {
+          setLiveTimerSync("syncing");
+          return;
+        }
+        setLiveTimerSync(meta.fromCache ? "offline" : "synced");
+        if (!remote) return;
+        if (remote.version <= lastRemoteVersionRef.current) return;
+        // Skip our own echoed writes (already applied locally before push).
+        if (remote.updatedBy === webDeviceId) {
+          lastRemoteVersionRef.current = remote.version;
+          setRemoteTimerMeta({
+            updatedBy: remote.updatedBy,
+            updatedByLabel: remote.updatedByLabel,
+            status: remote.status,
+            finishMeta: remote.finishMeta,
+          });
+          return;
+        }
+        lastRemoteVersionRef.current = remote.version;
+        setRemoteTimerMeta({
+          updatedBy: remote.updatedBy,
+          updatedByLabel: remote.updatedByLabel,
+          status: remote.status,
+          finishMeta: remote.finishMeta,
+        });
+
+        const timer = useTimer.getState();
+        // If remote says idle, clear local timer only when server-confirmed and not mid-save
+        if (remote.status === "idle") {
+          if (!meta.fromCache && !timer.finish?.saveStarted) {
+            timer.applyRemote(null, null);
+          }
+          return;
+        }
+        if (!remote.active) return;
+
+        // Belt-and-suspenders: if this session ID is already saved in records, ignore stale active state
+        if (
+          allRecordsRef.current.some(
+            (r) => r.kind === "session" && r.id === remote.active!.id,
+          )
+        ) {
+          return;
+        }
+
+        const decoded = decodeLiveActive(
+          remote.active,
+          user.uid,
+          meta.serverClockOffsetMs,
+        );
+        if (remote.status === "finished" && remote.finishMeta) {
+          const isMe = remote.finishMeta.controller === webDeviceId;
+          const nextFinish = isMe
+            ? timer.finish && timer.finish.sessionId === decoded.id
+              ? timer.finish
+              : {
+                  sessionId: decoded.id,
+                  ended: remote.finishMeta.ended,
+                  seconds: remote.finishMeta.seconds,
+                  paused: remote.finishMeta.paused,
+                }
+            : null;
+          timer.applyRemote(decoded, nextFinish);
+        } else {
+          timer.applyRemote(decoded, null);
+        }
+      },
+      () => {
+        setLiveTimerSync("error");
+      },
+    );
+  }, [user.uid, webDeviceId, useTimer, online]);
+
+  const pushLiveTimer: Workspace["pushLiveTimer"] = (options) => {
+    if (!firestore) return;
+    const state = useTimer.getState();
+    // Only the timer-owning tab writes to Firestore (prevents multi-tab echo/write waste).
+    if (!state.timerWritable) return;
+    const active = options && "active" in options ? options.active ?? null : state.active;
+    const finish = state.finish;
+    const status: LiveTimerStatus =
+      options?.status ??
+      (!active
+        ? "idle"
+        : finish
+          ? "finished"
+          : active.runMono !== null
+            ? "running"
+            : "paused");
+    const finishMeta: LiveFinishMeta | null =
+      options && "finishMeta" in options
+        ? options.finishMeta ?? null
+        : status === "finished" && active && finish
+          ? {
+              sessionId: active.id,
+              ended: finish.ended,
+              seconds: finish.seconds,
+              paused: finish.paused,
+              controller: webDeviceId,
+            }
+          : null;
+    const topicTitle = active?.topic
+      ? topicsRef.current?.byId.get(active.topic)?.title
+      : undefined;
+    setLiveTimerSync(navigator.onLine ? "syncing" : "offline");
+    void pushLiveTimerTransition({
+      db: firestore,
+      uid: user.uid,
+      deviceId: webDeviceId,
+      status,
+      active,
+      topicTitle,
+      finishMeta,
+      skipIf: options?.skipIf,
+    })
+      .then((version) => {
+        if (version !== null) {
+          lastRemoteVersionRef.current = Math.max(
+            lastRemoteVersionRef.current,
+            version,
+          );
+          setRemoteTimerMeta({
+            updatedBy: webDeviceId,
+            updatedByLabel: "Web",
+            status,
+            finishMeta,
+          });
+        }
+        setLiveTimerSync(navigator.onLine ? "synced" : "offline");
+      })
+      .catch(() => {
+        setLiveTimerSync(navigator.onLine ? "error" : "offline");
+      });
+  };
+
+  const takeOverRemoteFinish = () => {
+    const meta = remoteTimerMeta?.finishMeta;
+    const state = useTimer.getState();
+    if (!meta || !state.active || state.active.id !== meta.sessionId) return;
+    const spans = state.active.spans;
+    const intervals = spans?.map(([start, end]) => ({
+      start: new Date(start).toISOString(),
+      end: new Date(end).toISOString(),
+    }));
+    const represented = intervals?.reduce(
+      (sum, s) => sum + Date.parse(s.end) - Date.parse(s.start),
+      0,
+    );
+    const takenFinish = {
+      sessionId: meta.sessionId,
+      ended: meta.ended,
+      seconds: meta.seconds,
+      paused: meta.paused,
+      studyIntervals:
+        represented !== undefined && Math.floor(represented / 1000) === meta.seconds
+          ? intervals
+          : undefined,
+    };
+    state.applyRemote(state.active, takenFinish);
+    pushLiveTimer({
+      status: "finished",
+      active: state.active,
+      finishMeta: { ...meta, controller: webDeviceId },
+    });
+  };
   const allRecords = snapshot?.records;
   const items = useMemo(() => workspaceItems(allRecords ?? []), [allRecords]);
   const subjectRecords = useRecords(items, "subject");
@@ -415,6 +624,8 @@ function SignedInWorkspace({
   );
   useLayoutEffect(() => {
     latest.current = { topics, allRecords };
+    topicsRef.current = topics;
+    allRecordsRef.current = allRecords ?? [];
     marks.update(
       allRecords ?? [],
       Boolean(online && !error && snapshot && !snapshot.fromCache),
@@ -551,6 +762,11 @@ function SignedInWorkspace({
       setTimerOwnership("checking");
       setOwnershipAttempt((attempt) => attempt + 1);
     },
+    webDeviceId,
+    liveTimerSync,
+    remoteTimerMeta,
+    pushLiveTimer,
+    takeOverRemoteFinish,
     save,
     saveAcademic: async (changes, baselines) => {
       ensureWritable();

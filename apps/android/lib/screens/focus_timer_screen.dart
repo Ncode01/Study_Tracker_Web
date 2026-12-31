@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -541,8 +542,11 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
                   const SizedBox(width: 8),
                   Flexible(
                     child: SyncBadge(
-                      label: 'Local timer safe',
-                      dotColor: c.success,
+                      label: ctrl.liveTimerBadgeLabel,
+                      dotColor: (ctrl.liveTimerSyncState == 'offline' ||
+                              ctrl.liveTimerSyncState == 'error')
+                          ? c.warning
+                          : c.success,
                     ),
                   ),
                 ],
@@ -562,6 +566,52 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
                     constraints: const BoxConstraints(maxWidth: 420),
                     child: Column(
                       children: [
+                        if (ctrl.isRemoteFinishedByOther) ...[
+                          Container(
+                            width: double.infinity,
+                            margin: const EdgeInsets.only(bottom: 12),
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: c.surfaceContainerHigh,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: c.primary.withValues(alpha: 0.45),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Finished on ${ctrl.remoteTimerUpdatedByLabel ?? "another device"} '
+                                  '(${ColomboTime.formatHMS(ctrl.remoteFinishMeta!.seconds)})',
+                                  style: TrululuTypography.titleMd(context),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Save it there, or take over to save right here.',
+                                  style: TrululuTypography.bodyMd(context),
+                                ),
+                                const SizedBox(height: 10),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    FilledButton(
+                                      onPressed: () =>
+                                          unawaited(ctrl.takeOverRemoteFinish()),
+                                      child: const Text('Take over & save'),
+                                    ),
+                                    OutlinedButton(
+                                      onPressed: () => unawaited(
+                                          ctrl.resumeFromFinishDraft()),
+                                      child: const Text('Resume studying'),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                         // 1. Segmented mode pill (Stopwatch | Countdown | Pomodoro)
                         if (draft == null)
                           FittedBox(

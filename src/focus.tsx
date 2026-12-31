@@ -34,11 +34,32 @@ const approvedDueError =
   "Choose a next revision date within 365 days after the review.";
 
 export function TimerDriver() {
-  const { useTimer } = useWorkspace();
+  const { useTimer, pushLiveTimer } = useWorkspace();
   useEffect(() => {
     const update = () => {
       const timer = useTimer.getState();
-      if (timer.timerWritable) timer.transition();
+      if (!timer.timerWritable) return;
+      const before = timer.active;
+      timer.transition();
+      const after = useTimer.getState().active;
+      if (
+        before &&
+        after &&
+        before.id === after.id &&
+        (before.phase !== after.phase ||
+          (before.runMono !== null) !== (after.runMono !== null))
+      ) {
+        // Dedup automatic transitions across Web & Android with transaction check
+        pushLiveTimer({
+          active: after,
+          status: after.runMono !== null ? "running" : "paused",
+          finishMeta: null,
+          skipIf: (cur) =>
+            cur?.active?.id === after.id &&
+            cur.active?.phase === after.phase &&
+            (cur.active?.runWall !== null) === (after.runMono !== null),
+        });
+      }
     };
     const checkpoint = () => {
       update();
@@ -53,7 +74,7 @@ export function TimerDriver() {
       document.removeEventListener("visibilitychange", checkpoint);
       window.removeEventListener("pagehide", checkpoint);
     };
-  }, [useTimer]);
+  }, [useTimer, pushLiveTimer]);
   return null;
 }
 
@@ -69,6 +90,11 @@ export function Focus() {
     edit,
     timerOwnership,
     retryTimerOwnership,
+    liveTimerSync,
+    remoteTimerMeta,
+    pushLiveTimer,
+    takeOverRemoteFinish,
+    webDeviceId,
   } = workspace;
   const pilot = profileFor(workspace.username);
   const timer = useTimer();
@@ -301,6 +327,7 @@ export function Focus() {
       requireTimerOwner();
       update({});
       timer.clear();
+      pushLiveTimer({ status: "idle", active: null, finishMeta: null });
       if (pilot)
         timer.setConfig({
           goal: "",
@@ -358,6 +385,7 @@ export function Focus() {
       if (result === "all-saved") {
         update({});
         timer.clear();
+        pushLiveTimer({ status: "idle", active: null, finishMeta: null });
         if (pilot)
           timer.setConfig({
             goal: "",
@@ -377,6 +405,7 @@ export function Focus() {
       if (result === "session-saved-optional-diff") {
         update({});
         timer.clear();
+        pushLiveTimer({ status: "idle", active: null, finishMeta: null });
         if (pilot)
           timer.setConfig({
             goal: "",
@@ -396,6 +425,7 @@ export function Focus() {
       requireTimerOwner();
       update({});
       timer.clear();
+      pushLiveTimer({ status: "idle", active: null, finishMeta: null });
       if (pilot)
         timer.setConfig({
           goal: "",
@@ -656,8 +686,30 @@ export function Focus() {
             <span>Today</span>
           </Link>
           <span className="ft-safe-pill">
-            <i className="ft-pulse-dot" data-tone={isOvertime ? "overtime" : isPaused ? "amber" : undefined} aria-hidden="true" />
-            <span>LOCAL TIMER SAFE · ASIA/COLOMBO</span>
+            <i
+              className="ft-pulse-dot"
+              data-tone={
+                liveTimerSync === "error" || liveTimerSync === "offline"
+                  ? "amber"
+                  : isOvertime
+                    ? "overtime"
+                    : isPaused
+                      ? "amber"
+                      : undefined
+              }
+              aria-hidden="true"
+            />
+            <span>
+              {liveTimerSync === "syncing"
+                ? "SYNCING TIMER · ASIA/COLOMBO"
+                : liveTimerSync === "offline"
+                  ? "OFFLINE · LOCAL TIMER SAFE"
+                  : liveTimerSync === "error"
+                    ? "SYNC RETRYING · LOCAL SAFE"
+                    : remoteTimerMeta && remoteTimerMeta.updatedBy !== webDeviceId && active
+                      ? `LIVE FROM ${remoteTimerMeta.updatedByLabel.toUpperCase()} · SYNCED`
+                      : "SYNCED · ASIA/COLOMBO"}
+            </span>
           </span>
         </div>
         <div className="ft-header-left">
@@ -692,10 +744,39 @@ export function Focus() {
         </div>
       )}
 
+      {/* Remote Finish Handoff Banner (e.g. finished on Android, awaiting save) */}
+      {active &&
+        !finish &&
+        remoteTimerMeta?.status === "finished" &&
+        remoteTimerMeta.finishMeta &&
+        remoteTimerMeta.finishMeta.sessionId === active.id &&
+        remoteTimerMeta.finishMeta.controller !== webDeviceId && (
+          <div className="ft-alert-card" role="status">
+            <p>
+              Finished on <strong>{remoteTimerMeta.updatedByLabel}</strong> ({fmtMS(remoteTimerMeta.finishMeta.seconds)}). Save it there, or take over to save right here.
+            </p>
+            <div className="actions">
+              <button type="button" className="primary" onClick={takeOverRemoteFinish}>
+                Take over &amp; save here
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  timer.resumeFromFinish();
+                  pushLiveTimer({ status: "running", finishMeta: null });
+                }}
+              >
+                Resume studying
+              </button>
+            </div>
+          </div>
+        )}
+
       {/* Centered 520px Tactical Hero Stack */}
       {!finish && (
         <div className="ft-hero-stack" data-setup={pilot && !active ? true : undefined}>
-          {/* 1. Liquid-Morphing Mode Switcher */}
+          {/* 1. Liquid-Morphing Mode Switcher (works both idle and active!) */}
           <div className="ft-mode-track" role="tablist" aria-label="Timer mode">
             <div
               className="ft-mode-slider"
@@ -708,13 +789,10 @@ export function Focus() {
                 role="tab"
                 key={mode}
                 aria-selected={(active?.mode ?? config.mode) === mode}
-                disabled={Boolean(active)}
+                disabled={Boolean(recovered)}
                 onClick={() => {
-                  timer.setConfig({
-                    mode,
-                    focus: mode === "Pomodoro" ? 25 : config.focus === 25 ? 60 : config.focus,
-                    rest: 5,
-                  });
+                  timer.switchMode(mode);
+                  if (active) pushLiveTimer();
                 }}
               >
                 {mode}
@@ -956,46 +1034,56 @@ export function Focus() {
               </div>
             </div>
 
-            {/* Idle Mechanical Stepper & 4-Key Preset Switchbank */}
-            {!active && (
-              <div className="ft-duration-bank">
-                <div className="ft-stepper-tray">
-                  <button
-                    type="button"
-                    className="ft-step-key"
-                    aria-label="Decrease target 5 minutes"
-                    onClick={() => timer.setConfig({ focus: Math.max(5, config.focus - 5) })}
-                  >
-                    <Minus size={18} aria-hidden="true" />
-                  </button>
-                  <div className="ft-target-readout">
-                    <span>Target</span>
-                    <strong>{config.focus} min</strong>
-                  </div>
-                  <button
-                    type="button"
-                    className="ft-step-key"
-                    aria-label="Increase target 5 minutes"
-                    onClick={() => timer.setConfig({ focus: Math.min(240, config.focus + 5) })}
-                  >
-                    <Plus size={18} aria-hidden="true" />
-                  </button>
+            {/* Mechanical Stepper & 4-Key Preset Switchbank (works idle AND mid-session!) */}
+            <div className="ft-duration-bank">
+              <div className="ft-stepper-tray">
+                <button
+                  type="button"
+                  className="ft-step-key"
+                  aria-label="Decrease target 5 minutes"
+                  onClick={() => {
+                    timer.adjustFocus(-5);
+                    if (active) pushLiveTimer();
+                  }}
+                >
+                  <Minus size={18} aria-hidden="true" />
+                </button>
+                <div className="ft-target-readout">
+                  <span>Target</span>
+                  <strong>{active ? active.focus : config.focus} min</strong>
                 </div>
-
-                <div className="ft-preset-tray" role="group" aria-label="Quick duration presets">
-                  {[25, 45, 60, 90].map((m) => (
-                    <button
-                      type="button"
-                      key={m}
-                      aria-pressed={config.focus === m}
-                      onClick={() => timer.setConfig({ focus: m })}
-                    >
-                      {m}m
-                    </button>
-                  ))}
-                </div>
+                <button
+                  type="button"
+                  className="ft-step-key"
+                  aria-label="Increase target 5 minutes"
+                  onClick={() => {
+                    timer.adjustFocus(5);
+                    if (active) pushLiveTimer();
+                  }}
+                >
+                  <Plus size={18} aria-hidden="true" />
+                </button>
               </div>
-            )}
+
+              <div className="ft-preset-tray" role="group" aria-label="Quick duration presets">
+                {[25, 45, 60, 90].map((m) => (
+                  <button
+                    type="button"
+                    key={m}
+                    aria-pressed={(active ? active.focus : config.focus) === m}
+                    onClick={() => {
+                      const delta = m - (active ? active.focus : config.focus);
+                      if (delta !== 0) {
+                        timer.adjustFocus(delta);
+                        if (active) pushLiveTimer();
+                      }
+                    }}
+                  >
+                    {m}m
+                  </button>
+                ))}
+              </div>
+            </div>
           </section>
 
           {/* Crash Recovery Alert */}
@@ -1003,10 +1091,10 @@ export function Focus() {
             <div className="ft-alert-card">
               <p>The timer was interrupted. Count the elapsed time since the last checkpoint?</p>
               <div className="actions">
-                <button className="primary" onClick={() => timer.resolve(true)}>
+                <button className="primary" onClick={() => { timer.resolve(true); pushLiveTimer(); }}>
                   Count elapsed time
                 </button>
-                <button className="secondary" onClick={() => timer.resolve(false)}>
+                <button className="secondary" onClick={() => { timer.resolve(false); pushLiveTimer(); }}>
                   Keep previous time
                 </button>
               </div>
@@ -1026,6 +1114,7 @@ export function Focus() {
                     if (confirm("Discard this timer?")) {
                       update({});
                       timer.clear();
+                      pushLiveTimer({ status: "idle", active: null, finishMeta: null });
                       if (pilot)
                         timer.setConfig({
                           goal: "",
@@ -1057,6 +1146,7 @@ export function Focus() {
                       setClock(performance.now());
                       if (active.runMono === null) timer.resume();
                       else timer.pause();
+                      pushLiveTimer();
                     }}
                   >
                     <i className="ft-pulse-dot" data-tone={isRunning ? "amber" : undefined} aria-hidden="true" />
@@ -1080,6 +1170,7 @@ export function Focus() {
                       try {
                         if (useTimer.getState().finish) return;
                         timer.freeze();
+                        pushLiveTimer();
                         if (pilot && !archived) {
                           timer.updateFinish(details);
                           if ((!revising || details.partialReview) && !active.work && !details.learned &&
@@ -1368,6 +1459,7 @@ export function Focus() {
                 ) {
                   update({});
                   timer.clear();
+                  pushLiveTimer({ status: "idle", active: null, finishMeta: null });
                   if (pilot)
                     timer.setConfig({
                       goal: "",

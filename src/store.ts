@@ -217,7 +217,7 @@ const app =
       })
     : null;
 export const auth = app ? getAuth(app) : null;
-const firestore = app
+export const firestore = app
   ? initializeFirestore(app, {
       localCache: persistentLocalCache({
         tabManager: persistentMultipleTabManager(),

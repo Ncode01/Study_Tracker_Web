@@ -186,6 +186,12 @@ type TimerState = {
   start: (workspace: string) => void;
   pause: () => void;
   resume: () => void;
+  switchMode: (mode: Mode) => void;
+  updateContext: (patch: Partial<Pick<TimerConfig, "subject" | "topic" | "purpose" | "goal">>) => void;
+  adjustFocus: (deltaMinutes: number) => void;
+  switchPhase: (phase: Phase) => void;
+  resumeFromFinish: () => void;
+  applyRemote: (active: Active | null, finish: FinishDraft | null) => void;
   clear: () => void;
   resolve: (accept: boolean) => void;
   transition: () => void;
@@ -318,6 +324,134 @@ export const createTimer = (
               runWall: now,
               runMono: performance.now(),
             },
+          });
+        },
+        switchMode: (nextMode) => {
+          if (requireOwnership && !canPersist) return;
+          const a = get().active;
+          if (!a || get().finish) {
+            set((s) => ({
+              config: {
+                ...s.config,
+                mode: nextMode,
+                focus: nextMode === "Pomodoro" ? 25 : s.config.focus === 25 ? 60 : s.config.focus,
+                rest: 5,
+              },
+            }));
+            return;
+          }
+          const nextFocus = nextMode === "Pomodoro" ? 25 : a.focus === 25 ? 60 : a.focus;
+          set({
+            active: {
+              ...a,
+              mode: nextMode,
+              phase: nextMode === "Pomodoro" ? a.phase : "focus",
+              focus: nextFocus,
+              rest: 5,
+            },
+          });
+        },
+        updateContext: (patch) => {
+          if (requireOwnership && !canPersist) return;
+          const a = get().active;
+          if (!a) return;
+          const nextSubject = patch.subject ?? a.subject;
+          const hasTopic = "topic" in patch;
+          const nextTopic = hasTopic ? patch.topic : a.topic;
+          const contextChanged = nextSubject !== a.subject || nextTopic !== a.topic;
+          set({
+            active: {
+              ...a,
+              subject: nextSubject,
+              topic: nextTopic,
+              purpose: "purpose" in patch ? patch.purpose : a.purpose,
+              goal: patch.goal ?? a.goal,
+              ...(contextChanged
+                ? { task: undefined, planId: undefined, work: undefined }
+                : {}),
+            },
+          });
+        },
+        adjustFocus: (deltaMinutes) => {
+          if (requireOwnership && !canPersist) return;
+          const a = get().active;
+          if (!a || get().finish) {
+            set((s) => ({
+              config: {
+                ...s.config,
+                focus: Math.max(1, Math.min(360, s.config.focus + deltaMinutes)),
+              },
+            }));
+            return;
+          }
+          const nextFocus = Math.max(1, Math.min(360, a.focus + deltaMinutes));
+          set({
+            active: {
+              ...a,
+              focus: nextFocus,
+            },
+          });
+        },
+        switchPhase: (nextPhase) => {
+          if (requireOwnership && !canPersist) return;
+          const a = get().active;
+          if (!a || get().recovered) return;
+          const now = Date.now();
+          const mono = performance.now();
+          const additional = a.runMono === null ? 0 : Math.max(0, mono - a.runMono);
+          const spans =
+            a.phase === "focus" && a.runMono !== null
+              ? focusSpans(a, additional)
+              : a.spans;
+          const nextAccumulated =
+            a.phase === "focus" && a.runMono !== null
+              ? cap(a, elapsed(a, mono))
+              : a.accumulated;
+          const nextPaused =
+            a.phase === "break" && a.runMono !== null
+              ? a.paused + additional
+              : a.paused;
+          set({
+            finish: null,
+            active: {
+              ...a,
+              spans,
+              accumulated: nextAccumulated,
+              paused: nextPaused,
+              phase: nextPhase,
+              roundStart: nextPhase === "focus" ? nextAccumulated : a.roundStart,
+              runWall: now,
+              runMono: mono,
+              pauseWall: null,
+            },
+          });
+        },
+        resumeFromFinish: () => {
+          if (requireOwnership && !canPersist) return;
+          const a = get().active;
+          if (!a || get().recovered) return;
+          const now = Date.now();
+          set({
+            finish: null,
+            active:
+              a.runMono !== null
+                ? a
+                : {
+                    ...a,
+                    paused:
+                      a.paused +
+                      (a.pauseWall === null ? 0 : Math.max(0, now - a.pauseWall)),
+                    pauseWall: null,
+                    runWall: now,
+                    runMono: performance.now(),
+                  },
+          });
+        },
+        applyRemote: (active, finish) => {
+          set({
+            active,
+            finish,
+            recovered: false,
           });
         },
         clear: () => {

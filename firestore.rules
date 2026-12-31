@@ -193,6 +193,63 @@ service cloud.firestore {
         ));
     }
 
+    function liveFinishMeta(m) {
+      return m is map
+        && m.keys().hasOnly(['sessionId', 'ended', 'seconds', 'paused', 'controller'])
+        && id(m.sessionId)
+        && m.ended is string && m.ended.size() >= 1 && m.ended.size() <= 40
+        && bounded(m.seconds, 1, 172800)
+        && bounded(m.paused, 0, 172800)
+        && m.controller is string && m.controller.size() >= 1 && m.controller.size() <= 100;
+    }
+    function liveActive(a) {
+      return a is map
+        && a.keys().hasOnly(['id','workspace','track','subject','topic','topicTitle','task','block','goal','purpose','planId','revisionExpected','reviewCycle','work','mode','focus','rest','started','accumulated','paused','phase','roundStart','runWall','pauseWall','spans'])
+        && id(a.id)
+        && a.workspace is string && a.workspace.size() >= 1 && a.workspace.size() <= 128
+        && a.track in ['al-2028', 'ai-olympiads']
+        && id(a.subject)
+        && (!('topic' in a) || id(a.topic))
+        && (!('topicTitle' in a) || (a.topicTitle is string && a.topicTitle.size() <= 200))
+        && (!('task' in a) || id(a.task))
+        && (!('block' in a) || id(a.block))
+        && (!('planId' in a) || id(a.planId))
+        && a.goal is string && a.goal.size() <= 500
+        && (!('purpose' in a) || a.purpose in ['Learning', 'Practicing', 'Revising'])
+        && (!('revisionExpected' in a) || (a.revisionExpected is int && a.revisionExpected >= 0))
+        && (!('reviewCycle' in a) || (a.reviewCycle is int && a.reviewCycle >= 0))
+        && (!('work' in a) || (a.work is map && a.work.keys().hasOnly(['kind', 'id']) && a.work.kind in ['recovery', 'recording'] && id(a.work.id)))
+        && a.mode in ['Stopwatch', 'Countdown', 'Pomodoro']
+        && bounded(a.focus, 1, 360)
+        && bounded(a.rest, 1, 120)
+        && a.started is int && a.started >= 0
+        && a.accumulated is int && a.accumulated >= 0 && a.accumulated <= 86400000 * 7
+        && a.paused is int && a.paused >= 0 && a.paused <= 86400000 * 7
+        && a.phase in ['focus', 'break']
+        && a.roundStart is int && a.roundStart >= 0 && a.roundStart <= a.accumulated
+        && (a.runWall == null || (a.runWall is int && a.runWall >= 0))
+        && (a.pauseWall == null || (a.pauseWall is int && a.pauseWall >= 0))
+        && (!('spans' in a) || (a.spans is list && a.spans.size() <= 500));
+    }
+    function liveTimer(d) {
+      return d.keys().hasOnly(['version', 'status', 'updatedAt', 'updatedAtServer', 'updatedBy', 'updatedByLabel', 'active', 'finishMeta'])
+        && bounded(d.version, 1, 1000000000)
+        && d.status in ['idle', 'running', 'paused', 'finished']
+        && d.updatedAt is int && d.updatedAt >= 0
+        && (!('updatedAtServer' in d) || d.updatedAtServer is timestamp)
+        && d.updatedBy is string && d.updatedBy.size() >= 1 && d.updatedBy.size() <= 100
+        && d.updatedByLabel in ['Web', 'Android']
+        && (
+          (d.status == 'idle' && d.active == null && d.finishMeta == null)
+          || (d.status == 'running' && liveActive(d.active) && d.finishMeta == null
+            && d.active.runWall is int && d.active.pauseWall == null)
+          || (d.status == 'paused' && liveActive(d.active) && d.finishMeta == null
+            && d.active.runWall == null && d.active.pauseWall is int)
+          || (d.status == 'finished' && liveActive(d.active) && d.active.runWall == null
+            && liveFinishMeta(d.finishMeta) && d.finishMeta.sessionId == d.active.id)
+        );
+    }
+
     match /users/{uid}/records/{recordId} {
       allow read: if isOwner(uid);
       allow delete: if isOwner(uid) && !(resource.data.kind in ['learningEvidence','learningBaseline','academicTarget']);
@@ -211,6 +268,14 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['stamp'])
         && request.resource.data.stamp is string
         && request.resource.data.stamp.matches('[a-f0-9-]{36}');
+    }
+    match /users/{uid}/liveTimer/{docId} {
+      allow read: if isOwner(uid) && docId == 'current';
+      allow delete: if false;
+      allow create, update: if isOwner(uid)
+        && docId == 'current'
+        && liveTimer(request.resource.data)
+        && (request.method == 'create' || request.resource.data.version >= resource.data.version);
     }
   }
 }

@@ -67,12 +67,36 @@ Future<void> main() async {
   runApp(TrululuApp(controller: controller));
 }
 
-class TrululuApp extends StatelessWidget {
+class TrululuApp extends StatefulWidget {
   const TrululuApp({super.key, required this.controller});
   final WorkspaceController controller;
 
   @override
+  State<TrululuApp> createState() => _TrululuAppState();
+}
+
+class _TrululuAppState extends State<TrululuApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Pause the 1s UI ticker in the background to minimize battery draw.
+    widget.controller.setForeground(state == AppLifecycleState.resumed);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
     return WorkspaceScope(
       controller: controller,
       child: ListenableBuilder(

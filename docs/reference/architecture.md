@@ -58,6 +58,7 @@ Firestore web transactions read discovered documents by ID; an external query be
 - Enforces schema bounds on core kinds (`lesson`, `exam`, `topicReview`, `preferences`, `task`, `block`, `plannerDay`, `milestone`, `commitment`, `occurrence`, `learningEvidence`, `academicTarget`, `learningBaseline`).
 - `learningEvidence`, `learningBaseline`, and `academicTarget` are append-only / immutable (no delete/update).
 - Optional backward-compatible fields such as Android's `lesson.caughtUpDates` remain permitted (no `hasOnly` on `lesson`).
+- **Cross-device live timer sync (`users/{uid}/liveTimer/current`):** Single owner-only document outside `records/` (never pollutes Backup v3 or analytics). Writes occur **only on state transitions** (`Start`, `Pause`, `Resume`, `Mode`/`Target`/`Phase` change, `Finish`, `Take over`, `Discard`) using monotonic `version` transactions with `updatedAtServer` clock-offset compensation — **0 writes/sec while ticking**. Android stops its 1-second UI ticker when backgrounded (`WidgetsBindingObserver`), and Web gates writes to the timer-owning tab (`TimerTabOwnership`). Deletion is denied in rules so the monotonic `version` counter cannot regress.
 
 ## Known Architectural Limits
 
