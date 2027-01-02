@@ -181,6 +181,7 @@ export const StudyRow = memo(function StudyRow({
             />
           </label>
           <button
+            type="button"
             aria-expanded={active}
             aria-controls={active ? "active-topic-detail" : undefined}
             aria-label={topic.title}
@@ -199,6 +200,7 @@ export const StudyRow = memo(function StudyRow({
           <td key={source}>
             <div className="inkPair">
               <button
+                type="button"
                 className="inkMark"
                 aria-busy={cue(source)}
                 data-pending={cue(source)}
@@ -253,6 +255,7 @@ export const StudyRow = memo(function StudyRow({
       <td>
         <div className="inkPair">
           <button
+            type="button"
             className="inkMark"
             aria-busy={cue("me")}
             aria-description={
@@ -281,6 +284,7 @@ export const StudyRow = memo(function StudyRow({
       </td>
       <td>
         <button
+          type="button"
           className="inkMark"
           aria-busy={cue("exam")}
           data-pending={cue("exam")}
@@ -310,6 +314,7 @@ export const StudyRow = memo(function StudyRow({
       </td>
       <td>
         <button
+          type="button"
           className={"inkMark revision " + (days < 0 ? "missed" : "")}
           aria-label={
             "Revision · " +

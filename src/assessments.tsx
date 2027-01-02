@@ -358,6 +358,14 @@ export function AssessmentEditor({
         </details>
         {error && <p role="alert">{error}</p>}
         <footer>
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy}
+            onClick={close}
+          >
+            Cancel
+          </button>
           <button className="primary" disabled={busy}>
             {busy ? "Saving…" : "Save assessment"}
           </button>
@@ -491,6 +499,14 @@ export function CorrectionEditor({
         )}
         {error && <p role="alert">{error}</p>}
         <footer>
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy}
+            onClick={close}
+          >
+            Cancel
+          </button>
           <Link
             className="secondary"
             onClick={close}
@@ -576,6 +592,7 @@ export function Results() {
       <header>
         <h2>Assessment history</h2>
         <button
+          type="button"
           className="primary"
           onClick={() =>
             edit("assessment", { subject: subject === "maths" ? "" : subject })
@@ -627,6 +644,7 @@ export function Results() {
           </label>
         )}
         <button
+          type="button"
           className="secondary"
           onClick={() =>
             csv("study-assessments.csv", [
@@ -663,7 +681,10 @@ export function Results() {
         <article className="resultCard" key={occurrence.id}>
           <div><h3>{series.title}</h3><time>{occurrence.outcomeOn}</time></div>
           <b>Marks pending</b>
-          <button className="secondary" onClick={() => edit("assessment", {
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => edit("assessment", {
             occurrence: occurrence.id, subject: series.subject,
             date: occurrence.outcomeOn, subjectGroup: series.subjectGroup,
           })}>Open written paper</button>
@@ -722,16 +743,20 @@ export function Results() {
                 </button>
               </div>
             )}
-            {a.correction?.completedOn && a.subject && (
-              <Link to={"/planner?retest=" + a.id}>Plan retest</Link>
-            )}
             {a.correction && (
               <div className="actions">
                 {a.correction.completedOn ? (
-                  <small>
-                    Corrections finished ·{" "}
-                    <time>{a.correction.completedOn}</time>
-                  </small>
+                  <>
+                    <small>
+                      Corrections finished ·{" "}
+                      <time>{a.correction.completedOn}</time>
+                    </small>
+                    {a.subject && (
+                      <Link className="secondary" to={"/planner?retest=" + a.id}>
+                        Plan retest
+                      </Link>
+                    )}
+                  </>
                 ) : (
                   <button
                     type="button"
@@ -751,14 +776,18 @@ export function Results() {
             {a.score === undefined ? "Marks pending" : a.score + " / " + a.maximum}
           </b>
           <strong>{percent(a.score, a.maximum)}</strong>
-          <div>
+          <div className="actions">
             <button
+              type="button"
+              className="icon-button"
               aria-label={"Edit " + a.title}
               onClick={() => edit("assessment", {}, a)}
             >
               <Pencil size={16} />
             </button>
             <button
+              type="button"
+              className="icon-button"
               aria-label={"Delete " + a.title}
               disabled={busy}
               onClick={async () => {

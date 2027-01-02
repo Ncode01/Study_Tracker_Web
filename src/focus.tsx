@@ -1,13 +1,13 @@
-﻿import { ArrowLeft, BookOpen, CheckCircle2, ChevronDown, Edit3, FileText, Lock, Minus, Pause, Play, Plus, RotateCcw, Save, Trash2, X } from "lucide-react";
+﻿import { ArrowLeft, BookOpen, Check, CheckCircle2, ChevronDown, Coffee, Edit3, FileText, Lock, Minus, Pause, Play, Plus, RotateCcw, Save, SkipForward, Trash2, X } from "lucide-react";
 import { useLeaveGuard } from "./use-leave-guard";
 import { useStartFocus } from "./study-ui";
 import { Link, useLocation } from "react-router-dom";
 import type { FinishDraft } from "./timer";
 import { freezeOrdinaryFinish, inspectFrozenFinish, measuredFocusSession } from "./focus-finish";
-import { SingleTopic } from "./topic-picker";
+import { TopicList } from "./topic-picker";
 import { palette, profileFor } from "./pilot";
 import { subjectGroup } from "./notebook-data";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   breadcrumb,
   learningOf,
@@ -32,6 +32,13 @@ import { recoveryRemaining, taskCompleted } from "./planning";
 
 const approvedDueError =
   "Choose a next revision date within 365 days after the review.";
+const TICK_INDICES = Array.from({ length: 60 }, (_, i) => i);
+const PURPOSE_META: Record<(typeof PURPOSES)[number], string> = {
+  Learning: "New concepts & theory",
+  Practicing: "Problems & past papers",
+  Revising: "Spaced recall & review",
+};
+type ContextMenu = "subject" | "topic" | "purpose" | null;
 
 export function TimerDriver() {
   const { useTimer, pushLiveTimer } = useWorkspace();
@@ -99,17 +106,46 @@ export function Focus() {
   const pilot = profileFor(workspace.username);
   const timer = useTimer();
   const { active, config, recovered, finish } = timer;
-  const [clock, setClock] = useState(0),
+  const location = useLocation();
+  const navState = location.state as {
+    error?: string;
+    openSubjectPicker?: boolean;
+  } | null;
+  const [clock, setClock] = useState(() => performance.now()),
     [busy, setBusy] = useState(false),
-    [contextOpen, setContextOpen] = useState(false),
+    [openMenu, setOpenMenu] = useState<ContextMenu>(() =>
+      navState?.openSubjectPicker ? "subject" : null,
+    ),
+    [subjectPrompt, setSubjectPrompt] = useState(() => Boolean(navState?.openSubjectPicker)),
     [notesOpen, setNotesOpen] = useState(false);
   const begin = useStartFocus();
   const [details, update] = useState<Partial<FinishDraft>>({});
   const savingFinish = useRef(false);
+  const contextWrapRef = useRef<HTMLDivElement>(null);
+  const subjectChipRef = useRef<HTMLButtonElement>(null);
+  const topicChipRef = useRef<HTMLButtonElement>(null);
+  const purposeChipRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const outsideDrawerPointerDown = useRef(false);
+  const closeMenu = (restoreFocus = false) => {
+    const prev = openMenu;
+    outsideDrawerPointerDown.current = false;
+    setOpenMenu(null);
+    setSubjectPrompt(false);
+    if (restoreFocus && prev) {
+      const target =
+        prev === "subject"
+          ? subjectChipRef.current
+          : prev === "topic"
+            ? topicChipRef.current
+            : purposeChipRef.current;
+      target?.focus({ preventScroll: true });
+    }
+  };
   useLeaveGuard(
     !!pilot && !!active && !finish && Object.values(details).some(Boolean),
   );
-  const [error, setError] = useState<string>(useLocation().state?.error ?? ""),
+  const [error, setError] = useState<string>(navState?.error ?? ""),
     [message, setMessage] = useState("");
   useEffect(() => {
     if (!active || finish || recovered || active.runMono === null) return;
@@ -117,19 +153,23 @@ export function Focus() {
     return () => window.clearInterval(id);
   }, [active, finish, recovered]);
   const todayKey = dayKey();
-  const subjects = itemsOf(items, "subject")
-    .filter(
-      (s) =>
-        !isTemporarySubjectId(s.id) ||
-        isSubjectActiveOn(s, todayKey) ||
-        active?.subject === s.id ||
-        config.subject === s.id,
-    )
-    .sort(
-      (a, b) =>
-        Number(isTemporarySubjectId(a.id)) - Number(isTemporarySubjectId(b.id)) ||
-        a.id.localeCompare(b.id),
-    );
+  const subjects = useMemo(
+    () =>
+      itemsOf(items, "subject")
+        .filter(
+          (s) =>
+            !isTemporarySubjectId(s.id) ||
+            isSubjectActiveOn(s, todayKey) ||
+            active?.subject === s.id ||
+            config.subject === s.id,
+        )
+        .sort(
+          (a, b) =>
+            Number(isTemporarySubjectId(a.id)) - Number(isTemporarySubjectId(b.id)) ||
+            a.id.localeCompare(b.id),
+        ),
+    [items, todayKey, active?.subject, config.subject],
+  );
   const subject =
     subjects.find((item) => item.id === config.subject) ?? subjects[0];
   const configIsTemp = isTemporarySubjectId(subject?.id);
@@ -149,16 +189,83 @@ export function Focus() {
       : undefined;
   const activeTopic = activeIsTemp ? undefined : topics.byId.get(active?.topic ?? "");
   const archived = active?.track === "ai-olympiads";
+  const contextLocked = Boolean(
+    active && (active.work || active.planId || active.task || archived || recovered),
+  );
+  useEffect(() => {
+    if (navState?.openSubjectPicker && !contextLocked) {
+      setOpenMenu("subject");
+      setSubjectPrompt(true);
+    }
+  }, [navState?.openSubjectPicker, contextLocked]);
+  useEffect(() => {
+    if (!openMenu) {
+      outsideDrawerPointerDown.current = false;
+      return;
+    }
+    if (openMenu === "topic") {
+      requestAnimationFrame(() => {
+        popoverRef.current
+          ?.querySelector<HTMLInputElement>('input[type="search"]')
+          ?.focus({ preventScroll: true });
+      });
+    } else {
+      requestAnimationFrame(() => {
+        const activeBtn =
+          popoverRef.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]') ??
+          popoverRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)");
+        activeBtn?.focus({ preventScroll: true });
+      });
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) {
+        outsideDrawerPointerDown.current = false;
+        return;
+      }
+      outsideDrawerPointerDown.current = !contextWrapRef.current?.contains(target);
+    };
+    const onDocumentClick = () => {
+      if (outsideDrawerPointerDown.current) {
+        outsideDrawerPointerDown.current = false;
+        setOpenMenu(null);
+        setSubjectPrompt(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        event.preventDefault();
+        closeMenu(true);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("click", onDocumentClick);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      outsideDrawerPointerDown.current = false;
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("click", onDocumentClick);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [openMenu]);
   const focusMs = active
     ? active.phase === "focus" && !recovered
       ? cap(active, elapsed(active, clock))
       : active.accumulated
     : 0;
+  const breakElapsedMs =
+    active?.phase === "break" && active.runMono !== null
+      ? Math.max(0, clock - active.runMono)
+      : 0;
+  const breakRemainingMs =
+    active?.phase === "break"
+      ? Math.max(0, active.rest * 60000 - breakElapsedMs)
+      : 0;
   const seconds =
     finish?.seconds ??
     Math.floor(
       (active?.phase === "break"
-        ? Math.max(0, active.rest * 60000 - (clock - (active.runMono ?? clock)))
+        ? breakRemainingMs
         : active && active.mode !== "Stopwatch"
           ? Math.max(0, active.focus * 60000 - (focusMs - active.roundStart))
           : focusMs) / 1000,
@@ -219,18 +326,22 @@ export function Focus() {
     setMessage("");
     if (!subject) return;
     const usable = config.track === "al-2028" && config.subject === subject.id;
-    setError(
-      begin({
-        ...config,
-        subject: subject.id,
-        topic: configIsTemp ? undefined : pilot ? config.topic : leaf?.id,
-        reviewCycle: !configIsTemp && usable ? config.reviewCycle : undefined,
-        purpose: configIsTemp ? undefined : purpose,
-        task: usable ? config.task : undefined,
-        planId: usable ? config.planId : undefined,
-        block: usable ? config.block : undefined,
-      }),
-    );
+    const nextError = begin({
+      ...config,
+      subject: subject.id,
+      topic: configIsTemp ? undefined : pilot ? config.topic : leaf?.id,
+      reviewCycle: !configIsTemp && usable ? config.reviewCycle : undefined,
+      purpose: configIsTemp ? undefined : purpose,
+      task: usable ? config.task : undefined,
+      planId: usable ? config.planId : undefined,
+      block: usable ? config.block : undefined,
+    });
+    setError(nextError);
+    if (!nextError) {
+      outsideDrawerPointerDown.current = false;
+      setOpenMenu(null);
+      setSubjectPrompt(false);
+    }
     setClock(performance.now());
   }
   async function saveFinish() {
@@ -367,6 +478,8 @@ export function Focus() {
     workspace.allRecords.some((item) => item.id === active?.id && item.kind === "session") &&
     !revising,
   );
+  const finishFrozen = Boolean(finish?.commitBundle || finish?.reviewSave);
+  const finishFieldsDisabled = busy || finishFrozen || legacySavedSession;
   const measuredOnlyDisposition = finish?.commitBundle
     ? inspectFrozenFinish(finish.commitBundle, workspace.allRecords)
     : undefined;
@@ -482,7 +595,7 @@ export function Focus() {
           maxLength={500}
           placeholder="Jot key insights, mistakes, or where you left off…"
           value={values.notes ?? ""}
-          disabled={busy || values.saveStarted}
+          disabled={finishFieldsDisabled}
           onChange={(event) => patch({ notes: event.target.value })}
         />
       </label>
@@ -493,7 +606,7 @@ export function Focus() {
               <input
                 type="checkbox"
                 checked={!!values.learned}
-                disabled={busy || values.saveStarted}
+                disabled={finishFieldsDisabled}
                 onChange={(event) =>
                   patch({
                     learned: event.target.checked,
@@ -510,7 +623,7 @@ export function Focus() {
               Update learning
               <select
                 value={values.learning ?? ""}
-                disabled={busy || values.saveStarted}
+                disabled={finishFieldsDisabled}
                 onChange={(event) =>
                   patch({
                     learning: (event.target.value ||
@@ -529,7 +642,7 @@ export function Focus() {
       )}
       {lesson && pendingScope.map((id) => (
         <label className="sf-inline" key={id}>
-          <input type="checkbox" disabled={busy || values.saveStarted} checked={values.recoveredTopicIds?.includes(id) ?? false}
+          <input type="checkbox" disabled={finishFieldsDisabled} checked={values.recoveredTopicIds?.includes(id) ?? false}
             onChange={(event) => patch({ recoveredTopicIds: event.target.checked
               ? [...(values.recoveredTopicIds ?? []), id]
               : values.recoveredTopicIds?.filter((entry) => entry !== id) })} />
@@ -538,7 +651,7 @@ export function Focus() {
       ))}
       {active?.purpose === "Revising" && !values.practice && (
         <label className="sf-inline">
-          <input type="checkbox" disabled={busy || values.saveStarted} checked={Boolean(values.partialReview)}
+          <input type="checkbox" disabled={finishFieldsDisabled} checked={Boolean(values.partialReview)}
             onChange={(event) => patch({ partialReview: event.target.checked })} />
           Leave this review pending
         </label>
@@ -548,7 +661,7 @@ export function Focus() {
           <input
             type="checkbox"
             checked={!!values.completePlan}
-            disabled={busy || values.saveStarted}
+            disabled={finishFieldsDisabled}
             onChange={(event) => patch({ completePlan: event.target.checked })}
           />{" "}
           {recording ? "Finish recording" : unfinishedPlan?.assessment
@@ -565,7 +678,7 @@ export function Focus() {
   const idleGoalMs = (config.mode === "Pomodoro" ? (config.focus || 25) : (config.focus || 60)) * 60000;
   const currentElapsedMs = active
     ? active.phase === "break"
-      ? Math.max(0, active.rest * 60000 - (clock - (active.runMono ?? clock)))
+      ? breakRemainingMs
       : focusMs - active.roundStart
     : 0;
   const isOvertime = Boolean(
@@ -594,7 +707,21 @@ export function Focus() {
   const elapsedDisplaySec = finish?.seconds ?? Math.floor(currentElapsedMs / 1000);
   const fmtMS = (s: number) =>
     `${String(Math.floor(Math.max(0, s) / 60)).padStart(2, "0")}:${String(Math.max(0, s) % 60).padStart(2, "0")}`;
-  const todayLoggedMins = Math.round(independentSecondsForDay(items, todayKey) / 60);
+  const fmtHMS = (s: number) => {
+    const safe = Math.max(0, Math.floor(s));
+    if (safe < 3600) return fmtMS(safe);
+    return [
+      Math.floor(safe / 3600),
+      Math.floor(safe / 60) % 60,
+      safe % 60,
+    ]
+      .map((value) => String(value).padStart(2, "0"))
+      .join(":");
+  };
+  const todayLoggedMins = useMemo(
+    () => Math.round(independentSecondsForDay(items, todayKey) / 60),
+    [items, todayKey],
+  );
   const quotaTargetMins = Math.max(1, prefs.dailyTargetMinutes || 120);
   const quotaPct = Math.min(100, Math.round((todayLoggedMins / quotaTargetMins) * 100));
   const modeIndex = (active?.mode ?? config.mode) === "Stopwatch" ? 0 : (active?.mode ?? config.mode) === "Countdown" ? 1 : 2;
@@ -626,13 +753,46 @@ export function Focus() {
     ? `${config.mode} · ${config.focus}m target`
     : finish
       ? `Locked ${fmtMS(finish.seconds)} · ready to save`
-      : isOvertime
-        ? `Overtime · +${fmtMS(overtimeSeconds)} beyond ${active.focus}m goal`
-        : `${phaseLabel} · ${fmtMS(Math.floor(currentElapsedMs / 1000))} elapsed · ${active.phase === "break" ? active.rest : active.focus}m goal`;
+      : active.phase === "break"
+        ? `${phaseLabel} · ${fmtMS(Math.floor(currentElapsedMs / 1000))} remaining · ${active.rest}m break`
+        : isOvertime
+          ? `Overtime · +${fmtMS(overtimeSeconds)} beyond ${active.focus}m goal`
+          : `${phaseLabel} · ${fmtMS(Math.floor(currentElapsedMs / 1000))} elapsed · ${active.focus}m goal`;
   const currentTopicLabel = active
     ? (activeIsTemp ? "Temporary · total time only" : (activeTopic?.title ?? "General study"))
     : (configIsTemp ? "Temporary · total time only" : (leaf?.title ?? "Choose topic"));
-  const tickIndices = Array.from({ length: 60 }, (_, i) => i);
+  const drawerSubject = active ? activeSubject : subject;
+  const drawerIsTemp = isTemporarySubjectId(drawerSubject?.id);
+  const drawerLeaf = !drawerIsTemp && active ? activeTopic : leaf;
+  const drawerPurpose =
+    !drawerIsTemp && (active ? active.track : config.track) === "al-2028"
+      ? ((active ? active.purpose : config.purpose) ?? "Learning")
+      : undefined;
+  const drawerGoal = active ? active.goal : config.goal;
+  const toggleMenu = (menu: Exclude<ContextMenu, null>) => {
+    if (contextLocked) return;
+    if ((menu === "topic" || menu === "purpose") && drawerIsTemp) return;
+    setOpenMenu((prev) => (prev === menu ? null : menu));
+    if (menu !== "subject") setSubjectPrompt(false);
+  };
+  const onMenuKeyNav = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    const buttons = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"),
+    );
+    if (!buttons.length) return;
+    const idx = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    event.preventDefault();
+    const next =
+      event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? buttons.length - 1
+          : event.key === "ArrowDown"
+            ? (idx + 1) % buttons.length
+            : (idx - 1 + buttons.length) % buttons.length;
+    buttons[next]?.focus();
+  };
 
   if (!timer.timerWritable) {
     const controlled = timerOwnership === "other";
@@ -722,15 +882,17 @@ export function Focus() {
               <span>Manual entry</span>
             </button>
           )}
-          <button
-            type="button"
-            className="ft-chip-btn"
-            aria-pressed={notesOpen}
-            onClick={() => setNotesOpen((v) => !v)}
-          >
-            <FileText size={14} aria-hidden="true" />
-            <span>Field notes</span>
-          </button>
+          {!finish && (
+            <button
+              type="button"
+              className="ft-chip-btn"
+              aria-pressed={notesOpen}
+              onClick={() => setNotesOpen((v) => !v)}
+            >
+              <FileText size={14} aria-hidden="true" />
+              <span>Field notes</span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -764,6 +926,7 @@ export function Focus() {
                 className="secondary"
                 onClick={() => {
                   timer.resumeFromFinish();
+                  setClock(performance.now());
                   pushLiveTimer({ status: "running", finishMeta: null });
                 }}
               >
@@ -800,134 +963,302 @@ export function Focus() {
             ))}
           </div>
 
-          {/* 2. Segmented 3-Column Context Bar */}
-          <div className="ft-context-bar" role="group" aria-label="Session context">
-            <button
-              type="button"
-              onClick={() => !active && setContextOpen((v) => !v)}
-              aria-expanded={!active && contextOpen}
-            >
-              <span className="ft-context-inner">
-                <i className="ft-subj-dot" style={{ "--dot-color": dialSubjectColor } as React.CSSProperties} aria-hidden="true" />
-                <span>{(active ? activeSubject?.title : subject?.title)?.replace("Mathematics", "Maths") ?? "Subject"}</span>
-              </span>
-              {!active && <ChevronDown size={15} aria-hidden="true" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => !active && setContextOpen((v) => !v)}
-              aria-expanded={!active && contextOpen}
-            >
-              <span className="ft-context-inner">
-                <BookOpen size={15} style={{ color: "var(--accent)" }} aria-hidden="true" />
-                <span className="ft-truncate">{currentTopicLabel}</span>
-              </span>
-              {!active && <ChevronDown size={15} aria-hidden="true" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => !active && setContextOpen((v) => !v)}
-              aria-expanded={!active && contextOpen}
-            >
-              <span className="ft-context-inner">
-                <Edit3 size={14} style={{ color: "var(--secondary)" }} aria-hidden="true" />
-                <span>{(active ? active.purpose : purpose) ?? "Study"}</span>
-              </span>
-              {!active && <ChevronDown size={15} aria-hidden="true" />}
-            </button>
-          </div>
+          {/* 2. Segmented 3-Column Context Bar with Per-Chip Anchored Popovers */}
+          <div className="ft-context-wrap" ref={contextWrapRef}>
+            <div className="ft-context-bar" role="group" aria-label="Session context">
+              <button
+                ref={subjectChipRef}
+                type="button"
+                disabled={contextLocked}
+                title={
+                  contextLocked
+                    ? "Linked session context is locked"
+                    : (active ? activeSubject?.title : subject?.title) ?? "Choose subject"
+                }
+                onClick={() => toggleMenu("subject")}
+                aria-expanded={!contextLocked && openMenu === "subject"}
+                aria-haspopup="dialog"
+                aria-controls="ft-menu-subject"
+              >
+                <span className="ft-context-inner">
+                  <i className="ft-subj-dot" style={{ "--dot-color": dialSubjectColor } as React.CSSProperties} aria-hidden="true" />
+                  <span className="ft-truncate">
+                    {(active ? activeSubject?.title : subject?.title)?.replace("Mathematics", "Maths") ?? "Subject"}
+                  </span>
+                </span>
+                {contextLocked ? (
+                  <Lock size={13} aria-hidden="true" className="ft-chip-lock" />
+                ) : (
+                  <ChevronDown size={14} aria-hidden="true" className="ft-chip-chevron" />
+                )}
+              </button>
+              <button
+                ref={topicChipRef}
+                type="button"
+                disabled={contextLocked || drawerIsTemp}
+                title={
+                  contextLocked
+                    ? "Linked session context is locked"
+                    : drawerIsTemp
+                      ? "Temporary subjects log total time only"
+                      : activeTopic?.title ?? leaf?.title ?? "Choose topic"
+                }
+                onClick={() => toggleMenu("topic")}
+                aria-expanded={!contextLocked && !drawerIsTemp && openMenu === "topic"}
+                aria-haspopup="dialog"
+                aria-controls="ft-menu-topic"
+              >
+                <span className="ft-context-inner">
+                  <BookOpen size={14} className="ft-chip-icon-accent" aria-hidden="true" />
+                  <span className="ft-truncate">{currentTopicLabel}</span>
+                </span>
+                {contextLocked || drawerIsTemp ? (
+                  <Lock size={13} aria-hidden="true" className="ft-chip-lock" />
+                ) : (
+                  <ChevronDown size={14} aria-hidden="true" className="ft-chip-chevron" />
+                )}
+              </button>
+              <button
+                ref={purposeChipRef}
+                type="button"
+                disabled={contextLocked || drawerIsTemp}
+                title={
+                  contextLocked
+                    ? "Linked session context is locked"
+                    : drawerIsTemp
+                      ? "Temporary subjects log total time only"
+                      : (active ? active.purpose : purpose) ?? "Study mode"
+                }
+                onClick={() => toggleMenu("purpose")}
+                aria-expanded={!contextLocked && !drawerIsTemp && openMenu === "purpose"}
+                aria-haspopup="dialog"
+                aria-controls="ft-menu-purpose"
+              >
+                <span className="ft-context-inner">
+                  <Edit3 size={14} className="ft-chip-icon-secondary" aria-hidden="true" />
+                  <span>{(active ? active.purpose : purpose) ?? "Study"}</span>
+                </span>
+                {contextLocked || drawerIsTemp ? (
+                  <Lock size={13} aria-hidden="true" className="ft-chip-lock" />
+                ) : (
+                  <ChevronDown size={14} aria-hidden="true" className="ft-chip-chevron" />
+                )}
+              </button>
+            </div>
 
-          {/* Expandable Context Picker Drawer (Setup only) */}
-          {!active && contextOpen && (
-            <div className="ft-context-drawer">
-              <div className="ft-subj-chips" role="group" aria-label="Choose subject">
-                {subjects.map((s) => (
-                  <button
-                    type="button"
-                    key={s.id}
-                    className="ft-subj-chip"
-                    style={{ "--dot-color": palette[subjectGroup(s.id)] } as React.CSSProperties}
-                    aria-pressed={s.id === subject?.id}
-                    onClick={() => {
-                      if (s.id !== subject?.id) {
-                        const linked = items.find((i) => i.id === (config.task ?? config.block));
-                        const generalPlan = linked && (linked.kind === "task" || linked.kind === "block") && !linked.subject;
-                        timer.setConfig({
-                          subject: s.id,
-                          topic: undefined,
-                          ...(!generalPlan ? { planId: undefined, task: undefined, block: undefined } : {}),
-                        });
-                      }
-                      setError("");
-                    }}
-                  >
-                    <i className="ft-subj-dot" aria-hidden="true" />
-                    <span>{s.title}</span>
-                  </button>
-                ))}
-              </div>
-
-              {configIsTemp ? (
-                <small>
-                  Temporary subject until {subject?.until ?? "2027-01-24"} · logs total time only (excluded from A/L catch-up and syllabus).
-                </small>
-              ) : (
-                <>
-                  <div className="ft-purpose-switch" role="group" aria-label="Choose purpose">
-                    {PURPOSES.map((value) => (
+            {/* Anchored Subject Dropdown */}
+            {!contextLocked && openMenu === "subject" && (
+              <div
+                id="ft-menu-subject"
+                ref={popoverRef}
+                className="ft-chip-popover ft-popover-subject"
+                role="dialog"
+                aria-label="Choose subject"
+                onKeyDown={onMenuKeyNav}
+              >
+                <div className="ft-popover-head">
+                  <span>Subject</span>
+                </div>
+                {subjectPrompt && (
+                  <p role="status" className="ft-context-hint">
+                    Pick a subject to begin your session.
+                  </p>
+                )}
+                <div className="ft-menu-list" role="group" aria-label="Subjects">
+                  {subjects.map((s) => {
+                    const selectedSubj = s.id === drawerSubject?.id;
+                    const tempSubj = isTemporarySubjectId(s.id);
+                    return (
                       <button
                         type="button"
-                        key={value}
-                        aria-pressed={(purpose ?? "Learning") === value}
-                        onClick={() => timer.setConfig({ track: "al-2028", purpose: value })}
+                        key={s.id}
+                        className="ft-menu-item"
+                        style={{ "--dot-color": palette[subjectGroup(s.id)] } as React.CSSProperties}
+                        aria-pressed={selectedSubj}
+                        onClick={() => {
+                          if (active) {
+                            if (s.id !== active.subject) {
+                              timer.updateContext({
+                                subject: s.id,
+                                topic: undefined,
+                                purpose: tempSubj ? undefined : (active.purpose ?? "Learning"),
+                              });
+                              pushLiveTimer();
+                            }
+                          } else if (s.id !== subject?.id) {
+                            const linked = items.find((i) => i.id === (config.task ?? config.block));
+                            const generalPlan =
+                              linked && (linked.kind === "task" || linked.kind === "block") && !linked.subject;
+                            timer.setConfig({
+                              subject: s.id,
+                              topic: undefined,
+                              ...(!generalPlan ? { planId: undefined, task: undefined, block: undefined } : {}),
+                            });
+                          }
+                          setError("");
+                          closeMenu(true);
+                        }}
                       >
-                        {value}
+                        <i className="ft-subj-dot" aria-hidden="true" />
+                        <span className="ft-menu-item-text">
+                          <strong>{s.title}</strong>
+                          {tempSubj && (
+                            <small>Temporary until {s.until ?? "2027-01-24"} · total time only</small>
+                          )}
+                        </span>
+                        {selectedSubj && <Check size={15} className="ft-menu-check" aria-hidden="true" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Anchored Topic Dropdown */}
+            {!contextLocked && !drawerIsTemp && openMenu === "topic" && (
+              <div
+                id="ft-menu-topic"
+                ref={popoverRef}
+                className="ft-chip-popover ft-popover-topic"
+                role="dialog"
+                aria-label="Choose topic"
+              >
+                <div className="ft-popover-head">
+                  <span>{drawerSubject?.title ?? "Topic"}</span>
+                  <button
+                    type="button"
+                    className="ft-popover-clear"
+                    aria-pressed={!drawerLeaf}
+                    onClick={() => {
+                      if (active) {
+                        timer.updateContext({ topic: undefined });
+                        pushLiveTimer();
+                      } else {
+                        timer.setConfig({ topic: undefined });
+                      }
+                      setError("");
+                      closeMenu(true);
+                    }}
+                  >
+                    {!drawerLeaf && <Check size={13} aria-hidden="true" />}
+                    <span>General study</span>
+                  </button>
+                </div>
+                {pilot && drawerSubject ? (
+                  <div className="ft-topic-scroll">
+                    <TopicList
+                      key={drawerSubject.id}
+                      subject={drawerSubject.id}
+                      topics={topics}
+                      onPick={(id) => {
+                        if (active) {
+                          timer.updateContext({ topic: id || undefined });
+                          pushLiveTimer();
+                        } else {
+                          timer.setConfig({ topic: id || undefined });
+                        }
+                        setError("");
+                        closeMenu(true);
+                      }}
+                      render={(r) => (
+                        <button
+                          type="button"
+                          className="bare topicPickRow"
+                          aria-pressed={drawerLeaf?.id === r.topic.id}
+                          onClick={() => {
+                            if (active) {
+                              timer.updateContext({ topic: r.topic.id });
+                              pushLiveTimer();
+                            } else {
+                              timer.setConfig({ topic: r.topic.id });
+                            }
+                            setError("");
+                            closeMenu(true);
+                          }}
+                        >
+                          <span>{r.topic.title}</span>
+                          <small>{r.context}</small>
+                        </button>
+                      )}
+                    />
+                  </div>
+                ) : (
+                  <div className="ft-menu-list">
+                    {(drawerSubject ? topics.under(drawerSubject.id) : []).map((topic) => (
+                      <button
+                        type="button"
+                        key={topic.id}
+                        className="ft-menu-item"
+                        aria-pressed={drawerLeaf?.id === topic.id}
+                        onClick={() => {
+                          if (active) {
+                            timer.updateContext({ topic: topic.id });
+                            pushLiveTimer();
+                          } else {
+                            timer.setConfig({ topic: topic.id });
+                          }
+                          setError("");
+                          closeMenu(true);
+                        }}
+                      >
+                        <span className="ft-menu-item-text">
+                          <strong>{topic.title}</strong>
+                          <small>{breadcrumb(topic.id, topics)}</small>
+                        </span>
+                        {drawerLeaf?.id === topic.id && (
+                          <Check size={15} className="ft-menu-check" aria-hidden="true" />
+                        )}
                       </button>
                     ))}
                   </div>
-                  {pilot && subject ? (
-                    <SingleTopic
-                      key={subject.id}
-                      subject={subject.id}
-                      topics={topics}
-                      value={config.topic}
-                      onChange={(id) => {
-                        timer.setConfig({ topic: id || undefined });
-                        setError("");
-                      }}
-                    />
-                  ) : (
-                    <label>
-                      Topic
-                      <select
-                        value={leaf?.id ?? ""}
-                        onChange={(event) => timer.setConfig({ topic: event.target.value || undefined })}
-                      >
-                        <option value="">General subject study</option>
-                        {(subject ? topics.under(subject.id) : []).map((topic) => (
-                          <option value={topic.id} key={topic.id}>
-                            {breadcrumb(topic.id, topics)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                </>
-              )}
+                )}
+              </div>
+            )}
 
-              {pilot && (
-                <label>
-                  Intention (optional)
-                  <input
-                    maxLength={160}
-                    placeholder="What would you like to work on?"
-                    value={config.goal}
-                    onChange={(e) => timer.setConfig({ goal: e.target.value })}
-                  />
-                </label>
-              )}
-            </div>
-          )}
+            {/* Anchored Purpose Dropdown */}
+            {!contextLocked && !drawerIsTemp && openMenu === "purpose" && (
+              <div
+                id="ft-menu-purpose"
+                ref={popoverRef}
+                className="ft-chip-popover ft-popover-purpose"
+                role="dialog"
+                aria-label="Choose study mode"
+                onKeyDown={onMenuKeyNav}
+              >
+                <div className="ft-popover-head">
+                  <span>Study mode</span>
+                </div>
+                <div className="ft-menu-list" role="group" aria-label="Choose purpose">
+                  {PURPOSES.map((value) => {
+                    const selectedPurpose = (drawerPurpose ?? "Learning") === value;
+                    return (
+                      <button
+                        type="button"
+                        key={value}
+                        className="ft-menu-item"
+                        aria-pressed={selectedPurpose}
+                        onClick={() => {
+                          if (active) {
+                            timer.updateContext({ purpose: value });
+                            pushLiveTimer();
+                          } else {
+                            timer.setConfig({ track: "al-2028", purpose: value });
+                          }
+                          closeMenu(true);
+                        }}
+                      >
+                        <span className="ft-menu-item-text">
+                          <strong>{value}</strong>
+                          <small>{PURPOSE_META[value]}</small>
+                        </span>
+                        {selectedPurpose && <Check size={15} className="ft-menu-check" aria-hidden="true" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* 3. Centered Highlighter-Underlined Serif Heading */}
           <div className="ft-heading-block">
@@ -972,7 +1303,7 @@ export function Focus() {
                 <circle cx="125" cy="125" r="121" fill="none" stroke="currentColor" strokeOpacity="0.24" strokeWidth="1.2" strokeDasharray="28 52" />
               </svg>
               <svg className="ft-ticks" viewBox="0 0 240 240" aria-hidden="true">
-                {tickIndices.map((i) => (
+                {TICK_INDICES.map((i) => (
                   <line
                     key={i}
                     x1="120"
@@ -1023,11 +1354,19 @@ export function Focus() {
                       <i className="ft-pulse-dot" data-tone={isOvertime ? "overtime" : isPaused ? "amber" : undefined} aria-hidden="true" />
                       <span>{phaseLabel}</span>
                     </div>
-                    <p className="ft-clock" aria-label="Focus time">{clockDisplay}</p>
+                    <p
+                      className="ft-clock"
+                      aria-label="Focus time"
+                      data-long={clockDisplay.length > 5 ? "true" : undefined}
+                    >
+                      {clockDisplay}
+                    </p>
                     <p className="ft-subreadout">
                       {!active
                         ? `${config.focus}m ${config.mode.toLowerCase()} goal`
-                        : `${fmtMS(Math.floor(currentElapsedMs / 1000))} elapsed · ${active.phase === "break" ? active.rest : active.focus}m goal`}
+                        : active.phase === "break"
+                          ? `${fmtMS(Math.floor(currentElapsedMs / 1000))} remaining · ${active.rest}m break`
+                          : `${fmtMS(Math.floor(currentElapsedMs / 1000))} elapsed · ${active.focus}m goal`}
                     </p>
                   </div>
                 </div>
@@ -1041,6 +1380,7 @@ export function Focus() {
                   type="button"
                   className="ft-step-key"
                   aria-label="Decrease target 5 minutes"
+                  disabled={Boolean(recovered)}
                   onClick={() => {
                     timer.adjustFocus(-5);
                     if (active) pushLiveTimer();
@@ -1056,6 +1396,7 @@ export function Focus() {
                   type="button"
                   className="ft-step-key"
                   aria-label="Increase target 5 minutes"
+                  disabled={Boolean(recovered)}
                   onClick={() => {
                     timer.adjustFocus(5);
                     if (active) pushLiveTimer();
@@ -1071,6 +1412,7 @@ export function Focus() {
                     type="button"
                     key={m}
                     aria-pressed={(active ? active.focus : config.focus) === m}
+                    disabled={Boolean(recovered)}
                     onClick={() => {
                       const delta = m - (active ? active.focus : config.focus);
                       if (delta !== 0) {
@@ -1084,6 +1426,76 @@ export function Focus() {
                 ))}
               </div>
             </div>
+
+            {((active?.mode ?? config.mode) === "Pomodoro" || active?.phase === "break") && (
+              <div className="ft-break-row">
+                <div
+                  className="ft-stepper-tray ft-break-stepper"
+                  role="group"
+                  aria-label="Break duration"
+                >
+                  <button
+                    type="button"
+                    className="ft-step-key"
+                    aria-label="Decrease break duration"
+                    disabled={Boolean(recovered) || (active ? active.rest : config.rest) <= 1}
+                    onClick={() => {
+                      timer.adjustRest(-1);
+                      if (active) pushLiveTimer();
+                    }}
+                  >
+                    <Minus size={16} aria-hidden="true" />
+                  </button>
+                  <div className="ft-target-readout">
+                    <strong>{active ? active.rest : config.rest}m break</strong>
+                  </div>
+                  <button
+                    type="button"
+                    className="ft-step-key"
+                    aria-label="Increase break duration"
+                    disabled={Boolean(recovered) || (active ? active.rest : config.rest) >= 60}
+                    onClick={() => {
+                      timer.adjustRest(1);
+                      if (active) pushLiveTimer();
+                    }}
+                  >
+                    <Plus size={16} aria-hidden="true" />
+                  </button>
+                </div>
+
+                {active && active.phase === "break" && (
+                  <button
+                    type="button"
+                    className="secondary ft-break-action"
+                    disabled={Boolean(recovered)}
+                    onClick={() => {
+                      timer.switchPhase("focus");
+                      setClock(performance.now());
+                      pushLiveTimer();
+                    }}
+                  >
+                    <SkipForward size={15} aria-hidden="true" />
+                    <span>Skip break</span>
+                  </button>
+                )}
+
+                {active && active.mode === "Pomodoro" && active.phase === "focus" && (
+                  <button
+                    type="button"
+                    className="secondary ft-break-action"
+                    disabled={Boolean(recovered)}
+                    onClick={() => {
+                      timer.switchPhase("break");
+                      setClock(performance.now());
+                      pushLiveTimer();
+                    }}
+                  >
+                    <Coffee size={15} aria-hidden="true" />
+                    <span>Take break</span>
+                  </button>
+                )}
+              </div>
+            )}
           </section>
 
           {/* Crash Recovery Alert */}
@@ -1091,10 +1503,10 @@ export function Focus() {
             <div className="ft-alert-card">
               <p>The timer was interrupted. Count the elapsed time since the last checkpoint?</p>
               <div className="actions">
-                <button className="primary" onClick={() => { timer.resolve(true); pushLiveTimer(); }}>
+                <button className="primary" onClick={() => { timer.resolve(true); setClock(performance.now()); pushLiveTimer(); }}>
                   Count elapsed time
                 </button>
-                <button className="secondary" onClick={() => { timer.resolve(false); pushLiveTimer(); }}>
+                <button className="secondary" onClick={() => { timer.resolve(false); setClock(performance.now()); pushLiveTimer(); }}>
                   Keep previous time
                 </button>
               </div>
@@ -1121,7 +1533,19 @@ export function Focus() {
                           planId: undefined,
                           block: undefined,
                           task: undefined,
+                          work: undefined,
+                          revisionExpected: undefined,
+                          reviewCycle: undefined,
                           purpose: "Learning",
+                        });
+                      else
+                        timer.setConfig({
+                          planId: undefined,
+                          block: undefined,
+                          task: undefined,
+                          work: undefined,
+                          revisionExpected: undefined,
+                          reviewCycle: undefined,
                         });
                       setError("");
                     }
@@ -1169,10 +1593,11 @@ export function Focus() {
                       setError("");
                       try {
                         if (useTimer.getState().finish) return;
+                        setClock(performance.now());
                         timer.freeze();
+                        if (Object.keys(details).length) timer.updateFinish(details);
                         pushLiveTimer();
                         if (pilot && !archived) {
-                          timer.updateFinish(details);
                           if ((!revising || details.partialReview) && !active.work && !details.learned &&
                               !unfinishedPlan?.assessment && !(active.purpose === "Learning" && topicCanChange)) {
                             if (sync === "Offline" || sync === "Cached") timer.updateFinish({ saveStarted: true });
@@ -1197,7 +1622,11 @@ export function Focus() {
             <div className="ft-metrics-grid">
               <div className="ft-metric-box">
                 <span>ELAPSED</span>
-                <strong>{fmtMS(elapsedDisplaySec)}</strong>
+                <strong>
+                  {active?.phase === "break"
+                    ? fmtHMS(Math.floor(focusMs / 1000))
+                    : fmtMS(elapsedDisplaySec)}
+                </strong>
               </div>
               <div className="ft-metric-box">
                 <span>PAUSED</span>
@@ -1205,7 +1634,13 @@ export function Focus() {
               </div>
               <div className="ft-metric-box is-goal">
                 <span>GOAL</span>
-                <strong>{active ? `${active.focus}:00` : `${config.focus}:00`}</strong>
+                <strong>
+                  {active
+                    ? active.phase === "break"
+                      ? `${active.rest}:00`
+                      : `${active.focus}:00`
+                    : `${config.focus}:00`}
+                </strong>
               </div>
             </div>
 
@@ -1219,6 +1654,23 @@ export function Focus() {
 
             {notesOpen && (
               <div className="ft-notes-drawer">
+                {pilot && !contextLocked && (
+                  <label className="ft-intention-field">
+                    Intention (optional)
+                    <input
+                      maxLength={160}
+                      placeholder="What would you like to work on?"
+                      value={drawerGoal}
+                      onChange={(e) => {
+                        if (active) timer.updateContext({ goal: e.target.value });
+                        else timer.setConfig({ goal: e.target.value });
+                      }}
+                      onBlur={() => {
+                        if (active) pushLiveTimer();
+                      }}
+                    />
+                  </label>
+                )}
                 {active && !archived && !recovered ? (
                   detailFields
                 ) : (
@@ -1339,21 +1791,35 @@ export function Focus() {
                 )}
 
               {!pilot && revising && !reviewError && (
-                <label>
-                  Review outcome
-                  <select
-                    value={finish.outcome ?? ""}
-                    disabled={busy || finish.saveStarted}
-                    onChange={(event) =>
-                      timer.updateFinish({ outcome: event.target.value as typeof finish.outcome })
-                    }
+                <div className="sf-stack">
+                  <span id="ft-hesara-outcome-label"><strong>Review outcome</strong></span>
+                  <div
+                    className="ft-outcome-grid"
+                    role="group"
+                    aria-labelledby="ft-hesara-outcome-label"
                   >
-                    <option value="" disabled>Choose outcome</option>
                     {REVIEW_OUTCOMES.map((outcome) => (
-                      <option key={outcome}>{outcome}</option>
+                      <button
+                        type="button"
+                        key={outcome}
+                        data-outcome={outcome}
+                        aria-pressed={finish.outcome === outcome}
+                        disabled={finishFieldsDisabled}
+                        onClick={() => {
+                          timer.updateFinish({ outcome });
+                          setError("");
+                        }}
+                      >
+                        <span>{outcome}</span>
+                        {activeTopic?.schedule && (
+                          <small className="mono">
+                            {nextTopicSchedule(activeTopic.schedule.stage ?? 0, outcome, today, prefs.intervals).due}
+                          </small>
+                        )}
+                      </button>
                     ))}
-                  </select>
-                </label>
+                  </div>
+                </div>
               )}
 
               {pilot && finish.outcome && (
@@ -1383,6 +1849,7 @@ export function Focus() {
                 !finish.commitBundle &&
                 !workspace.allRecords.some((item) => item.id === active?.id) && (
                   <button
+                    type="button"
                     className="secondary"
                     disabled={busy || (!!pilot && (sync === "Offline" || sync === "Cached"))}
                     onClick={() => {
@@ -1413,7 +1880,7 @@ export function Focus() {
                       min={shiftDay(today, 1)}
                       max={shiftDay(today, MAX_REVIEW_INTERVAL_DAYS)}
                       value={finish.approvedDue ?? ""}
-                      disabled={busy || finish.saveStarted}
+                      disabled={finishFieldsDisabled}
                       onChange={(event) => patch({ approvedDue: event.target.value || undefined })}
                     />
                   </label>
@@ -1446,9 +1913,8 @@ export function Focus() {
           <div className="ft-finish-foot">
             <button
               type="button"
-              className="secondary"
+              className="secondary ft-finish-discard"
               disabled={busy}
-              style={{ color: "var(--danger)" }}
               onClick={() => {
                 if (
                   confirm(
@@ -1466,7 +1932,19 @@ export function Focus() {
                       planId: undefined,
                       block: undefined,
                       task: undefined,
+                      work: undefined,
+                      revisionExpected: undefined,
+                      reviewCycle: undefined,
                       purpose: "Learning",
+                    });
+                  else
+                    timer.setConfig({
+                      planId: undefined,
+                      block: undefined,
+                      task: undefined,
+                      work: undefined,
+                      revisionExpected: undefined,
+                      reviewCycle: undefined,
                     });
                   setError("");
                 }
@@ -1476,32 +1954,60 @@ export function Focus() {
               <span>{finish.saveStarted ? "Clear timer draft" : "Discard timer"}</span>
             </button>
 
-            {(!pilot || !revising || finish.saveStarted) && (
-              <button
-                type="button"
-                className="primary"
-                disabled={
-                  legacySavedSession ||
-                  busy ||
-                  (!finish.commitBundle && invalidApprovedDue) ||
-                  (!finish.commitBundle && revising && !finish.outcome) ||
-                  sync === "Offline" ||
-                  sync === "Cached"
-                }
-                onClick={() => void saveFinish()}
-              >
-                <Save size={16} aria-hidden="true" />
-                <span>
-                  {busy ? "Saving…" : finish.saveStarted ? "Retry save" :
-                    enrolling ? "Save session and revision date" : "Save study session"}
-                </span>
-              </button>
-            )}
+            <div className="ft-finish-actions">
+              {!busy && !finish.commitBundle && !finish.reviewSave && (
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => {
+                    update({
+                      notes: finish.notes,
+                      learned: finish.learned,
+                      learning: finish.learning,
+                      completePlan: finish.completePlan,
+                      recoveredTopicIds: finish.recoveredTopicIds,
+                      partialReview: finish.partialReview,
+                      outcome: finish.outcome,
+                      approvedDue: finish.approvedDue,
+                    });
+                    setError("");
+                    timer.resumeFromFinish();
+                    setClock(performance.now());
+                    pushLiveTimer();
+                  }}
+                >
+                  <Play size={15} aria-hidden="true" />
+                  <span>Resume studying</span>
+                </button>
+              )}
+
+              {(!pilot || !revising || finish.saveStarted) && (
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={
+                    legacySavedSession ||
+                    busy ||
+                    (!finish.commitBundle && invalidApprovedDue) ||
+                    (!finish.commitBundle && revising && !finish.outcome) ||
+                    sync === "Offline" ||
+                    sync === "Cached"
+                  }
+                  onClick={() => void saveFinish()}
+                >
+                  <Save size={16} aria-hidden="true" />
+                  <span>
+                    {busy ? "Saving…" : finish.saveStarted ? "Retry save" :
+                      enrolling ? "Save session and revision date" : "Save study session"}
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
         </section>
       )}
 
-      {error && <p className="error" role="alert" style={{ maxWidth: 520, margin: "0 auto" }}>{error}</p>}
+      {error && <p className="error ft-error-banner" role="alert">{error}</p>}
     </div>
   );
 }

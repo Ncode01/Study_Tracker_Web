@@ -74,7 +74,7 @@ export function Stat({
   return (
     <div className="nb-stat">
       <span>{label}</span>
-      <strong>{value}</strong>
+      <strong className="mono">{value}</strong>
       <small>{detail}</small>
     </div>
   );
@@ -129,7 +129,7 @@ export function Chart({
   const plotted = chronological
     ? data.map((row) => ({ ...row, chartTime: timestamp(String(row.date)) }))
     : data;
-  const axis = { fill: "var(--muted)", fontSize: 11 };
+  const axis = { fill: "var(--muted)", fontSize: 11, fontFamily: "var(--mono)" };
   const grid = (
     <CartesianGrid
       stroke="var(--border)"
@@ -154,7 +154,11 @@ export function Chart({
         background: "var(--panel)",
         color: "var(--text)",
         borderColor: "var(--border)",
-        borderRadius: "10px",
+        borderRadius: "var(--radius-md, 12px)",
+        fontFamily: "var(--sans)",
+        fontSize: "0.82rem",
+        boxShadow:
+          "0 4px 0 var(--lip-card, transparent), 0 10px 24px -6px var(--shadow-ambient, rgba(0, 0, 0, 0.16))",
       }}
       labelStyle={{ color: "var(--text)" }}
       itemStyle={{ color: "var(--text)" }}
@@ -225,6 +229,7 @@ export function Chart({
         name={name}
         fill={color}
         radius={[3, 3, 0, 0]}
+        cursor={onSelect ? "pointer" : undefined}
         onClick={
           onSelect
             ? (point) => onSelect(String(point.payload[category]))
@@ -269,6 +274,7 @@ export function Chart({
                   position: "bottom",
                   fill: "var(--muted)",
                   fontSize: 11,
+                  fontFamily: "var(--mono)",
                 }}
               />
               <YAxis
@@ -357,7 +363,7 @@ export function Chart({
         </ResponsiveContainer>
       </div>
       {mode !== "scatter" && (
-        <div className="nb-legend" aria-label="Chart series">
+        <div className="nb-legend" role="group" aria-label="Chart series">
           {series.map(({ key, name, color }) => (
             <button
               key={key}
@@ -371,7 +377,7 @@ export function Chart({
                 )
               }
             >
-              <span style={{ background: color }} />
+              <span style={{ background: color }} aria-hidden="true" />
               {name}
             </button>
           ))}
@@ -408,7 +414,7 @@ export function Chart({
                     )}
                   </th>
                   {columns.map(({ key }) => (
-                    <td key={key}>
+                    <td key={key} className="mono">
                       {typeof point[key] === "number"
                         ? rounded(point[key])
                         : "—"}

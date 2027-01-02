@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { Play } from "lucide-react";
 import { revisionCycleOf, type Item, itemsOf } from "./domain";
@@ -37,18 +38,22 @@ export function TodayLead({
   const focus = useFocusLink();
   const now = new Date(),
     minute = minuteOfDayColombo(now);
-  const records = allRecords.filter((item) => item.track === profile.pathway);
-  const sessions = itemsOf(records, "session").filter(
-    (s) => classifyStudyTime(s) === "independent-study",
-  );
-  const credits = occurrenceStudyCredits(records).filter(
-    (credit) => credit.classification === "independent-study",
-  );
-  const row = dayStudy(sessions, date, {}, credits);
-  const week = Array.from({ length: 7 }, (_, i) =>
-    independentSecondsForDay(records, shiftDay(weekStart(date), i)),
-  ).reduce((a, b) => a + b, 0);
-  const tasks = new Map(itemsOf(items, "task").map((task) => [task.id, task]));
+  const { records, row, week, tasks } = useMemo(() => {
+    const filtered = allRecords.filter((item) => item.track === profile.pathway);
+    const sessions = itemsOf(filtered, "session").filter(
+      (s) => classifyStudyTime(s) === "independent-study",
+    );
+    const credits = occurrenceStudyCredits(filtered).filter(
+      (credit) => credit.classification === "independent-study",
+    );
+    const todayRow = dayStudy(sessions, date, {}, credits);
+    const weekTotal = Array.from({ length: 7 }, (_, i) =>
+      independentSecondsForDay(filtered, shiftDay(weekStart(date), i)),
+    ).reduce((a, b) => a + b, 0);
+    const taskMap = new Map(itemsOf(items, "task").map((t) => [t.id, t]));
+    return { records: filtered, row: todayRow, week: weekTotal, tasks: taskMap };
+  }, [allRecords, items, profile.pathway, date]);
+  void records;
   const plan = agendaForDay(items, date).flatMap((entry) => {
     const { item } = entry;
     if (!entry.study || item.kind === "scheduled") return [];
@@ -184,7 +189,11 @@ export function TodayLead({
                       ? "From your plan"
                       : "Continue where you left off"}
               </span>
-              <button className="primary" onClick={() => focus(action)}>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => focus(action)}
+              >
                 <Play size={16} />
                 {active
                   ? "View timer"
@@ -198,17 +207,29 @@ export function TodayLead({
           <>
             <p>Add the topics you’re working on or plan a study session.</p>
             <div className="actions">
-              <Link className="primary" to="/timer">
+              <Link
+                className="primary"
+                to="/timer"
+                state={{ openSubjectPicker: true }}
+              >
                 Choose a subject
               </Link>
-              <Link to="/planner">Open planner</Link>
+              <Link className="secondary" to="/planner">
+                Open planner
+              </Link>
             </div>
           </>
         )}
         {!active && rec && (
-          <button className="bare" onClick={() => dismiss(rec.topic.id)}>
-            Dismiss suggestion
-          </button>
+          <div className="actions nextSheet-actions">
+            <button
+              type="button"
+              className="secondary nextSheet-dismiss"
+              onClick={() => dismiss(rec.topic.id)}
+            >
+              Dismiss suggestion
+            </button>
+          </div>
         )}
       </section>
       <div className="todayStats">

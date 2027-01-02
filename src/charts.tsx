@@ -38,7 +38,7 @@ export function FocusChart({
     };
   });
   return (
-    <div className="chart">
+    <div className="chart" role="region" aria-label="Daily focus minutes chart">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart
           data={data}
@@ -53,29 +53,46 @@ export function FocusChart({
             dataKey="name"
             axisLine={false}
             tickLine={false}
-            tick={{ fill: "var(--muted)", fontSize: 11 }}
+            tick={{ fill: "var(--muted)", fontSize: 11, fontFamily: "var(--mono)" }}
           />
           <YAxis
             domain={[0, Math.max(60, ...data.map((x) => x.minutes))]}
             tickFormatter={(v) => v + "m"}
             axisLine={false}
             tickLine={false}
-            tick={{ fill: "var(--muted)", fontSize: 11 }}
+            tick={{ fill: "var(--muted)", fontSize: 11, fontFamily: "var(--mono)" }}
           />
           <Tooltip
-            cursor={{ fill: "var(--soft)" }}
+            cursor={{ fill: "color-mix(in oklab, var(--accent) 10%, transparent)" }}
             contentStyle={{
               background: "var(--panel)",
+              color: "var(--text)",
               border: "1px solid var(--border)",
-              borderRadius: 10,
+              borderRadius: "var(--radius-md)",
+              boxShadow:
+                "0 4px 0 var(--lip-card), 0 12px 24px -8px var(--shadow-ambient)",
+              fontFamily: "var(--sans)",
+              fontSize: 13,
             }}
+            labelStyle={{
+              fontFamily: "var(--mono)",
+              fontSize: 11,
+              color: "var(--muted)",
+              marginBottom: 4,
+            }}
+            itemStyle={{
+              color: "var(--text)",
+              fontWeight: 600,
+            }}
+            formatter={(value) => [`${value} min`, "Focus"]}
           />
           <Bar
             dataKey="minutes"
             name="Focus minutes"
             fill="var(--accent)"
-            radius={[4, 4, 0, 0]}
+            radius={[6, 6, 0, 0]}
             maxBarSize={32}
+            isAnimationActive={false}
           />
         </BarChart>
       </ResponsiveContainer>
@@ -97,8 +114,14 @@ export function AssessmentChart({
       score: percentage(x.score, x.maximum),
       title: x.title,
     }));
+  if (!data.length)
+    return (
+      <div className="empty">
+        <p>Score trends appear after you record marks.</p>
+      </div>
+    );
   return (
-    <div className="chart">
+    <div className="chart" role="region" aria-label="Assessment score trend chart">
       <ResponsiveContainer width="100%" height="100%">
         <LineChart
           data={data}
@@ -109,24 +132,65 @@ export function AssessmentChart({
             stroke="var(--border)"
             strokeDasharray="4 5"
           />
-          <XAxis dataKey="date" axisLine={false} tickLine={false} />
+          <XAxis
+            dataKey="date"
+            axisLine={false}
+            tickLine={false}
+            tick={{ fill: "var(--muted)", fontSize: 11, fontFamily: "var(--mono)" }}
+          />
           <YAxis
             domain={[0, 100]}
             tickFormatter={(v) => v + "%"}
             axisLine={false}
             tickLine={false}
+            tick={{ fill: "var(--muted)", fontSize: 11, fontFamily: "var(--mono)" }}
           />
           <Tooltip
             contentStyle={{
               background: "var(--panel)",
+              color: "var(--text)",
               border: "1px solid var(--border)",
+              borderRadius: "var(--radius-md)",
+              boxShadow:
+                "0 4px 0 var(--lip-card), 0 12px 24px -8px var(--shadow-ambient)",
+              fontFamily: "var(--sans)",
+              fontSize: 13,
             }}
+            labelStyle={{
+              fontFamily: "var(--mono)",
+              fontSize: 11,
+              color: "var(--muted)",
+              marginBottom: 4,
+            }}
+            itemStyle={{
+              color: "var(--text)",
+              fontWeight: 600,
+            }}
+            labelFormatter={(label, payload) => {
+              const title = payload?.[0]?.payload?.title;
+              return title ? `${title} (${label})` : String(label);
+            }}
+            formatter={(value) => [`${value}%`, "Score"]}
           />
           <Line
+            type="monotone"
             dataKey="score"
             name="Score %"
             stroke="var(--accent)"
-            strokeWidth={2}
+            strokeWidth={2.5}
+            isAnimationActive={false}
+            dot={{
+              r: 4,
+              fill: "var(--panel)",
+              stroke: "var(--accent)",
+              strokeWidth: 2,
+            }}
+            activeDot={{
+              r: 6,
+              fill: "var(--accent)",
+              stroke: "var(--panel)",
+              strokeWidth: 2,
+            }}
           />
         </LineChart>
       </ResponsiveContainer>

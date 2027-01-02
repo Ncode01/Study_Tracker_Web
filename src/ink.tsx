@@ -28,7 +28,9 @@ function usePopup<T extends HTMLElement = HTMLDivElement>() {
     if (!open) return;
     const button = trigger.current!,
       popup = panel.current!;
+    let frame = 0;
     function place() {
+      frame = 0;
       const r = button.getBoundingClientRect(),
         width = document.documentElement.clientWidth,
         top = window.visualViewport?.offsetTop ?? 0,
@@ -39,6 +41,7 @@ function usePopup<T extends HTMLElement = HTMLDivElement>() {
       }
       popup.style.minWidth =
         Math.min(width - 24, Math.max(r.width, 192)) + "px";
+      popup.style.maxWidth = Math.max(192, width - 24) + "px";
       const above =
         r.top - top > height - r.bottom &&
         height - r.bottom < Math.min(320, popup.scrollHeight + 20);
@@ -62,19 +65,23 @@ function usePopup<T extends HTMLElement = HTMLDivElement>() {
           ),
         ) + "px";
     }
+    const schedulePlace = () => {
+      if (!frame) frame = requestAnimationFrame(place);
+    };
     place();
-    window.visualViewport?.addEventListener("resize", place);
-    window.visualViewport?.addEventListener("scroll", place);
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    const observer = new ResizeObserver(place);
+    window.visualViewport?.addEventListener("resize", schedulePlace);
+    window.visualViewport?.addEventListener("scroll", schedulePlace);
+    window.addEventListener("resize", schedulePlace);
+    window.addEventListener("scroll", schedulePlace, true);
+    const observer = new ResizeObserver(schedulePlace);
     observer.observe(popup);
     return () => {
+      if (frame) cancelAnimationFrame(frame);
       observer.disconnect();
-      window.visualViewport?.removeEventListener("resize", place);
-      window.visualViewport?.removeEventListener("scroll", place);
-      window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
+      window.visualViewport?.removeEventListener("resize", schedulePlace);
+      window.visualViewport?.removeEventListener("scroll", schedulePlace);
+      window.removeEventListener("resize", schedulePlace);
+      window.removeEventListener("scroll", schedulePlace, true);
     };
   }, [open]);
   const anchor = { ref: trigger, "aria-expanded": open, "aria-controls": id };
@@ -202,7 +209,7 @@ export function InkSelect({
         onClick={() => (open ? close() : start())}
       >
         {display ?? <span>{items[selected]?.label ?? "Choose…"}</span>}{" "}
-        <ChevronDown size={17} />
+        <ChevronDown size={16} className="inkChevron" aria-hidden="true" />
       </button>
       {name && <input type="hidden" name={name} value={value} />}
       <span {...surface} role="listbox" aria-label={label} className="inkPopup">
@@ -274,6 +281,7 @@ export function InkMenu({
         onClick={() => (open ? close() : launch())}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            if (!commands.length) return;
             e.preventDefault();
             launch(e.key === "ArrowUp" ? commands.length - 1 : 0);
           }
@@ -294,14 +302,21 @@ export function InkMenu({
             close();
             return;
           }
-          e.preventDefault();
           if (e.key === "Escape") {
+            e.preventDefault();
             e.stopPropagation();
             close();
             return;
           }
+          if (e.ctrlKey || e.metaKey || e.altKey) return;
           const n = commands.length;
-          focus(
+          if (!n) return;
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            (e.target as HTMLElement).click();
+            return;
+          }
+          const targetIndex =
             e.key === "Home"
               ? 0
               : e.key === "End"
@@ -310,12 +325,15 @@ export function InkMenu({
                   ? (index + 1) % n
                   : e.key === "ArrowUp"
                     ? (index + n - 1) % n
-                    : commands.findIndex((c) =>
-                        c.label.toLowerCase().startsWith(e.key.toLowerCase()),
-                      ),
-          );
-          if (e.key === "Enter" || e.key === " ")
-            (e.target as HTMLElement).click();
+                    : e.key.length === 1
+                      ? commands.findIndex((c) =>
+                          c.label.toLowerCase().startsWith(e.key.toLowerCase()),
+                        )
+                      : -1;
+          if (targetIndex >= 0) {
+            e.preventDefault();
+            focus(targetIndex);
+          }
         }}
       >
         {open && heading && (
@@ -362,7 +380,13 @@ export function InkPopover({
 }) {
   const { anchor, surface, open, show, close } = usePopup();
   useLayoutEffect(() => {
-    if (open) surface.ref.current?.focus({ preventScroll: true });
+    if (!open) return;
+    const panel = surface.ref.current;
+    if (!panel) return;
+    const firstFocusable = panel.querySelector<HTMLElement>(
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    );
+    (firstFocusable ?? panel).focus({ preventScroll: true });
   }, [open]);
   return (
     <div className="inkPopover">

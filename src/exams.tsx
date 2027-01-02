@@ -77,6 +77,7 @@ export function ExamForm({
   const [scopeStatus, setScopeStatus] = useState<Item<"exam">["scopeStatus"]>(
     exam?.scopeStatus ?? "unknown",
   );
+  const [dateStatus, setDateStatus] = useState<string>(exam?.dateStatus ?? "");
   const [ids, setIds] = useState(exam?.topicIds ?? []);
   const original = useRef(exam).current;
   const [busy, setBusy] = useState(false),
@@ -162,12 +163,31 @@ export function ExamForm({
             Date
             <input type="date" name="date" defaultValue={exam?.date} />
           </label>
-          <label>Date confidence
-            <select name="dateStatus" defaultValue={exam?.dateStatus ?? ""}>
-              <option value="">Unspecified</option>
-              <option value="tentative">Tentative</option>
-              <option value="confirmed">Confirmed</option>
-            </select>
+          <label>
+            Date confidence
+            {username === "nadula" ? (
+              <InkSelect
+                label="Date confidence"
+                name="dateStatus"
+                value={dateStatus}
+                items={[
+                  { value: "", label: "Unspecified" },
+                  { value: "tentative", label: "Tentative" },
+                  { value: "confirmed", label: "Confirmed" },
+                ]}
+                onValue={setDateStatus}
+              />
+            ) : (
+              <select
+                name="dateStatus"
+                value={dateStatus}
+                onChange={(event) => setDateStatus(event.target.value)}
+              >
+                <option value="">Unspecified</option>
+                <option value="tentative">Tentative</option>
+                <option value="confirmed">Confirmed</option>
+              </select>
+            )}
           </label>
 
           <label>
@@ -254,6 +274,14 @@ export function ExamForm({
         )}
         {error && <p role="alert">{error}</p>}
         <footer>
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy}
+            onClick={close}
+          >
+            Cancel
+          </button>
           <button className="primary" disabled={busy}>
             Save exam
           </button>

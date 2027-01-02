@@ -10,6 +10,8 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             { name: "firestore", test: /node_modules\/@firebase\/firestore/ },
+            { name: "charts", test: /node_modules\/(recharts|d3-)/ },
+            { name: "react-vendor", test: /node_modules\/(react|react-dom|react-router|react-router-dom)\// },
           ],
         },
       },

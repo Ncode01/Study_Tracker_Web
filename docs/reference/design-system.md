@@ -1,45 +1,51 @@
 # Design System
 
-StudyForge uses a warm, personal study-notebook identity — readable content first, calm controls, subtle paper texture, and subject colors shared across charts. Web and Android intentionally share the **subject reporting palette**, **font mood**, and **paper metaphor** while keeping platform-appropriate surface tokens.
+StudyForge uses a tactile, personal study-notebook identity — readable content first, calm controls, graph-paper substrates, and subject colors shared across charts. Web implements the **Analog Tactical 3D Notebook / Field Press** theme (`src/tactile.css` + `src/focus-studio.css`, using Focus Studio as the tactile base reference), while Android implements the Stitch **"Doodle Sketch Practical Notebook"** theme (`apps/android/lib/theme/trululu_theme.dart`).
 
-## Shared Subject Reporting Palette
+## Subject Reporting Palettes
 
-Used identically across Web (`src/pilot.ts`) and Android (`TrululuColors` in `trululu_theme.dart`):
+`Combined Mathematics` (`Pure` + `Applied`) always shares one color and total across journals and square ledgers:
 
-| Group | Hex | Notes |
-| --- | --- | --- |
-| Mathematics (Pure + Applied) | `#E99C49` | Combined Mathematics shares one color and total |
-| Physics | `#E8D34F` | Also used as highlighter accent on Android |
-| Chemistry | `#C68DBB` | |
-| Other | `#91AB91` | |
+| Group | Web (`src/pilot.ts` / `tactile.css`) | Android (`TrululuColors`) | Notes |
+| --- | --- | --- | --- |
+| Mathematics (Pure + Applied) | `#F2B05E` | `#E99C49` | Combined Mathematics shares one color and total |
+| Physics | `#6898F8` | `#E8D34F` | Also used as highlighter accent on Android |
+| Chemistry | `#D186C5` | `#C68DBB` | |
+| Other | `#4CA888` | `#91AB91` | |
 
-## Web Tokens (`src/styles.css`)
+## Web Tokens (`src/tactile.css` & `src/styles.css`)
 
-Web now uses the **same warm practical notebook palette as Android** globally across **Sign-In, loading gate, Today, Studies, Focus, Planner, Notebook, and Settings** (default light `#F9F6ED` cream paper + `#344C83` ink; dark `#181F2B` slate + `#E7E1D6` paper text). Route-specific CSS (`notebook.css`, `planner.css`, `studies.css`, `journey.css`, `notebook-intelligence.css`) builds on these shared tokens instead of overriding them with separate palettes.
+Web uses the **Field Press / Analog Tactical 3D Notebook** palette globally across **Sign-In, loading gate, Today, Studies, Focus Studio, Planner, Notebook, and Settings** (`#F8F9FF` cool slate-indigo stationery light / `#0B0E14` deep night slate dark, `#525D8C` / `#BDC4EE` slate-indigo ink, `20px` minor / `100px` major graph-paper grid, and 3D keycap lips `--lip-card` / `--lip-key` / `--lip-primary` with recessed `--well-inset` trays).
+
+**CSS Cascade Order (`src/main.tsx`):** `styles.css` → `notebook.css` → `planner.css` → `studies.css` → `journey.css` → `notebook-intelligence.css` → **`tactile.css`** → **`focus-studio.css`**. Importing all route stylesheets before `tactile.css` ensures lazy-loaded routes (`NotebookIntelligence`, `AcademicJourney`) never overwrite Field Press tokens or typography.
 
 | Token | Light | Dark |
 | --- | --- | --- |
-| `--bg` | `#f9f6ed` | `#181f2b` |
-| `--sidebar` | `#f3efe5` | `#1c2431` |
-| `--panel` | `#fffdf6` | `#222b39` |
-| `--soft` | `#f0eadd` | `#293343` |
-| `--field` | `#fcf9f5` | `#1c2431` |
-| `--border` | `#dedbd2` | `#394354` |
-| `--text` | `#2d416b` | `#e7e1d6` |
-| `--muted` | `#566276` | `#b8c5da` |
-| `--dim` | `#667085` | `#9aaac4` |
-| `--accent` | `#344c83` | `#b8c5da` |
-| `--accent-ink` | `#ffffff` | `#181f2b` |
-| `--accent-soft` | `#e4eaf1` | `#344052` |
-| `--violet` | `#6646aa` | `#c6b4f5` |
-| `--violet-soft` | `#eee6fa` | `#302d45` |
-| `--success` | `#2e7d52` | `#72a984` |
-| `--warning` | `#b06f24` | `#d8a15d` |
-| `--danger` | `#a72d2d` | `#f08a8a` |
+| `--bg` | `#f8f9ff` | `#0b0e14` |
+| `--sidebar` | `#f0f3fe` | `#0f141b` |
+| `--panel` | `#ffffff` | `#141a22` |
+| `--soft` / `--soft-deep` | `#e9eefa` / `#e3e8f5` | `#1a2029` / `#1f2631` |
+| `--field` | `#f0f3fe` | `#0f141b` |
+| `--border` / `--edge` | `#d3dae9` / `#abb2c0` | `#2a3342` / `#414854` |
+| `--text` | `#2b333e` | `#dee6f5` |
+| `--muted` | `#585f6c` | `#a4abb9` |
+| `--dim` | `#667085` | `#7f899c` |
+| `--accent` / `--accent-deep` | `#525d8c` / `#343f6d` | `#bdc4ee` / `#495174` |
+| `--accent-ink` | `#faf8ff` | `#141926` |
+| `--accent-soft` | `#e9eefa` | `#1f2634` |
+| `--violet` / `--violet-soft` | `#525d8c` / `#e9eefa` | `#bdc4ee` / `#202536` |
+| `--success` / `--success-bright` | `#006b63` / `#4ca888` | `#4ca888` / `#6bd0ac` |
+| `--warning` / `--warning-bright` | `#984900` / `#f2b05e` | `#ffb689` / `#f2b05e` |
+| `--danger` | `#c00815` | `#ff7165` |
+| `--highlighter` | `#f6df78` | `rgba(246, 223, 120, 0.36)` |
 
-Modern platform styling: `<meta name="color-scheme" content="light dark">`, `color-scheme` on `:root`, `accent-color`, `scrollbar-color` (with `@supports not` WebKit fallback), `@media (forced-colors: active)`, `color-mix(in oklab, ...)`, `text-wrap: balance`/`pretty`, `font-variant-numeric: tabular-nums`, and `dvh` viewport sizing.
+Modern platform styling & tactile controls:
+- `<meta name="color-scheme" content="light dark">`, `color-scheme` on `:root` (`:root[data-theme="dark"]` for dark), `accent-color`, `scrollbar-color` (with `@supports not` WebKit fallback), `@media (forced-colors: active)`, `color-mix(in oklab, ...)`, `text-wrap: balance`/`pretty`, `font-variant-numeric: tabular-nums`, and `dvh` viewport sizing.
+- **Tactile `<select>` & `input[type="range"]`:** Native `<select>` controls preserve full accessibility and Playwright `.selectOption()` / `combobox` semantics while adopting Field Press keycap elevation (`appearance: none`, theme-aware `--select-chevron` SVG tokens, and `@supports (appearance: base-select)` picker theming). Range sliders use recessed groove tracks and 3D keycap thumbs.
+- **Top-layer `<dialog>` & `[popover]` transitions:** Native `<dialog>` (`closedby` + pointer backdrop fallback when not busy) and `.inkPopup` `[popover]` elements animate cleanly via `@starting-style` and `transition-behavior: allow-discrete` wrapped in `@media (prefers-reduced-motion: no-preference)`.
+- **Focus Studio base reference (`src/focus.tsx` + `src/focus-studio.css`):** Centered `520px` tactical stack with liquid-morphing mode switcher, 3-column context bar, dual-orbit 60-tick 3D chronometer dial with 3-layer liquid wave animations, Pomodoro break duration stepper, and frozen finish draft panel.
 
-**Typography (self-hosted `@fontsource*` in `src/main.tsx`):** Lora Variable (italic serif display headings across Notebook & cards), DM Sans Variable (UI/body), IBM Plex Mono (tabular numeric/meta), Space Grotesk Variable (structural accents), Caveat Variable (sparing handwritten highlights).
+**Typography (self-hosted `@fontsource*` in `src/main.tsx`):** `Fraunces Variable` (`--serif`, pressed-ink display headings), `Bricolage Grotesque Variable` (`--sans`, UI/body with `Noto Sans Sinhala` fallback), `Space Mono` (`--mono`, tabular numeric/meta/labels), and `Caveat Variable` (`--hand`, sparing handwritten accents).
 
 ## Android Tokens (`apps/android/lib/theme/trululu_theme.dart`)
 

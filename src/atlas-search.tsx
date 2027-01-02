@@ -106,7 +106,7 @@ export function AtlasSearch({
           ref={input}
           type="search"
           role="combobox"
-          placeholder="Find a chapter or topic…"
+          placeholder="Search chapters…"
           aria-label="Search topics"
           aria-expanded={!!query.trim()}
           aria-controls="atlas-results"

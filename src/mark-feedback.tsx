@@ -86,10 +86,16 @@ export function MarkFeedback() {
                         ? "exam"
                         : "catch-up"}{" "}
                   {marks.undoable.topics.length === 1 ? "change" : "changes"}
-                  <button onClick={() => perform(() => marks.undo())}>
+                  <button
+                    type="button"
+                    className="secondary compact"
+                    onClick={() => perform(() => marks.undo())}
+                  >
                     Undo
                   </button>
                   <button
+                    type="button"
+                    className="secondary compact"
                     aria-label="Dismiss undo"
                     onClick={() => {
                       marks.dismissUndo();
@@ -214,6 +220,8 @@ function Failure({
       )}
       {staleLearning && !op.undo && i.kind === "learning" ? (
         <button
+          type="button"
+          className="secondary compact"
           onClick={() =>
             perform(() => {
               const live = i.topics.map((t) => {
@@ -246,6 +254,8 @@ function Failure({
         </button>
       ) : changed && !op.undo && i.kind === "exam" ? (
         <button
+          type="button"
+          className="secondary compact"
           onClick={() =>
             perform(() => {
               if (current.scopeStatus === "unknown")
@@ -278,9 +288,21 @@ function Failure({
           Reapply
         </button>
       ) : (
-        <button onClick={() => perform(() => marks.retry(op))}>Retry</button>
+        <button
+          type="button"
+          className="secondary compact"
+          onClick={() => perform(() => marks.retry(op))}
+        >
+          Retry
+        </button>
       )}
-      <button onClick={() => perform(() => marks.discard(op))}>Discard</button>
+      <button
+        type="button"
+        className="secondary compact"
+        onClick={() => perform(() => marks.discard(op))}
+      >
+        Discard
+      </button>
     </div>
   );
 }

@@ -1,9 +1,9 @@
 ---
 name: StudyForge (Trululu)
-designSystem: Doodle Sketch Practical Notebook
-version: 3.0.0
+designSystem: Analog Tactical 3D Notebook (Field Press) on Web · Doodle Sketch Practical Notebook on Android
+version: 3.1.0
 platforms:
-  - web (React + TypeScript + Recharts + Tailwind v4 CSS)
+  - web (React + TypeScript + Recharts + Tailwind v4 CSS + tactile.css + focus-studio.css)
   - android (Flutter + Material 3 + CustomPainter)
 timezone: Asia/Colombo (+05:30)
 defaultTheme:
@@ -11,66 +11,104 @@ defaultTheme:
   webStandard: dark
   android: system
 colors:
-  light:
+  webLight:
+    bg: "#F8F9FF"
+    sidebar: "#F0F3FE"
+    panel: "#FFFFFF"
+    soft: "#E9EEFA"
+    softDeep: "#E3E8F5"
+    highest: "#DCE3F2"
+    field: "#F0F3FE"
+    border: "#D3DAE9"
+    edge: "#ABB2C0"
+    outline: "#747B88"
+    text: "#2B333E"
+    muted: "#585F6C"
+    dim: "#667085"
+    accent: "#525D8C"
+    accentDeep: "#343F6D"
+    accentInk: "#FAF8FF"
+    accentSoft: "#E9EEFA"
+    secondary: "#984900"
+    tertiary: "#006B63"
+    violet: "#525D8C"
+    violetSoft: "#E9EEFA"
+    success: "#006B63"
+    successBright: "#4CA888"
+    warning: "#984900"
+    warningBright: "#F2B05E"
+    danger: "#C00815"
+    highlighter: "#F6DF78"
+    nowLine: "#DC2626"
+  webDark:
+    bg: "#0B0E14"
+    sidebar: "#0F141B"
+    panel: "#141A22"
+    soft: "#1A2029"
+    softDeep: "#1F2631"
+    highest: "#252D38"
+    field: "#0F141B"
+    border: "#2A3342"
+    edge: "#414854"
+    outline: "#6E7683"
+    text: "#DEE6F5"
+    muted: "#A4ABB9"
+    dim: "#7F899C"
+    accent: "#BDC4EE"
+    accentDeep: "#495174"
+    accentInk: "#141926"
+    accentSoft: "#1F2634"
+    secondary: "#FFB689"
+    tertiary: "#A4FBF0"
+    violet: "#BDC4EE"
+    violetSoft: "#202536"
+    success: "#4CA888"
+    successBright: "#6BD0AC"
+    warning: "#FFB689"
+    warningBright: "#F2B05E"
+    danger: "#FF7165"
+    highlighter: "#F6DF785C"
+    nowLine: "#F87171"
+  webSubjects:
+    mathematics: "#F2B05E"
+    physics: "#6898F8"
+    chemistry: "#D186C5"
+    other: "#4CA888"
+  androidLight:
     bg: "#F9F6ED"
     sidebar: "#F3EFE5"
     panel: "#FFFDF6"
     soft: "#F0EADD"
-    field: "#FCF9F5"
     border: "#DEDBD2"
-    outlineVariant: "#E6E2D8"
     text: "#2D416B"
     muted: "#566276"
-    dim: "#667085"
     accent: "#344C83"
     accentInk: "#FFFFFF"
-    accentSoft: "#E4EAF1"
-    violet: "#6646AA"
-    violetSoft: "#EEE6FA"
     plannerPaper: "#FCF9F5"
     plannerLavender: "#E9EAFA"
     plannerNote: "#FFF6DF"
-    successWeb: "#2E7D52"
-    successAndroid: "#72A984"
-    warningWeb: "#B06F24"
-    warningAndroid: "#D8A15D"
+    success: "#72A984"
+    warning: "#D8A15D"
     danger: "#A72D2D"
     highlighter: "#E8D34F"
-    nowLine: "#DC2626"
-    pending: "#875010"
-    covered: "#28632C"
-    flag: "#924702"
-    errorInk: "#A32B2B"
-  dark:
+  androidDark:
     bg: "#181F2B"
     sidebar: "#1C2431"
     panel: "#222B39"
     soft: "#293343"
-    field: "#1C2431"
     border: "#394354"
-    outlineVariant: "#2E3746"
     text: "#E7E1D6"
     muted: "#B8C5DA"
-    dim: "#9AAAC4"
     accent: "#B8C5DA"
     accentInk: "#181F2B"
-    accentSoft: "#344052"
-    violet: "#C6B4F5"
-    violetSoft: "#302D45"
     plannerPaper: "#1D2533"
     plannerLavender: "#2C3148"
     plannerNote: "#332F22"
     success: "#72A984"
     warning: "#D8A15D"
-    dangerWeb: "#F08A8A"
-    dangerAndroid: "#E06C6C"
+    danger: "#E06C6C"
     highlighter: "#E8D34F99"
-    nowLine: "#DC2626"
-    pending: "#FFC075"
-    covered: "#A2DDA3"
-    flag: "#FFB350"
-    errorInk: "#FFAAAA"
-  subjects:
+  androidSubjects:
     mathematics: "#E99C49"
     physics: "#E8D34F"
     chemistry: "#C68DBB"
@@ -81,21 +119,17 @@ colors:
     paceAverage: "#0EA5E9"
     paceProjected: "#7C3AED"
     paceNeeded: "var(--nb-green)"
-    notebookGreen: "#72A984"
-    notebookPurple: "#A18AC2"
-    notebookAmber: "#D8A15D"
-    outcomeForgotBg: "#EB6050"
-    outcomeStruggledBg: "#F3AE26"
-    outcomeConfidentBg: "#59B46D"
 typography:
-  display: "Lora Variable"
-  displayStyle: "italic"
-  displayWeight: 600
-  body: "DM Sans Variable"
-  bodyFallback: "Noto Sans Sinhala"
-  structuralHeading: "Space Grotesk Variable"
-  mono: "IBM Plex Mono"
-  handwriting: "Caveat Variable"
+  web:
+    display: "Fraunces Variable"
+    body: "Bricolage Grotesque Variable"
+    bodyFallback: "Noto Sans Sinhala"
+    mono: "Space Mono"
+    handwriting: "Caveat Variable"
+  android:
+    display: "Lora Variable"
+    body: "DM Sans Variable"
+    mono: "IBM Plex Mono"
   tabularFigures: true
 spacing:
   xs: "4px"
@@ -104,28 +138,25 @@ spacing:
   lg: "16px"
   xl: "24px"
   pageMarginAndroid: "16px"
-  gridStepWeb: "15px"
+  gridStepWebMinor: "20px"
+  gridStepWebMajor: "100px"
   gridStepAndroid: "18px"
-  gridStepBinding: "19px"
-  gridStepSheet: "20px"
 rounded:
   squareMicro: "2px"
-  squareDefault: "4px"
-  sm: "8px"
-  md: "12px"
-  lg: "16px"
-  xl: "20px"
+  tile: "6px"
+  sm: "10px"
+  md: "14px"
+  lg: "18px"
+  xl: "22px"
   pill: "999px"
 motion:
-  inkRevealMs: 130
-  weekCircleMs: 180
-  crosshairBarMs: 180
-  progressFillMs: 350
-  androidProgressBarMs: 520
-  stackedAreaRevealMs: 580
-  multiLineRevealMs: 620
-  livePulseMs: 1600
-  focusAmbientMs: 4200
+  springPress: "cubic-bezier(0.2, 0.8, 0.2, 1)"
+  springSettle: "cubic-bezier(0.16, 1, 0.3, 1)"
+  easeLiquid: "cubic-bezier(0.22, 1, 0.36, 1)"
+  dialogRevealMs: 200
+  popoverRevealMs: 160
+  pageEnterMs: 260
+  progressFillMs: 420
   respectReducedMotion: true
 ---
 
@@ -145,96 +176,73 @@ Reference archives in this repo:
 **StudyForge (Trululu)** is a personal academic operating system for Sri Lankan GCE A/L 2028 Physical Science (`Pure Mathematics`, `Applied Mathematics`, `Physics`, `Chemistry`), where `Combined Mathematics` is a reporting group over Pure and Applied rather than a fifth subject.
 
 ### Visual Identity & Mood
-- **Metaphor:** A warm, practical, ruled-and-gridded **cream paper study notebook** written in fountain-pen blue-slate ink, accented with yellow highlighter strokes, masking tape strips, subtle fractal paper grain, and ballpoint-pen Flork doodle illustrations.
+- **Web ("Analog Tactical 3D Notebook / Field Press"):** Built in `src/tactile.css` and `src/focus-studio.css` (using **Focus Studio** as the tactile base reference). Cool slate-indigo engineering stationery (`#F8F9FF` light / `#0B0E14` dark) on a crisp `20px` minor / `100px` major graph-paper canvas, paired with sculpted 3D keycap lips (`--lip-key`, `--lip-card`, `--lip-primary`), specular highlights, recessed tray wells (`--well-inset`), red-margin ruled study notes, and liquid-animated progress bars.
 - **Emotional tone:** Calm, tactile, encouraging, unhurried, and evidence-first — intentionally rejecting cold SaaS chrome, neon gradients, and guilt-driven gamification.
-- **Two Web profiles, one shared palette:**
-  - **`nadula` (Trululu pilot profile, `[data-workspace="nadula"]`):** Defaults to **light** theme, uses the sticky graph-paper `Binding` sidebar, Lora italic serif & Caveat handwritten accents, `Planner`, `NotebookIntelligence` at `/progress`, and personal routine defaults.
-  - **`hesara` (standard StudyForge profile):** Defaults to **dark** slate theme (`#181F2B`), uses the collapsible `.sidebar` + `.topbar` breadcrumb shell, Space Grotesk headings, and the streamlined `Analytics` / `Records` progress views — sharing the exact same warm cream/slate token palette.
-- **Android companion (`trululu_studyforge`):** Implements the Stitch **"Doodle Sketch Practical Notebook"** system in Material 3 with a fixed 5-tab frosted bottom bar, graph-paper canvas, layered paper-depth cards, flat custom-painted charts, and a 3D-styled focal Focus Timer dial.
+- **Two Web profiles, one shared Field Press design system:**
+  - **`nadula` (Trululu pilot profile, `[data-workspace="nadula"]`):** Defaults to **light** theme (`#F8F9FF`), uses the sticky `222px` graph-paper `Binding` sidebar (or floating 5-tab mobile dock), `Planner`, `NotebookIntelligence` at `/progress`, and personal routine defaults.
+  - **`hesara` (standard StudyForge profile):** Defaults to **dark** slate theme (`#0B0E14`), uses the collapsible `.sidebar` + `.topbar` breadcrumb shell, and the streamlined `Analytics` / `Records` progress views — sharing the exact same Field Press palette, sculpted keycaps, and Focus Studio chronometer.
+- **Android companion (`trululu_studyforge`):** Implements the Stitch **"Doodle Sketch Practical Notebook"** warm cream/slate system (`#F9F6ED` light / `#181F2B` dark) in Material 3 with a fixed 5-tab frosted bottom bar, 18px graph-paper canvas, layered paper-depth cards, flat custom-painted charts, and a 3D-styled focal Focus Timer dial.
 
 ---
 
 ## Colors
 
-All colors support light and dark mode. Web declares `<meta name="color-scheme" content="light dark">`, `color-scheme` on `:root`, `accent-color: var(--accent)`, `scrollbar-color`, `@media (forced-colors: active)`, and `color-mix(in oklab, ...)` / `color-mix(in srgb, ...)`. Browser chrome uses `<meta name="theme-color" content="#f9f6ed">` (light) and `#181f2b` (dark).
+All colors support light and dark mode. Web declares `<meta name="color-scheme" content="light dark">`, `color-scheme` on `:root` (`:root[data-theme="dark"]` for dark), `accent-color: var(--accent)`, `scrollbar-color`, `@media (forced-colors: active)`, and `color-mix(in oklab, ...)` / `color-mix(in srgb, ...)`. Browser chrome uses `<meta name="theme-color" content="#F8F9FF">` (light) and `#0B0E14` (dark).
 
-### 1. Shared Subject Reporting Palette (Web + Android Identical)
+### 1. Subject Reporting Palettes (Web Field Press + Android Stitch)
 
-Defined in `src/pilot.ts` (`palette`) and `apps/android/lib/theme/trululu_theme.dart` (`TrululuColors`).
+Defined in `src/pilot.ts` (`palette`) and `src/tactile.css` (`--subj-*`) for Web, and `apps/android/lib/theme/trululu_theme.dart` (`TrululuColors`) for Android. `Pure Mathematics` and `Applied Mathematics` always share one reporting color and combined total in journals & square ledgers.
 
-| Group | Hex | Usage |
-| --- | --- | --- |
-| Mathematics (`Pure` + `Applied` / `Combined Maths`) | `#E99C49` | Warm ochre/amber. Pure and Applied share one reporting color and combined total in journals & square ledgers. |
-| Physics | `#E8D34F` | Warm butter-yellow. Doubles as the Trululu **highlighter** underline accent. |
-| Chemistry | `#C68DBB` | Dusty mauve/lavender. |
-| Other / Temporary (`AI Olympiad` when shown) | `#91AB91` | Muted sage green. |
+| Group | Web (`src/pilot.ts` / `tactile.css`) | Android (`TrululuColors`) | Usage |
+| --- | --- | --- | --- |
+| Mathematics (`Pure` + `Applied` / `Combined Maths`) | `#F2B05E` (`--subj-maths`, lip `#C18332`) | `#E99C49` | Warm ochre/amber |
+| Physics | `#6898F8` (`--subj-physics`, lip `#3668CC`) | `#E8D34F` | Blueprint cobalt on Web; butter-yellow on Android |
+| Chemistry | `#D186C5` (`--subj-chemistry`, lip `#9D5491`) | `#C68DBB` | Dusty mauve/orchid |
+| Other / Temporary (`AI Olympiad` when shown) | `#4CA888` (`--subj-other`, lip `#2B7B60`) | `#91AB91` | Jade/sage green |
 
-### 2. Core Surface, Ink & Semantic Tokens — Web (`src/styles.css`, `src/notebook.css`)
+### 2. Core Surface, Ink & Semantic Tokens — Web (`src/tactile.css` + `src/styles.css`)
+
+**CSS Cascade Order (`src/main.tsx`):** `styles.css` → `notebook.css` → `planner.css` → `studies.css` → `journey.css` → `notebook-intelligence.css` → **`tactile.css`** → **`focus-studio.css`**. Importing all route stylesheets before `tactile.css` guarantees lazy-loaded routes (`NotebookIntelligence`, `AcademicJourney`) never overwrite Field Press typography, palette, or tactile controls.
 
 | Token | Light | Dark | Role |
 | --- | --- | --- | --- |
-| `--bg` | `#f9f6ed` | `#181f2b` | Primary cream paper / night slate canvas |
-| `--sidebar` | `#f3efe5` | `#1c2431` | Desktop sidebar & topbar background |
-| `--panel` | `#fffdf6` | `#222b39` | Cards, dialogs, popovers, mobile bottom nav |
-| `--soft` | `#f0eadd` | `#293343` | Hover wells, progress tracks, muted badges |
-| `--field` | `#fcf9f5` | `#1c2431` | Form inputs, selects, textareas |
-| `--border` | `#dedbd2` | `#394354` | Hairlines, dividers, card outlines |
-| `--text` | `#2d416b` | `#e7e1d6` | Primary fountain-pen ink / warm paper text |
-| `--muted` | `#566276` | `#b8c5da` | Secondary labels, axis ticks, helper text |
-| `--dim` | `#667085` | `#9aaac4` | Tertiary metadata, placeholders, footers |
-| `--accent` | `#344c83` | `#b8c5da` | Primary CTA fills, active tabs, focus rings, key chart curves |
-| `--accent-ink` | `#ffffff` | `#181f2b` | Text/icons rendered on `--accent` |
-| `--accent-soft` | `#e4eaf1` | `#344052` | Active nav wash, icon tiles, pressed segments |
-| `--violet` | `#6646aa` | `#c6b4f5` | Active NotebookIntelligence tab text, chart links |
-| `--violet-soft` | `#eee6fa` | `#302d45` | Active NotebookIntelligence tab fill, alternating KPI cards |
-| `--success` | `#2e7d52` | `#72a984` | Target hit, on-pace, running timer dot |
-| `--warning` | `#b06f24` | `#d8a15d` | Caution, paused timer dot, behind-target |
-| `--danger` | `#a72d2d` | `#f08a8a` | Errors, missed classes, behind pace, deadline marker |
-| `--highlighter` | `#e8d34f` | `#e8d34f99` | Underlines, marker highlights |
+| `--bg` | `#f8f9ff` | `#0b0e14` | Engineering graph-paper canvas |
+| `--sidebar` | `#f0f3fe` | `#0f141b` | Desktop sidebar, topbar & chronometer housing |
+| `--panel` | `#ffffff` | `#141a22` | Elevated cards, dialogs, popovers, mobile dock |
+| `--soft` | `#e9eefa` | `#1a2029` | Hover wells, KPI boxes, secondary surfaces |
+| `--soft-deep` | `#e3e8f5` | `#1f2631` | Recessed segmented trays & switchbanks |
+| `--field` | `#f0f3fe` | `#0f141b` | Recessed inputs, selects, textareas |
+| `--border` | `#d3dae9` | `#2a3342` | Hairlines, dividers, card outlines |
+| `--edge` | `#abb2c0` | `#414854` | Hover outlines & control edges |
+| `--text` | `#2b333e` | `#dee6f5` | Primary ink / paper text |
+| `--muted` | `#585f6c` | `#a4abb9` | Secondary labels, axis ticks, helper text |
+| `--dim` | `#667085` | `#7f899c` | Tertiary metadata, placeholders |
+| `--accent` | `#525d8c` | `#bdc4ee` | Primary CTA fills, active tabs, focus rings, key chart curves |
+| `--accent-deep` | `#343f6d` | `#495174` | Primary keycap lip / depth |
+| `--accent-ink` | `#faf8ff` | `#141926` | Text/icons rendered on `--accent` |
+| `--accent-soft` | `#e9eefa` | `#1f2634` | Active nav wash, pressed segments |
+| `--secondary` | `#984900` | `#ffb689` | Warm sienna warning/highlight accent |
+| `--tertiary` | `#006b63` | `#a4fbf0` | Teal-jade completion accent |
+| `--success` / `--success-bright` | `#006b63` / `#4ca888` | `#4ca888` / `#6bd0ac` | Target hit, on-pace, running timer dot |
+| `--warning` / `--warning-bright` | `#984900` / `#f2b05e` | `#ffb689` / `#f2b05e` | Caution, paused timer dot, behind-target |
+| `--danger` | `#c00815` | `#ff7165` | Errors, missed classes, behind pace |
+| `--highlighter` | `#f6df78` | `rgba(246, 223, 120, 0.36)` | Underlines, marker highlights |
+| `--now-red` | `#dc2626` | `#f87171` | Live Planner current-time indicator |
+| `--lip-card` / `--lip-key` / `--lip-primary` | `#d3dae9` / `#b6bfd3` / `#343f6d` | `#06080c` / `#05070a` / `#636fa8` | Sculpted 3D keycap bottom lips |
+| `--specular` / `--well-inset` | `rgba(255,255,255,0.96)` / `rgba(43,51,62,0.10)` | `rgba(255,255,255,0.09)` / `rgba(0,0,0,0.48)` | Top inner rim & recessed tray shadow |
 
-**Pilot workspace derived tokens (`:root:has([data-workspace])` in `src/notebook.css`):**
+**NotebookIntelligence chart aliases (`src/tactile.css`):**
+- `--nb-green`: `var(--subj-other)` (`#4CA888`)
+- `--nb-purple`: `var(--subj-chemistry)` (`#D186C5`)
+- `--nb-blue`: `var(--subj-physics)` (`#6898F8`)
+- `--nb-amber`: `var(--subj-maths)` (`#F2B05E`)
+- `--nb-red`: `var(--danger)` (`#C00815` light / `#FF7165` dark)
 
-| Token | Light | Dark | Role |
-| --- | --- | --- | --- |
-| `--sheet` | `color-mix(in srgb, var(--panel) 58%, transparent)` | same | Translucent paper sheets (`atlas`, `inkTable`, `binding`) |
-| `--wash` | `var(--accent-soft)` | same | Hover/active row wash |
-| `--edge` | `color-mix(in srgb, var(--text) 58%, var(--panel))` | same | Crisp ink borders on inputs/controls |
-| `--faint` | `1px solid color-mix(in srgb, var(--text) 16%, transparent)` | same | Table row separators |
-| `--rule` | `1px solid color-mix(in srgb, var(--text) 27%, transparent)` | same | Section dividers, masthead rules |
-| `--thin-grid` | `#a6926a0e` | `#919bb60b` | 15px background graph-paper lines |
-| `--pending` | `#875010` | `#ffc075` | Sync-pending dot on Academic Ink marks |
-| `--covered` | `#28632c` | `#a2dda3` | Covered / caught-up / confident checkmarks |
-| `--flag` | `#924702` | `#ffb350` | Practicing / flagged status icons |
-| `--error` | `#a32b2b` | `#ffaaaa` | Missed lesson icons |
+**Non-pilot `.hero` banner (`src/tactile.css`):**
+- Uses Field Press slate-indigo stationery tokens (`--panel`, `--border`, `--lip-card`, `--text`, `--accent`) rather than separate forest-green overrides.
 
-**A/L context colors (`.app` in `src/styles.css`):**
-- Light: `--sf-school-color: #134b7d`, `--sf-class-color: #5d3380`, `--sf-personal-color: #17583d`, `--sf-exam-color: #75510d`, `--sf-overdue-color: #9b2833`
-- Dark: `--sf-school-color: #9dcaff`, `--sf-class-color: #d6b9ff`, `--sf-personal-color: #91ecc0`, `--sf-exam-color: #ffd48c`, `--sf-overdue-color: #ffabab`
-
-**Planner derived tokens (`.plannerExperience` in `src/planner.css`):**
-- `--planner-lavender`: `color-mix(in oklab, var(--accent-soft) 72%, var(--panel))`
-- `--planner-note`: `color-mix(in oklab, #fff6df 90%, var(--panel))` (light) / `color-mix(in oklab, #332f22 88%, var(--panel))` (dark)
-- `--planner-grid-line`: `color-mix(in oklab, var(--text) 7%, transparent)`
-- `.plannerNowLine`: `#dc2626` (2px horizontal line + 8px left circle dot)
-- Active switcher pill border: `#283876` with `--planner-blue` fill & `#fff` ink
-
-**Academic Ink Outcomes tint (`.outcomes` in `src/studies.css`):**
-- Forgot button: `color-mix(in srgb, #eb6050 14%, var(--sheet))`
-- Struggled button: `color-mix(in srgb, #f3ae26 18%, var(--sheet))`
-- Confident button: `color-mix(in srgb, #59b46d 18%, var(--sheet))`
-
-**NotebookIntelligence chart aliases (`src/notebook-intelligence.css`):**
-- `--nb-green`: `var(--success, #72a984)`
-- `--nb-purple`: `#a18ac2`
-- `--nb-blue`: `var(--accent, #344c83)`
-- `--nb-amber`: `#d8a15d`
-- `--nb-red`: `var(--danger, #a72d2d)`
-
-**Legacy non-pilot hero banner (`src/styles.css` `.hero`):**
-- Forest slate card `#10231b`, border `#294538`, text `#eef9f0`, muted `#b8cebf`, eyebrow `#a5e9bf`, primary CTA `#85e6b1` with `#10261a` text, overlaid on `/forge.webp` with horizontal gradient fade from `#11251c`.
-
-**Print palette (`@media print` in `src/notebook.css`):**
-- Forces `color-scheme: light`, `--text: #1a2941`, `--muted: #24395b`, `--bg: white`, `--border: #888`, `print-color-adjust: exact`.
+**Print palette (`@media print` in `src/tactile.css` & `src/notebook.css`):**
+- Forces `color-scheme: light`, `#ffffff` background, `--text: #1a2941`, `--muted: #24395b`, zero box-shadows, `print-color-adjust: exact`.
 
 ### 3. Android Tokens (`apps/android/lib/theme/trululu_theme.dart`)
 
@@ -279,15 +287,14 @@ Defined in `src/pilot.ts` (`palette`) and `apps/android/lib/theme/trululu_theme.
 
 ## Typography
 
-All Web fonts are **self-hosted** via `@fontsource*` in `src/main.tsx` (zero external font CDN requests; fully offline-safe). Android loads matching families via `google_fonts`. Sinhala Unicode characters fall back seamlessly via `"Noto Sans Sinhala"`.
+All Web fonts are **self-hosted** via `@fontsource*` in `src/main.tsx` (zero external font CDN requests; fully offline-safe). Web uses the **Field Press** pairing (`Fraunces Variable`, `Bricolage Grotesque Variable`, `Space Mono`, `Caveat Variable`); Android loads matching warm notebook families via `google_fonts`. Sinhala Unicode characters fall back seamlessly via `"Noto Sans Sinhala"`.
 
-| Role | Font Family | Web Usage | Android (`TrululuTypography`) |
+| Role | Web Font (`Field Press`) | Web Usage | Android (`TrululuTypography`) |
 | --- | --- | --- | --- |
-| **Display** | `Lora Variable` | Italic `600`, `-0.035em` tracking, `line-height: 1.18`. Masthead `h1` (`clamp(26px, 3vw, 36px)` pilot / `clamp(32px, 3.5vw, 50px)` base), `scriptBrand` (`31px`), `dialog h2` (`22–24px`), `sf-clock` (`clamp(32px, 6.3vw, 74px)`), `studies` tabs (`16–17px`), `journeyNode` (`0.9rem`), loading gate (`1.5rem italic`). | `display()`: Lora italic `600`, `28px` (or `36px` variant), tracking `-0.035 * size`, line-height `34/28` (`42/36` for ≥32). |
-| **Handwriting Accent** | `Caveat Variable` | Used sparingly for warmth: `nb-panel h2` (`680` weight inside `[data-workspace]`), `plannerHeading` (`clamp(38px, 4vw, 54px)` underlined `#e8d34f`), `plannerDateNav > b` (`20px`), `highlight p` (`20px`), `monthTitle` (`25px`, rotated `-3deg`), `tape` (`22px`, rotated `-4deg`), `binding em` (`21px`, rotated `-4deg`), `mast em` (`18–23px`). | Not bundled; Lora italic carries display warmth on mobile. |
-| **Structural Headings (non-pilot Web)** | `Space Grotesk Variable` | Standard `h1`, `h2`, `strong` outside `[data-workspace]`. Page headers `clamp(28px, 3.1vw, 43px)`, tracking `-0.045em`, weight `700`. | Uses `DM Sans` (`headlineLg`, `headlineMd`, `titleMd`). |
-| **UI & Body** | `DM Sans Variable` | Base `15px` (`0.9375rem`), `line-height: 1.5`, antialiased; `14px` in compact `.content` and mobile (`<=760px`). Fallback: `"Noto Sans Sinhala", sans-serif`. | `headlineLg` (24/30, w600, -0.6), `headlineMd` (18/24, w600, -0.27), `titleMd` (15/21, w600), `bodyMd` (14/21, w400), `labelLg` (14/18, w500, +0.14), `labelSm` (12/16, w500, +0.24). |
-| **Numeric / Meta** | `IBM Plex Mono` | Latin `500` weight. `font-variant-numeric: tabular-nums` enforced globally on `.mono`, `time`, `[data-tabular]`, `[data-workspace]`, KPI values, timers, chart ticks (`11px`), eyebrows (`10px`, uppercase, `0.1em` tracking), live badges (`0.7rem`, `0.06em` tracking). | `monoLg` (24/30 or 36/42, w500, -0.48/-0.8, `tabularFigures`), `monoSm` (12/16, w500, `tabularFigures`). |
+| **Display** | `Fraunces Variable` (`"SOFT" 55–70, "WONK" 1`) | Pressed-ink `h1`, `h2`, dialog titles, `.scriptBrand`, `.nb-panel h2`, `.plannerHeading`, `.ft-heading-block h1` (italic with highlighter underline). | `Lora` italic `600`, `28px` (or `36px`), tracking `-0.035 * size`. |
+| **Handwriting Accent** | `Caveat Variable` | Used sparingly for warmth: `.binding em` (`20px`, rotated `-3deg`), `.mast em` (`19px`), `.scriptBrand small` (`16px`), `.tape` (`22px`, rotated `-4deg`), `.monthTitle`. Planner dense task titles and dates stay in `--sans` / `--mono` for scannability. | Not bundled; Lora italic carries display warmth on mobile. |
+| **UI & Body** | `Bricolage Grotesque Variable` | Global UI, body copy (`15px`, `line-height: 1.5`), buttons, navigation, form inputs, Planner task titles. Fallback: `"Noto Sans Sinhala", system-ui, sans-serif`. | `DM Sans`: `headlineLg` (24/30), `headlineMd` (18/24), `titleMd` (15/21), `bodyMd` (14/21), `labelLg` (14/18), `labelSm` (12/16). |
+| **Numeric / Meta** | `Space Mono` | `font-variant-numeric: tabular-nums` enforced on `.mono`, `time`, `[data-tabular]`, `.ft-clock`, `.timer-display`, `.nb-pace-kpi strong`, `.nb-live-chip`, Planner date labels, chart ticks (`11px`), eyebrows (`10.5px` uppercase). | `IBM Plex Mono`: `monoLg` (24/30 or 36/42), `monoSm` (12/16), `tabularFigures`. |
 
 **Typographic micro-rules:**
 - `h1, h2, h3 { text-wrap: balance; }` and `p { text-wrap: pretty; }`.
@@ -311,12 +318,12 @@ All Web fonts are **self-hosted** via `@fontsource*` in `src/main.tsx` (zero ext
 ### 2. Navigation Shells
 
 - **Web — Pilot (`nadula`, `[data-workspace]`):**
-  - **Desktop (`>760px`):** CSS Grid `196px minmax(0, 1fr)` with sticky left `Binding` sidebar (`height: 100dvh`, `19px` grid background, right `--rule`). Contains: `Trululu ♡` wordmark + hand-drawn underline SVG, 5 `NavLink` items (`Today`, `Studies`, `Focus`, `Planner`, `Notebook`) with live green `.navTimerDot` on `Focus`, full-width `Start studying` / live ticking `Resume · HH:MM:SS` `.inkButton` (hidden when already on `/timer`), bottom `Settings` signature card (`N` circular amber-tinted badge `#e99c4945`), `MarkFeedback` queue badge, and tilted handwritten motto *"One square at a time. ♡"*.
-  - **Mobile (`<=760px`):** `Binding` collapses to a thin wrapped top strip (`Trululu ♡`, compact action, `Settings` icon) while `nav` becomes a **fixed 5-tab bottom bar** (`z-index: 30`, `var(--panel)`, `border-top: var(--rule)`, bottom safe-area inset padding `env(safe-area-inset-bottom)`). Main content gets `padding-bottom: calc(92px + env(safe-area-inset-bottom))`.
-  - **Content max-width:** `1440px`, horizontal padding `clamp(18px, 2.2vw, 32px)`.
+  - **Desktop (`>760px`):** CSS Grid `222px minmax(0, 1fr)` with sticky left `Binding` sidebar (`height: 100dvh`, `20px` grid background, right border + `--lip-card` shadow). Contains: `Trululu ♡` wordmark + hand-drawn underline SVG, 5 `NavLink` items (`Today`, `Studies`, `Focus`, `Planner`, `Notebook`) with live pulsing `.navTimerDot` on `Focus`, full-width `Start studying` / live ticking `Resume · HH:MM:SS` `.inkButton` (hidden when already on `/timer`), bottom `Settings` signature card (`N` circular amber keycap badge), `MarkFeedback` queue badge, and tilted handwritten motto *"One square at a time. ♡"*.
+  - **Mobile (`<=760px`):** `Binding` collapses to a thin wrapped top strip (`Trululu ♡`, compact action, `Settings` icon) while `nav` becomes a **fixed floating 5-tab bottom dock** (`z-index: 40` on `.binding`, frosted `--panel`, `--lip-card` shadow, bottom safe-area inset padding `env(safe-area-inset-bottom)`). Main content gets `padding-bottom: calc(108px + env(safe-area-inset-bottom))`.
+  - **Content max-width:** `1200px` (`1480px` base), compact padding `10px clamp(14px, 2vw, 24px) 22px`.
 - **Web — Standard (`hesara`):**
-  - Fixed collapsible left `.sidebar` (`238px` expanded / `72px` collapsed / `205px` at `<=1050px` / off-canvas drawer `232px` at `<=760px`).
-  - Sticky `.topbar` (`59px` high) with hamburger (mobile), expand toggle (collapsed), breadcrumbs (`Workspace / Page`), and pill `.connection` sync status link.
+  - Fixed collapsible left `.sidebar` (`238px` expanded / `72px` collapsed / `205px` at `<=1050px` / off-canvas drawer `232px` at `<=760px`) with matching `20px` graph-paper grid and tactile active link keycaps.
+  - Sticky frosted `.topbar` (`59px` high) with hamburger (mobile), expand toggle (collapsed), breadcrumbs (`Workspace / Page`), and pill `.connection` sync status link.
   - Content max-width: `1200px` (`1480px` base), footer with `Activity` icon and *"Asia/Colombo · 24-hour time"*.
 - **Android (`app_shell.dart`):**
   - `IndexedStack` preserving scroll/state across **5 tabs**: `Today`, `Studies`, `Focus` (label dynamically flips to `Running` or `Paused` with green/amber dot when active), `Planner`, `Notebook`.
@@ -337,7 +344,7 @@ All Web fonts are **self-hosted** via `@fontsource*` in `src/main.tsx` (zero ext
 | `<=1050px` | Today / Ledger / Plan | Two-column splits (`1.23fr : 1fr` and `1.8fr : 1fr`) collapse to single column; side borders convert to top `--rule`. Today uses `display: contents` to reorder: mast → nextSheet → todayStats → `#plan` → queue → `#deadlines`. |
 | `<=920px` | Results (Papers) | Assessment rows collapse from 4-col to 3-col with title spanning full top row. |
 | `<=780px` | NotebookIntelligence | `.nb-grid` collapses from 2 columns to 1; `.nb-nav` tabs wrap to ~3 per row. |
-| `<=760px` | Global Web | Pilot switches to 5-tab fixed bottom nav; Standard sidebar becomes slide-over drawer. `plannerWeekView` stacks 7 days vertically; `inkSelection` docks above bottom nav (`calc(74px + env(safe-area-inset-bottom))`). `sf-clock` shrinks to `30px` (`clamp(32px, 10vw, 52px)`). |
+| `<=760px` | Global Web | Pilot switches to 5-tab fixed bottom nav; Standard sidebar becomes slide-over drawer. `plannerWeekView` stacks 7 days vertically; `inkSelection` docks above bottom nav (`calc(86px + env(safe-area-inset-bottom))`, `z-index: 45`). `sf-clock` shrinks to `30px` (`clamp(32px, 10vw, 52px)`). |
 | `<=720px` | Journey | `journeyNotebook` stacks into 1 column; context panel moves to top (`order: -1`); viewport height locks to `355px`. |
 | `<=640px` | Catch-up slider | `.nb-slider-row` wraps label above range + numeric input. |
 | `<=600px` | Pilot Study Desk | Dialogs widen to `calc(100% - 12px)`; mast SVG hides. |
@@ -354,20 +361,17 @@ All Web fonts are **self-hosted** via `@fontsource*` in `src/main.tsx` (zero ext
 StudyForge uses **tactile paper layering**, never dramatic SaaS drop shadows or neon glows:
 
 1. **Graph-paper substrates:**
-   - Sign-In (Web): `20px × 20px` grid (`6%` ink alpha).
-   - Pilot Workspace (Web): `grain.svg` (`165px` fractal noise at `0.085` alpha) + `15px × 15px` `--thin-grid`.
-   - Binding sidebar: `19px × 19px` subtle rule grid.
-   - Planner canvas (Web): `grain.svg` (`165px`) + `19px × 19px` grid (`18px` inside nested `.plannerPaper` cards).
-   - Academic Journey canvas (Web): `15px × 15px` grid.
+   - Sign-In, Pilot Workspace & Standard Shell (Web): `20px × 20px` minor (`--grid-minor`) + `100px × 100px` major (`--grid-major`) engineering graph-paper grid (`src/tactile.css`).
+   - Binding sidebar & `.sidebar`: `20px × 20px` `--grid-minor` grid.
+   - Planner canvas (Web): `20px × 20px` minor + `100px × 100px` major graph-paper grid (`--grid-minor` / `--grid-major`) on `--bg` (`background-image: none` on nested `.plannerPaper`, `.plannerAttention`, `.plannerWeekView > article` cards).
+   - Academic Journey canvas (Web): `20px × 20px` minor + `100px × 100px` major graph-paper grid.
    - Android screens: `NotebookGridBackground` (`CustomPaint` `18px` grid using `c.gridLine`).
-   - Chalk/pencil grain texture (`src/pencil.svg`, `110×65` SVG turbulence + diagonal white strokes at `22%` alpha): applied at `25%` opacity over `.pencilTabs`, `.tape`, and `Confident` `.learningSquares`.
-2. **Flat-to-subtle paper shadows:**
-   - **Web `signin-card`:** `0 2px 0 border/60%, 0 14px 36px text/7%`.
-   - **Web `nb-panel`:** `grain.svg` overlay + crisp `0 2px 0 border/46%` bottom paper edge.
-   - **Web `nextSheet`:** `3px 4px 0 #88755818` offset sketch shadow.
-   - **Web `plannerPaper`:** `1px 3px 8px #16264b12`.
-   - **Web `inkPopup`:** `0 8px 24px #101d3830`.
-   - **Web `inkSelection` docked bar:** `0 3px 18px #172b4a26`.
+   - Chalk/pencil grain texture (`src/pencil.svg`, `110×65` SVG turbulence + diagonal white strokes at `22%` alpha): applied at `12%` opacity over `.pencilTabs` and `25%` opacity over `.tape` and `Confident` `.learningSquares`.
+2. **Tactile 3D lips & paper shadows:**
+   - **Web `.panel`, `.nb-panel`, `.nextSheet`, `.atlas`, `.inkDetail`, `.inkTable`, `.plannerPaper`, `.journeyCanvas`:** Sculpted bottom lip + ambient shadow + top specular rim (`0 4–5px 0 var(--lip-card)`, `0 12–16px 24–32px -10px var(--shadow-ambient)`, `inset 0 1.5px 0 var(--specular)`).
+   - **Web `.hero`, `.plannerExperience`, `.dialog`, `.sf-dialog`, `.gate-card`, `.signin-card`:** Deeper `0 6–8px 0 var(--lip-card)`, `0 20–28px 40–60px -12px var(--shadow-ambient-strong)`, `inset 0 1.5–2px 0 var(--specular)`.
+   - **Web `.inkPopup` & `.inkSelection` docked bar:** Frosted `--panel` (`95%` + `12px` blur on `.inkSelection`) with `0 6px 0 var(--lip-card)` and `0 18–20px 34–44px -8px var(--shadow-ambient-strong)`.
+   - **Web keycaps (`.secondary`, `.icon-button`, `select`, `.inkSelect > button`, `.inkMenu > button`, `.inkPopover > button`, `.inkSelection > button`):** `0 3px 0 var(--lip-key)` bottom lip + `inset 0 1.5px 0 var(--specular)`; `.primary` uses `0 4px 0 var(--lip-primary)` + `--specular-btn`.
    - **Android `PaperCard`:** Dual soft shadow — `(0, 5) blur 14` (`8%` light / `24%` dark) + `(0, 1) blur 1` (`4%`).
    - **Android chart containers:** Dual soft shadow — `(0, 6) blur 18` + `(0, 1) blur 2` on `surfaceContainerLow` with `20px` radius.
 3. **Evidence vs. Intention encoding (critical cross-platform rule):**
@@ -384,19 +388,17 @@ StudyForge uses **tactile paper layering**, never dramatic SaaS drop shadows or 
 
 | Element | Radius / Geometry |
 | --- | --- |
-| Study squares (`StudySquare`, `DashedSquare`, ledger cells) | `2px` (dense/mobile) or `4px` (default) |
-| Legacy heatmap cells / small chips | `3px`–`4px` |
-| Standard inputs, buttons, select popups, `inkSelect` | `8px` (`radiusSm`) |
-| `PaperCard` / `DashedPaperCard` / `nb-pace-kpi` / `nb-stat` / `nb-panel` | `12px`–`16px` (`radiusMd`–`radiusLg`) |
-| `signin-card` / `plannerExperience` / `nb-nav` | `16px`–`18px` |
+| Study squares (`StudySquare`, `DashedSquare`, ledger cells) | `2px` (dense/mobile) or `4px` (default); `6px` (`--radius-tile`) in Web `.todayStats .squares` |
+| Legacy heatmap cells / small chips | `3px`–`4px` (`6px` for `.nb-heatmap button`) |
+| Standard inputs, buttons, `select`, `inkSelect`, `.inkSelection > button` | `10px` (`--radius-sm`) on Web; `8px` on Android |
+| `.nb-pace-kpi`, `.nb-stat`, `.pencilTabs a`, `.switcher`, `.inkPopup`, `.journeyNode` | `14px` (`--radius-md`) on Web |
+| `.panel`, `.nb-panel`, `.nextSheet`, `.atlas`, `.inkDetail`, `.inkTable`, `.plannerPaper`, `.journeyCanvas`, `.inkSelection`, `PaperCard` | `18px` (`--radius-lg`) on Web; `12px`–`16px` on Android |
+| `.hero`, `.plannerExperience`, `.dialog`, `.sf-dialog`, `.gate-card`, `.signin-card` | `22px` (`--radius-xl`) on Web |
 | Android chart containers / Planner week strip highlights | `20px` (`radiusXl`) |
-| Pills, live badges, status chips, progress tracks, `nb-load-bar`, switcher | `999px` (full stadium/pill) |
+| Pills, live badges, status chips, progress tracks, `nb-load-bar`, `.todayJourneyLink` | `999px` (full stadium/pill) |
 | Date badges (`PlannerWeekStrip`), `nb-live-dot`, `navTimerDot`, `SubjectDot`, Web `sf-clock` | `50%` circle |
-| **Hand-drawn organic asymmetric radii:** | |
-| — `nextSheet` (base notebook) | `8px 14px 7px 11px` |
-| — `plannerPaper`, `plannerAttention`, `plannerWeekView > article` | `13px 15px 12px 15px` |
-| — Planner `.highlight` agenda block | `12px 14px 11px 14px` |
-| — `journeyNode` concept cards | `16px 13px 18px 14px` |
+| **Hand-drawn organic asymmetric radii (overridden to `--radius-lg`/`--radius-md` by `tactile.css` on Web):** | |
+| — Planner `.highlight` agenda block | `12px 14px 11px 14px` (base `planner.css`; `14px` `--radius-md` on `.agendaLine .highlight`) |
 | **Masking tape strip (`.tape`):** | `polygon(0 0, 100% 1%, 98% 15%, 100% 26%, 98% 46%, 100% 64%, 99% 75%, 100% 99%, 1% 100%, 2% 84%, 0 64%, 2% 50%, 0 30%, 2% 18%)`, rotated `-4deg` (`-3deg` in atlas) |
 
 ---
@@ -411,13 +413,14 @@ Respects `@media (prefers-reduced-motion: reduce)` globally on Web (`scroll-beha
 | Learning squares & table row highlight | `130ms ease` | `background-color` transition. |
 | `PlannerWeekStrip` active day circle | `180ms` | `AnimatedContainer` fill/border transition. |
 | Android chart crosshair inspection bar | `180ms easeOutCubic` | `AnimatedSize` expand/collapse on tap or horizontal drag. |
-| Web `nb-pace-progress` bar fill | `350ms ease` | Width interpolation. |
+| Web `nb-pace-progress` bar fill | `420ms var(--ease-liquid)` | Width interpolation + `4s` linear liquid gradient shimmer (`tf-liquid-bar`). |
 | Android Catch-up progress bar | `520ms easeOutCubic` | `TweenAnimationBuilder<double>` fill on load. |
 | Android `StackedAreaAnalyticsChart` reveal | `580ms easeOutCubic` | Horizontal clip reveal; replays when timeframe length changes. |
 | Android `MultiLineAnalyticsChart` reveal | `620ms easeOutCubic` | Stroke reveal; replays when timeframe length or chart title changes. |
 | Live pulsing badge (`nbPulse` / `_LivePulseBadge`) | `1600ms ease-in-out ∞` | Web: opacity `1 → 0.35 → 1`. Android: expanding radial ring (`6px → 12px`, alpha fading) when an active timer is running (`STUDYING`), static dot when idle (`LIVE`). |
 | Android Focus Timer ambient breathing & overtime | `4200ms ∞` | Gentle perspective breathing, orbiting bead, and **bonus overtime animation**: crossing the planned focus goal blooms a shimmering gold-emerald bonus ring with gently rising sparkles while continuing to record real elapsed seconds. |
-| Button press feedback (Web pilot) | Immediate | `:active { opacity: 0.78 }`. |
+| Web `<dialog>` & `[popover]` reveal | `180ms var(--spring-settle)` | `@starting-style` + `transition-behavior: allow-discrete` opacity/translate/scale + blurred backdrop (`90ms` under `prefers-reduced-motion`). |
+| Button press feedback (Web Field Press) | `95ms var(--spring-press)` | Tactile keycaps press down (`translateY(2px–3px)`) with compressed `--lip-key`/`--lip-primary` shadow. |
 | **Web Recharts charts** | **0ms (`isAnimationActive={false}`)** | Intentionally disabled for instant, crisp, jitter-free rendering on low-power devices and live ticks. |
 | **Background polling ticks** | `250ms` / `1s` / `30s` / `60s` | Web timer driver checks transitions every `250ms` (UI clock `200ms`, sidebar link `1s`); Android Planner `now` line updates every `30s`; Notebook Journal live pace tick runs every `60s` and pauses automatically when off-tab or backgrounded (`WidgetsBindingObserver`). |
 
@@ -447,7 +450,7 @@ Respects `@media (prefers-reduced-motion: reduce)` globally on Web (`scroll-beha
 
 ### 1. Mastheads & Hand-Drawn Doodle Artwork
 
-- **Web `Masthead` (`src/notebook-ui.tsx`):** Left column (`kicker` uppercase, Lora italic `h1`, Caveat `em` note); right inline SVG (`viewBox="0 0 270 106"`, stroke `1.65`, round caps/joins, `currentColor`) with 5 variants:
+- **Web `Masthead` (`src/notebook-ui.tsx`):** Left column (`Space Mono 10.5px` uppercase kicker, `Fraunces` `h1`, `Caveat` `em` note); right inline SVG (`viewBox="0 0 270 106"`, stroke `1.65`, round caps/joins, `currentColor`) with 5 variants:
   - `books` (default — Notebook, stacked books & pen)
   - `cake` (Today)
   - `laptop` (Focus / Planner)
@@ -466,39 +469,41 @@ Respects `@media (prefers-reduced-motion: reduce)` globally on Web (`scroll-beha
 ### 2. Core Primitives
 
 - **Paper Cards:**
-  - Web: `.panel`, `.nb-panel` (`grain.svg`, `16px` radius), `.nextSheet` (grid background, organic radius, marker bar + tape accent on base notebook, streamlined clean version inside `[data-workspace="nadula"]`).
+  - Web: `.panel`, `.nb-panel` (`background-image: none`, `18px` `--radius-lg`, `--lip-card` shadow), `.nextSheet` (`18px` `--radius-lg`, `6px` left `--marker` accent, `--lip-card` shadow).
   - Android: `PaperCard` (solid outline + soft dual shadow), `DashedPaperCard` (`_DashedRoundedRectPainter`, dash `5`, gap `4`, stroke `1.2`).
 - **Study Squares & Dots:**
   - Android: `StudySquare` (`1px` ink border, optional tooltip), `DashedSquare` (remaining daily target slot, dash `3`, gap `2.5`), `SubjectDot` (circle, optional outline).
-  - Web: `.squares` flexbox strip with CSS linear-gradient `--cell` dividers; `.todayStats .squares` uses `29px` height with crisp `var(--bg)` 2px separators.
+  - Web: `.squares` flexbox strip with CSS linear-gradient `--cell` dividers; `.todayStats .squares` uses a `36px`-tall recessed enamel tray (`--soft-deep` with `--well-inset`, `5px` padding/gap, `6px` `--radius-tile` enamel blocks).
 - **Highlighter Title (Android):** `HighlighterTitle` draws a `7px` rounded `c.highlighter` bar behind the baseline of a Lora italic title.
 - **Sync Status Badge:**
   - Android: `SyncBadge` stadium pill (`surfaceContainerLow`, `outline`, `8px` status dot + `labelSm`: `Synced`, `Offline cache`, `Local only`, `Syncing`).
   - Web: `.connection` pill (standard topbar) and inline status messages (pilot).
 - **Custom Select, Menu & Popover (Web Studies `src/studies.css`):**
-  - `inkSelect` — full-width bordered trigger button with trailing chevron; opens native `popover`-backed `.inkPopup` (`position: fixed`, `shadow 0 8px 24px #101d3830`).
+  - `inkSelect` — full-width keycap trigger button with trailing chevron; opens native `popover`-backed `.inkPopup` (`position: fixed`, `14px` `--radius-md`, `0 6px 0 var(--lip-card), 0 20px 44px -12px var(--shadow-ambient-strong)`).
   - `inkPopup` — keyboard-navigable `[role="option"]` (check column + label) and `[role="menuitem"]` rows; active item highlighted with `--wash`.
   - `inkPair` — split table cell grid (`minmax(0, 1fr) 24px`, `28px` on coarse pointers): left click performs primary quick-toggle, right chevron opens contextual `inkMenu` with `.inkMenuTitle` header and full status options.
-- **Docked Bulk Selection Bar (`.inkSelection`):** Fixed bottom pill bar (`left: calc(50% + 98px)` desktop, centered above bottom nav on mobile) holding multi-topic actions; adds `padding-bottom: 112px` (`204px` mobile) to `.studies` so rows are never obscured.
+- **Docked Bulk Selection Bar (`.inkSelection`):** Fixed bottom glass-frosted pill bar (`left: calc(50% + 111px)` desktop, centered at `bottom: calc(86px + env(safe-area-inset-bottom))` `z-index: 45` on mobile) holding multi-topic actions (`.inkPopover > button`, `.inkMenu > button`, and `.inkSelection > button` all share Field Press `--lip-key` keycap borders/shadows); adds `padding-bottom: 112px` (`204px` mobile) to `.studies` so rows are never obscured.
 - **Badges & Pills:**
   - `.nb-live-chip`: pill with `7px` `.nb-live-dot` — red when idle (`LIVE`), green when timer running (`STUDYING`).
   - `.nb-status-pill`: `[data-tone="good" | "warn"]` tinted pill.
   - `.nb-pace-pill`: interactive legend toggle pill (`aria-pressed="false"` dims to `0.45` with line-through).
   - `.tape`: rotated masking-tape unit/term label with `pencil.svg` grain and jagged polygon `clip-path`.
-- **Safe Dialogs & Bottom Sheets:**
-  - Web: Native `<dialog class="dialog sf-dialog">` (`max-width: 540px` / `720px` academic, `max-height: 90dvh`, `::backdrop { background: #000a }`, sticky header). Lesson popover sheet (`.inkLessonSheet`): `340px` wide with soft `#172b4a22` backdrop.
-  - Android: `showManagedDialog` (`ManagedDialogScope` disposes `TextEditingController`s strictly *after* exit transition finishes) + `safePop` guard against double-pop red screens. Modal bottom sheets use `showDragHandle: true`, `useSafeArea: true`.
+- **Safe Dialogs, Selects, Sliders & Popovers:**
+  - **Web `<dialog class="dialog sf-dialog">`:** `max-width: 540px` / `720px` academic, `max-height: 90dvh`, blurred `::backdrop`, light-dismiss via Baseline `closedby` + backdrop hit-test fallback when not busy, `@starting-style` + `transition-behavior: allow-discrete` entry/exit under `prefers-reduced-motion: no-preference`. All dialog forms include explicit `"Cancel"` footer actions.
+  - **Web `.inkPopup` / `[popover]`:** Native `popover`-backed floating panels with matching `@starting-style` + `allow-discrete` transitions and smart initial focus placement.
+  - **Web `<select>` & `input[type="range"]`:** Native `<select>` controls keep full Playwright/accessibility `combobox` semantics while rendering Field Press sculpted keycap surfaces (`appearance: none` + light/dark `--select-chevron` SVG tokens + `@supports (appearance: base-select)` picker enhancement). Native range sliders render recessed groove tracks and 3D keycap thumbs.
+  - **Android:** `showManagedDialog` (`ManagedDialogScope` disposes `TextEditingController`s strictly *after* exit transition finishes) + `safePop` guard against double-pop red screens. Modal bottom sheets use `showDragHandle: true`, `useSafeArea: true`.
 
 ---
 
 ## Screen-by-Screen Specification
 
 ### 1. Loading Gate & Error Boundary
-- **Web Loading Gate (`.gate`):** Centered `100dvh` cream/slate canvas displaying Lora italic `600 1.5rem` status text.
+- **Web Loading Gate (`.gate`):** Centered `100dvh` `20px`/`100px` graph-paper canvas displaying `Fraunces` status text.
 - **Web `AppErrorBoundary`:** Clean `520px`-max recovery card (`Something went wrong`, error message, reassurance that cloud records remain intact, `Reload StudyForge` button).
 
 ### 2. Sign In
-- **Web (`src/workspace.tsx` + `src/styles.css`):** `20px` graph-paper full-height canvas (`.signin-shell`), centered `.signin-card` (`16px` radius, dual paper shadow), username/password form (`.sign-in-form`), inline error alert.
+- **Web (`src/workspace.tsx` + `src/styles.css` + `src/tactile.css`):** `20px`/`100px` graph-paper full-height canvas (`.signin-shell`), centered `.signin-card` (`22px` `--radius-xl`, `--lip-card` sculpted shadow), username/password form (`.sign-in-form` with `.sf-field` wrapper for password + show/hide toggle), inline `[role="alert"]` error in `--danger`.
 - **Android (`apps/android/lib/screens/sign_in_screen.dart`):** `NotebookGridBackground`, centered `PaperCard` (`maxWidth: 384`, `24px` padding). Header row with `Trululu ♡` + `A/L 2028 study notebook` + waving Flork (`64×64`). Conditional error banner (`error` border), Username field (`nadula or hesara`), Password field with show/hide eye icon, `48px` primary `FilledButton` (cloud sign-in) and local-only offline workspace entry button (initializes 4 canonical subjects with zero fabricated records).
 
 ### 3. Today (Home)
@@ -507,21 +512,21 @@ Respects `@media (prefers-reduced-motion: reduce)` globally on Web (`scroll-beha
   - `Open Academic Journey` underlined shortcut link.
   - Left column:
     - `nextSheet` hero card (subject color `--marker` stripe, eyebrow `Next step` or `Rest day · optional study`, active timer recovery/finish/running state or top recommendation/planned task, duration estimate, `Start studying` CTA).
-    - `todayStats`: 3-column `.metrics` strip (`Today`, `This week`, `Goal` with Lora italic labels & large serif numerals) + inline `29px`-tall `.squares` strip + `Legend`.
+    - `todayStats`: 3-column `.metrics` strip (`Today`, `This week`, `Goal` with `12px` `--sans` labels & `Space Mono` bold numerals) + inline `36px`-tall recessed enamel `.squares` tray + `Legend`.
     - `.queue`: prioritized study items with checkboxes, subject marker chips, and inline action dropdowns.
-    - `.priorities` collapsible `<details>` (Lora italic `19px` summary).
+    - `.priorities` collapsible `<details>` (`Fraunces` `19px` summary).
   - Right column (left `--rule` border on desktop): `#plan` agenda timeline (`.agendaLine` vertical rail with `11px` circular marker nodes and `.highlight` tinted blocks) + `#deadlines` upcoming exams & milestones.
 - **Web Standard (`src/today.tsx`):** `.page-header`, `.hero` banner (when shown), 4-col `.stat-grid`, 2-col `.dashboard-grid`.
 - **Android (`apps/android/lib/screens/today_screen.dart`):** `NotebookGridBackground` + `FrostedTopBar` (greeting + sync pill + Settings gear), active Focus card (if timer running), daily study squares & target summary, top suggested next step card with `sketch_flork_study.jpg`, collapsible `Pending` and `Attention` sections, review filter tabs (`due` / `overdue` / `today` / `upcoming`), inline `Enter marks` `ManagedDialog` for unmarked papers.
 
 ### 4. Studies / Syllabus & Results
 - **Web Academic Ink (`src/academic.tsx`, `src/study-row.tsx`, `src/studies.css`):**
-  - Header `.studyTitle`: Lora italic title + highlighted Caveat subtitle + `StudySketch` SVG.
+  - Header `.studyTitle`: `Fraunces` title + highlighted `Caveat` subtitle + `StudySketch` SVG.
   - 4 subject `.pencilTabs` (`Pure`, `Applied`, `Physics`, `Chemistry`) tinted with `--pencil` subject color + `pencil.svg` grain + active `Spark` SVG.
   - Sub-views bar (`.studiesViews`): `Syllabus` vs `Academic Journey` vs `Papers / Results`.
   - **Syllabus 3-col layout (`.studyPages`):**
     1. **Sticky `.atlas` sidebar:** `atlasToggle` on mobile, sticky `.atlasSearch` bar with live `[role="option"]` dropdown, `.atlasScopes` filter tabs (`All` / scope counts), collapsible `.chapters` `<details>` with mini `54×5px` progress bar & rotated `.tape` Term label, `Hills` SVG footer.
-    2. **Main topic table:** `.chapterTitle` (Lora italic `h2` + overflow `inkMenu`), `.chapterMeta` (`.learningSquares` row with `Confident` chalk-grain fill / `Practicing` 48% wash / `Learning` dashed outline + 4-column `.counts` summary + sync-pending dot), `.examLine` scope selector (`inkSelect` + edit button), `.chapterActions` shortcut buttons, `.inkTable` (checkbox, topic title, `School`, `Tuition`, `Exam`, `Learning`, `Revision` columns — each cell uses `inkPair` quick toggle + contextual `inkMenu`), `.inkKey` icon legend, floating `.inkSelection` docked bar.
+    2. **Main topic table:** `.chapterTitle` (`Fraunces` `h2` + overflow `inkMenu`), `.chapterMeta` (`.learningSquares` row with `Confident` chalk-grain fill / `Practicing` 48% wash / `Learning` dashed outline + 4-column `.counts` summary + sync-pending dot), `.examLine` scope selector (`inkSelect` + edit button), `.chapterActions` shortcut buttons, `.inkTable` (checkbox, topic title, `School`, `Tuition`, `Exam`, `Learning`, `Revision` columns — each cell uses `inkPair` quick toggle + contextual `inkMenu`), `.inkKey` icon legend, floating `.inkSelection` docked bar.
     3. **Sticky `.sideDetail` panel (≥1180px) or `.inlineDetail` expansion row:** Renders Topic Detail (see #5 below).
   - **Papers / Results view (`.results`):** Header + `.resultFilters` + border-left-colored `<article>` rows (title, subject chip, date, tabular score `%` / `Pending`, edit button) + `.paperForm` dialog (`output` pill preview).
 - **Android Studies (`apps/android/lib/screens/studies_screen.dart`):**
@@ -531,22 +536,23 @@ Respects `@media (prefers-reduced-motion: reduce)` globally on Web (`scroll-beha
   - `Classes` tab: Filter (`All` / `school` / `tuition`), weekly timetable cards with `Asia/Colombo` notification check-in triggers, attendance history (school absences never trigger recovery nagging).
 
 ### 5. Topic Detail
-- **Web (`.inkDetail` in `src/topic-detail.tsx`, `src/studies.css`):** Tilted masking-tape corner strip (`48×16px`, `19deg`), `border-left: 4px solid var(--pencil)` Lora italic `h2`, 3-column `.topicSnapshot` (`dl` grid for School / Tuition / Learning), `.inkStatus` `inkSelect`, `.nextReview` button, `.startAction` split primary CTA, `.outcomes` 3-up recall rating buttons (`Forgot` coral tint, `Struggled` amber tint, `Confident` green tint), `.presets` review schedule buttons, **lined notebook textarea** (`repeating-linear-gradient` `26px` ruling lines inside `.studyNotes`), autosave `.noteState`, collapsible `.linkedRecords` (sessions, reviews, mistakes, retests, assessments).
+- **Web (`.inkDetail` in `src/topic-detail.tsx`, `src/studies.css`, `src/tactile.css`):** Tilted masking-tape corner strip (`48×16px`, `19deg`), `border-left: 4px solid var(--pencil)` `Fraunces` `h2`, 3-column `.topicSnapshot` (`dl` grid for School / Tuition / Learning), `.inkStatus` `inkSelect`, `.nextReview` button, `.startAction` split primary CTA, `.outcomes` 3-up recall rating buttons (`Forgot` coral tint, `Struggled` amber tint, `Confident` green tint), `.presets` review schedule buttons, **red-margin lined notebook textarea** (`--margin-red` at `30px` + `repeating-linear-gradient` `26px` `--ruled-blue` lines inside `.studyNotes`), autosave `.noteState`, collapsible `.linkedRecords` (sessions, reviews, mistakes, retests, assessments).
 - **Android (`apps/android/lib/screens/topic_detail_screen.dart`):** Full pushed screen with learning status selector, school/tuition coverage history, inline notes editor + Markdown Add Note dialog, practice ref field, mistake logger (10 categories: `Conceptual`, `Calculation`, `Careless`, `Wrong method`, `Time management`, `Incomplete solution`, `Forgotten theory`, `Programming logic`, `Syntax`, `Other`), spaced review enrollment/outcome recording, Start Focus button.
 
 ### 6. Academic Journey (NIE A/L 2017 Curriculum Atlas)
 - **Web (`src/academic-journey.tsx`, `src/journey-canvas.tsx`, `src/journey-detail.tsx`, `src/journey.css`):**
   - Header with subject route buttons (bordered in `--route` color), search box (`.journeySearch` with `320px` max dropdown `.journeySearchResults`), layer toggles (`Direct`, `Helpful`, `Cross-subject`, terrain).
-  - **Interactive canvas (`.journeyCanvas`):** Toolbar (zoom/fit/reset), pannable/zoomable `clamp(330px, 52vh, 590px)` grid `.journeyViewport` (`cursor: grab/grabbing`), SVG `.journeyRoutes` layer (faint terrain contours, solid direct `.journeyEdge`, dashed `5 4` helpful edges, bold `3px` accent cross-subject edges), lane headers (`.journeyLane`), organic pill `.journeyNode` cards (`16px 13px 18px 14px`, tinted `12%` route color; `27%` + `2px` outline when pressed), compact label hiding at low zoom, footer with interactive **`120×38px` `.journeyMini` minimap SVG** (`90px` on mobile).
+  - **Interactive canvas (`.journeyCanvas`):** Toolbar (zoom/fit/reset), pannable/zoomable `clamp(330px, 52vh, 590px)` `20px`/`100px` grid `.journeyViewport` (`cursor: grab/grabbing`), SVG `.journeyRoutes` layer (faint terrain contours, solid direct `.journeyEdge`, dashed `5 4` helpful edges, bold `3px` accent cross-subject edges), lane headers (`.journeyLane`), sculpted `.journeyNode` cards (`14px` `--radius-md`, tinted `12%` route color; `27%` + `2px` outline when pressed), compact label hiding at low zoom, footer with interactive **`120×38px` `.journeyMini` minimap SVG** (`90px` on mobile).
   - **Notebook panel (`.journeyNotebook`):** 2-col split (`0.43fr : 1fr`) — left `.journeyPositions` (prerequisites, dependents, source links), right `.journeyDetail` (readiness summary box, serif `.journeyFormula` box, tabbed context, inline `.journeyPlan` task drafter with date/minutes/checkboxes).
 - **Android (`apps/android/lib/screens/journey_screen.dart`):** `NotebookGridBackground`, subject pills, search bar, zoom controls, filter toggles (`Direct`, `Helpful`, `Cross-subject`, `Missing only`), interactive concept graph canvas slice (5 nodes + prerequisite arrows), unit/history view toggle, detail card backed by the bundled off-isolate `JourneyCatalog` (exact mirror of `src/journey-*.txt`).
 
-### 7. Focus Timer
-- **Web (`src/focus.tsx`, `src/notebook.css`, `src/styles.css`):**
-  - Setup mode (`[data-setup]`): Hides clock circle; shows 2×2 `.focusSubjects` grid (min-height `48px` buttons), single topic picker, mode segmented control (`Stopwatch`, `Countdown`, `Pomodoro`), purpose selector.
-  - Active mode: Pilot renders `.sf-clock` circular dial (`1px` dashed inner outline at `-10px`, `aspect-ratio: 1`, `clamp(32px, 6.3vw, 74px)` serif tabular numerals). Standard renders giant `IBM Plex Mono` `.timer-display` (`clamp(36px, 9vw, 88px)`). Fullscreen-capable (`.timer-card:fullscreen`).
-  - Recovery banner (`.recovery`): Offers reload/crash recovery and multi-tab Web Locks ownership prompt.
-  - Frozen Finish Draft form: Preserves exact elapsed seconds while logging notes, topic completion, review outcome, or partial review.
+### 7. Focus Studio (`/timer` on Web; `Focus` tab on Android)
+- **Web (`src/focus.tsx` + `src/focus-studio.css` — Base Tactile Reference):**
+  - Centered `520px` tactical stack (`.ft-hero-stack`) with liquid-morphing mode switcher (`Stopwatch`, `Countdown`, `Pomodoro`) using a spring-eased `.ft-mode-slider` pill.
+  - Segmented 3-column `.ft-context-bar` (`Subject`, `Topic`, `Purpose`) expanding `.ft-context-drawer` (with `Escape` / outside-click / `Done` dismiss and live `updateContext` for unlocked sessions; locked indicator when linked to a plan/work).
+  - **Tactical Mechanical 3D Chronometer (`.ft-chrono-card`):** Corner HUD brackets, 60-tick dual-orbit dial bezel (`.ft-dial-bezel`), conic progress ring, ceramic dial face with 3-layer liquid wave animation, micro-bubbles, `Space Mono` `.ft-clock`, and overtime shimmer (`data-overtime="true"`).
+  - Idle & Pomodoro duration bank (`.ft-duration-bank`): mechanical `-`/`+` stepper, 4-key preset switchbank, and **Pomodoro break duration stepper** (`-` / `5m break` / `+`) plus `"Take break"` / `"Skip break"` controls during active Pomodoro sessions.
+  - Transport deck (`.ft-transport`), telemetry card (`.ft-telemetry-card`), collapsible red-margin Field Notes drawer, reload/multi-tab recovery banner, and **Frozen Finish Draft** (`.ft-finish-panel`) supporting `"Resume studying"`, editable notes (even when offline before saving), and tactile `.ft-outcome-grid` rating buttons (`Forgot`, `Struggled`, `Confident`) for both Pilot and Standard workspaces.
 - **Android (`apps/android/lib/screens/focus_timer_screen.dart`):**
   - Single unified screen for Ready, Running, Paused, Overtime, and Finish Draft.
   - Top context pills (`Subject ▾`, `Unit/Lesson ▾`, `Purpose ▾`) + tappable serif topic headline.
@@ -557,12 +563,12 @@ Respects `@media (prefers-reduced-motion: reduce)` globally on Web (`scroll-beha
 
 ### 8. Planner & Commitments
 - **Web (`src/planner.tsx`, `src/planner.css`):**
-  - Rounded paper shell (`.plannerExperience`, `18px` radius, `grain.svg` + `19px` grid).
-  - Underlined Caveat heading (`.plannerHeading`, `38–54px`, `#e8d34f` `5px` underline).
-  - `.plannerToolbar`: pill view switcher (`Day`, `Week`, `Month`, `Long-term`) + `.plannerDateNav` (prev/next rounded pills, Caveat date title, compact calendar picker) + `.plannerAddMenu` dropdown (`+` rounded pill).
-  - **Day view (`.plannerDayLayout`):** Left `.plannerOverview` (`.plannerPaper` 7-day `.plannerWeekList` with mini `5px` progress bars + `.plannerAttention` card) · Right `.plannerMain` (`.plannerSummary` dashed lavender strip, `.plannerTimeRail` micro-bar, vertical `.agendaLine` feed with `.plannerActual` solid fill / `.plannerPlanned` translucent / `.plannerLive` `2px` dashed lavender / `.plannerResolved` `0.72` opacity + `#dc2626` **live red now line**, `.plannerWork` warm cream `#fff6df` card, `.pendingMarks` section, collapsible dashed `.plannerAvailability` panel).
-  - **Week view (`.plannerWeekView`):** 7 equal vertical day cards (`outline: 2px solid` on selected day) with toggleable **Ribbon mode** (`.plannerRibbon` horizontal timeline bars + `.plannerRemaining` dashed window).
-  - **Month & Long-term views:** 7-col `.dates.month` calendar grid + collapsible `.plannerMilestones` + explicit Replan preview dialog (transactional apply, up to 100 changes).
+  - Graph-paper shell (`.plannerExperience`, `22px` radius, `20px`/`100px` grid, `--lip-card` elevation).
+  - Underlined Fraunces heading (`.plannerHeading`, `30–42px`, `--highlighter` `6px` underline).
+  - `.plannerToolbar`: recessed `.switcher` tray exposing all **5 views** (`Day`, `Week`, `Ribbon`, `Month`, `Milestones`) + `.plannerDateNav` (rounded keycap prev/next, `Space Mono` date readout, calendar picker) + dismissible `.plannerAddMenu` dropdown (`+` button, closes on item select, `Escape`, or outside click).
+  - **Day view (`.plannerDayLayout`):** Left `.plannerOverview` (`.plannerPaper` 7-day `.plannerWeekList` with mini `5px` progress bars + `.plannerAttention` card) · Right `.plannerMain` (`.plannerSummary` dashed lavender strip, horizontal `.plannerTimeTrack` rail with vertical red `.plannerNowLine`, vertical `.agendaLine` feed with `.plannerActual` solid fill / `.plannerPlanned` translucent / `.plannerLive` `2px` dashed lavender / `.plannerResolved` `0.72` opacity + `#dc2626` **live red now line**, `.plannerWork` warm cream card, `.pendingMarks` section, collapsible dashed `.plannerAvailability` panel).
+  - **Week & Ribbon views (`.plannerWeekView`):** 7 equal vertical day cards (`outline: 2px solid` on selected day) with toggleable **Ribbon mode** (`.plannerRibbon` horizontal timeline bars + `.plannerRemaining` dashed window).
+  - **Month & Milestones views:** 7-col `.dates.month` calendar grid + collapsible `.plannerMilestones` + explicit Replan preview dialog (transactional apply, up to 100 changes).
 - **Android (`apps/android/lib/screens/planner_screen.dart` + `planner_timeline.dart`):**
   - `PlannerWeekStrip`: 7 circular `36×36` day badges (`M T W T F S S`), filled `onSurface` circle for selected day, `primaryContainer` + `primary` ring for today, `4px` status dot underneath for days with items.
   - `PlannerSummaryRow`: 4 rounded mini KPI tiles (`Planned` amber dot, `Logged` green dot, `Free` primary dot, `Budget` dot).
@@ -581,7 +587,7 @@ Respects `@media (prefers-reduced-motion: reduce)` globally on Web (`scroll-beha
   - `Masthead`: *"My Notebook"* · *"Study, progress and the road ahead."* (`books` doodle).
   - `.nb-nav` rounded pill bar with **6 URL-backed tabs** (`?tab=`): `Journal` (default), `Coverage`, `Catch-up`, `Performance`, `Revision`, `Papers` (active uses `--violet-soft` + `--violet`).
   - `.nb-filter` bar: `Subject` (`All`, 4 subjects, `Combined Mathematics`), `Curriculum` scope, `Unit or lesson`, `Tuition` class series, `History` (`7`, `14`, `30`, `week`, `month`, `custom` capped at 366 days).
-  - Each tab renders a 2-column `.nb-grid` of `grain.svg`-textured `.nb-panel` cards (full-width `.nb-wide` hero charts) — detailed chart-by-chart below.
+  - Each tab renders a 2-column `.nb-grid` of `--radius-lg` (`18px`) `--lip-card`-elevated `.nb-panel` cards (full-width `.nb-wide` hero charts) — detailed chart-by-chart below.
   - `?tab=history` and `?tab=assessments` drop into `Records` (CSV exports).
   - `Notebook` monthly square ledger sits beneath Journal with printable A4 landscape `@media print` layout and clickable day rows opening `.dayEvidence` drawer.
 - **Web Standard (`src/dashboard.tsx`):** `Overview` (`Analytics` with 6-stat `.sf-summary` bar + `FocusChart` + `Study consistency` + `Topic learning` + `AssessmentChart`), `Study history`, and `Assessments`.
@@ -622,7 +628,7 @@ Respects `@media (prefers-reduced-motion: reduce)` globally on Web (`scroll-beha
 ### A. Journal Tab Charts
 
 #### 1. Monthly / Range Study Square Ledger
-- **Web (`src/notebook.tsx` — `Notebook`):** Horizontal graph-paper ledger rows (one row per day of month, `16px` tall). X-axis scale every `2h` (`(i * unit) % 120 === 0`). Colored segments for `Combined Maths` (`#E99C49`), `Chemistry` (`#C68DBB`), `Physics` (`#E8D34F`), `Other` (`#91AB91`). Controls: `Month` picker, `15 / 30 / 60 min` switcher, `Print month` (A4 landscape). Today row outlined `2px solid --accent`; future rows tinted `#8995a912`. Clicking any day link updates `?date=` and populates `.dayEvidence` breakdown (sessions, occurrence credits, reviews, assessments).
+- **Web (`src/notebook.tsx` — `Notebook`):** Horizontal graph-paper ledger rows (one row per day of month, `16px` tall). X-axis scale every `2h` (`(i * unit) % 120 === 0`). Colored segments for `Combined Maths` (`#F2B05E`), `Chemistry` (`#D186C5`), `Physics` (`#6898F8`), `Other` (`#4CA888`). Controls: `Month` picker, `15 / 30 / 60 min` switcher, `Print month` (A4 landscape). Today row outlined `2px solid --accent`; future rows tinted `#8995a912`. Clicking any day link updates `?date=` and populates `.dayEvidence` breakdown (sessions, occurrence credits, reviews, assessments).
 - **Android (`notebook_screen.dart`):** Vertical stacked columns of `StudySquare`s (`14px` when `≤7` high, `11px` when `≤12`, `9px` otherwise; `radius: 2px`) on `plannerPaper` `18px` grid inside a rounded border box. Horizontal scroll when `>7` days. Unit dropdown (`15m`, `30m`, `60m`). Tapping a day column tints it `plannerNote` with a `primary` border and refreshes the Evidence card below.
 
 #### 2. Personal Stats KPI Strip
@@ -633,24 +639,24 @@ Respects `@media (prefers-reduced-motion: reduce)` globally on Web (`scroll-beha
   4. **Plan adherence:** `%` (`actual / planned` hours)
 
 #### 3. Today's Pace & Projection (Hero Chart)
-- **Web (`src/today-pace-chart.tsx` — Recharts `ComposedChart`, `height: 300px`):**
+- **Web (`src/today-pace-chart.tsx` — Recharts `ComposedChart`, `height: 240px`):**
   - Header badges: pulsing `.nb-live-chip` (`STUDYING` green / `LIVE` red) + `.nb-status-pill` (`Target hit`, `On pace`, `Behind pace`, `Window ended`).
-  - 4-card `.nb-pace-kpis` strip above chart: `So far` (with `5px` progress bar), `Projected finish` / `Daily target`, `Needed pace` (`Xm/h`), `Best (date)` + `Avg (Nd)`.
+  - 4-card `.nb-pace-kpis` strip above chart: `So far` (with `5px` liquid progress bar), `Projected finish` / `Daily target`, `Needed pace` (`Xm/h`), `Best (date)` + `Avg (Nd)`.
   - Series:
     - `Actual` — solid `3px` `--accent` `Area` with vertical linearGradient (`0.26 → 0.02` alpha) + `ReferenceDot` (`r=5.5`) at `Now`.
     - `Best X.Xh` — dashed (`6 4`) `2px` `#d97706` (invariant peak day `<= today`, latest breaks ties).
     - `Avg X.Xh` — dotted (`2 4`) `2px` `#0ea5e9` (completed active days only; excludes incomplete `today`).
     - `Current pace` — dotted (`2 4`) `2.5px` `#7c3aed` (linear projection to end of Colombo window).
     - `Needed pace` — dashed (`7 4`) `2.3px` `var(--nb-green)` (linear path to daily goal).
-  - Reference lines: horizontal `Goal` (`var(--nb-green)`, dashed `6 4`, top-right label) + vertical `Now` (`var(--muted)`, dashed `3 3`, top label).
+  - Reference lines: horizontal `Goal` (`var(--nb-green)`, dashed `6 4`, top-right `var(--mono)` label) + vertical `Now` (`var(--muted)`, dashed `3 3`, top `var(--mono)` label).
   - Interactive pill legend (`.nb-pace-pill`) toggles every series individually; custom `.nb-pace-tooltip` shows `HH:MM Colombo` + line swatches + `Xh Ym (X.XXh)`; collapsible `Exact values by time` table below.
   - Empty hint box (`.nb-pace-hint`) when `today` has `0h` logged and no live timer.
 - **Android (`MultiLineAnalyticsChart`):** Same 5 series, colors, stroke styles (`solid`/`dashed`/`dotted`), `LIVE`/`STUDYING` pulsing badge, `Goal` horizontal reference line, vertical `Now` marker, tap/drag crosshair banner, followed by a compact `PaperCard` status pill + KPI wrap strip.
 
 #### 4. Daily Study by Subject (Web)
-- **Type:** Recharts stacked `BarChart` (`mode="stack"`, `maxBarSize: 28`, top radius `[3, 3, 0, 0]`).
+- **Type:** Recharts stacked `BarChart` (`mode="stack"`, `maxBarSize: 28`, top radius `[3, 3, 0, 0]`, `cursor="pointer"` on selectable bars).
 - **Y-axis:** Credited independent hours.
-- **Series:** `Pure Maths` (`--nb-amber`), `Applied Maths` (`--nb-blue`), `Physics` (`--nb-green`), `Chemistry` (`--nb-purple`) + conditional `AI Olympiad` (`#91AB91` only when hours > 0) + conditional `Unassigned / combined` (`--muted`). Clicking a bar selects that day in the Journal ledger.
+- **Series:** `Pure Maths` (`--nb-amber`), `Applied Maths` (`--nb-blue`), `Physics` (`--nb-green`), `Chemistry` (`--nb-purple`) + conditional `AI Olympiad` (`#4CA888` only when hours > 0) + conditional `Unassigned / combined` (`--muted`). Clicking a bar selects that day in the Journal ledger.
 
 #### 5. Weekly Study Trend (Web)
 - **Type:** Recharts `LineChart` (`mode="line"`, `2.5px` stroke, dots when `<32` weeks).
@@ -794,9 +800,9 @@ Respects `@media (prefers-reduced-motion: reduce)` globally on Web (`scroll-beha
 | --- | --- | --- |
 | `.learningSquares` | Web Studies `.chapterMeta` | Inline grid of rounded `4px` rectangles (`20px` tall desktop, `13px` mobile); `Confident` filled `--pencil` + `pencil.svg`, `Practicing` `48%` tint, `Learning` dashed border. |
 | `.plannerTimeTrack` | Web Planner Day | `23px`-tall horizontal strip with `25%` ticks; top `6px` row shows commitments (muted `50%`) & hatched planned blocks; bottom row shows solid actual & `0.55` opacity estimated blocks. |
-| `.plannerRibbon` | Web Planner Week (Ribbon) | `82px`-tall horizontal bars; actual at `top: 15px` (blue wash), planned at `top: 47px` (sage `#91ab91` wash), dashed `.plannerRemaining` box. |
+| `.plannerRibbon` | Web Planner Week (Ribbon) | `82px`-tall horizontal bars; actual at `top: 15px` (`--planner-blue` wash), planned at `top: 47px` (`--subj-other` wash), dashed `.plannerRemaining` box. |
 | `.journeyMini` | Web Journey footer | `120×38px` (`90px` mobile) SVG minimap showing nodes & active viewport frame. |
-| `.todayStats .squares` | Web Today | `29px`-tall stacked color bar sliced with `2px` `--bg` gaps into `30m` square units. |
+| `.todayStats .squares` | Web Today | `36px`-tall recessed enamel study-block tray (`--soft-deep` with `--well-inset`) containing `6px`-radius subject blocks. |
 | `.progress` / `<progress>` | Global / Legacy | `4px` (`12px` pilot sage `#86a397`) rounded bar over `--soft` / `--border`. |
 
 ---
@@ -804,24 +810,25 @@ Respects `@media (prefers-reduced-motion: reduce)` globally on Web (`scroll-beha
 ## Do's and Don'ts
 
 ### Do
-- **Do** preserve the warm cream paper (`#F9F6ED`) & fountain-pen ink (`#2D416B` / `#344C83`) identity in light mode and calm slate (`#181F2B`) & warm paper text (`#E7E1D6`) in dark mode.
-- **Do** use the exact Shared Subject Reporting Palette (`#E99C49` Maths, `#E8D34F` Physics, `#C68DBB` Chemistry, `#91AB91` Other) identically on Web and Android.
+- **Do** preserve the Field Press slate-indigo stationery (`#F8F9FF` light / `#0B0E14` dark) on Web and the warm cream paper (`#F9F6ED`) & fountain-pen ink (`#2D416B` / `#344C83`) identity on Android.
+- **Do** use the platform-matched Subject Reporting Palette (`#F2B05E` / `#6898F8` / `#D186C5` / `#4CA888` on Web; `#E99C49` / `#E8D34F` / `#C68DBB` / `#91AB91` on Android) consistently across ledgers, dials, and charts.
+- **Do** keep `tactile.css` and `focus-studio.css` loaded **after** all route CSS files in `src/main.tsx` (no lazy CSS imports inside route components).
 - **Do** distinguish **evidence** (solid borders/strokes) from **intentions/targets** (dashed borders/strokes) and **projections** (dotted strokes) everywhere.
 - **Do** pair every color status cue with text labels, icons, or stroke patterns — never rely on color alone.
 - **Do** keep `font-variant-numeric: tabular-nums` / `FontFeature.tabularFigures()` on every timer, KPI, axis tick, table number, and mark.
 - **Do** expose keyboard/touch-accessible disclosure tables (`Chart data` / `Exact values by time`) beneath every Web chart, and crosshair inspection banners on every Android chart.
-- **Do** wrap Web & Android charts strictly flat (no perspective 3D distortion); keep 3D styling exclusively on Android's Focus Timer focal ring.
+- **Do** wrap Web & Android charts strictly flat (no perspective 3D distortion); keep 3D dial styling exclusively on Focus Studio (`focus-studio.css`) and Android's Focus Timer focal ring.
 - **Do** honor `prefers-reduced-motion`, `@media (forced-colors: active)`, and Sinhala Unicode fallback fonts (`Noto Sans Sinhala`).
 - **Do** keep `src/journey-*.txt` and `apps/android/assets/curriculum/journey-*.txt` byte-for-byte identical, and keep all fonts self-hosted/offline-safe.
 - **Do** use `showManagedDialog` + `safePop` on Android dialogs so text controllers outlive exit transitions.
 
 ### Don't
-- **Don't** introduce generic SaaS neon purples, pure `#FFFFFF` or `#000000` page canvases, harsh drop shadows, or heavy glassmorphism outside Android's top/bottom bars.
+- **Don't** introduce generic SaaS neon purples, pure `#000000` page canvases, harsh drop shadows, or heavy glassmorphism outside mobile docks and Android's top/bottom bars.
 - **Don't** fabricate study records, attendance, marks, mastery, or baseline history to populate empty charts — render calm empty states instead.
 - **Don't** nag learners about **school absences** (keep school coverage visible, never trigger recovery guilt).
-- **Don't** split `Pure Mathematics` and `Applied Mathematics` into separate subject colors on reporting charts (`Combined Mathematics` shares `#E99C49`).
+- **Don't** split `Pure Mathematics` and `Applied Mathematics` into separate subject colors on reporting charts (`Combined Mathematics` shares one reporting color).
 - **Don't** re-enable Recharts animations (`isAnimationActive={false}` stays off for instant rendering).
 - **Don't** add `Overview` or `Recovery` tabs back onto Android Studies — keep mobile Studies lean (`Syllabus`, `Classes`).
 - **Don't** put arbitrary border radii, un-tokenized colors, or external font CDNs into new screens.
-- **Don't** stack floating pills on top of Studies' docked `.inkSelection` bulk action bar — keep the fixed 5-tab bottom nav clean.
+- **Don't** stack floating pills on top of Studies' docked `.inkSelection` bulk action bar — keep the fixed 5-tab bottom dock clean (`bottom: calc(86px + env(safe-area-inset-bottom))` on mobile).
 - **Don't** treat `UTC` or device local time as day boundaries — always use `Asia/Colombo` (`+05:30`).

@@ -36,7 +36,9 @@ import {
 import { Analytics } from "./dashboard";
 import { Today } from "./today";
 import { Academic } from "./academic";
-import { TimerDriver } from "./focus";
+import { Focus, TimerDriver } from "./focus";
+import { Planner } from "./planner";
+import { AcademicJourney } from "./academic-journey";
 import { Records } from "./records";
 import { type Theme } from "./settings";
 import { WorkspaceProvider, useWorkspace } from "./workspace";
@@ -51,6 +53,8 @@ import "./styles.css";
 import "./notebook.css";
 import "./planner.css";
 import "./studies.css";
+import "./notebook-intelligence.css";
+import "./journey.css";
 import "./tactile.css";
 import "./focus-studio.css";
 import { Binding } from "./notebook-ui";
@@ -58,15 +62,6 @@ import { profileFor, recall, remember } from "./pilot";
 
 const NotebookIntelligence = lazy(async () => ({
   default: (await import("./notebook-intelligence")).NotebookIntelligence,
-}));
-const AcademicJourney = lazy(async () => ({
-  default: (await import("./academic-journey")).AcademicJourney,
-}));
-const Planner = lazy(async () => ({
-  default: (await import("./planner")).Planner,
-}));
-const Focus = lazy(async () => ({
-  default: (await import("./focus")).Focus,
 }));
 const Settings = lazy(async () => ({
   default: (await import("./settings")).Settings,
@@ -93,22 +88,61 @@ function OldSyllabus() {
 function Progress() {
   const pilot = profileFor(useWorkspace().username);
   const tab = new URLSearchParams(useLocation().search).get("tab");
-  if (pilot && tab !== "history") return <>
-    <Masthead title="My Notebook" note="Study, progress and the road ahead." />
-    <Suspense fallback={<p role="status">Opening Notebook</p>}>
-      <NotebookIntelligence />
-    </Suspense>
-  </>;
-  return <>
-    <nav className="sf-tabs" aria-label="Progress views">
-      <Link to="/progress">{pilot ? "Journal" : "Overview"}</Link>
-      <Link to="/progress?tab=history">Study history</Link>
-      <Link to="/progress?tab=assessments">Assessments</Link>
-    </nav>
-    {tab === "history" ? <Records kind="session" />
-      : tab === "assessments" ? <Records kind="assessment" />
-      : <Analytics />}
-  </>;
+  if (pilot && tab !== "history")
+    return (
+      <>
+        <Masthead
+          title="My Notebook"
+          note="Study, progress and the road ahead."
+        />
+        <Suspense fallback={<div className="route-loading" role="status">Opening Notebook…</div>}>
+          <NotebookIntelligence />
+        </Suspense>
+      </>
+    );
+  const activeTab =
+    tab === "history"
+      ? "history"
+      : tab === "assessments"
+        ? "assessments"
+        : "overview";
+  return (
+    <>
+      {pilot && (
+        <Masthead
+          title="My Notebook"
+          note="Study, progress and the road ahead."
+        />
+      )}
+      <nav className="sf-tabs" aria-label="Progress views">
+        <Link
+          to="/progress"
+          aria-current={activeTab === "overview" ? "page" : undefined}
+        >
+          {pilot ? "Back to Notebook" : "Overview"}
+        </Link>
+        <Link
+          to="/progress?tab=history"
+          aria-current={activeTab === "history" ? "page" : undefined}
+        >
+          Study history
+        </Link>
+        <Link
+          to="/progress?tab=assessments"
+          aria-current={activeTab === "assessments" ? "page" : undefined}
+        >
+          Assessments
+        </Link>
+      </nav>
+      {tab === "history" ? (
+        <Records kind="session" />
+      ) : tab === "assessments" ? (
+        <Records kind="assessment" />
+      ) : (
+        <Analytics />
+      )}
+    </>
+  );
 }
 
 function Shell() {
@@ -450,17 +484,28 @@ class AppErrorBoundary extends Component<
   render() {
     if (this.state.error) {
       return (
-        <main style={{ maxWidth: 520, margin: "48px auto", padding: 24 }}>
-          <h1>Something went wrong</h1>
-          <p>{this.state.error.message || "An unexpected display error occurred."}</p>
-          <p>Your saved study records remain intact in the cloud.</p>
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            style={{ padding: "10px 16px", cursor: "pointer" }}
-          >
-            Reload StudyForge
-          </button>
+        <main className="gate">
+          <div className="panel gate-card sf-stack">
+            <div className="eyebrow">STUDYFORGE</div>
+            <h1>Something went wrong</h1>
+            <p>
+              {this.state.error.message ||
+                "An unexpected display error occurred."}
+            </p>
+            <p>Your saved study records remain intact in the cloud.</p>
+            <div className="actions">
+              <button
+                type="button"
+                className="primary"
+                onClick={() => window.location.reload()}
+              >
+                Reload StudyForge
+              </button>
+              <a className="secondary" href="/">
+                Go to Today
+              </a>
+            </div>
+          </div>
         </main>
       );
     }

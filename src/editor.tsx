@@ -178,10 +178,24 @@ export function Editor({ draft, close }: { draft: Draft; close: () => void }) {
   );
 }
 function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
-  const { items, save, topics, user, username } = useWorkspace();
+  const { items, save, remove, topics, user, username } = useWorkspace();
   const { kind, record, defaults } = draft;
   const ref = useRef<HTMLDialogElement>(null);
+  const pointerDownBackdrop = useRef(false);
   const base = useRef<ReturnType<typeof makeBase> | null>(null);
+  const backdropHit = (
+    clientX: number,
+    clientY: number,
+    dialog: HTMLDialogElement,
+  ) => {
+    const rect = dialog.getBoundingClientRect();
+    return !(
+      rect.top <= clientY &&
+      clientY <= rect.top + rect.height &&
+      rect.left <= clientX &&
+      clientX <= rect.left + rect.width
+    );
+  };
   const noteDraftKey =
     kind === "note"
       ? "studyforge-note-draft:" +
@@ -210,6 +224,7 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
   });
   const [draftStatus, setDraftStatus] = useState("");
   const [error, setError] = useState("");
+  const [deleting, setDeleting] = useState(false);
   const savedSession = record?.kind === "session" ? record : undefined;
   const linkedSession = Boolean(savedSession && hasLinkedSessionHistory(savedSession));
   const sessionDate = savedSession
@@ -461,7 +476,7 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
                 value={String(field.value ?? "")}
                 onValue={field.onChange}
                 required={id === "outcome"}
-                disabled={formState.isSubmitting}
+                disabled={busy}
               />
             )}
           />
@@ -527,13 +542,46 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
       </label>
     );
   };
+  const standaloneDeletable = new Set<EditorKind>([
+    "event",
+    "retest",
+    "note",
+    "task",
+    "block",
+    "attempt",
+    "goal",
+  ]);
+  const busy = formState.isSubmitting || deleting;
+  const canDelete = Boolean(record?.id && standaloneDeletable.has(kind));
   return (
     <dialog
       ref={ref}
       aria-labelledby="entry-heading"
+      {...({ closedby: busy ? "none" : "any" } as Record<string, string>)}
+      onPointerDown={(e) => {
+        if (busy || "closedBy" in HTMLDialogElement.prototype) {
+          pointerDownBackdrop.current = false;
+          return;
+        }
+        pointerDownBackdrop.current =
+          e.target === e.currentTarget &&
+          backdropHit(e.clientX, e.clientY, e.currentTarget);
+      }}
+      onClick={(e) => {
+        if (busy || "closedBy" in HTMLDialogElement.prototype) return;
+        const wasBackdrop = pointerDownBackdrop.current;
+        pointerDownBackdrop.current = false;
+        if (
+          wasBackdrop &&
+          e.target === e.currentTarget &&
+          backdropHit(e.clientX, e.clientY, e.currentTarget)
+        ) {
+          close();
+        }
+      }}
       onCancel={(e) => {
         e.preventDefault();
-        if (!formState.isSubmitting) close();
+        if (!busy) close();
       }}
       className={"dialog" + (contextual ? " sf-dialog contextEditor" : "")}
     >
@@ -555,7 +603,7 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
             type="button"
             className="icon-button"
             aria-label="Close"
-            disabled={formState.isSubmitting}
+            disabled={busy}
             onClick={close}
           >
             <X size={20} />
@@ -572,7 +620,7 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
             {savedSession?.intervals?.length ? " Changing duration removes precise active interval detail and requires confirmation." : ""}
           </p>
         )}
-        <fieldset disabled={formState.isSubmitting} className="form-grid">
+        <fieldset disabled={busy} className="form-grid">
           {contextual && kind === "mistake" ? (
             <>
               {fields.filter(([id]) => !advanced.includes(id)).map(renderField)}
@@ -674,15 +722,37 @@ function RecordEditor({ draft, close }: { draft: Draft; close: () => void }) {
           </p>
         )}
         <footer>
+          {canDelete && record && (
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy}
+              onClick={async () => {
+                if (!confirm("Delete this " + labels[kind] + "?")) return;
+                setDeleting(true);
+                setError("");
+                try {
+                  await remove([record.id]);
+                  close();
+                } catch (e) {
+                  setError(e instanceof Error ? e.message : String(e));
+                } finally {
+                  setDeleting(false);
+                }
+              }}
+            >
+              {deleting ? "Deleting…" : "Delete"}
+            </button>
+          )}
           <button
             type="button"
             className="secondary"
-            disabled={formState.isSubmitting}
+            disabled={busy}
             onClick={close}
           >
             Cancel
           </button>
-          <button className="primary" disabled={formState.isSubmitting}>
+          <button className="primary" disabled={busy}>
             {formState.isSubmitting ? "Saving…" : "Save " + labels[kind]}
           </button>
         </footer>

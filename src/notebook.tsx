@@ -173,10 +173,11 @@ export function Notebook() {
             onChange={(e) => chooseMonth(e.target.value)}
           />
         </label>
-        <div className="switcher">
+        <div className="switcher" role="group" aria-label="Minutes per square">
           {[15, 30, 60].map((n) => (
             <button
               key={n}
+              type="button"
               aria-pressed={unit === n}
               onClick={() => setUnit(n)}
             >
@@ -184,8 +185,12 @@ export function Notebook() {
             </button>
           ))}
         </div>
-        <button className="secondary" onClick={() => window.print()}>
-          <Printer size={16} />
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => window.print()}
+        >
+          <Printer size={16} aria-hidden="true" />
           Print month
         </button>
       </div>

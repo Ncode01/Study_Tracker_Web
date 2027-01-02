@@ -1,7 +1,7 @@
 import { SingleTopic } from "./topic-picker";
 import { CoverageForm } from "./coverage";
 import { useState, useEffect, useMemo, useRef, type FormEvent } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ChevronLeft,
   ChevronRight,
@@ -74,6 +74,7 @@ import { assessmentMistakeContext, CorrectionEditor } from "./assessments";
 import type { ScheduledActivity } from "./schedule";
 import { PendingMarksPanel } from "./pending-marks-panel";
 import { recordingFocusEvidence } from "./recording-focus-status";
+import { initialTimer } from "./timer";
 
 type Entry = Item<"task" | "block" | "milestone" | "plannerDay">;
 type Draft = {
@@ -702,7 +703,10 @@ export function EntryForm({
           )}
           {error && <p role="alert">{error}</p>}
           <div className="actions">
-            <button className="primary" disabled={busy}>
+            <button type="button" className="secondary" disabled={busy} onClick={close}>
+              Cancel
+            </button>
+            <button type="submit" className="primary" disabled={busy}>
               {busy ? "Saving…" : "Save " + labels[kind]}
             </button>
             {task?.startMinute !== undefined && !linked && (
@@ -825,6 +829,7 @@ function Preview({ date, close }: { date: string; close: () => void }) {
             </div>
             {reason && (
               <button
+                type="button"
                 className="secondary"
                 onClick={() => {
                   const next = [...excluded, task.id];
@@ -858,10 +863,11 @@ function Preview({ date, close }: { date: string; close: () => void }) {
         {sync !== "Synced" && <p>Preview only until your workspace syncs.</p>}
         {error && <p role="alert">{error}</p>}
         <div className="actions">
-          <button className="secondary" disabled={busy} onClick={close}>
+          <button type="button" className="secondary" disabled={busy} onClick={close}>
             Cancel
           </button>
           <button
+            type="button"
             className="secondary"
             disabled={busy}
             onClick={() => refresh()}
@@ -869,6 +875,7 @@ function Preview({ date, close }: { date: string; close: () => void }) {
             Regenerate
           </button>
           <button
+            type="button"
             className="primary"
             disabled={
               busy || !!active || !plan.changes.length || sync !== "Synced"
@@ -941,6 +948,37 @@ export function Agenda({
 
   const today = useToday();
   const focus = useFocusLink();
+  const navigate = useNavigate();
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const addMenuRef = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!addMenuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (addMenuRef.current && !addMenuRef.current.contains(event.target as Node)) {
+        setAddMenuOpen(false);
+      }
+    };
+    const onFocusIn = (event: FocusEvent) => {
+      if (addMenuRef.current && !addMenuRef.current.contains(event.target as Node)) {
+        setAddMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setAddMenuOpen(false);
+        addMenuRef.current?.querySelector<HTMLElement>("summary")?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("focusin", onFocusIn);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [addMenuOpen]);
   const [draft, edit] = useState<Draft | undefined>(() => {
     const context = topicRequest ? topics.byId.get(topicRequest) : undefined;
     return context ? { kind: "task", context, purpose: purposeRequest } : undefined;
@@ -1249,16 +1287,17 @@ export function Agenda({
                 </p>
               )}
             </div>
-            {recording?.subject && <button className="secondary" onClick={() => void startWork(recording)}>
+            {recording?.subject && <button type="button" className="secondary" onClick={() => void startWork(recording)}>
               Start recording
             </button>}
             {recording && recordingSubjects(recording).map((subject) => (
-              <button className="secondary" key={subject.id} onClick={() => void startWork(recording, subject.id)}>
+              <button type="button" className="secondary" key={subject.id} onClick={() => void startWork(recording, subject.id)}>
                 Start · {subject.title}
               </button>
             ))}
             {!compact && occurrence && (
               <button
+                type="button"
                 aria-label={"Edit " + item.title}
                 onClick={() =>
                   editCommitment({
@@ -1272,6 +1311,7 @@ export function Agenda({
             )}
             {!compact && item.source?.kind === "event" && (
               <button
+                type="button"
                 aria-label={"Edit " + item.title}
                 onClick={() => editRecord("event", {}, item.source)}
               >
@@ -1388,6 +1428,7 @@ export function Agenda({
           </div>
           {study && !completed && (
             <button
+              type="button"
               aria-label={
                 (active
                   ? "View timer · "
@@ -1395,7 +1436,36 @@ export function Agenda({
                     ? "Study "
                     : "Choose subject · ") + item.title
               }
-              onClick={() => focus(focusPlan(item, items))}
+              onClick={() => {
+                const plan = focusPlan(item, items);
+                if (!active && !plan.subject) {
+                  const timer = useTimer.getState();
+                  if (!timer.timerWritable || timer.finish) {
+                    void navigate("/timer");
+                    return;
+                  }
+                  const defaultSubject =
+                    items.find(
+                      (entry) =>
+                        entry.kind === "subject" &&
+                        entry.id === initialTimer.subject,
+                    )?.id ?? initialTimer.subject;
+                  timer.setConfig({
+                    ...initialTimer,
+                    topic: plan.topic,
+                    task: plan.task,
+                    block: plan.block,
+                    planId: plan.planId,
+                    work: plan.work,
+                    reviewCycle: plan.reviewCycle,
+                    purpose: plan.purpose ?? "Learning",
+                    subject: defaultSubject,
+                  });
+                  void navigate("/timer", { state: { openSubjectPicker: true } });
+                  return;
+                }
+                focus(plan);
+              }}
             >
               <Play size={16} />
             </button>
@@ -1411,6 +1481,7 @@ export function Agenda({
           )}
           {!compact && (
             <button
+              type="button"
               aria-label={"Edit " + item.title}
               onClick={() => edit({ kind: item.kind, entry: item })}
             >
@@ -1420,6 +1491,7 @@ export function Agenda({
           {!compact && index >= 0 && untimed.length > 1 && (
             <div>
               <button
+                type="button"
                 aria-label="Move up"
                 disabled={!index}
                 onClick={() => reorder(index, -1)}
@@ -1427,6 +1499,7 @@ export function Agenda({
                 <ArrowUp size={15} />
               </button>
               <button
+                type="button"
                 aria-label="Move down"
                 disabled={index === untimed.length - 1}
                 onClick={() => reorder(index, 1)}
@@ -1504,13 +1577,13 @@ export function Agenda({
                       (Number(p.find((x) => x.type === "hour")?.value ?? 0) % 24) * 60 +
                       Number(p.find((x) => x.type === "minute")?.value ?? 0);
                     if (nowMin < firstMinute || nowMin > lastMinute) return null;
-                    const topPct =
+                    const nowPct =
                       ((nowMin - firstMinute) / Math.max(1, lastMinute - firstMinute)) * 100;
                     return (
                       <i
                         className="plannerNowLine"
                         title={`Now · ${clock(nowMin)}`}
-                        style={{ top: `${topPct}%` }}
+                        style={{ left: `${nowPct}%` }}
                       />
                     );
                   })()}
@@ -1565,21 +1638,91 @@ export function Agenda({
           <p>No timed plans yet. Add study or reserve time for a break.</p>
         )}
         {compact && rows.filter((entry) => !entry.slot).map(row)}
-        <details className="plannerAddMenu">
-          <summary className="secondary">
+        <details className="plannerAddMenu" ref={addMenuRef} open={addMenuOpen}>
+          <summary
+            className="secondary"
+            aria-expanded={addMenuOpen}
+            aria-haspopup="menu"
+            onClick={(event) => {
+              event.preventDefault();
+              setAddMenuOpen((open) => !open);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowDown") {
+                event.preventDefault();
+                setAddMenuOpen(true);
+                globalThis.requestAnimationFrame(() => {
+                  addMenuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+                });
+              }
+            }}
+          >
             Add <span aria-hidden="true">＋</span>
           </summary>
-          <div role="group" aria-label="Add to planner">
-            <button onClick={() => edit({ kind: "task" })}>Study</button>
+          <div
+            role="menu"
+            aria-label="Add to planner"
+            onKeyDown={(event) => {
+              const items = Array.from(
+                event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)'),
+              );
+              const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+              if (!items.length) return;
+              if (event.key === "ArrowDown") {
+                event.preventDefault();
+                items[(idx + 1) % items.length].focus();
+              } else if (event.key === "ArrowUp") {
+                event.preventDefault();
+                items[(idx - 1 + items.length) % items.length].focus();
+              } else if (event.key === "Home") {
+                event.preventDefault();
+                items[0].focus();
+              } else if (event.key === "End") {
+                event.preventDefault();
+                items[items.length - 1].focus();
+              }
+            }}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setAddMenuOpen(false);
+                edit({ kind: "task" });
+              }}
+            >
+              Study
+            </button>
             {!compact && (
               <>
-                <button onClick={() => edit({ kind: "block" })}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setAddMenuOpen(false);
+                    edit({ kind: "block" });
+                  }}
+                >
                   Commitment
                 </button>
-                <button onClick={() => editCommitment({ series: true })}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setAddMenuOpen(false);
+                    editCommitment({ series: true });
+                  }}
+                >
                   Recurring academic commitment
                 </button>
-                <button onClick={() => edit({ kind: "milestone" })}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setAddMenuOpen(false);
+                    edit({ kind: "milestone" });
+                  }}
+                >
                   Milestone
                 </button>
               </>
@@ -1597,12 +1740,12 @@ export function Agenda({
             <small>{item.reason} · {pretty(item.date, { month: "short", day: "numeric" })}{item.minutes > 0 ? " · " + duration(item.minutes) + " left" : ""}</small>
             <div className="actions">
               {item.subject && !item.scopeLesson && (!item.occurrence || item.work?.kind === "recording") && (!item.assessment || item.task) &&
-                <button className="secondary" onClick={() => void startWork(item)}>Start</button>}
-              <button className="secondary" onClick={() => scheduleWork(item)}>
+                <button type="button" className="secondary" onClick={() => void startWork(item)}>Start</button>}
+              <button type="button" className="secondary" onClick={() => scheduleWork(item)}>
                 {item.occurrence?.activity === "paper" ? "Open paper" : item.scopeLesson || item.occurrence?.activity === "tuition" ? "Add scope" : item.placed ? "Move" : "Schedule"}
               </button>
               {item.work?.kind === "recording" && recordingSubjects(item).map((subject) => (
-                <button className="secondary" key={subject.id} onClick={() => void startWork(item, subject.id)}>
+                <button type="button" className="secondary" key={subject.id} onClick={() => void startWork(item, subject.id)}>
                   Start · {subject.title}
                 </button>
               ))}
@@ -1620,7 +1763,7 @@ export function Agenda({
             </div>
           </article>
         ))}
-        {visibleWork.length > 5 && <button className="secondary" onClick={() => setShowAllWork(!showAllWork)}>
+        {visibleWork.length > 5 && <button type="button" className="secondary" onClick={() => setShowAllWork(!showAllWork)}>
           {showAllWork ? "Show fewer" : "Show all " + visibleWork.length}
         </button>}
       </aside>}
@@ -1664,6 +1807,7 @@ export function Agenda({
           )}
           <div className="actions">
             <button
+              type="button"
               className="secondary"
               onClick={() => edit({ kind: "plannerDay", entry: availability })}
             >
@@ -1671,6 +1815,7 @@ export function Agenda({
             </button>
             {date >= today && (
               <button
+                type="button"
                 className="secondary"
                 onClick={() =>
                   availability ? setPreview(true) : edit({ kind: "plannerDay" })
@@ -1712,6 +1857,7 @@ export function Agenda({
               ) : (
                 <div className="actions">
                   <button
+                    type="button"
                     className="secondary"
                     disabled={routineBusy || selectedDayType === storedDayType}
                     onClick={() =>
@@ -1725,6 +1871,7 @@ export function Agenda({
                   </button>
                   {hasDayOverride && (
                     <button
+                      type="button"
                       className="secondary"
                       disabled={routineBusy}
                       onClick={() => void saveDayType({ type: "clear" })}
@@ -1769,6 +1916,7 @@ export function Agenda({
                     <p>Existing scheduled activities stay in the agenda.</p>
                   )}
                   <button
+                    type="button"
                     className="secondary"
                     disabled={
                       date < today ||
@@ -1818,6 +1966,7 @@ export function Agenda({
                     </p>
                   )}
                   <button
+                    type="button"
                     className="secondary"
                     disabled={routineBusy || selectedDayType !== storedDayType}
                     onClick={() =>
@@ -1910,6 +2059,7 @@ function Milestones({ date, days }: { date: string; days?: string[] }) {
       <div className="sf-row">
         <h2>Milestones</h2>
         <button
+          type="button"
           className="secondary"
           onClick={() => edit({ kind: "milestone" })}
         >
@@ -1934,6 +2084,7 @@ function Milestones({ date, days }: { date: string; days?: string[] }) {
           </div>
           <div className="actions">
             <button
+              type="button"
               className="secondary"
               onClick={() =>
                 save(
@@ -1950,12 +2101,14 @@ function Milestones({ date, days }: { date: string; days?: string[] }) {
               {g.completed ? "Reopen" : "Complete"}
             </button>
             <button
+              type="button"
               className="secondary"
               onClick={() => edit({ kind: "milestone", entry: g })}
             >
               Edit
             </button>
             <button
+              type="button"
               className="secondary"
               onClick={() => edit({ kind: "task", seed: g })}
             >
@@ -2034,20 +2187,30 @@ export function Planner() {
     <div className={`plannerExperience planner-${view}`}>
       <h1 className="plannerHeading">Planner</h1>
       <div className="plannerToolbar">
-        <div className="switcher" aria-label="Planner view">
-          {["day", "week", "ribbon"].map((v) => (
+        <div className="switcher" role="group" aria-label="Planner view">
+          {(
+            [
+              ["day", "Day"],
+              ["week", "Week"],
+              ["ribbon", "Ribbon"],
+              ["month", "Month"],
+              ["goals", "Milestones"],
+            ] as const
+          ).map(([v, label]) => (
             <button
               key={v}
+              type="button"
               aria-pressed={view === v}
               onClick={() => changeView(v)}
             >
-              {v}
+              {label}
             </button>
           ))}
         </div>
         {view !== "goals" && (
           <div className="plannerDateNav">
             <button
+              type="button"
               className="secondary"
               aria-label="Previous"
               onClick={() => jump(-1)}
@@ -2071,13 +2234,14 @@ export function Planner() {
               />
             </label>
             <button
+              type="button"
               className="secondary"
               aria-label="Next"
               onClick={() => jump(1)}
             >
               <ChevronRight size={17} />
             </button>
-            <button className="secondary" onClick={() => setDate(today)}>
+            <button type="button" className="secondary" onClick={() => setDate(today)}>
               Today
             </button>
           </div>
@@ -2112,6 +2276,7 @@ export function Planner() {
                       return (
                         <button
                           key={d}
+                          type="button"
                           onClick={() => setDate(d)}
                           aria-pressed={date === d}
                           aria-label={`${dayName(d)}${budget === undefined ? ", availability unconfirmed" : `, ${duration(mins)} planned of ${duration(budget)} available`}`}
@@ -2184,6 +2349,7 @@ export function Planner() {
                 return (
                   <article key={d} className={date === d ? "is-selected" : ""}>
                     <button
+                      type="button"
                       className="plannerWeekHeading"
                       onClick={() => {
                         setDate(d);
@@ -2223,6 +2389,7 @@ export function Planner() {
                         {busy.map(({ item, slot }) => (
                           <button
                             key={item.id}
+                            type="button"
                             title={`${clock(slot!.start)}–${clock(slot!.end)} ${item.title}`}
                             style={{
                               left: `${Math.max(0, (slot!.start / 1440) * 100)}%`,
@@ -2239,6 +2406,7 @@ export function Planner() {
                         {planned.map(({ item, slot }) => (
                           <button
                             key={item.id}
+                            type="button"
                             className="planned"
                             title={`${clock(slot!.start)}–${clock(slot!.end)} ${item.title}`}
                             style={{
@@ -2259,6 +2427,7 @@ export function Planner() {
                         {dayRows.slice(0, 5).map(({ item, slot }) => (
                           <button
                             key={item.id}
+                            type="button"
                             onClick={() => {
                               setDate(d);
                               changeView("day");
@@ -2285,6 +2454,7 @@ export function Planner() {
               {days.map((d, i) => (
                 <button
                   key={d}
+                  type="button"
                   onClick={() => {
                     setDate(d);
                     changeView("day");

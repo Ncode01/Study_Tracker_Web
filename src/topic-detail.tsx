@@ -41,7 +41,8 @@ export function ContextRecords({
   close?: () => void;
   readOnly?: boolean;
 }) {
-  const { items, edit, removeRecord } = useWorkspace();
+  const { items, edit, remove, removeRecord } = useWorkspace();
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const context = { track: "al-2028", subject, topic };
   const notes = itemsOf(items, "note").filter(
@@ -81,7 +82,7 @@ export function ContextRecords({
   return (
     <section className="sf-stack linkedRecords">
       {!readOnly && (
-        <button className="secondary" onClick={() => open("note")}>
+        <button type="button" className="secondary" onClick={() => open("note")}>
           Add note
         </button>
       )}
@@ -99,16 +100,26 @@ export function ContextRecords({
           )}
           {!readOnly && (
             <div className="actions">
-              <button className="secondary" onClick={() => open("note", note)}>
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={() => open("note", note)}
+              >
                 Edit note
               </button>
               <button
+                type="button"
                 className="secondary"
+                disabled={busy}
                 onClick={() => {
-                  if (confirm("Delete this note?"))
-                    void removeRecord(note).catch((failure) =>
-                      setError(String(failure)),
-                    );
+                  if (confirm("Delete this note?")) {
+                    setBusy(true);
+                    setError("");
+                    void removeRecord(note)
+                      .catch((failure) => setError(String(failure)))
+                      .finally(() => setBusy(false));
+                  }
                 }}
               >
                 Delete note
@@ -120,7 +131,7 @@ export function ContextRecords({
       <details>
         <summary>Things to practise ({mistakes.length})</summary>
         {!readOnly && (
-          <button className="secondary" onClick={() => open("mistake")}>
+          <button type="button" className="secondary" onClick={() => open("mistake")}>
             Add mistake
           </button>
         )}
@@ -165,28 +176,86 @@ export function ContextRecords({
                 <details>
                   <summary>Past attempts ({history.length})</summary>
                   {history.map((item) => (
-                    <p key={item.id}>
-                      {item.date} · {item.outcome}
-                      {item.notes && " · " + item.notes}
-                    </p>
+                    <div key={item.id} className="actions">
+                      <span>
+                        {item.date} · {item.outcome}
+                        {item.notes && " · " + item.notes}
+                      </span>
+                      {!readOnly && (
+                        <>
+                          <button
+                            type="button"
+                            className="secondary"
+                            disabled={busy}
+                            onClick={() =>
+                              open("retest", item, { mistake: mistake.id })
+                            }
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="secondary"
+                            disabled={busy}
+                            onClick={() => {
+                              if (confirm("Delete this retest attempt?")) {
+                                setBusy(true);
+                                setError("");
+                                void remove([item.id])
+                                  .catch((failure) => setError(String(failure)))
+                                  .finally(() => setBusy(false));
+                              }
+                            }}
+                          >
+                            Delete
+                          </button>
+                        </>
+                      )}
+                    </div>
                   ))}
                 </details>
               )}
               {!readOnly && (
                 <div className="actions">
                   <button
+                    type="button"
                     className="secondary"
+                    disabled={busy}
                     onClick={() => open("mistake", mistake)}
                   >
                     Edit mistake
                   </button>
                   <button
+                    type="button"
                     className="secondary"
+                    disabled={busy}
                     onClick={() =>
                       open("retest", undefined, { mistake: mistake.id })
                     }
                   >
                     Try again
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        confirm(
+                          history.length
+                            ? `Delete "${mistake.title}" and its ${history.length} retest ${history.length === 1 ? "attempt" : "attempts"}?`
+                            : `Delete "${mistake.title}"?`,
+                        )
+                      ) {
+                        setBusy(true);
+                        setError("");
+                        void remove([mistake.id, ...history.map((h) => h.id)])
+                          .catch((failure) => setError(String(failure)))
+                          .finally(() => setBusy(false));
+                      }
+                    }}
+                  >
+                    Delete mistake
                   </button>
                 </div>
               )}
@@ -198,6 +267,7 @@ export function ContextRecords({
         <summary>Assessments ({assessments.length})</summary>
         {!readOnly && (
           <button
+            type="button"
             className="secondary"
             onClick={() =>
               open(
@@ -215,6 +285,7 @@ export function ContextRecords({
             {assessment.title} · {assessment.score === undefined ? "Marks pending" : assessment.score + "/" + assessment.maximum}{" "}
             {!readOnly && (
               <button
+                type="button"
                 className="secondary"
                 onClick={() => open("assessment", assessment)}
               >
@@ -449,6 +520,7 @@ export function TopicDetail({
           )}
           {notebook && (
             <button
+              type="button"
               className="nextReview"
               aria-haspopup="dialog"
               onClick={notebook.revision}
@@ -467,8 +539,15 @@ export function TopicDetail({
           {notebook ? (
             <div className="studyActions">
               {running && <ActiveSession />}
-              <div className="startAction">
+              <div
+                className="startAction"
+                data-split={!running || undefined}
+                style={
+                  running ? { gridTemplateColumns: "minmax(0, 1fr)" } : undefined
+                }
+              >
                 <button
+                  type="button"
                   className="primary"
                   onClick={() =>
                     focus(
@@ -874,8 +953,8 @@ export function TopicDetail({
           )}
       </details>
       {notebook && (
-        <button className="through" onClick={notebook.through}>
-          Select through here
+        <button type="button" className="secondary" onClick={notebook.through}>
+          Select chapter up to here
         </button>
       )}
       {!topic.archived && (
@@ -956,7 +1035,7 @@ export function TopicDetail({
       >
         <header>
           <h2>{topic.title}</h2>
-          <button aria-label="Close details" onClick={close}>
+          <button type="button" aria-label="Close details" onClick={close}>
             <X size={17} />
           </button>
         </header>

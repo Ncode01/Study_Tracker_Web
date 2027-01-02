@@ -21,7 +21,7 @@ import {
   type BackupIssue,
   type ImportMode,
 } from "./backup";
-import { SeriesEditor } from "./commitment-editor";
+import { activityLabels, SeriesEditor } from "./commitment-editor";
 import { dayKey } from "./calculations";
 import { defaultPreferences, isWorkspaceItem } from "./al";
 import { DEFAULT_PERSONAL_ROUTINE, clock } from "./planning";
@@ -58,6 +58,8 @@ export function Settings({
   setTheme: (theme: Theme) => void;
 }) {
   const {
+    items,
+    subjects,
     allRecords,
     invalid,
     username,
@@ -68,7 +70,16 @@ export function Settings({
     syncError,
   } = useWorkspace();
   const { hash } = useLocation();
-  const [addingCommitment, setAddingCommitment] = useState(false);
+  const [editingCommitment, setEditingCommitment] = useState<
+    Item<"commitment"> | "new" | null
+  >(null);
+  const commitments = useMemo(
+    () =>
+      itemsOf(items, "commitment").sort((a, b) =>
+        a.title.localeCompare(b.title),
+      ),
+    [items],
+  );
   const topicIssues = useMemo(() => topicRelationshipIssues(allRecords), [allRecords]);
   const topicTitles = useMemo(() => new Map(
     itemsOf(allRecords, "topic").map((topic) => [topic.id, topic.title]),
@@ -179,6 +190,7 @@ export function Settings({
             {(["dark", "light", "system"] as const).map((value) => (
               <button
                 key={value}
+                type="button"
                 aria-pressed={theme === value}
                 className={theme === value ? "selected" : ""}
                 onClick={() => setTheme(value)}
@@ -192,13 +204,75 @@ export function Settings({
       <StudyPreferences />
       {username === "nadula" && <>
         <section id="timetable" className="panel inset sf-stack">
-          <h2>Recurring timetable</h2>
-          <button className="secondary" onClick={() => setAddingCommitment(true)}>Add recurring commitment</button>
+          <div className="sf-row">
+            <h2>Recurring timetable</h2>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => setEditingCommitment("new")}
+            >
+              Add recurring commitment
+            </button>
+          </div>
+          {commitments.length > 0 ? (
+            <ul className="timetable-list sf-stack">
+              {commitments.map((commitment) => {
+                const rule = commitment.rules.at(-1);
+                const weekday = rule?.weekday
+                  ? routineWeekdays[rule.weekday - 1]?.[1]
+                  : "Weekday unconfirmed";
+                const time =
+                  rule?.startMinute !== undefined
+                    ? rule.durationMinutes
+                      ? clock(rule.startMinute) +
+                        "–" +
+                        clock(rule.startMinute + rule.durationMinutes)
+                      : clock(rule.startMinute)
+                    : (rule?.hint ?? "Time unconfirmed");
+                const subjectLabel =
+                  commitment.subjectGroup === "combined-maths"
+                    ? "Combined Maths"
+                    : subjects.find((s) => s.id === commitment.subject)?.title;
+                return (
+                  <li key={commitment.id} className="timetable-row sf-row">
+                    <div>
+                      <strong>{commitment.title}</strong>
+                      <small>
+                        {[
+                          activityLabels[commitment.activity],
+                          subjectLabel,
+                          weekday,
+                          time,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </small>
+                    </div>
+                    <button
+                      type="button"
+                      className="secondary compact"
+                      onClick={() => setEditingCommitment(commitment)}
+                    >
+                      Edit
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p>No recurring commitments saved yet.</p>
+          )}
           <Link to="/planner">Manage dates and occurrence changes in Planner</Link>
         </section>
         <PersonalRoutineSettings />
         <AcademicSetupReview />
-        {addingCommitment && <SeriesEditor date={dayKey()} close={() => setAddingCommitment(false)} />}
+        {editingCommitment && (
+          <SeriesEditor
+            date={dayKey()}
+            series={editingCommitment === "new" ? undefined : editingCommitment}
+            close={() => setEditingCommitment(null)}
+          />
+        )}
       </>}
       <section className="panel inset sf-stack">
         <h2>Backups</h2>
@@ -988,7 +1062,7 @@ function PersonalRoutineSettings() {
         <fieldset className="sf-fields">
           <legend>Normal school days</legend>
           {routineWeekdays.map(([weekday, label]) => (
-            <label key={weekday}>
+            <label className="sf-inline" key={weekday}>
               <input
                 type="checkbox"
                 checked={routine.schoolWeekdays.includes(weekday)}
@@ -1023,7 +1097,7 @@ function PersonalRoutineSettings() {
           )}
           {timeField("Bedtime", "bedtimeMinute", routine.bedtimeMinute)}
         </div>
-        <label>
+        <label className="sf-inline">
           <input
             type="checkbox"
             checked={nonSchoolEnabled}

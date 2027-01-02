@@ -75,22 +75,32 @@ export function Today() {
     : routine.dayType === "rest";
   const pendingWork = useMemo(() => pendingAcademicWork(items, today, prefs), [items, today, prefs]);
   const attention = pendingWork.filter((item) => item.date <= today && item.purpose !== "Revising");
-  const sessions = itemsOf(items, "session");
+  const sessions = useMemo(() => itemsOf(items, "session"), [items]);
   const dueReviewRows = useMemo(
     () => prioritizeDueReviews(dueRevisions(topics, today), exams, today),
     [topics, today, exams],
   );
-  const due = dueReviewRows.map((row) => row.topic);
-  const reviewExamReasons = new Map(
-    dueReviewRows.flatMap((row) =>
-      row.exam && row.reason ? [[row.topic.id, { exam: row.exam, reason: row.reason }] as const] : [],
-    ),
+  const due = useMemo(() => dueReviewRows.map((row) => row.topic), [dueReviewRows]);
+  const reviewExamReasons = useMemo(
+    () =>
+      new Map(
+        dueReviewRows.flatMap((row) =>
+          row.exam && row.reason
+            ? [[row.topic.id, { exam: row.exam, reason: row.reason }] as const]
+            : [],
+        ),
+      ),
+    [dueReviewRows],
   );
-  const dueIds = new Set(due.map((topic) => topic.id));
-  const remainingByTopic = new Map(
-    pendingWork
-      .filter((item) => item.date <= today && item.purpose === "Revising" && item.topic)
-      .map((item) => [item.topic!, item.minutes]),
+  const dueIds = useMemo(() => new Set(due.map((topic) => topic.id)), [due]);
+  const remainingByTopic = useMemo(
+    () =>
+      new Map(
+        pendingWork
+          .filter((item) => item.date <= today && item.purpose === "Revising" && item.topic)
+          .map((item) => [item.topic!, item.minutes]),
+      ),
+    [pendingWork, today],
   );
   const actualReviewSeconds = secondsForDay(
     sessions.filter((session) => session.purpose === "Revising"),
@@ -108,31 +118,30 @@ export function Today() {
     !reviewSuggestionsDisabled,
   );
   const suggested = new Set(budget.suggested.map((topic) => topic.id));
-  const upcoming = topics.leaves
-    .filter((topic) => topic.schedule && topic.schedule.due > today)
-    .sort((a, b) => a.schedule!.due.localeCompare(b.schedule!.due));
-  const queue =
-    queueView === "upcoming"
-      ? upcoming
-      : queueView === "overdue"
-        ? due.filter((topic) => topic.schedule!.due < today)
-        : queueView === "today"
-          ? due.filter((topic) => topic.schedule!.due === today)
-          : due;
-  const reviewFilter = (
-    <label>
-      Review dates
-      <select
-        value={queueView}
-        onChange={(event) => setQueueView(event.target.value)}
-      >
-        <option value="due">All due</option>
-        <option value="overdue">Overdue</option>
-        <option value="today">Due today</option>
-        <option value="upcoming">Upcoming</option>
-      </select>
-    </label>
+  const upcoming = useMemo(
+    () =>
+      topics.leaves
+        .filter((topic) => topic.schedule && topic.schedule.due > today)
+        .sort((a, b) => a.schedule!.due.localeCompare(b.schedule!.due)),
+    [topics.leaves, today],
   );
+  const queue = useMemo(
+    () =>
+      queueView === "upcoming"
+        ? upcoming
+        : queueView === "overdue"
+          ? due.filter((topic) => topic.schedule!.due < today)
+          : queueView === "today"
+            ? due.filter((topic) => topic.schedule!.due === today)
+            : due,
+    [queueView, upcoming, due, today],
+  );
+  const reviewFilterOptions = [
+    ["due", "All due"],
+    ["overdue", "Overdue"],
+    ["today", "Due today"],
+    ["upcoming", "Upcoming"],
+  ] as const;
   const focusToday = independentSecondsForDay(items, today);
   const latest = [...sessions]
     .sort((a, b) => b.ended.localeCompare(a.ended))
@@ -147,11 +156,15 @@ export function Today() {
     });
   const next = latest ? topics.byId.get(latest.topic ?? "") : undefined;
   const plan = itemsOf(items, "task").filter((entry) => entry.date === today);
-  const events = itemsOf(items, "event").sort(
-    (a, b) =>
-      a.date.localeCompare(b.date) ||
-      (a.time ?? "~").localeCompare(b.time ?? "~") ||
-      a.id.localeCompare(b.id),
+  const events = useMemo(
+    () =>
+      itemsOf(items, "event").sort(
+        (a, b) =>
+          a.date.localeCompare(b.date) ||
+          (a.time ?? "~").localeCompare(b.time ?? "~") ||
+          a.id.localeCompare(b.id),
+      ),
+    [items],
   );
   const deadlines = events.filter((event) => event.date >= today);
   function dismiss(id: string) {
@@ -430,13 +443,12 @@ export function Today() {
               </p>
             )}
             {budget.overflowTopic && (
-              <div className="sf-stack" style={{ gap: 6, marginTop: 6 }}>
-                <p style={{ margin: 0 }}>
+              <div className="sf-stack queue-overflow">
+                <p>
                   {budget.overflowTopic.title} needs {budget.overflow} min more than the remaining budget.
                 </p>
                 <button
                   className="secondary"
-                  style={{ width: "fit-content" }}
                   onClick={() => focus({
                     subject: budget.overflowTopic!.subject,
                     topic: budget.overflowTopic!.id,
@@ -447,14 +459,24 @@ export function Today() {
                 </button>
               </div>
             )}
-            {pilot ? (
-              <details>
-                <summary>Filter review dates</summary>
-                {reviewFilter}
-              </details>
-            ) : (
-              reviewFilter
-            )}{" "}
+            {(due.length > 0 || upcoming.length > 0) && (
+              <div
+                className="reviewFilterBar switcher"
+                role="group"
+                aria-label="Filter review dates"
+              >
+                {reviewFilterOptions.map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={queueView === value}
+                    onClick={() => setQueueView(value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
             {queue.slice(0, allDue ? undefined : 4).map((topic) => (
               <div className="sf-row" key={topic.id}>
                 <div>
@@ -528,7 +550,6 @@ export function Today() {
         <div className="sf-stack">
           <Agenda date={today} compact />
           <section
-            hidden={!!pilot && !exams.length && !deadlines.length}
             className="panel inset sf-stack"
             id="deadlines"
           >
@@ -561,6 +582,7 @@ export function Today() {
             <Deadlines
               deadlines={deadlines}
               past={events.filter((event) => event.date < today).reverse()}
+              autoOpen={hash === "#deadlines"}
             />
           </section>
         </div>
@@ -571,41 +593,60 @@ export function Today() {
 function Deadlines({
   deadlines,
   past,
+  autoOpen,
 }: {
   deadlines: Item<"event">[];
   past: Item<"event">[];
+  autoOpen?: boolean;
 }) {
   const { edit } = useWorkspace();
+  const [open, setOpen] = useState(Boolean(autoOpen));
+  useEffect(() => {
+    if (autoOpen) setOpen(true);
+  }, [autoOpen]);
   const row = (event: Item<"event">) => (
-    <p key={event.id}>
-      {event.date}
-      {event.time && " · " + event.time} · {event.title}{" "}
+    <div className="sf-row" key={event.id}>
+      <span>
+        {event.date}
+        {event.time && " · " + event.time} · {event.title}
+      </span>
       <button
-        className="secondary"
+        type="button"
+        className="secondary compact"
         onClick={() => edit("event", undefined, event)}
       >
         Edit deadline
       </button>
-    </p>
+    </div>
   );
   return (
-    <details>
+    <details
+      open={open}
+      onToggle={(e) => {
+        if (e.target === e.currentTarget) setOpen(e.currentTarget.open);
+      }}
+    >
       <summary>
         Deadlines {deadlines.length > 0 && "· " + deadlines.length}
       </summary>
-      <button
-        className="secondary"
-        onClick={() => edit("event", { track: "al-2028" })}
-      >
-        Add deadline
-      </button>
-      {deadlines.map(row)}
-      {past.length > 0 && (
-        <details>
-          <summary>Past deadlines</summary>
-          {past.map(row)}
-        </details>
-      )}
+      <div className="sf-stack deadlines-body">
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => edit("event", { track: "al-2028" })}
+        >
+          Add deadline
+        </button>
+        {deadlines.map(row)}
+        {past.length > 0 && (
+          <details>
+            <summary>Past deadlines</summary>
+            <div className="sf-stack deadlines-past">
+              {past.map(row)}
+            </div>
+          </details>
+        )}
+      </div>
     </details>
   );
 }

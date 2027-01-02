@@ -144,7 +144,7 @@
 .chapterTitle > div:first-child {
   min-width: 0;
 }
-@container studies (min-width:1180px) {
+@container studies (min-width:1120px) {
   .studyTitle h1 {
     font-size: 46px;
   }
@@ -207,16 +207,19 @@
   outline: 2px solid transparent;
 }
 .chapters summary {
-  font: 650 17px var(--serif);
+  font: 700 15.5px var(--serif);
+  font-style: normal;
   border-top: var(--rule);
-  padding: 12px 4px;
-  margin-top: 12px;
+  padding: 10px 4px;
+  margin-top: 10px;
   color: inherit;
 }
 .chapters summary span {
   float: right;
   text-align: right;
-  font: 600 13px var(--sans);
+  font: 700 11.5px var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
   white-space: nowrap;
 }
 .chapters summary i {
@@ -225,7 +228,7 @@
   width: 54px;
   height: 5px;
   border-radius: 5px;
-  margin-top: 2px;
+  margin-top: 3px;
 }
 .chapters summary b {
   display: block;
@@ -236,11 +239,27 @@
 .chapters .tape,
 .chapterTitle .tape,
 .studyNotes .tape {
-  font-size: 19px;
-  line-height: 1;
-  padding: 3px 14px;
-  margin: 4px 6px 6px;
-  transform: rotate(-3deg);
+  display: inline-flex;
+  align-items: center;
+  transform: none;
+  clip-path: none;
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1.2;
+  padding: 3px 8px;
+  margin: 4px 4px 6px;
+  background: color-mix(in srgb, var(--pencil) 22%, var(--soft));
+  border: 1px solid color-mix(in srgb, var(--pencil) 45%, var(--border));
+  color: var(--text);
+}
+.chapters .tape::before,
+.chapterTitle .tape::before,
+.studyNotes .tape::before {
+  display: none;
 }
 .chapters button,
 .findResults button,
@@ -248,28 +267,32 @@
   display: flex;
   width: 100%;
   text-align: left;
-  align-items: center;
-  min-height: 40px;
-  gap: 7px;
-  font: 500 14px/1.35 var(--sans);
-  border-radius: 6px;
-  padding: 8px 6px;
+  align-items: flex-start;
+  min-height: 36px;
+  gap: 8px;
+  font: 500 13px/1.35 var(--sans);
+  border-radius: 8px;
+  padding: 7px 7px;
 }
 .chapters button:before {
   content: "";
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
+  margin-top: 4px;
   flex: none;
-  border: 1px solid currentColor;
+  border: 1.5px solid currentColor;
   border-radius: 50%;
 }
 .chapters button span {
   flex: 1;
   min-width: 0;
+  text-wrap: pretty;
 }
 .chapters button small {
-  flex: 0 0 4ch;
-  font-size: 12px;
+  flex: 0 0 3.5ch;
+  font: 600 11px/1.4 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
   text-align: right;
   white-space: nowrap;
 }
@@ -287,7 +310,7 @@
 .inkMark:hover,
 .inkSelection button:hover,
 .inkDetail header button:hover,
-.results article button:hover {
+.results article button:not(.icon-button):hover {
   background: var(--wash);
 }
 .chapters section + section,
@@ -314,16 +337,37 @@
   color: var(--muted);
 }
 .chapterTitle h2 {
-  font-size: clamp(26px, 2.75cqw, 32px);
+  font-family: var(--serif);
+  font-style: normal;
+  font-weight: 700;
+  font-variation-settings: "SOFT" 55, "WONK" 1;
+  letter-spacing: -0.025em;
+  font-size: clamp(24px, 2.5vw, 30px);
   margin: 2px 0 0;
 }
 .chapterTitle .inkMenu {
   flex: none;
 }
 .chapterTitle .inkMenu > button {
-  border: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
   background: transparent;
   color: var(--muted);
+  box-shadow: none;
+  padding: 6px 10px;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 600;
+}
+.chapterTitle .inkMenu > button:hover,
+.chapterTitle .inkMenu > button[aria-expanded="true"] {
+  background: var(--soft);
+  border-color: var(--border);
+  color: var(--text);
 }
 .chapterMeta {
   padding: 12px 0;
@@ -370,11 +414,13 @@
   flex: 1 0 372px;
 }
 .counts span {
-  font-size: 13px;
+  font-family: var(--sans);
+  font-size: 12px;
   font-weight: 600;
+  color: var(--muted);
   display: grid;
   grid-template-columns: auto auto;
-  gap: 0 6px;
+  gap: 1px 6px;
   justify-content: center;
   align-content: center;
 }
@@ -382,15 +428,19 @@
   border-left: var(--rule);
 }
 .counts svg {
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
   grid-row: span 2;
   align-self: center;
+  color: var(--text);
 }
 .counts b {
-  font-size: 15px;
-  font-weight: 500;
+  font-family: var(--mono);
+  font-size: 13.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  color: var(--text);
 }
 .examLine {
   margin: 12px 0;
@@ -439,11 +489,11 @@
   border-radius: 9px 0 0 0;
 }
 .inkTable th:not(:first-child) {
-  width: clamp(54px, 5.65cqw, 78px);
+  width: clamp(60px, 6.2cqw, 82px);
 }
 .inkTable th:last-child {
   border-radius: 0 9px 0 0;
-  width: 80px;
+  width: 88px;
 }
 .inkTable td {
   border-top: var(--faint);
@@ -521,8 +571,11 @@
   color: var(--error);
 }
 .revision {
-  font-size: 13px;
-  line-height: 1.3;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
 }
 .studies :is(button, summary):focus-visible {
   outline-offset: -2px;
@@ -543,12 +596,12 @@
 }
 .inkSelection {
   position: fixed;
-  left: calc(50% + 98px);
+  left: calc(50% + 111px);
   bottom: 16px;
   transform: translateX(-50%);
   z-index: 35;
   width: max-content;
-  max-width: calc(100vw - 220px);
+  max-width: calc(100vw - 244px);
   justify-content: center;
   flex-wrap: wrap;
   gap: 4px;
@@ -556,7 +609,7 @@
   border-radius: 10px;
   background: var(--panel);
   padding: 6px;
-  box-shadow: 0 3px 18px #172b4a26;
+  box-shadow: 0 3px 18px var(--shadow-ambient-strong);
 }
 .inkSelection button {
   min-height: 36px;
@@ -578,14 +631,7 @@
   top: 12px;
 }
 .inkDetail:before {
-  content: "";
-  position: absolute;
-  right: 9px;
-  top: -5px;
-  width: 48px;
-  height: 16px;
-  background: color-mix(in srgb, var(--pencil) 32%, transparent);
-  transform: rotate(19deg);
+  display: none;
 }
 .inkDetail header {
   align-items: flex-start;
@@ -597,7 +643,7 @@
   padding-left: 10px;
 }
 .inkDetail header button,
-.results article button {
+.results article button:not(.icon-button) {
   flex: none;
   padding: 8px;
   border-radius: 8px;
@@ -615,14 +661,21 @@
   gap: 8px;
 }
 .inkStatus .inkSelect {
-  min-width: 144px;
+  min-width: 132px;
+  max-width: 100%;
 }
 .nextReview {
   font-size: 13px;
   flex-wrap: wrap;
 }
 .startAction {
-  gap: 2px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  align-items: stretch;
+}
+.startAction:has(.inkSelect) {
+  grid-template-columns: minmax(0, 1fr) 44px;
 }
 .startAction > button,
 .studyActions .inkPopover > button {
@@ -632,7 +685,12 @@
   background: var(--accent);
   color: var(--accent-ink);
   min-height: 44px;
+  padding: 0;
+  justify-content: center;
   border: 0;
+}
+.startAction .inkSelect > button > svg:last-child {
+  margin-left: 0;
 }
 .studyActions .inkPopover {
   margin-top: 8px;
@@ -847,7 +905,8 @@
 @media (max-width: 760px) {
   .inkSelection {
     left: 50%;
-    bottom: calc(74px + env(safe-area-inset-bottom));
+    bottom: calc(86px + env(safe-area-inset-bottom));
+    z-index: 45;
     max-width: calc(100vw - 12px);
   }
   .inkSelection button {
@@ -982,26 +1041,79 @@ dialog.sf-dialog:has(.paperForm) {
   }
 }
 
-/* Paired quick actions and contextual controls in Academic Ink. */
+/* Smart unified table cell control — zero raised 3D chevron clutter at rest */
 .inkPair {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 24px;
-  align-items: stretch;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(100% - 6px);
+  margin: 2px 3px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  transition: background-color 130ms ease-out, border-color 130ms ease-out;
 }
-.inkPair .inkMenu > button {
-  width: 100%;
-  height: 100%;
-  min-height: 44px;
-  padding: 0;
-  border: none;
+.inkPair:hover,
+.inkPair:focus-within,
+.inkPair:has([aria-expanded="true"]) {
+  background: var(--soft);
+  border-color: var(--border);
+}
+.inkPair .inkMark {
+  flex: 1;
+  min-width: 0;
+  min-height: 38px;
+  width: auto;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.inkPair .inkMark:hover {
   background: transparent;
 }
+.inkPair .inkMenu {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+.inkPair .inkMenu > button {
+  width: 20px;
+  min-width: 20px;
+  height: 38px;
+  min-height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 0 7px 7px 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transform: none;
+  transition: opacity 130ms ease-out, color 130ms ease-out, background-color 130ms ease-out;
+}
+.inkPair:hover .inkMenu > button,
+.inkPair:focus-within .inkMenu > button,
+.inkPair .inkMenu > button[aria-expanded="true"] {
+  opacity: 0.85;
+}
 .inkPair .inkMenu > button svg {
-  background: var(--wash);
-  border-radius: 50%;
+  background: transparent;
+  border-radius: 0;
 }
 .inkPair .inkMenu > button:is(:hover, [aria-expanded="true"]) {
-  background: var(--wash);
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
+  color: var(--accent);
+  opacity: 1;
+}
+@media (pointer: coarse) {
+  .inkPair .inkMenu > button {
+    opacity: 0.42;
+    width: 24px;
+    min-width: 24px;
+  }
 }
 :is(.inkSelection, .inkPair) .inkPopup [role="menuitem"] {
   display: flex;
@@ -1028,7 +1140,7 @@ dialog.sf-dialog.inkLessonSheet {
   inset: auto;
 }
 .inkLessonSheet::backdrop {
-  background: #172b4a22;
+  background: rgba(11, 14, 20, 0.35);
 }
 .lessonInk {
   display: grid;
@@ -1082,12 +1194,16 @@ dialog.sf-dialog.inkLessonSheet {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 36px;
-  border: 1px solid var(--edge);
-  background: var(--sheet);
-  border-radius: 8px;
-  padding: 6px 10px;
+  min-height: 34px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  border-radius: 9px;
+  padding: 5px 11px;
+  font-family: var(--sans);
+  font-size: 12.5px;
   font-weight: 600;
+  box-shadow: 0 2px 0 var(--lip-card), inset 0 1px 0 var(--specular);
+  transition: transform 90ms var(--spring-press), background-color 130ms ease-out;
 }
 .chapterActions button:is(:hover, [aria-pressed="true"]),
 .presets button:is(:hover, [aria-pressed="true"]),
@@ -1111,13 +1227,13 @@ dialog.sf-dialog.inkLessonSheet {
   font-size: 13px;
 }
 .outcomes button:first-child {
-  background: color-mix(in srgb, #eb6050 14%, var(--sheet));
+  background: color-mix(in srgb, var(--danger) 14%, var(--sheet));
 }
 .outcomes button:nth-child(2) {
-  background: color-mix(in srgb, #f3ae26 18%, var(--sheet));
+  background: color-mix(in srgb, var(--warning-bright) 18%, var(--sheet));
 }
 .outcomes button:last-child {
-  background: color-mix(in srgb, #59b46d 18%, var(--sheet));
+  background: color-mix(in srgb, var(--success-bright) 18%, var(--sheet));
 }
 .outcomes button:hover {
   box-shadow: inset 0 0 0 1px currentColor;
@@ -1231,7 +1347,7 @@ dialog.sf-dialog.inkLessonSheet {
   background: color-mix(in srgb, var(--pencil) 24%, var(--panel));
 }
 .inkPair .inkPopup [role="menuitem"]:has(.missed):is(:hover, :focus) {
-  background: color-mix(in srgb, #dc5757 15%, var(--panel));
+  background: color-mix(in srgb, var(--danger) 15%, var(--panel));
 }
 .inkSelection .inkPopup [role="menuitem"] {
   justify-content: flex-start;

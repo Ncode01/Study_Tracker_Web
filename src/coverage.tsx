@@ -235,6 +235,14 @@ export function CoverageForm({
         </label>
         {error && <p role="alert">{error}</p>}
         <footer>
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy}
+            onClick={close}
+          >
+            Cancel
+          </button>
           <button className="primary" disabled={busy}>
             Save lesson
           </button>

@@ -7,6 +7,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useId,
   useState,
   useMemo,
   useRef,
@@ -14,6 +15,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
@@ -180,7 +182,8 @@ export function WorkspaceProvider(props: WorkspaceProps) {
     [],
   );
 
-  if (checking) return <div className="gate">Restoring your workspace…</div>;
+  if (checking)
+    return <div className="gate signin-shell">Restoring your workspace…</div>;
 
   const username = user?.email?.split("@")[0] ?? "";
   if (
@@ -207,6 +210,8 @@ export function WorkspaceProvider(props: WorkspaceProps) {
 function SignIn({ unauthorized }: { unauthorized: boolean }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const passwordId = useId();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -240,8 +245,8 @@ function SignIn({ unauthorized }: { unauthorized: boolean }) {
   }
 
   return (
-    <div className="gate">
-      <div className="panel gate-card">
+    <div className="gate signin-shell">
+      <div className="panel gate-card signin-card">
         <div className="eyebrow">STUDYFORGE</div>
         <h1>Sign in</h1>
         {error && <p role="alert">{error}</p>}
@@ -255,6 +260,7 @@ function SignIn({ unauthorized }: { unauthorized: boolean }) {
               This account does not have a StudyForge workspace.
             </p>
             <button
+              type="button"
               className="primary"
               onClick={() =>
                 auth &&
@@ -274,18 +280,33 @@ function SignIn({ unauthorized }: { unauthorized: boolean }) {
                 name="username"
                 autoComplete="username"
                 autoCapitalize="none"
+                spellCheck={false}
+                enterKeyHint="next"
                 required
               />
             </label>
-            <label>
-              Password
-              <input
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-              />
-            </label>
+            <div className="sf-field">
+              <label htmlFor={passwordId}>Password</label>
+              <div className="password-field">
+                <input
+                  id={passwordId}
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  enterKeyHint="done"
+                  required
+                />
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showPassword}
+                  onClick={() => setShowPassword((visible) => !visible)}
+                >
+                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </div>
+            </div>
             <button className="primary" type="submit" disabled={busy}>
               {busy ? "Signing in…" : "Sign in"}
             </button>
@@ -645,18 +666,22 @@ function SignedInWorkspace({
   }, [marks, planning]);
   if (!snapshot || !allRecords)
     return (
-      <div className="gate">
+      <div className="gate signin-shell">
         {error ? (
-          <div>
+          <div className="panel gate-card signin-card sf-stack">
+            <div className="eyebrow">STUDYFORGE</div>
+            <h1>Unable to open workspace</h1>
             <p role="alert">{error}</p>
             <div className="actions">
               <button
+                type="button"
                 className="primary"
                 onClick={() => setReload((x) => x + 1)}
               >
                 Retry
               </button>
               <button
+                type="button"
                 className="secondary"
                 onClick={() =>
                   auth &&

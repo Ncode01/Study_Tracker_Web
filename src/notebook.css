@@ -17,7 +17,7 @@
   --grid:
     linear-gradient(90deg, #8194ac17 1px, transparent 1px),
     linear-gradient(#8194ac17 1px, transparent 1px);
-  --serif: "Lora Variable", Georgia, serif;
+  --serif: "Fraunces Variable", Georgia, serif;
   --hand: "Caveat Variable", Georgia, serif;
 }
 :root[data-theme="light"]:has([data-workspace="nadula"]) {
@@ -89,8 +89,7 @@
 .eyebrow {
   display: block;
   font:
-    700 11px "DM Sans Variable",
-    sans-serif;
+    700 11px var(--sans);
   text-transform: uppercase;
   letter-spacing: 0.22em;
   margin: 8px 0;
@@ -139,7 +138,7 @@
 }
 .signature b {
   border-radius: 50%;
-  background: #e99c4945;
+  background: color-mix(in oklab, var(--subj-maths) 28%, transparent);
   padding: 10px 15px;
 }
 .signature span {
@@ -149,8 +148,7 @@
 .inkSync {
   display: block;
   font:
-    14px "DM Sans Variable",
-    sans-serif;
+    14px var(--sans);
 }
 .inkSync {
   margin: -16px 0 0 8px;
@@ -218,14 +216,22 @@
   .scriptBrand {
     font-size: 22px;
     margin-right: auto;
+    min-width: 0;
   }
   .signature,
-  .inkButton,
   .inkSync {
     margin: 0;
     border: 0;
     padding: 6px;
     font-size: 13px;
+  }
+  .binding .inkButton {
+    margin: 0;
+    padding: 6px 10px;
+    min-height: 36px;
+    font-size: 12.5px;
+    max-width: 100%;
+    min-width: 0;
   }
   .inkSync {
     width: 100%;
@@ -250,7 +256,7 @@
     flex-direction: column;
     gap: 3px;
     margin: 0;
-    font-family: "DM Sans Variable", sans-serif;
+    font-family: var(--sans);
     font-size: 11px;
     font-weight: 600;
     padding: 7px 2px;
@@ -341,7 +347,7 @@
   accent-color: var(--accent);
   flex: none;
 }
-:root:has([data-workspace]) :is(input, select, textarea) {
+:root:has([data-workspace]) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) {
   border: var(--rule);
   max-width: 100%;
   min-width: 0;
@@ -431,8 +437,7 @@
 .metrics a {
   margin-block: auto;
   font:
-    600 14px "DM Sans Variable",
-    sans-serif;
+    600 14px var(--sans);
 }
 .metrics > div:last-child b {
   font-size: 24px;
@@ -512,7 +517,7 @@
   width: 68px;
   height: 16px;
   transform: rotate(-32deg);
-  background: #ecc37170;
+  background: color-mix(in oklab, var(--highlighter) 44%, transparent);
 }
 .nextSheet h2 {
   font-size: clamp(25px, 2.2vw, 34px);
@@ -546,7 +551,7 @@
   margin-top: 4px;
 }
 .queue .sf-row .marker {
-  color: #192740;
+  color: var(--badge-ink, #171e2b);
   margin-right: 8px;
   font-weight: bold;
   padding: 2px 6px;
@@ -559,7 +564,6 @@
 }
 .queue select {
   width: auto;
-  padding: 4px;
 }
 .budget {
   margin-top: 18px;
@@ -637,7 +641,14 @@
 .switcher button + button {
   border-left: var(--rule);
 }
-[data-workspace] button:where(:not(.studies *))[aria-pressed="true"] {
+[data-workspace]
+  button:where(
+    :not(.studies *):not(.nb-pace-pill):not(.ft-subj-chip):not(
+        .ft-chip-btn
+      ):not(.ft-preset-tray *):not(.nb-legend *):not(.reviewFilterBar *):not(
+        .ft-purpose-switch *
+      ):not(.ft-outcome-grid *):not(.journeySubjects *):not(.journeyNode)
+  )[aria-pressed="true"] {
   background: var(--accent);
   color: var(--accent-ink);
 }
@@ -661,8 +672,7 @@
 }
 .dates.month button {
   font:
-    14px "DM Sans Variable",
-    sans-serif;
+    14px var(--sans);
   gap: 0;
 }
 .planColumns,
@@ -717,7 +727,7 @@
 .ledger aside h2,
 .monthTitle {
   padding: 5px 10px;
-  background: #e99c4926;
+  background: color-mix(in oklab, var(--subj-maths) 16%, transparent);
   font-size: 19px;
   margin: 12px 0;
 }
@@ -1162,7 +1172,6 @@
   .studyLine select {
     font-size: 14px;
     width: 100%;
-    padding: 7px;
   }
   .studyLine .topicLink {
     font-weight: 650;
@@ -1270,7 +1279,6 @@
       gap: 6px;
     }
     .bookFilters select {
-      padding: 7px;
       font-size: 14px;
     }
     .bookLine,
@@ -1419,7 +1427,7 @@
   --flag: #ffb350;
   --error: #ffaaaa;
   --thin-grid: #919bb60b;
-  --sans: "DM Sans Variable", "Noto Sans Sinhala", sans-serif;
+  --sans: "Bricolage Grotesque Variable", "Noto Sans Sinhala", system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
   overflow-y: scroll;
 }
@@ -1482,10 +1490,12 @@
     font-size: 19px;
   }
   .binding {
-    padding: 8px;
+    padding: 8px 10px;
+    gap: 4px 6px;
   }
   .binding .inkButton {
     font-size: 12px;
+    padding: 5px 8px;
     gap: 4px;
   }
 }
@@ -1560,7 +1570,7 @@
   max-width: min(360px, 100vw - 24px);
   padding: 5px;
   overflow: auto;
-  box-shadow: 0 8px 24px #101d3830;
+  box-shadow: 0 8px 24px var(--shadow-ambient-strong);
   background: var(--panel);
   border: 1px solid var(--edge);
   border-radius: 10px;
@@ -1623,7 +1633,7 @@
   right: 24px;
   z-index: 45;
   border-radius: 10px;
-  box-shadow: 0 6px 22px #12234c22;
+  box-shadow: 0 6px 22px var(--shadow-ambient);
 }
 #ink-notices:empty {
   display: none;
@@ -1649,7 +1659,7 @@
   max-width: min(360px, 100vw - 24px);
   max-height: 40dvh;
   overflow: auto;
-  box-shadow: 0 6px 22px #12234c22;
+  box-shadow: 0 6px 22px var(--shadow-ambient);
   font: 500 14px/1.4 var(--sans);
 }
 .syncNotice:empty {

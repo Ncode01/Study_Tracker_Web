@@ -332,6 +332,7 @@ export function TodayPaceChart({
                   fill: "var(--nb-green)",
                   fontSize: 11,
                   fontWeight: 700,
+                  fontFamily: "var(--mono)",
                 }}
               />
             )}
@@ -348,6 +349,7 @@ export function TodayPaceChart({
                   fill: "var(--text)",
                   fontSize: 11,
                   fontWeight: 700,
+                  fontFamily: "var(--mono)",
                 }}
               />
             )}
@@ -521,9 +523,11 @@ export function TodayPaceChart({
           <table className="nb-table">
             <thead>
               <tr>
-                <th>Time</th>
+                <th scope="col">Time</th>
                 {seriesList.map((s) => (
-                  <th key={s.key}>{s.label}</th>
+                  <th scope="col" key={s.key}>
+                    {s.label}
+                  </th>
                 ))}
               </tr>
             </thead>

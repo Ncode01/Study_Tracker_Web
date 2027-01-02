@@ -192,7 +192,7 @@ export function JourneyDetail({
     );
   };
   const link = (id: string) => (
-    <button className="journeyTextButton" onClick={() => choose(id)}>
+    <button type="button" className="journeyTextButton" onClick={() => choose(id)}>
       {title(id)}
     </button>
   );
@@ -357,6 +357,7 @@ export function JourneyDetail({
         </div>)}
         {entries.length > graphLimit && (
           <button
+            type="button"
             className="secondary"
             onClick={() => setGraphLimit((limit) => limit + 15)}
           >
@@ -381,7 +382,7 @@ export function JourneyDetail({
           <h2>{node.title}</h2>
           {node.sinhala && <p lang="si">{node.sinhala}</p>}
         </div>
-        <button className="secondary" onClick={close}>
+        <button type="button" className="secondary" onClick={close}>
           Close
         </button>
       </header>
@@ -425,12 +426,13 @@ export function JourneyDetail({
       )}
       <div className="journeyActions">
         {children.length > 0 && (
-          <button className="secondary" onClick={() => expand(node.id)}>
+          <button type="button" className="secondary" onClick={() => expand(node.id)}>
             Open {node.kind}
           </button>
         )}
         {concept && !topic && !graph.ambiguous.has(node.id) && (
           <button
+            type="button"
             className="primary"
             disabled={!subject || busy || !!notice}
             onClick={() => void track()}
@@ -438,10 +440,11 @@ export function JourneyDetail({
             Track in Studies
           </button>
         )}
-        {topic && <Link to={studyLink(topic)}>Open in Studies</Link>}
+        {topic && <Link className="secondary" to={studyLink(topic)}>Open in Studies</Link>}
         {leaf && topic && (
           <>
             <button
+              type="button"
               className="primary"
               onClick={() =>
                 start(
@@ -456,6 +459,7 @@ export function JourneyDetail({
               Start studying
             </button>
             <button
+              type="button"
               className="secondary"
               onClick={() =>
                 workspace.edit(
@@ -471,6 +475,7 @@ export function JourneyDetail({
               today >
                 (topic.schedule.lastReviewed ?? topic.schedule.enrolled) && (
                 <button
+                  type="button"
                   className="secondary"
                   onClick={() => start(node.id, "Revising")}
                 >
@@ -481,6 +486,7 @@ export function JourneyDetail({
         )}
         {(concept || leaf) && !graph.ambiguous.has(node.id) && (
           <button
+            type="button"
             className="secondary"
             onClick={() =>
               setPlanning({ nodes: [node.id], purpose: "Learning" })
@@ -515,6 +521,7 @@ export function JourneyDetail({
         {(["Dependencies", "Class & history", "Recovery"] as const).map(
           (name) => (
             <button
+              type="button"
               key={name}
               aria-pressed={tab === name}
               onClick={() => setTab(name)}
@@ -601,7 +608,7 @@ export function JourneyDetail({
       {tab === "Class & history" && (
         <>
           {leaf && subject && (
-            <button className="secondary" onClick={() => setCoverage({})}>
+            <button type="button" className="secondary" onClick={() => setCoverage({})}>
               Record coverage
             </button>
           )}
@@ -635,6 +642,7 @@ export function JourneyDetail({
                 )}
                 {leaf && subject && (
                   <button
+                    type="button"
                     className="journeyTextButton"
                     onClick={() => setCoverage({ lesson: row })}
                   >
@@ -677,6 +685,7 @@ export function JourneyDetail({
               {today >
                 (topic.schedule.lastReviewed ?? topic.schedule.enrolled) && (
                 <button
+                  type="button"
                   className="journeyTextButton"
                   onClick={() =>
                     setPlanning({ nodes: [node.id], purpose: "Revising" })
@@ -729,6 +738,7 @@ export function JourneyDetail({
                     <div className="actions">
                       {row.targets.map((target) => (
                         <button
+                          type="button"
                           key={target.topic.id}
                           className="journeyTextButton"
                           onClick={() => start(target.nodeId, "Learning", row.lesson.id)}
@@ -799,6 +809,7 @@ export function JourneyDetail({
                             </Link>{" "}
                             {lesson.targets.filter((target) => target.topic.id === missedTopicId).map((target) => (
                               <button
+                                type="button"
                                 key={target.topic.id}
                                 className="journeyTextButton"
                                 onClick={() => start(target.nodeId, "Learning", lesson.lesson.id)}
@@ -815,6 +826,7 @@ export function JourneyDetail({
                       )}
                       {!missed.length && !conflict && !obligations.length && (
                         <button
+                          type="button"
                           className="journeyTextButton"
                           onClick={() =>
                             setPlanning({ nodes: [id], purpose: "Learning", recoveryRoute: true })
@@ -829,12 +841,13 @@ export function JourneyDetail({
                             {work.purpose === "Revising" ? "Open current revision" : "Open recording"} · {work.date}
                           </Link>{" "}
                           {work.purpose === "Revising" && !missed.length && !conflict && (
-                            <button className="journeyTextButton" onClick={() => start(id, "Revising")}>Start review</button>
+                            <button type="button" className="journeyTextButton" onClick={() => start(id, "Revising")}>Start review</button>
                           )}
                         </span>
                       ))}
                       {!conflict && !missed.length && !obligations.length && (
                         <button
+                          type="button"
                           className="journeyTextButton"
                           onClick={() => start(id, "Learning")}
                         >
@@ -848,7 +861,7 @@ export function JourneyDetail({
             </>
           )}
           {!!batchNodes.length && (
-            <button className="primary" onClick={() => setPlanning({
+            <button type="button" className="primary" onClick={() => setPlanning({
               nodes: batchNodes,
               purpose: "Learning",
               optionalNodes: optional,
@@ -1203,7 +1216,7 @@ function JourneyPlan({
       setBusy(false);
     }
   }
-  async function confirm(event: FormEvent<HTMLFormElement>) {
+  async function confirmPlan(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !prepared || !canPlan) return;
     setBusy(true);
@@ -1227,7 +1240,7 @@ function JourneyPlan({
   return (
     <form
       className="journeyPlan"
-      onSubmit={(event) => void (prepared ? confirm(event) : preview(event))}
+      onSubmit={(event) => void (prepared ? confirmPlan(event) : preview(event))}
     >
       <header>
         <h3>

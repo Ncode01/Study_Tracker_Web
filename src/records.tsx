@@ -186,7 +186,7 @@ export function Records({ kind }: { kind: CatalogKind }) {
           (s) => "subject" in x && s.id === x.subject,
         )?.title ?? tracks[x.track]);
   const action = (label: string, callback: () => void) => (
-    <button className="secondary compact" onClick={callback}>
+    <button type="button" className="secondary compact" onClick={callback}>
       {label}
     </button>
   );
@@ -345,11 +345,14 @@ export function Records({ kind }: { kind: CatalogKind }) {
         return tracks[x.track];
     }
   }
+  const totalPages = Math.max(1, Math.ceil(rows.length / 25));
+  const currentPage = Math.min(page, totalPages);
   return (
     <>
       <PageHeader title={title} description={description}>
         {kind === "session" && (
           <button
+            type="button"
             className="secondary"
             onClick={() =>
               csv("study-sessions.csv", [
@@ -385,6 +388,7 @@ export function Records({ kind }: { kind: CatalogKind }) {
         )}
         {kind === "assessment" && (
           <button
+            type="button"
             className="secondary"
             onClick={() =>
               csv("study-assessments.csv", [
@@ -406,6 +410,7 @@ export function Records({ kind }: { kind: CatalogKind }) {
           </button>
         )}
         <button
+          type="button"
           className="primary"
           onClick={() =>
             edit(kind, {
@@ -524,7 +529,7 @@ export function Records({ kind }: { kind: CatalogKind }) {
             text={"No " + title.toLowerCase() + " to show."}
           />
         ) : (
-          rows.slice((page - 1) * 25, page * 25).map((x) => (
+          rows.slice((currentPage - 1) * 25, currentPage * 25).map((x) => (
             <div key={x.id} className="record">
               <div className="record-row">
                 <div className="row-main">
@@ -536,6 +541,7 @@ export function Records({ kind }: { kind: CatalogKind }) {
                 <div className="row-actions">
                   {x.kind === "task" && (
                     <button
+                      type="button"
                       aria-label={x.completed ? "Reopen task" : "Complete task"}
                       className="icon-button"
                       onClick={() =>
@@ -554,6 +560,7 @@ export function Records({ kind }: { kind: CatalogKind }) {
                   )}
                   {x.kind === "block" && (
                     <button
+                      type="button"
                       className="secondary compact"
                       onClick={() => {
                         useTimer.getState().setConfig({
@@ -615,6 +622,7 @@ export function Records({ kind }: { kind: CatalogKind }) {
                     </>
                   )}
                   <button
+                    type="button"
                     className="icon-button"
                     aria-label={"Edit " + labels[x.kind]}
                     onClick={() => edit(x.kind, undefined, x)}
@@ -623,6 +631,7 @@ export function Records({ kind }: { kind: CatalogKind }) {
                   </button>
                   {x.kind === "session" && x.reviewId ? (
                     <button
+                      type="button"
                       className="secondary compact"
                       onClick={() => navigate(sessionReviewHistoryRoute(x) ?? "/syllabus")}
                     >
@@ -630,6 +639,7 @@ export function Records({ kind }: { kind: CatalogKind }) {
                     </button>
                   ) : (
                     <button
+                      type="button"
                       className="icon-button"
                       aria-label={"Delete " + labels[x.kind]}
                       onClick={() => deleteRecord(x)}
@@ -704,15 +714,22 @@ export function Records({ kind }: { kind: CatalogKind }) {
         )}
         {rows.length > 25 && (
           <div className="toolbar">
-            <button disabled={page === 1} onClick={() => setPage((p) => p - 1)}>
+            <button
+              type="button"
+              className="secondary"
+              disabled={currentPage === 1}
+              onClick={() => setPage((p) => Math.max(1, Math.min(p, totalPages) - 1))}
+            >
               Previous
             </button>
             <span>
-              Page {page} of {Math.ceil(rows.length / 25)}
+              Page {currentPage} of {totalPages}
             </span>
             <button
-              disabled={page * 25 >= rows.length}
-              onClick={() => setPage((p) => p + 1)}
+              type="button"
+              className="secondary"
+              disabled={currentPage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             >
               Next
             </button>
@@ -765,6 +782,7 @@ export function Deck({ id }: { id: string }) {
         description={due.length + " due · " + cards.length + " total"}
       >
         <button
+          type="button"
           className="secondary"
           onClick={() =>
             edit("card", {
@@ -778,6 +796,7 @@ export function Deck({ id }: { id: string }) {
           <Plus size={16} /> Add flashcard
         </button>
         <button
+          type="button"
           className="primary"
           onClick={() => {
             setReview(!review);
@@ -787,7 +806,11 @@ export function Deck({ id }: { id: string }) {
           {review ? "Show cards" : "Review due cards"}
         </button>
       </PageHeader>
-      {error && <p className="error">{error}</p>}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
       {review ? (
         <section className="panel inset flashcard">
           {card ? (
@@ -803,6 +826,7 @@ export function Deck({ id }: { id: string }) {
                     [5, "Easy"],
                   ].map(([n, label]) => (
                     <button
+                      type="button"
                       disabled={busy}
                       key={n}
                       className="secondary"
@@ -813,7 +837,11 @@ export function Deck({ id }: { id: string }) {
                   ))}
                 </div>
               ) : (
-                <button className="primary" onClick={() => setFlipped(true)}>
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => setFlipped(true)}
+                >
                   Flip card
                 </button>
               )}
@@ -834,28 +862,32 @@ export function Deck({ id }: { id: string }) {
                       {x.back} · {previous(x.id)?.due ?? "Ready for review"}
                     </small>
                   </div>
-                  <button
-                    className="icon-button"
-                    aria-label="Edit flashcard"
-                    onClick={() => edit("card", undefined, x)}
-                  >
-                    <Pencil size={16} />
-                  </button>
-                  <button
-                    className="icon-button"
-                    aria-label="Delete flashcard"
-                    onClick={() => {
-                      if (confirm("Delete this card and its review history?"))
-                        void remove([
-                          x.id,
-                          ...reviews
-                            .filter((r) => r.card === x.id)
-                            .map((r) => r.id),
-                        ]).catch((e) => setError(String(e)));
-                    }}
-                  >
-                    <Trash2 size={16} />
-                  </button>
+                  <div className="row-actions">
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label="Edit flashcard"
+                      onClick={() => edit("card", undefined, x)}
+                    >
+                      <Pencil size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label="Delete flashcard"
+                      onClick={() => {
+                        if (confirm("Delete this card and its review history?"))
+                          void remove([
+                            x.id,
+                            ...reviews
+                              .filter((r) => r.card === x.id)
+                              .map((r) => r.id),
+                          ]).catch((e) => setError(String(e)));
+                      }}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
                 </div>
                 {previous(x.id) && (
                   <details className="record-details">

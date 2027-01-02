@@ -187,8 +187,16 @@ type TimerState = {
   pause: () => void;
   resume: () => void;
   switchMode: (mode: Mode) => void;
-  updateContext: (patch: Partial<Pick<TimerConfig, "subject" | "topic" | "purpose" | "goal">>) => void;
+  updateContext: (
+    patch: Partial<
+      Pick<
+        TimerConfig,
+        "subject" | "topic" | "purpose" | "goal" | "revisionExpected" | "reviewCycle"
+      >
+    >,
+  ) => void;
   adjustFocus: (deltaMinutes: number) => void;
+  adjustRest: (deltaMinutes: number) => void;
   switchPhase: (phase: Phase) => void;
   resumeFromFinish: () => void;
   applyRemote: (active: Active | null, finish: FinishDraft | null) => void;
@@ -335,40 +343,79 @@ export const createTimer = (
                 ...s.config,
                 mode: nextMode,
                 focus: nextMode === "Pomodoro" ? 25 : s.config.focus === 25 ? 60 : s.config.focus,
-                rest: 5,
+                rest: Math.max(1, Math.min(60, s.config.rest || 5)),
               },
             }));
             return;
           }
           const nextFocus = nextMode === "Pomodoro" ? 25 : a.focus === 25 ? 60 : a.focus;
+          const nextRest = Math.max(1, Math.min(60, a.rest || 5));
+          if (a.phase === "break" && nextMode !== "Pomodoro") {
+            const now = Date.now();
+            const mono = performance.now();
+            const additional = a.runMono === null ? 0 : Math.max(0, mono - a.runMono);
+            const pauseGap = a.pauseWall === null ? 0 : Math.max(0, now - a.pauseWall);
+            set({
+              active: {
+                ...a,
+                mode: nextMode,
+                phase: "focus",
+                focus: nextFocus,
+                rest: nextRest,
+                roundStart: a.accumulated,
+                paused: a.paused + pauseGap + additional,
+                runWall: a.runMono === null ? null : now,
+                runMono: a.runMono === null ? null : mono,
+                pauseWall: a.runMono === null ? now : null,
+              },
+            });
+            return;
+          }
           set({
             active: {
               ...a,
               mode: nextMode,
               phase: nextMode === "Pomodoro" ? a.phase : "focus",
               focus: nextFocus,
-              rest: 5,
+              rest: nextRest,
             },
           });
         },
         updateContext: (patch) => {
           if (requireOwnership && !canPersist) return;
           const a = get().active;
-          if (!a) return;
+          if (!a || get().finish || get().recovered) return;
           const nextSubject = patch.subject ?? a.subject;
           const hasTopic = "topic" in patch;
           const nextTopic = hasTopic ? patch.topic : a.topic;
+          const nextPurpose = "purpose" in patch ? patch.purpose : a.purpose;
           const contextChanged = nextSubject !== a.subject || nextTopic !== a.topic;
           set({
             active: {
               ...a,
               subject: nextSubject,
               topic: nextTopic,
-              purpose: "purpose" in patch ? patch.purpose : a.purpose,
+              purpose: nextPurpose,
               goal: patch.goal ?? a.goal,
               ...(contextChanged
-                ? { task: undefined, planId: undefined, work: undefined }
-                : {}),
+                ? {
+                    task: undefined,
+                    planId: undefined,
+                    block: undefined,
+                    work: undefined,
+                    revisionExpected: patch.revisionExpected,
+                    reviewCycle: patch.reviewCycle,
+                  }
+                : {
+                    ...("revisionExpected" in patch
+                      ? { revisionExpected: patch.revisionExpected }
+                      : {}),
+                    ...("reviewCycle" in patch
+                      ? { reviewCycle: patch.reviewCycle }
+                      : nextPurpose !== "Revising"
+                        ? { reviewCycle: undefined }
+                        : {}),
+                  }),
             },
           });
         },
@@ -392,13 +439,38 @@ export const createTimer = (
             },
           });
         },
+        adjustRest: (deltaMinutes) => {
+          if (requireOwnership && !canPersist) return;
+          const a = get().active;
+          if (!a || get().finish) {
+            set((s) => ({
+              config: {
+                ...s.config,
+                rest: Math.max(1, Math.min(60, s.config.rest + deltaMinutes)),
+              },
+            }));
+            return;
+          }
+          const nextRest = Math.max(1, Math.min(60, a.rest + deltaMinutes));
+          set({
+            active: {
+              ...a,
+              rest: nextRest,
+            },
+          });
+        },
         switchPhase: (nextPhase) => {
           if (requireOwnership && !canPersist) return;
           const a = get().active;
           if (!a || get().recovered) return;
+          if (a.phase === nextPhase && !get().finish) {
+            if (a.runMono === null) get().resume();
+            return;
+          }
           const now = Date.now();
           const mono = performance.now();
           const additional = a.runMono === null ? 0 : Math.max(0, mono - a.runMono);
+          const pauseGap = a.pauseWall === null ? 0 : Math.max(0, now - a.pauseWall);
           const spans =
             a.phase === "focus" && a.runMono !== null
               ? focusSpans(a, additional)
@@ -408,9 +480,9 @@ export const createTimer = (
               ? cap(a, elapsed(a, mono))
               : a.accumulated;
           const nextPaused =
-            a.phase === "break" && a.runMono !== null
-              ? a.paused + additional
-              : a.paused;
+            a.paused +
+            pauseGap +
+            (a.phase === "break" && a.runMono !== null ? additional : 0);
           set({
             finish: null,
             active: {
@@ -431,19 +503,31 @@ export const createTimer = (
           const a = get().active;
           if (!a || get().recovered) return;
           const now = Date.now();
+          const mono = performance.now();
           set({
             finish: null,
             active:
               a.runMono !== null
-                ? a
+                ? a.phase === "break"
+                  ? {
+                      ...a,
+                      phase: "focus",
+                      roundStart: a.accumulated,
+                      paused: a.paused + Math.max(0, mono - a.runMono),
+                      runWall: now,
+                      runMono: mono,
+                    }
+                  : a
                 : {
                     ...a,
+                    phase: "focus",
+                    roundStart: a.phase === "break" ? a.accumulated : a.roundStart,
                     paused:
                       a.paused +
                       (a.pauseWall === null ? 0 : Math.max(0, now - a.pauseWall)),
                     pauseWall: null,
                     runWall: now,
-                    runMono: performance.now(),
+                    runMono: mono,
                   },
           });
         },

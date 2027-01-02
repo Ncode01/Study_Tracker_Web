@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { BookOpen, Compass, Flag, MapPin, Search } from "lucide-react";
+import { BookOpen, Compass, Flag, MapPin, Search, X } from "lucide-react";
 import {
   academicGraph,
   readyForStudy,
@@ -15,7 +15,6 @@ import { palette, profileFor } from "./pilot";
 import { useToday } from "./study-ui";
 import { useWorkspace } from "./workspace";
 import type { CSSProperties } from "react";
-import "./journey.css";
 
 export function StudiesViews({
   journey = false,
@@ -45,6 +44,8 @@ export function AcademicJourney() {
   const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const searchRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<"map" | "history">("map");
   const [limit, setLimit] = useState(24);
   const [trail, setTrail] = useState<{ id: string; scope: string }[]>([]);
@@ -139,6 +140,24 @@ export function AcademicJourney() {
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
   }, [params, scope, searchOpen, selected, setParams]);
+  useEffect(() => {
+    if (!searchOpen) return;
+    function outside(event: Event) {
+      if (
+        searchRef.current &&
+        event.target instanceof Node &&
+        !searchRef.current.contains(event.target)
+      ) {
+        setSearchOpen(false);
+      }
+    }
+    window.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    return () => {
+      window.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+    };
+  }, [searchOpen]);
 
   const relevantEdges = useMemo(() => {
     if (!selected) return [];
@@ -184,6 +203,7 @@ export function AcademicJourney() {
       <div className="journeyHeader">
         <nav className="journeySubjects" aria-label="Subject routes">
           <button
+            type="button"
             className="secondary"
             aria-pressed={!currentSubject}
             onClick={() => {
@@ -195,6 +215,7 @@ export function AcademicJourney() {
           </button>
           {journeySubjects.map((subject) => (
             <button
+              type="button"
               className="secondary"
               key={subject.id}
               style={{ "--route": palette[subject.color] } as CSSProperties}
@@ -208,13 +229,26 @@ export function AcademicJourney() {
             </button>
           ))}
         </nav>
-        <div className="journeySearch">
+        <div
+          className="journeySearch"
+          ref={searchRef}
+          onBlur={(event) => {
+            if (
+              event.relatedTarget instanceof Node &&
+              !event.currentTarget.contains(event.relatedTarget)
+            ) {
+              setSearchOpen(false);
+            }
+          }}
+        >
           <label>
             <Search size={16} />
             <input
+              ref={searchInputRef}
               aria-label="Search the Academic Journey"
               value={query}
               placeholder="Find a topic…"
+              style={query ? { paddingInlineEnd: 38 } : undefined}
               onFocus={() => setSearchOpen(true)}
               onChange={(event) => {
                 setQuery(event.target.value);
@@ -224,10 +258,38 @@ export function AcademicJourney() {
                 if (event.key === "Enter" && matches[0]) {
                   event.preventDefault();
                   choose(matches[0].id);
+                } else if (event.key === "Escape" && (searchOpen || query)) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  if (searchOpen) setSearchOpen(false);
+                  else setQuery("");
                 }
               }}
             />
           </label>
+          {query && (
+            <button
+              type="button"
+              className="icon-button journeySearchClear"
+              aria-label="Clear search"
+              style={{
+                position: "absolute",
+                right: 5,
+                top: 5,
+                width: 32,
+                height: 32,
+                minHeight: 32,
+                padding: 0,
+              }}
+              onClick={() => {
+                setQuery("");
+                setSearchOpen(false);
+                searchInputRef.current?.focus();
+              }}
+            >
+              <X size={15} />
+            </button>
+          )}
           {searchOpen && query.trim() && (
             <ul
               className="journeySearchResults"
@@ -235,7 +297,7 @@ export function AcademicJourney() {
             >
               {matches.map((entry) => (
                 <li key={entry.id}>
-                  <button onClick={() => choose(entry.id)}>
+                  <button type="button" onClick={() => choose(entry.id)}>
                     <strong>{entry.title}</strong>
                     <small>
                       {
@@ -255,13 +317,14 @@ export function AcademicJourney() {
       </div>
       <div className="journeyHeader">
         <nav className="journeyCrumbs" aria-label="Route breadcrumbs">
-          <button className="journeyTextButton" onClick={() => open("", "")}>
+          <button type="button" className="journeyTextButton" onClick={() => open("", "")}>
             A/L 2028
           </button>
           {scope && (
             <>
               <span>/</span>
               <button
+                type="button"
                 className="journeyTextButton"
                 onClick={() => open("", currentSubject)}
               >
@@ -277,6 +340,7 @@ export function AcademicJourney() {
             <span key={node.id}>
               /{" "}
               <button
+                type="button"
                 className="journeyTextButton"
                 onClick={() => open(node.id, node.id)}
               >
@@ -285,16 +349,17 @@ export function AcademicJourney() {
             </span>
           ))}
           {trail.length > 0 && (
-            <button className="secondary" onClick={back}>
+            <button type="button" className="secondary" onClick={back}>
               Previous selection
             </button>
           )}
         </nav>
         <div className="journeyTabs" aria-label="Map or dated history">
-          <button aria-pressed={mode === "map"} onClick={() => setMode("map")}>
+          <button type="button" aria-pressed={mode === "map"} onClick={() => setMode("map")}>
             Curriculum
           </button>
           <button
+            type="button"
             aria-pressed={mode === "history"}
             onClick={() => setMode("history")}
           >
@@ -339,6 +404,7 @@ export function AcademicJourney() {
                     id
                       ? [
                           <button
+                            type="button"
                             className="journeyTextButton"
                             key={id}
                             onClick={() => choose(id)}
@@ -355,6 +421,7 @@ export function AcademicJourney() {
             (row) => !currentSubject || row.subject === currentSubject,
           ).length > limit && (
             <button
+              type="button"
               className="secondary"
               onClick={() => setLimit((value) => value + 24)}
             >
@@ -370,6 +437,7 @@ export function AcademicJourney() {
           </h2>
           {evidence.personal?.topic ? (
             <button
+              type="button"
               className="journeyTextButton"
               onClick={() =>
                 choose(graph.nodeByTopic.get(evidence.personal!.topic!) ?? "")
@@ -400,6 +468,7 @@ export function AcademicJourney() {
                     </small>
                     {[...position.nodes].map((id) => (
                       <button
+                        type="button"
                         key={id}
                         className="journeyTextButton"
                         onClick={() => choose(id)}
@@ -424,6 +493,7 @@ export function AcademicJourney() {
                 {[...evidence.missedNodes].map((id) => (
                   <li key={id}>
                     <button
+                      type="button"
                       className="journeyTextButton"
                       onClick={() => choose(id)}
                     >
@@ -534,6 +604,7 @@ export function AcademicJourney() {
                   ] as const
                 ).map(([key, label]) => (
                   <button
+                    type="button"
                     key={key}
                     aria-pressed={direction === key}
                     onClick={() => setDirection(key)}
@@ -563,6 +634,7 @@ export function AcademicJourney() {
                 return (
                   <li key={subject.id}>
                     <button
+                      type="button"
                       className="journeyTextButton"
                       onClick={() => open("", subject.id)}
                     >

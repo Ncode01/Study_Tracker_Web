@@ -46,7 +46,6 @@ import { TodayPaceChart } from "./today-pace-chart";
 import { cap, elapsed } from "./timer";
 import { useToday } from "./study-ui";
 import { useWorkspace } from "./workspace";
-import "./notebook-intelligence.css";
 
 const CatchUp = lazy(() => import("./notebook-catch-up"));
 const tabs = [
@@ -289,7 +288,7 @@ function Coverage({
         wide
       >
         <div className="nb-table-actions">
-          <label>
+          <label className="nb-inline-option">
             <input
               type="checkbox"
               checked={gapsOnly}
@@ -501,7 +500,7 @@ function Performance({
         note="Only single-concept learning sessions with credited independent time enter this calculation."
       >
         <div className="nb-table-actions">
-          <label>
+          <label className="nb-inline-option">
             <input
               type="checkbox"
               checked={inverse}
@@ -509,7 +508,7 @@ function Performance({
             />{" "}
             Hours per period
           </label>
-          <label>
+          <label className="nb-inline-option">
             <input
               type="checkbox"
               checked={daily}
@@ -1071,7 +1070,7 @@ function PaperTrends({
             {retests.map((row) => (
               <li key={row.id}>
                 <span>
-                  {mistakes.get(row.mistake)?.title} ?{" "}
+                  {mistakes.get(row.mistake)?.title} ·{" "}
                   {exams.get(mistakes.get(row.mistake)?.assessment ?? "")
                     ?.title ?? row.date}
                 </span>
@@ -1409,6 +1408,7 @@ function JournalCharts({
               type="button"
               title={`${date} · ${label(actual)} hours`}
               aria-label={`${date}, ${label(actual)} independent hours`}
+              aria-current={selectedDate === date ? "date" : undefined}
               data-study={Math.min(4, Math.ceil(actual / 1.5))}
               onClick={() => selectDate(date)}
             >

@@ -313,6 +313,7 @@ export function JourneyCanvas({
     <section className="journeyCanvas" aria-label="Curriculum map">
       <div className="journeyTools">
         <button
+          type="button"
           className="secondary"
           title="Zoom in or open selected route"
           aria-label="Zoom in or open selected route"
@@ -324,6 +325,7 @@ export function JourneyCanvas({
           <Plus size={17} />
         </button>
         <button
+          type="button"
           className="secondary"
           title="Zoom out or return to parent route"
           aria-label="Zoom out or return to parent route"
@@ -334,7 +336,15 @@ export function JourneyCanvas({
         >
           <Minus size={17} />
         </button>
+        <span
+          className="mono journeyZoomPill"
+          aria-live="polite"
+          aria-label={`Zoom ${Math.round(scale * 100)} percent`}
+        >
+          {Math.round(scale * 100)}%
+        </span>
         <button
+          type="button"
           className="secondary"
           onClick={() => {
             setScale(
@@ -353,6 +363,7 @@ export function JourneyCanvas({
           <Maximize size={15} /> Fit route
         </button>
         <button
+          type="button"
           className="secondary"
           onClick={() => {
             reset();
@@ -362,6 +373,7 @@ export function JourneyCanvas({
           Fit subject
         </button>
         <button
+          type="button"
           className="secondary"
           title="Reset viewport"
           aria-label="Reset viewport"
@@ -551,6 +563,7 @@ export function JourneyCanvas({
             : "Scroll to zoom · Drag to move · Enter to expand"}
         </span>
         <button
+          type="button"
           className="journeyMini"
           aria-label="Mini-map. Click to jump, or use arrow keys"
           onKeyDown={(event) => {

@@ -83,7 +83,7 @@ export function TopicList({
         <input
           type="search"
           aria-label="Search topics"
-          placeholder="Search all topics & chapters"
+          placeholder="Search topics & chapters…"
           value={query}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
@@ -316,6 +316,7 @@ export function SingleTopic({
       onKeyDown={(e) => {
         if (open && e.key === "Escape") {
           e.preventDefault();
+          e.stopPropagation();
           setOpen(false);
           trigger.current?.focus();
         }
@@ -339,8 +340,13 @@ export function SingleTopic({
           : "General subject study"}
       </button>
       {open && (
-        <>
-          <button type="button" className="bare" onClick={() => choose("")}>
+        <div className="singleTopicMenu">
+          <button
+            type="button"
+            className="singleTopicClear"
+            aria-pressed={!value}
+            onClick={() => choose("")}
+          >
             General subject study
           </button>
           <TopicList
@@ -349,15 +355,16 @@ export function SingleTopic({
             render={(r) => (
               <button
                 type="button"
-                className="bare"
+                className="bare topicPickRow"
+                aria-pressed={value === r.topic.id}
                 onClick={() => choose(r.topic.id)}
               >
-                {r.topic.title}
+                <span>{r.topic.title}</span>
                 <small>{r.context}</small>
               </button>
             )}
           />
-        </>
+        </div>
       )}
     </div>
   );

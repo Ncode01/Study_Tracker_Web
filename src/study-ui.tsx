@@ -50,7 +50,21 @@ export function StudyDialog({
   anchor?: HTMLElement | null;
 }) {
   const ref = useRef<HTMLDialogElement>(null),
+    pointerDownBackdrop = useRef(false),
     heading = useId();
+  const backdropHit = (
+    clientX: number,
+    clientY: number,
+    dialog: HTMLDialogElement,
+  ) => {
+    const rect = dialog.getBoundingClientRect();
+    return !(
+      rect.top <= clientY &&
+      clientY <= rect.top + rect.height &&
+      rect.left <= clientX &&
+      clientX <= rect.left + rect.width
+    );
+  };
   useLayoutEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
@@ -82,6 +96,28 @@ export function StudyDialog({
       ref={ref}
       className={"dialog sf-dialog" + (anchor ? " inkLessonSheet" : "")}
       aria-labelledby={heading}
+      {...({ closedby: busy ? "none" : "any" } as Record<string, string>)}
+      onPointerDown={(event) => {
+        if (busy || "closedBy" in HTMLDialogElement.prototype) {
+          pointerDownBackdrop.current = false;
+          return;
+        }
+        pointerDownBackdrop.current =
+          event.target === event.currentTarget &&
+          backdropHit(event.clientX, event.clientY, event.currentTarget);
+      }}
+      onClick={(event) => {
+        if (busy || "closedBy" in HTMLDialogElement.prototype) return;
+        const wasBackdrop = pointerDownBackdrop.current;
+        pointerDownBackdrop.current = false;
+        if (
+          wasBackdrop &&
+          event.target === event.currentTarget &&
+          backdropHit(event.clientX, event.clientY, event.currentTarget)
+        ) {
+          close();
+        }
+      }}
       onCancel={(event) => {
         event.preventDefault();
         if (!busy) close();
@@ -328,9 +364,11 @@ export function useFocusLink() {
         subject,
       });
       if (profileFor(username)) {
-        const error = selection.subject
-          ? start(useTimer.getState().config)
-          : "Choose a subject for this study task.";
+        if (!selection.subject) {
+          void navigate("/timer", { state: { openSubjectPicker: true } });
+          return;
+        }
+        const error = start(useTimer.getState().config);
         void navigate("/timer", { state: { error } });
         return;
       }

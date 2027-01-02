@@ -429,7 +429,7 @@ export function PilotMap({
       const focus = document.activeElement;
       restoreFocus.current =
         focus instanceof HTMLElement && root.contains(focus) ? focus : null;
-      setWide(element.clientWidth >= 1180);
+      setWide(element.clientWidth >= 1120);
     };
     resize();
     let frame = 0;
@@ -1223,6 +1223,8 @@ export function PilotMap({
                 )}
                 {exam && (
                   <button
+                    type="button"
+                    className="icon-button"
                     aria-label="Edit exam scope"
                     title="Edit exam scope"
                     onClick={() => openExam(canonicalExam)}
@@ -1692,24 +1694,35 @@ export function PilotMap({
             Track Class coverage for {subject.title}. This won’t record
             attendance.
           </p>
-          <button
-            className="primary"
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                await w.savePreferences({
-                  ...prefs,
-                  tuitionEnabled: {
-                    ...prefs.tuitionEnabled,
-                    [subject.id]: true,
-                  },
-                });
-                setEnable(false);
-              })
-            }
-          >
-            Enable Class tracking
-          </button>
+          <footer>
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy}
+              onClick={() => setEnable(false)}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="primary"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  await w.savePreferences({
+                    ...prefs,
+                    tuitionEnabled: {
+                      ...prefs.tuitionEnabled,
+                      [subject.id]: true,
+                    },
+                  });
+                  setEnable(false);
+                })
+              }
+            >
+              Enable Class tracking
+            </button>
+          </footer>
           {feedback}
         </StudyDialog>
       )}
@@ -1759,6 +1772,18 @@ export function PilotMap({
                   setPreview(undefined);
                 }}
               />
+              <footer>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => {
+                    setPreview(undefined);
+                    setError("");
+                  }}
+                >
+                  Cancel
+                </button>
+              </footer>
             </div>
           ) : (
             <form
@@ -1854,6 +1879,17 @@ export function PilotMap({
               </details>
               {feedback}
               <footer>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => {
+                    setPreview(undefined);
+                    setError("");
+                  }}
+                >
+                  Cancel
+                </button>
                 <button className="primary" disabled={busy}>
                   Apply changes
                 </button>

@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useId, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { dayDistance } from "./al";
 import { dayKey, shiftDay } from "./calculations";
@@ -655,6 +655,7 @@ function TargetDashboard({
   through: string;
 }) {
   const { items, prefs } = useWorkspace();
+  const sliderLabelId = useId();
   const [extra, setExtra] = useState(30);
   const [revision, setRevision] = useState(false);
   const minuteKey = Math.floor(Date.now() / 60000);
@@ -992,19 +993,23 @@ function TargetDashboard({
         title="Completion scenarios"
         note="Extra study time uses available slack inside known Planner windows."
       >
-        <label className="nb-slider-row">
-          <span>
-            Extra minutes per eligible day: <strong>+{extra}m/day</strong>
+        <div className="nb-slider-row">
+          <span id={sliderLabelId}>
+            Extra minutes per eligible day: <strong className="mono">+{extra}m/day</strong>
           </span>
           <input
             type="range"
             min={0}
             max={180}
             step={15}
+            aria-labelledby={sliderLabelId}
             value={Math.min(180, extra)}
-            onChange={(event) =>
-              setExtra(Math.min(240, Math.max(0, Number(event.target.value))))
-            }
+            onChange={(event) => {
+              const next = Number(event.target.value);
+              setExtra(
+                Number.isFinite(next) ? Math.min(240, Math.max(0, next)) : 0,
+              );
+            }}
           />
           <input
             type="number"
@@ -1013,11 +1018,14 @@ function TargetDashboard({
             step={5}
             aria-label="Extra minutes per eligible day"
             value={extra}
-            onChange={(event) =>
-              setExtra(Math.min(240, Math.max(0, Number(event.target.value))))
-            }
+            onChange={(event) => {
+              const next = Number(event.target.value);
+              setExtra(
+                Number.isFinite(next) ? Math.min(240, Math.max(0, next)) : 0,
+              );
+            }}
           />
-        </label>
+        </div>
         {(() => {
           const datedCaughtUp = itemsOf(items, "lesson").reduce((count, lesson) => {
             if (!lesson.caughtUpTopicIds.length) return count;
@@ -1091,15 +1099,15 @@ function TargetDashboard({
           <table>
             <thead>
               <tr>
-                <th>Subject</th>
-                <th>Learning h / p</th>
-                <th>Revision h / p</th>
+                <th scope="col">Subject</th>
+                <th scope="col">Learning h / p</th>
+                <th scope="col">Revision h / p</th>
               </tr>
             </thead>
             <tbody>
               {work.remaining.map((row) => (
                 <tr key={row.subject}>
-                  <th>{subjectName(row.subject)}</th>
+                  <th scope="row">{subjectName(row.subject)}</th>
                   <td>
                     {p(row.learningHours, "h")} ·{" "}
                     {row.measured
@@ -1237,17 +1245,17 @@ export default function CatchUp({
               <table>
                 <thead>
                   <tr>
-                    <th>Saved</th>
-                    <th>Title</th>
-                    <th>Deadline</th>
-                    <th>Weighted scope</th>
-                    <th>Required</th>
+                    <th scope="col">Saved</th>
+                    <th scope="col">Title</th>
+                    <th scope="col">Deadline</th>
+                    <th scope="col">Weighted scope</th>
+                    <th scope="col">Required</th>
                   </tr>
                 </thead>
                 <tbody>
                   {history.map((row) => (
                     <tr key={row.id}>
-                      <th>{dayKey(new Date(row.created))}</th>
+                      <th scope="row">{dayKey(new Date(row.created))}</th>
                       <td>{row.title}</td>
                       <td>{row.deadline}</td>
                       <td>

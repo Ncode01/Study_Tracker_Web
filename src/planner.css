@@ -22,19 +22,19 @@
   background-size: 165px 165px, 19px 19px;
   border: 1px solid var(--border);
   border-radius: 18px;
-  font-family: "DM Sans Variable", sans-serif;
+  font-family: var(--sans);
 }
 
 :root[data-theme="dark"] .plannerExperience {
-  --planner-note: color-mix(in oklab, #332f22 88%, var(--panel));
+  --planner-note: color-mix(in oklab, var(--highlighter) 14%, var(--panel));
 }
 
 .plannerNowLine {
   position: absolute;
-  left: -4px;
-  right: -4px;
-  height: 2px;
-  background: #dc2626;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  background: var(--now-red);
   border-radius: 999px;
   z-index: 6;
   pointer-events: none;
@@ -47,7 +47,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #dc2626;
+  background: var(--now-red);
 }
 
 .plannerExperience button:not(.primary),
@@ -66,11 +66,11 @@
   width: fit-content;
   margin: 0;
   color: var(--planner-ink);
-  font: 600 clamp(38px, 4vw, 54px)/1 "Caveat Variable", cursive;
+  font: 700 clamp(30px, 3.3vw, 42px)/1.08 var(--serif);
   text-decoration: underline;
-  text-decoration-color: #e8d34f;
+  text-decoration-color: var(--highlighter);
   text-decoration-thickness: 5px;
-  text-underline-offset: 7px;
+  text-underline-offset: 6px;
 }
 .plannerToolbar {
   display: flex;
@@ -100,9 +100,9 @@
   text-transform: capitalize;
 }
 .plannerToolbar .switcher button[aria-pressed="true"] {
-  border-color: #283876;
-  background: var(--planner-blue);
-  color: #fff;
+  border-color: var(--accent-deep);
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 .plannerDateNav {
   display: flex;
@@ -113,7 +113,8 @@
 }
 .plannerDateNav > b {
   text-align: center;
-  font: 600 20px/1.15 "Caveat Variable", cursive;
+  font: 700 13.5px/1.2 var(--mono);
+  font-variant-numeric: tabular-nums;
 }
 .plannerDateNav button {
   min-width: 36px;
@@ -156,13 +157,13 @@
   background-color: var(--planner-paper);
   background-image: var(--planner-grid);
   background-size: 18px 18px;
-  box-shadow: 1px 3px 8px #16264b12;
+  box-shadow: 1px 3px 8px var(--shadow-ambient);
 }
 .plannerPaper h2,
 .plannerAttention h2 {
   margin: 0 0 8px;
   color: var(--planner-ink);
-  font: 600 23px/1.05 "Caveat Variable", cursive;
+  font: 700 18px/1.15 var(--serif);
 }
 .plannerWeekList { display: grid; gap: 4px; }
 .plannerWeekList > button {
@@ -183,7 +184,7 @@
   background: var(--planner-lavender);
 }
 .plannerWeekList > button > span { font-size: 11px; text-transform: uppercase; }
-.plannerWeekList > button strong { font: 600 18px "Caveat Variable", cursive; }
+.plannerWeekList > button strong { font: 700 15px var(--mono); font-variant-numeric: tabular-nums; }
 .plannerWeekList > button > i {
   height: 5px;
   overflow: hidden;
@@ -207,7 +208,7 @@
 .plannerMain .planColumns > .sf-stack > .sf-row h2 {
   margin: 0;
   color: var(--planner-ink);
-  font: 600 27px/1.1 "Caveat Variable", cursive;
+  font: 700 20px/1.15 var(--serif);
 }
 .plannerMain .planColumns .agendaLine {
   grid-template-columns: 77px minmax(0, 1fr);
@@ -261,9 +262,9 @@
   border-inline-start: 4px solid var(--marker, var(--planner-blue));
   border-radius: 12px 14px 11px 14px;
   background: color-mix(in srgb, var(--marker, var(--planner-lavender)) 12%, var(--planner-paper));
-  box-shadow: 1px 2px 5px #16264b10;
+  box-shadow: 1px 2px 5px var(--shadow-ambient);
 }
-.plannerExperience .highlight p { margin-block: 2px; font: 400 20px/1.12 "Caveat Variable", cursive; }
+.plannerExperience .highlight p { margin-block: 2px; font: 500 14px/1.35 var(--sans); }
 .plannerExperience .highlight strong { color: var(--planner-ink); }
 .plannerExperience .highlight small { display: block; margin-top: 3px; color: var(--planner-muted); }
 .plannerExperience .highlight a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 2px; }
@@ -276,10 +277,10 @@
 .plannerExperience .plannerLive .highlight { border: 2px dashed var(--planner-blue); background: var(--planner-lavender); }
 .plannerExperience .plannerResolved .highlight { opacity: 0.72; border-style: dashed; }
 .plannerWork { min-width: 0; padding: 12px; border: 1px solid var(--planner-line); border-radius: 12px; background: color-mix(in srgb, var(--planner-paper) 85%, var(--planner-note)); }
-.plannerWork > h2 { margin: 0 0 8px; font: 600 24px "Caveat Variable", cursive; }
+.plannerWork > h2 { margin: 0 0 8px; font: 700 19px var(--serif); }
 .plannerWorkItem { min-width: 0; padding: 7px 0 10px; border-bottom: 1px dashed color-mix(in srgb, var(--planner-line) 70%, transparent); }
 .plannerWorkItem:last-of-type { border-bottom: 0; }
-.plannerWorkItem > strong { font: 600 18px/1.15 "Caveat Variable", cursive; }
+.plannerWorkItem > strong { font: 650 14.5px/1.3 var(--sans); }
 .plannerWorkItem small { display: block; margin: 3px 0 7px; color: var(--planner-muted); font-size: 11px; }
 .pendingMarks { min-width: 0; padding-block: 8px; border-top: 1px solid var(--planner-line, var(--border)); color: var(--planner-ink, var(--text)); }
 .pendingMarks .plannerWorkItem { border-bottom-color: color-mix(in srgb, var(--planner-line, var(--border)) 70%, transparent); }
@@ -292,9 +293,9 @@
   border-radius: 12px;
   background: color-mix(in srgb, var(--planner-lavender) 35%, var(--planner-paper));
 }
-.plannerAvailability > summary { min-height: 28px; cursor: pointer; font: 600 21px "Caveat Variable", cursive; }
+.plannerAvailability > summary { min-height: 28px; cursor: pointer; font: 700 16px var(--serif); }
 .plannerAvailability .sf-stack { padding-top: 10px; }
-.plannerAvailability h2 { color: var(--planner-ink); font: 600 22px "Caveat Variable", cursive; }
+.plannerAvailability h2 { color: var(--planner-ink); font: 700 18px var(--serif); }
 .plannerAvailability .panel { border-color: var(--planner-line); background: var(--planner-paper); }
 .plannerAddMenu { position: relative; width: max-content; max-width: 100%; }
 .plannerAddMenu > summary {
@@ -312,24 +313,37 @@
 .plannerAddMenu > summary::-webkit-details-marker { display: none; }
 .plannerAddMenu > div {
   position: absolute;
-  z-index: 5;
-  top: calc(100% + 5px);
-  right: 0;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  right: auto;
   display: grid;
+  gap: 2px;
   width: min(230px, calc(100vw - 28px));
   padding: 6px;
-  border: 1px solid var(--planner-line);
-  border-radius: 10px;
-  background: var(--planner-paper);
-  box-shadow: 0 6px 18px #0003;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow:
+    0 6px 0 var(--lip-card),
+    0 18px 36px -10px var(--shadow-ambient-strong),
+    inset 0 1.5px 0 var(--specular);
 }
-.plannerAddMenu > div button { min-height: 40px; padding: 7px 9px; text-align: left; }
+.plannerAddMenu > div button {
+  min-height: 40px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  text-align: left;
+}
+.plannerAddMenu > div button:hover {
+  background: var(--soft);
+}
 
 .plannerWeekView { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 9px; min-width: 0; }
 .plannerWeekView > article { min-height: 220px; padding: 9px; }
 .plannerWeekView > article.is-selected { outline: 2px solid var(--planner-blue); outline-offset: 1px; }
-.plannerWeekHeading { display: flex; align-items: baseline; justify-content: space-between; width: 100%; padding: 3px; color: var(--planner-ink); font: 600 18px "Caveat Variable", cursive; }
-.plannerWeekHeading span { font-size: 23px; }
+.plannerWeekHeading { display: flex; align-items: baseline; justify-content: space-between; width: 100%; padding: 3px; color: var(--planner-ink); font: 700 14px var(--sans); }
+.plannerWeekHeading span { font: 700 17px var(--mono); font-variant-numeric: tabular-nums; }
 .plannerCapacity { min-height: 28px; color: var(--planner-muted); font-size: 11px; }
 .plannerWeekItems { display: grid; gap: 4px; }
 .plannerWeekItems button { display: grid; grid-template-columns: 1fr; gap: 1px; width: 100%; min-width: 0; padding: 6px; border-left: 3px solid var(--planner-blue); border-radius: 4px; background: var(--planner-lavender); text-align: left; }
@@ -338,7 +352,7 @@
 .plannerRibbon { position: relative; height: 82px; margin-top: 12px; overflow: hidden; border-radius: 7px; background: repeating-linear-gradient(to bottom, transparent 0 19px, color-mix(in srgb, var(--planner-line) 45%, transparent) 20px); }
 .plannerRibbon::before { position: absolute; inset: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--planner-muted) 10%, transparent), transparent); content: ""; }
 .plannerRibbon button { position: absolute; top: 15px; z-index: 1; height: 22px; overflow: hidden; padding: 1px 4px; border: 1px solid color-mix(in srgb, var(--planner-blue) 40%, transparent); border-radius: 4px; background: color-mix(in srgb, var(--planner-blue) 26%, var(--planner-paper)); font-size: 9px; text-align: left; white-space: nowrap; }
-.plannerRibbon button.planned { top: 47px; background: color-mix(in srgb, #91ab91 45%, var(--planner-paper)); }
+.plannerRibbon button.planned { top: 47px; background: color-mix(in srgb, var(--subj-other) 45%, var(--planner-paper)); }
 .plannerRemaining { position: absolute; top: 7px; bottom: 7px; border: 1px dashed color-mix(in srgb, var(--planner-muted) 60%, transparent); border-radius: 5px; }
 .plannerUnknown { position: absolute; inset: 28px 2px auto; color: var(--planner-muted); font-size: 9px; text-align: center; }
 .plannerMilestones { margin-top: 5px; }
@@ -359,7 +373,7 @@
   .plannerToolbar .switcher { flex: 1 1 100%; }
   .plannerToolbar .switcher button { flex: 1; }
   .plannerDateNav { width: 100%; justify-content: space-between; gap: 5px; }
-  .plannerDateNav > b { flex: 1; font-size: 17px; }
+  .plannerDateNav > b { flex: 1; font-size: 14px; }
   .plannerOverview { grid-template-columns: 1fr; }
   .plannerMain .planColumns { grid-template-columns: minmax(0, 1fr); }
   .plannerMain .planColumns .budget { padding: 12px 0 0; border-top: 1px solid var(--planner-line); border-left: 0; }

@@ -163,7 +163,7 @@ export function Analytics() {
   return (
     <>
       <PageHeader title="Progress">
-        <label>
+        <label className="sf-inline">
           Subject
           <select
             value={subject}
@@ -180,7 +180,7 @@ export function Analytics() {
             ))}
           </select>
         </label>
-        <label>
+        <label className="sf-inline">
           Date range
           <select
             value={days}

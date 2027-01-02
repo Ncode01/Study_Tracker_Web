@@ -79,25 +79,35 @@ function MinuteField({
 export function SeriesEditor({
   date,
   occurrence,
+  series: seriesProp,
   close,
 }: {
   date: string;
   occurrence?: Occurrence;
+  series?: Series;
   close: () => void;
 }) {
-  const { subjects, save } = useWorkspace();
+  const { items, subjects, save, remove } = useWorkspace();
   const today = useToday();
   const [base] = useState(makeBase);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const series = occurrence?.series;
-  const rule = occurrence?.rule;
+  const series = seriesProp ?? occurrence?.series;
+  const rule = occurrence?.rule ?? series?.rules.at(-1);
   const [weekly, setWeekly] = useState(
     !rule?.until || rule.from !== rule.until,
   );
   const earliest =
     occurrence?.change?.outcome && date <= today ? shiftDay(today, 1) : today;
-  const effective = date > earliest ? date : earliest;
+  const effective =
+    !occurrence && rule?.from && rule.from > earliest
+      ? rule.from
+      : date > earliest
+        ? date
+        : earliest;
+  const hasOccurrences = Boolean(
+    series && itemsOf(items, "occurrence").some((entry) => entry.series === series.id),
+  );
   const activities = Object.keys(activityLabels).filter(
     (key): key is Series["activity"] =>
       !["school", "exam", "event", "revision"].includes(key),
@@ -174,9 +184,12 @@ export function SeriesEditor({
       close={close}
       busy={busy}
     >
-      <form className="sf-form" onSubmit={submit}>
+      <form className="sf-form" key={series?.id ?? "new"} onSubmit={submit}>
         {series ? (
-          <p>{series.title}</p>
+          <div>
+            <p>{series.title}</p>
+            <small>{activityLabels[series.activity]}</small>
+          </div>
         ) : (
           <>
             <label>
@@ -321,9 +334,53 @@ export function SeriesEditor({
             />
           </div>
         </details>
+        {hasOccurrences && (
+          <small>
+            This commitment has recorded occurrences. Set an end date to stop future sessions.
+          </small>
+        )}
         {error && <p role="alert">{error}</p>}
         <footer>
-          <button className="primary" disabled={busy}>
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy}
+            onClick={close}
+          >
+            Cancel
+          </button>
+          {series && (
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy || hasOccurrences}
+              title={
+                hasOccurrences
+                  ? "Recorded occurrences exist for this commitment; set an end date instead."
+                  : undefined
+              }
+              onClick={async () => {
+                if (!confirm("Delete this recurring commitment?")) return;
+                setBusy(true);
+                setError("");
+                try {
+                  await remove([series.id]);
+                  close();
+                } catch (failure) {
+                  setError(
+                    failure instanceof Error
+                      ? failure.message
+                      : String(failure),
+                  );
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              Delete commitment
+            </button>
+          )}
+          <button type="submit" className="primary" disabled={busy}>
             Save commitment
           </button>
         </footer>
@@ -693,6 +750,7 @@ export function OccurrenceEditor({
               </section>
             ))}
             <button
+              type="button"
               className="secondary"
               disabled={busy}
               onClick={() =>
@@ -721,6 +779,7 @@ export function OccurrenceEditor({
             !change?.cancelled &&
             options.map((subject) => (
               <button
+                type="button"
                 key={subject.id}
                 className="secondary"
                 disabled={busy}
@@ -739,6 +798,7 @@ export function OccurrenceEditor({
           ) : (
             change?.outcome === "written" && (
               <button
+                type="button"
                 className="secondary"
                 onClick={() => {
                   close();
@@ -778,6 +838,9 @@ export function OccurrenceEditor({
           )}
           <button type="button" className="secondary" onClick={editSeries}>
             Edit this and future
+          </button>
+          <button type="button" className="secondary" disabled={busy} onClick={close}>
+            Cancel
           </button>
         </div>
         {error && <p role="alert">{error}</p>}

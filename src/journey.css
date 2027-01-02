@@ -55,6 +55,7 @@
 .journeySubjects button[aria-pressed="true"] {
   background: color-mix(in srgb, var(--route, var(--accent)) 26%, var(--panel));
   border-color: var(--text);
+  color: var(--text);
 }
 .journeyTextButton {
   background: transparent;
@@ -88,19 +89,42 @@
 }
 .journeySearch input {
   padding-inline-start: 34px;
+  padding-inline-end: 34px;
   min-height: 42px;
   width: 100%;
 }
+.journeySearchClear {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.journeySearchClear:hover {
+  background: var(--soft);
+  color: var(--text);
+}
 .journeySearchResults {
   position: absolute;
-  z-index: 12;
-  inset: calc(100% + 4px) 0 auto;
+  z-index: 30;
+  inset: calc(100% + 6px) 0 auto;
   background: var(--panel);
-  border: 1px solid var(--journey-rule);
-  border-radius: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow:
+    0 6px 0 var(--lip-card),
+    0 20px 42px -12px var(--shadow-ambient-strong),
+    inset 0 1.5px 0 var(--specular);
   max-height: 320px;
   overflow-y: auto;
-  padding: 0.4rem;
+  padding: 6px;
   margin: 0;
   list-style: none;
 }
@@ -138,12 +162,27 @@
   border-bottom: 1px solid var(--journey-rule);
 }
 .journeyTools button {
-  min-height: 40px;
-  min-width: 40px;
+  min-height: 38px;
+  min-width: 38px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.3rem;
+  gap: 0.35rem;
+}
+.journeyZoomPill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--soft);
+  border: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
 }
 .journeyViewport {
   position: relative;
@@ -233,6 +272,7 @@
 .journeyNode:focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 3px;
+  color: var(--journey-ink);
   background: color-mix(in srgb, var(--route) 27%, var(--journey-paper));
 }
 .journeyScene[data-compact="true"] .journeyNode span,

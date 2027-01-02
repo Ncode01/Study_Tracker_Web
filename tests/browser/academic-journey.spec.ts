@@ -5,7 +5,7 @@ test("Academic Journey opens from Studies and plans a concept once", async ({
 }) => {
   await page.goto("/syllabus");
   await page.getByLabel("Username").fill("nadula");
-  await page.getByLabel("Password").fill("emulator-fixture");
+  await page.getByLabel("Password", { exact: true }).fill("emulator-fixture");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(
     page.getByRole("link", { name: "Synced", exact: true }),
@@ -20,9 +20,20 @@ test("Academic Journey opens from Studies and plans a concept once", async ({
   await expect(
     page.getByRole("button", { name: "All subjects", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".journeyTools")).toContainText("100%");
   const search = page.getByRole("textbox", {
     name: "Search the Academic Journey",
   });
+  await search.fill("Ideal gas");
+  await expect(
+    page.getByRole("list", { name: "Curriculum search results" }),
+  ).toBeVisible();
+  await page.locator(".journeyHeader").first().click({ position: { x: 4, y: 4 } });
+  await expect(
+    page.getByRole("list", { name: "Curriculum search results" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await expect(search).toHaveValue("");
   await search.fill("Ideal gas equation");
   await page
     .getByRole("list", { name: "Curriculum search results" })
